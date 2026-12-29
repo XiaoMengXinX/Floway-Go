@@ -1,0 +1,9 @@
+[
+{"name":"[\"openaiChatCompletions\"]","symbol":"isVertexEndpointKey","args":["openaiChatCompletions"],"result":true},
+{"name":"[\"anthropicMessages\"]","symbol":"isVertexEndpointKey","args":["anthropicMessages"],"result":true},
+{"name":"[\"geminiGenerateContent\"]","symbol":"isVertexEndpointKey","args":["geminiGenerateContent"],"result":true},
+{"name":"[\"decision\"]","symbol":"isVertexEndpointKey","args":["decision"],"result":true},
+{"name":"[\"openaiResponses\"]","symbol":"isVertexEndpointKey","args":["openaiResponses"],"result":false},
+{"name":"[\"toString\"]","symbol":"isVertexEndpointKey","args":["toString"],"result":false},
+{"name":"[\"\"]","symbol":"isVertexEndpointKey","args":[""],"result":false}
+]

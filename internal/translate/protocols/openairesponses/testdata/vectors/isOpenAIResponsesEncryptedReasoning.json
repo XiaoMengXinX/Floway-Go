@@ -1,0 +1,6 @@
+[
+  {"name":"yes","symbol":"isOpenAIResponsesEncryptedReasoning","args":[{"type":"reasoning","encrypted_content":""}],"result":true},
+  {"name":"null","symbol":"isOpenAIResponsesEncryptedReasoning","args":[{"type":"reasoning","encrypted_content":null}],"result":false},
+  {"name":"missing","symbol":"isOpenAIResponsesEncryptedReasoning","args":[{"type":"reasoning"}],"result":false},
+  {"name":"other type","symbol":"isOpenAIResponsesEncryptedReasoning","args":[{"type":"compaction","encrypted_content":"x"}],"result":false}
+]

@@ -1,0 +1,19 @@
+[
+  {"name":"openai envelope","symbol":"openaiResponsesErrorFromEvent","args":[{"error":{"message":"m","type":"t","code":"c","param":null}}],"result":{"message":"m","type":"t","code":"c","param":null}},
+  {"name":"envelope with outer fields","symbol":"openaiResponsesErrorFromEvent","args":[{"error":{"message":"m"},"request_id":"r"}],"result":{"message":"m","provider_specific_fields":{"request_id":"r"}}},
+  {"name":"flat","symbol":"openaiResponsesErrorFromEvent","args":[{"message":"m","type":"x","code":5}],"result":{"message":"m","type":"x","code":5}},
+  {"name":"responses flat error","symbol":"openaiResponsesErrorFromEvent","args":[{"type":"error","sequence_number":1,"message":"m","code":null}],"result":{"message":"m","code":null}},
+  {"name":"nested error with transport type","symbol":"openaiResponsesErrorFromEvent","args":[{"type":"error","error":{"message":"m","type":"t"},"request_id":"r"}],"result":{"message":"m","type":"t","provider_specific_fields":{"request_id":"r"}}},
+  {"name":"other type keeps sequence_number","symbol":"openaiResponsesErrorFromEvent","args":[{"type":"other","sequence_number":1,"message":"m"}],"result":{"type":"other","sequence_number":1,"message":"m"}},
+  {"name":"msg alias","symbol":"openaiResponsesErrorFromEvent","args":[{"error":{"msg":"m"}}],"result":{"message":"m"}},
+  {"name":"msg beside message","symbol":"openaiResponsesErrorFromEvent","args":[{"error":{"message":"m","msg":"n"}}],"result":{"message":"m","msg":"n"}},
+  {"name":"no message","symbol":"openaiResponsesErrorFromEvent","args":[{"error":{"code":"c"}}],"result":{"message":"","code":"c"}},
+  {"name":"error string","symbol":"openaiResponsesErrorFromEvent","args":[{"error":"nope"}],"result":{"message":"","provider_specific_fields":{"error":"nope"}}},
+  {"name":"error string with message","symbol":"openaiResponsesErrorFromEvent","args":[{"error":"nope","message":"m"}],"result":{"error":"nope","message":"m"}},
+  {"name":"array","symbol":"openaiResponsesErrorFromEvent","args":[[]],"result":{"message":""}},
+  {"name":"null","symbol":"openaiResponsesErrorFromEvent","args":[null],"result":{"message":""}},
+  {"name":"string","symbol":"openaiResponsesErrorFromEvent","args":["text"],"result":{"message":""}},
+  {"name":"undefined","symbol":"openaiResponsesErrorFromEvent","args":[{"$undefined":true}],"result":{"message":""}},
+  {"name":"empty","symbol":"openaiResponsesErrorFromEvent","args":[{}],"result":{"message":""}},
+  {"name":"numeric message","symbol":"openaiResponsesErrorFromEvent","args":[{"error":{"message":5}}],"result":{"message":"","provider_specific_fields":{"message":5}}}
+]

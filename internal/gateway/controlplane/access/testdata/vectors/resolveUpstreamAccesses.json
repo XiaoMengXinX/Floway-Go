@@ -1,0 +1,10 @@
+[
+{"name":"admin","symbol":"resolveUpstreamAccesses","args":[{"id":1,"isAdmin":true},["up_custom","zz","up_custom"]],"result":{"$map":[["up_custom",{"view":true,"edit":"full"}],["zz",{"view":true,"edit":"full"}]]}},
+{"name":"alice","symbol":"resolveUpstreamAccesses","args":[{"id":2,"isAdmin":false},["up_custom","up_azure","zz"]],"result":{"$map":[["up_custom",{"view":true,"edit":"models"}],["up_azure",{"view":false,"edit":"off"}],["zz",{"view":false,"edit":"off"}]]}},
+{"name":"bob","symbol":"resolveUpstreamAccesses","args":[{"id":3,"isAdmin":false},["up_stub","up_custom"]],"result":{"$map":[["up_stub",{"view":false,"edit":"full"}],["up_custom",{"view":true,"edit":"full"}]]}},
+{"name":"none","symbol":"resolveUpstreamAccesses","args":[{"id":6,"isAdmin":false},[]],"result":{"$map":[]}},
+{"name":"off","symbol":"resolveUpstreamEditLevel","args":[{"id":6,"isAdmin":false},"up_custom"],"sql":["INSERT INTO access_records VALUES (90,'user',6,'{\"kind\":\"upstreams\"}','upstreams',0,'{\"Upstream.Edit\":\"off\"}','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z')"],"result":"off"},
+{"name":"models","symbol":"resolveUpstreamEditLevel","args":[{"id":2,"isAdmin":false},"up_custom"],"sql":["INSERT INTO access_records VALUES (90,'user',6,'{\"kind\":\"upstreams\"}','upstreams',0,'{\"Upstream.Edit\":\"off\"}','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z')"],"result":"models"},
+{"name":"full","symbol":"resolveUpstreamEditLevel","args":[{"id":3,"isAdmin":false},"up_custom"],"sql":["INSERT INTO access_records VALUES (90,'user',6,'{\"kind\":\"upstreams\"}','upstreams',0,'{\"Upstream.Edit\":\"off\"}','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z')"],"result":"full"},
+{"name":"missing upstream with a global rule","symbol":"resolveUpstreamEditLevel","args":[{"id":6,"isAdmin":false},"zz"],"sql":["INSERT INTO access_records VALUES (90,'user',6,'{\"kind\":\"upstreams\"}','upstreams',0,'{\"Upstream.Edit\":\"full\"}','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z')"],"result":"full"}
+]

@@ -1,0 +1,44 @@
+ts_file	ts_symbol	kind	visibility	line	go_symbol	note
+libs/poly-hash/src/index.ts	POLY130_PRIME	const	local	27	polyhash.prime	
+libs/poly-hash/src/index.ts	POLY130_PRIME_MINUS_ONE	const	local	28	polyhash.primeMinusOne	
+libs/poly-hash/src/index.ts	BLOCK_SIZE	const	local	30	polyhash.blockBytes	
+libs/poly-hash/src/index.ts	INLINE_UTF8_THRESHOLD	const	local	31		Go strings are already UTF-8
+libs/poly-hash/src/index.ts	UTF8_ENCODE_SLICE_CHARS	const	local	32		Go strings are already UTF-8
+libs/poly-hash/src/index.ts	UTF8_ENCODE_SCRATCH	const	local	33		Go strings are already UTF-8
+libs/poly-hash/src/index.ts	ONE_SHOT_UTF8_SCRATCH	const	local	34		Go strings are already UTF-8
+libs/poly-hash/src/index.ts	POW2_BITS	const	local	35	polyhash.Key	length of pow2Powers
+libs/poly-hash/src/index.ts	TWO32	const	local	36		encoding/binary
+libs/poly-hash/src/index.ts	MASK33_BIG	const	local	37	polyhash.mask44	
+libs/poly-hash/src/index.ts	MASK32_BIG	const	local	38	polyhash.mask42	
+libs/poly-hash/src/index.ts	DIGEST_HASH_BYTES	const	local	39	polyhash.element.bytes	
+libs/poly-hash/src/index.ts	DIGEST_LENGTH_BYTES	const	local	40		binary.BigEndian.AppendUint64
+libs/poly-hash/src/index.ts	FINALIZE_MESSAGE_BYTES	const	local	41	polyhash.Key.FinalizeHex	
+libs/poly-hash/src/index.ts	textEncoder	const	local	43		jsonx.ToWellFormed
+libs/poly-hash/src/index.ts	KDF_R_TAG	const	local	44	polyhash.multiplierTag	
+libs/poly-hash/src/index.ts	KDF_FINALIZE_TAG	const	local	45	polyhash.finalizeTag	
+libs/poly-hash/src/index.ts	POLY_HASH_KEY_INTERNAL	const	local	47		unexported struct fields
+libs/poly-hash/src/index.ts	EMPTY_POLY_HASH_DIGEST	const	export	76	polyhash.Digest	the zero value
+libs/poly-hash/src/index.ts	createAccumulator	function	local	97		the zero element
+libs/poly-hash/src/index.ts	assertValidDigest	function	local	102	polyhash.NewDigest	
+libs/poly-hash/src/index.ts	assertSafeByteLengthAddition	function	local	117	polyhash.checkLength	
+libs/poly-hash/src/index.ts	addByteLength	function	local	123	polyhash.update	
+libs/poly-hash/src/index.ts	exactUtf8ByteLength	function	local	128		len of a WTF-8 string
+libs/poly-hash/src/index.ts	writeU32Be	function	local	154		binary.BigEndian.AppendUint32
+libs/poly-hash/src/index.ts	deriveSubkeyBytes	function	local	161	polyhash.deriveSubkey	
+libs/poly-hash/src/index.ts	bytesToBigIntBe	function	local	180		big.Int.SetBytes
+libs/poly-hash/src/index.ts	derivePolyHashKey	function	export	188	polyhash.DeriveKey	
+libs/poly-hash/src/index.ts	absorbFullBlock	function	local	245	polyhash.absorb	
+libs/poly-hash/src/index.ts	absorbPartialBlock	function	local	275	polyhash.absorb	
+libs/poly-hash/src/index.ts	pushBufferedByte	function	local	301		blocks are absorbed directly without a buffer
+libs/poly-hash/src/index.ts	absorbBytesWithBuffer	function	local	317		blocks are absorbed directly without a buffer
+libs/poly-hash/src/index.ts	absorbUtf8StringIntoBuffer	function	local	358		blocks are absorbed directly without a buffer
+libs/poly-hash/src/index.ts	combineDigestIntoState	function	local	433	polyhash.Key.power,polyhash.Key.Combine	
+libs/poly-hash/src/index.ts	hashBytes	function	export	476	polyhash.Key.HashBytes	
+libs/poly-hash/src/index.ts	hashUtf8String	function	export	495	polyhash.Key.HashString	
+libs/poly-hash/src/index.ts	combinePolyHash	function	export	516	polyhash.Key.Combine	
+libs/poly-hash/src/index.ts	createPolyHasher	function	export	537	polyhash.Key.NewHasher,polyhash.Hasher.UpdateBytes,polyhash.Hasher.UpdateString,polyhash.Hasher.UpdateDigest,polyhash.Hasher.Digest	
+libs/poly-hash/src/index.ts	finalizePolyHashBytes	function	local	602	polyhash.Key.FinalizeHex	
+libs/poly-hash/src/index.ts	finalizePolyHashHex	function	export	625	polyhash.Key.FinalizeHex	
+libs/poly-hash/src/index.ts	POLY_HASH_HEX_PATTERN	const	local	630	polyhash.ParseDigestHex	
+libs/poly-hash/src/index.ts	formatPolyHashDigestHex	function	export	632	polyhash.Digest.HashHex	
+libs/poly-hash/src/index.ts	parsePolyHashDigestHex	function	export	637	polyhash.ParseDigestHex	

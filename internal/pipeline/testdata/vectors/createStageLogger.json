@@ -1,0 +1,12 @@
+[
+{"name":"debug","symbol":"createStageLogger","args":["stage-x","debug","m"],"result":{"entries":[{"level":"debug","stage":"stage-x","message":"m"}],"keyOrder":["level","stage","message"]}},
+{"name":"info","symbol":"createStageLogger","args":["stage-x","info","m",{"a":1}],"result":{"entries":[{"level":"info","stage":"stage-x","message":"m","fields":{"a":1}}],"keyOrder":["level","stage","message","fields"]}},
+{"name":"infoUndef","symbol":"createStageLogger","args":["stage-x","info","m",{"$undefined":true}],"result":{"entries":[{"level":"info","stage":"stage-x","message":"m"}],"keyOrder":["level","stage","message"]}},
+{"name":"warn","symbol":"createStageLogger","args":["stage-x","warn","m",{}],"result":{"entries":[{"level":"warn","stage":"stage-x","message":"m","fields":{}}],"keyOrder":["level","stage","message","fields"]}},
+{"name":"errorBare","symbol":"createStageLogger","args":["stage-x","error","m"],"result":{"entries":[{"level":"error","stage":"stage-x","message":"m"}],"keyOrder":["level","stage","message"]}},
+{"name":"errorErr","symbol":"createStageLogger","args":["stage-x","error","m","E"],"result":{"entries":[{"level":"error","stage":"stage-x","message":"m","error":"E"}],"keyOrder":["level","stage","message","error"]}},
+{"name":"errorBoth","symbol":"createStageLogger","args":["stage-x","error","m","E",{"f":1}],"result":{"entries":[{"level":"error","stage":"stage-x","message":"m","error":"E","fields":{"f":1}}],"keyOrder":["level","stage","message","error","fields"]}},
+{"name":"errorFieldsOnly","symbol":"createStageLogger","args":["stage-x","error","m",{"$undefined":true},{"f":1}],"result":{"entries":[{"level":"error","stage":"stage-x","message":"m","fields":{"f":1}}],"keyOrder":["level","stage","message","fields"]}},
+{"name":"errorNull","symbol":"createStageLogger","args":["stage-x","error","m",null],"result":{"entries":[{"level":"error","stage":"stage-x","message":"m","error":null}],"keyOrder":["level","stage","message","error"]}},
+{"name":"no sink: no-op logger","symbol":"createStageLogger","args":["stage-x"],"result":[{"$undefined":true},{"$undefined":true},{"$undefined":true},{"$undefined":true}]}
+]

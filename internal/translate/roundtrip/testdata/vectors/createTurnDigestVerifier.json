@@ -1,0 +1,15 @@
+[
+  {"name":"digest v1 version 0","symbol":"createTurnDigestVerifier","args":[{"$json":"{\"c\":\"x\"}"},{"$bytes":"xjVd8aSoxdk="},0],"result":false},
+  {"name":"digest v2 version 0","symbol":"createTurnDigestVerifier","args":[{"$json":"{\"c\":\"x\"}"},{"$bytes":"4/336KTqxHk="},0],"result":false},
+  {"name":"digest v1 version 1","symbol":"createTurnDigestVerifier","args":[{"$json":"{\"c\":\"x\"}"},{"$bytes":"xjVd8aSoxdk="},1],"result":true},
+  {"name":"digest v2 version 1","symbol":"createTurnDigestVerifier","args":[{"$json":"{\"c\":\"x\"}"},{"$bytes":"4/336KTqxHk="},1],"result":false},
+  {"name":"digest v1 version 2","symbol":"createTurnDigestVerifier","args":[{"$json":"{\"c\":\"x\"}"},{"$bytes":"xjVd8aSoxdk="},2],"result":false},
+  {"name":"digest v2 version 2","symbol":"createTurnDigestVerifier","args":[{"$json":"{\"c\":\"x\"}"},{"$bytes":"4/336KTqxHk="},2],"result":true},
+  {"name":"digest v1 version 3","symbol":"createTurnDigestVerifier","args":[{"$json":"{\"c\":\"x\"}"},{"$bytes":"xjVd8aSoxdk="},3],"result":false},
+  {"name":"digest v2 version 3","symbol":"createTurnDigestVerifier","args":[{"$json":"{\"c\":\"x\"}"},{"$bytes":"4/336KTqxHk="},3],"result":true},
+  {"name":"digest v1 version 4","symbol":"createTurnDigestVerifier","args":[{"$json":"{\"c\":\"x\"}"},{"$bytes":"xjVd8aSoxdk="},4],"result":false},
+  {"name":"digest v2 version 4","symbol":"createTurnDigestVerifier","args":[{"$json":"{\"c\":\"x\"}"},{"$bytes":"4/336KTqxHk="},4],"result":true},
+  {"name":"digest v1 version 5","symbol":"createTurnDigestVerifier","args":[{"$json":"{\"c\":\"x\"}"},{"$bytes":"xjVd8aSoxdk="},5],"result":false},
+  {"name":"digest v2 version 5","symbol":"createTurnDigestVerifier","args":[{"$json":"{\"c\":\"x\"}"},{"$bytes":"4/336KTqxHk="},5],"result":false},
+  {"name":"lazy with unsupported version","symbol":"createTurnDigestVerifier","args":[{"$json":"{\"c\":{\"$lazyText\":[{\"kind\":\"blob\",\"blob\":{\"fileKey\":\"blob-0\",\"encoding\":\"utf8\",\"rawByteLength\":210,\"textByteLength\":210,\"jsonEscapedByteLength\":210,\"sha256\":\"46d7dd412ed62cad3e9e35cfd082003b18e0f7f0f9eaff81544a377768443662\"}}]}}"},{"$bytes":"xjVd8aSoxdk="},9],"error":{"name":"TypeError","message":"Turn contains spilled LazyText; unspill before verifying turn digest"}}
+]

@@ -1,0 +1,7 @@
+[
+  {"name":"event","symbol":"openaiImagesProtocolFrameToSSEFrame","args":[{"type":"event","event":{"type":"image_generation.completed","b64_json":"BBBB","created_at":7}}],"result":{"type":"sse","event":"image_generation.completed","data":"{\"type\":\"image_generation.completed\",\"b64_json\":\"BBBB\",\"created_at\":7}"}},
+  {"name":"event without type","symbol":"openaiImagesProtocolFrameToSSEFrame","args":[{"type":"event","event":{"a":{"$rawNumber":"1.0"}}}],"result":{"type":"sse","data":"{\"a\":1.0}"}},
+  {"name":"done","symbol":"openaiImagesProtocolFrameToSSEFrame","args":[{"type":"done"}],"result":null},
+  {"name":"unicode and undefined","symbol":"openaiImagesProtocolFrameToSSEFrame","args":[{"type":"event","event":{"type":"x","a":"中 ","b":{"$undefined":true}}}],"result":{"type":"sse","event":"x","data":"{\"type\":\"x\",\"a\":\"中 \"}"}},
+  {"name":"empty type","symbol":"openaiImagesProtocolFrameToSSEFrame","args":[{"type":"event","event":{"type":""}}],"result":{"type":"sse","event":"","data":"{\"type\":\"\"}"}}
+]

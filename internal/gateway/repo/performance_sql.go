@@ -1,0 +1,180 @@
+package repo
+
+import (
+	"context"
+	"strings"
+
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/contracts"
+	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
+)
+
+type PerformanceOverviewQuery struct {
+	OverviewScope
+	GroupBy       string
+	Filters       contracts.PerformanceOverviewFilters
+	BucketForHour func(string) (string, error)
+}
+
+type PerformanceSlicesQuery struct {
+	OverviewRange
+	Dimension                    string
+	Filters                      contracts.PerformanceOverviewFilters
+	IncludeTotals, IncludeFacets bool
+}
+
+var performanceAxes = []string{"series", "none", "keyId", "userId", "model", "upstream", "operation", "runtimeLocation"}
+var facetDimensions = []string{"model", "upstream", "operation", "runtimeLocation", "userId", "keyId"}
+
+func performanceHoursSQL(scoped bool) string {
+	condition := ""
+	if scoped {
+		condition = " AND key_id IN (SELECT id FROM api_keys WHERE user_id=?3)"
+	}
+	return "SELECT DISTINCT hour FROM performance_summary WHERE hour>=?1 AND hour<?2" + condition + " ORDER BY hour"
+}
+
+func coordinateSQL(left, right, dimensions string) string {
+	var tests []string
+	for col := range strings.SplitSeq(dimensions, ",") {
+		tests = append(tests, left+"."+col+" IS "+right+"."+col)
+	}
+	return strings.Join(tests, " AND ")
+}
+
+const performanceCubeDimensions = "key_id,user_id,owned,model,upstream,operation,runtime_location"
+
+const groupingSQL = usageGroupingCases + `
+ WHEN 'operation' THEN operation
+ WHEN 'runtimeLocation' THEN runtime_location END`
+
+const performanceFiltersSQL = overviewFiltersSQL + ` AND
+ (json_array_length(?17)=0 OR operation IN (SELECT value FROM json_each(?17))) AND
+ (json_array_length(?18)=0 OR runtime_location IN (SELECT value FROM json_each(?18)))`
+
+// Keep each histogram separate from the summary counts until both have been
+// aggregated. A summary may have zero, one or many histogram rows.
+const summaryAggregateSQL = `SELECT 'summary' AS part, bucket,axis,grp,min(first_hour) AS first_hour,max(last_hour) AS last_hour,
+ CAST(sum(requests) AS TEXT) AS requests,CAST(sum(errors_with_output+errors_no_output) AS TEXT) AS errors,
+ CAST(sum(ttft_samples_ok+errors_with_output) AS TEXT) AS ttft,CAST(sum(tpot_samples) AS TEXT) AS tpot,
+ CAST(sum(neutral) AS TEXT) AS neutral,NULL AS metric,NULL AS lower,NULL AS upper,NULL AS count
+ FROM coordinates WHERE grp IS NOT NULL GROUP BY bucket,axis,grp`
+
+var histogramAggregateSQL = `SELECT 'histogram',c.bucket,c.axis,c.grp,NULL,NULL,NULL,NULL,NULL,NULL,NULL,
+ b.metric,b.lower,b.upper,CAST(sum(b.count) AS TEXT)
+ FROM coordinates c JOIN histogram b ON ` + coordinateSQL("c", "b", "mapped,"+performanceCubeDimensions) + `
+ WHERE c.grp IS NOT NULL GROUP BY c.bucket,c.axis,c.grp,b.metric,b.lower,b.upper`
+
+const facetRowsSQL = `SELECT 'facet',facet_bucket,grouping,` + groupingSQL + ` AS facet,min(hour),max(hour),
+ NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL
+ FROM visible CROSS JOIN (SELECT value AS grouping FROM json_each(?19))
+ WHERE facet IS NOT NULL GROUP BY facet_bucket,grouping,facet`
+
+// performanceSQL builds both views from one snapshot. Overview supplies a
+// caller-defined map of hours, while slices use the bucket expression directly.
+func performanceSQL(scoped bool, sliceBucket string) string {
+	bucket := "CASE WHEN axis='series' THEN mapped ELSE 'all' END"
+	facetBucket := "'all'"
+	mapped := "hours.value"
+	hourJoin := " LEFT JOIN hours ON hours.key=t.hour"
+	hours := "hours AS MATERIALIZED (SELECT key,value FROM json_each(?4)), "
+	missing := ` UNION ALL SELECT 'missing',hour,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL
+ FROM filtered WHERE mapped IS NULL GROUP BY hour`
+	if sliceBucket != "" {
+		bucket = "mapped"
+		facetBucket = "mapped"
+		mapped = sliceBucket
+		hours, hourJoin = "", ""
+		missing = ""
+	}
+	return "WITH " + hours + bucketSettings + `,
+ ranged AS (
+ SELECT t.*,k.user_id,k.user_id IS ?7 AS owned,` + mapped + ` AS mapped
+ FROM performance_summary t LEFT JOIN api_keys k ON k.id=t.key_id CROSS JOIN settings` + hourJoin + `
+ WHERE ` + scopedRange("t", scoped) + `),
+ visible AS (SELECT *,` + facetBucket + ` AS facet_bucket FROM ranged WHERE ` + visibilitySQL("user_id", "upstream") + `),
+ axes AS (SELECT value AS axis,CASE WHEN value='series' THEN ?12 ELSE value END AS grouping FROM json_each(?11)),
+ filtered AS MATERIALIZED (SELECT * FROM visible WHERE ` + performanceFiltersSQL + `),
+ cube AS (
+ SELECT mapped, ` + performanceCubeDimensions + `, min(hour) AS first_hour,max(hour) AS last_hour,
+ sum(requests) AS requests,sum(errors_with_output) AS errors_with_output,sum(errors_no_output) AS errors_no_output,
+ sum(ttft_samples_ok) AS ttft_samples_ok,sum(tpot_samples) AS tpot_samples,sum(neutral) AS neutral
+ FROM filtered GROUP BY mapped,` + performanceCubeDimensions + `),
+ histogram AS (
+ SELECT mapped,f.key_id,user_id,owned,f.model,f.upstream,f.operation,f.runtime_location,b.metric,b.lower,b.upper,sum(b.count) AS count
+ FROM filtered f JOIN performance_buckets b ON ` + coordinateSQL("f", "b", performanceDimensions) + `
+ GROUP BY mapped,f.key_id,user_id,owned,f.model,f.upstream,f.operation,f.runtime_location,b.metric,b.lower,b.upper),
+ coordinates AS (
+ SELECT cube.*, ` + bucket + ` AS bucket,axis,` + groupingSQL + ` AS grp FROM cube CROSS JOIN axes)
+ ` + summaryAggregateSQL + " UNION ALL " + histogramAggregateSQL + " UNION ALL " + facetRowsSQL + `
+ UNION ALL SELECT 'orphan',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL
+ WHERE EXISTS(SELECT 1 FROM performance_buckets b LEFT JOIN api_keys k ON k.id=b.key_id WHERE ` + scopedRange("b", scoped) + `
+ AND NOT EXISTS(SELECT 1 FROM performance_summary s WHERE ` + coordinateSQL("s", "b", performanceDimensions) + `))` + missing +
+		" ORDER BY part DESC,bucket,axis,grp,metric,lower"
+}
+
+type performanceRow struct {
+	part                     string
+	bucket                   any
+	axis, group, first, last *string
+	counts                   [5]*string
+	metric                   *string
+	lower, upper             *float64
+	count                    *string
+}
+
+func (s *PerformanceStore) aggregate(ctx context.Context, query string, args []any, scope OverviewScope, axes []string, groupBy string, f contracts.PerformanceOverviewFilters, facets bool) ([]performanceRow, error) {
+	ops := make([]string, len(f.Operations))
+	for i, op := range f.Operations {
+		ops[i] = string(op)
+	}
+	var dimensions []string
+	if facets {
+		dimensions = facetDimensions
+	}
+	args = append(args, scope.args()...)
+	args = append(args, jsonArray(axes), groupBy, jsonArray(f.KeyIDs), jsonArray(f.UserIDs), jsonArray(f.Models), jsonArray(f.Upstreams), jsonArray(ops), jsonArray(f.RuntimeLocations), jsonArray(dimensions))
+	return queryAll(ctx, s.database, func(scan scanFunc) (performanceRow, error) {
+		var r performanceRow
+		err := scan(&r.part, &r.bucket, &r.axis, &r.group, &r.first, &r.last, &r.counts[0], &r.counts[1], &r.counts[2], &r.counts[3], &r.counts[4], &r.metric, &r.lower, &r.upper, &r.count)
+		return r, err
+	}, query, args...)
+}
+
+func (s *PerformanceStore) overviewRows(ctx context.Context, q PerformanceOverviewQuery) ([]performanceRow, error) {
+	scoped := q.GroupBy == "keyId"
+	args := []any{q.Start, q.End}
+	if scoped {
+		args = append(args, q.ActorUserID)
+	}
+	hours, err := queryAll(ctx, s.database, readColumn[string], performanceHoursSQL(scoped), args...)
+	if err != nil {
+		return nil, err
+	}
+	mapping := jsonx.NewObject()
+	sql := performanceSQL(scoped, "")
+	for {
+		for _, hour := range hours {
+			if mapping.Has(hour) {
+				return nil, errorText("Performance overview did not accept bucket mapping for " + hour)
+			}
+			key, err := q.BucketForHour(hour)
+			if err != nil {
+				return nil, err
+			}
+			mapping.Set(hour, key)
+		}
+		rows, err := s.aggregate(ctx, sql, []any{0, 0, 0, encodeJSON(mapping)}, q.OverviewScope, performanceAxes, q.GroupBy, q.Filters, true)
+		if err != nil {
+			return nil, err
+		}
+		hours = hours[:0]
+		for _, r := range rows {
+			if r.part == "missing" {
+				hours = append(hours, r.bucket.(string))
+			}
+		}
+		if len(hours) == 0 {
+			return rows, nil
+		}
+	}
+}

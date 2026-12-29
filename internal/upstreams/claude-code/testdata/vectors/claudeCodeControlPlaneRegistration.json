@@ -1,0 +1,3 @@
+[
+{"name":"shape","symbol":"claudeCodeControlPlaneRegistration","args":[],"result":{"keys":["kind","runtime","createBodyFields","normalizeConfig","mergeConfigPatch","validateCreateState","normalizeImportState","serializeRedacted","serializeFull","serializeBlueprint","createRoutes"],"kind":"claude-code"}}
+]

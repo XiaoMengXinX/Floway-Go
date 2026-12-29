@@ -1,0 +1,3 @@
+[
+{"name":"found","symbol":"persistChatGPTRefreshFailure","args":[{"state":{"accounts":[{"chatgptAccountId":"acc","refresh_token":"rt_v1","state":"active","state_updated_at":"2026-01-01T00:00:00Z","openaiDeviceId":"11111111-2222-4333-8444-555555555555","accessToken":{"token":"at_1","expiresAt":1800003600000,"refreshedAt":"2026-01-01T00:00:00.000Z"},"quotaSnapshot":null}]}},"acc","bad"],"result":{"$undefined":true},"log":[["saveState","up_c",{"accounts":[{"chatgptAccountId":"acc","refresh_token":"rt_v1","state":"refresh_failed","state_updated_at":"2027-01-15T08:00:00.000Z","openaiDeviceId":"11111111-2222-4333-8444-555555555555","accessToken":null,"quotaSnapshot":null,"state_message":"bad"}]}]]}
+]

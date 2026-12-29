@@ -1,0 +1,5 @@
+[
+  {"name":"none","symbol":"TranslateInputException","args":["m",{"$undefined":true}],"result":{"$json":"{\"name\":\"TranslateInputException\",\"message\":\"m\",\"failure\":{\"type\":\"input-error\",\"message\":\"m\"}}"}},
+  {"name":"{\"param\":\"p\"}","symbol":"TranslateInputException","args":["m",{"$json":"{\"param\":\"p\"}"}],"result":{"$json":"{\"name\":\"TranslateInputException\",\"message\":\"m\",\"failure\":{\"type\":\"input-error\",\"message\":\"m\",\"param\":\"p\"}}"}},
+  {"name":"{\"param\":\"p\",\"code\":\"c\"}","symbol":"TranslateInputException","args":["m",{"$json":"{\"param\":\"p\",\"code\":\"c\"}"}],"result":{"$json":"{\"name\":\"TranslateInputException\",\"message\":\"m\",\"failure\":{\"type\":\"input-error\",\"message\":\"m\",\"param\":\"p\",\"code\":\"c\"}}"}}
+]

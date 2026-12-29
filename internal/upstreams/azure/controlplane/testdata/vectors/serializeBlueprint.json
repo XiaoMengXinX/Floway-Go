@@ -1,0 +1,3 @@
+[
+{"name":"[{\"id\":\"\",\"name\":\"Azure\",\"option_defaults\":null}]","symbol":"serializeBlueprint","args":[{"id":"","name":"Azure","option_defaults":null}],"result":{"id":"","name":"Azure","option_defaults":null,"kind":"azure","config":{"endpoint":"","apiKey":""},"manual_models":[],"state":null}}
+]

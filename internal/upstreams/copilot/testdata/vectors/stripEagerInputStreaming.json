@@ -1,0 +1,7 @@
+[
+{"name":"[{}]","symbol":"stripEagerInputStreaming","args":[{}],"result":{}},
+{"name":"[{\"tools\":[{\"name\":\"a\"}]}]","symbol":"stripEagerInputStreaming","args":[{"tools":[{"name":"a"}]}],"result":{"tools":[{"name":"a"}]}},
+{"name":"[{\"tools\":[{\"name\":\"a\",\"eager_input_streaming\":true},{\"name\":\"b\"}]}]","symbol":"stripEagerInputStreaming","args":[{"tools":[{"name":"a","eager_input_streaming":true},{"name":"b"}]}],"result":{"tools":[{"name":"a"},{"name":"b"}]}},
+{"name":"[{\"tools\":[{\"eager_input_streaming\":null}]}]","symbol":"stripEagerInputStreaming","args":[{"tools":[{"eager_input_streaming":null}]}],"result":{"tools":[{}]}},
+{"name":"[{\"tools\":null}]","symbol":"stripEagerInputStreaming","args":[{"tools":null}],"result":{"tools":null}}
+]

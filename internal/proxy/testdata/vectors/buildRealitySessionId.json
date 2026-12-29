@@ -1,0 +1,7 @@
+[
+{"name":"buildRealitySessionId #1","symbol":"buildRealitySessionId","args":[[25,4,30],305419896,{"$bytes":"ABEiM0RVZqo="}],"result":{"$bytes":"GQQeABI0VngAESIzRFVmqgAAAAAAAAAAAAAAAAAAAAA="}},
+{"name":"buildRealitySessionId #2","symbol":"buildRealitySessionId","args":[[25,4,30],4294967295,{"$bytes":"AAAAAAAAAAA="}],"result":{"$bytes":"GQQeAP////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}},
+{"name":"buildRealitySessionId #3","symbol":"buildRealitySessionId","args":[[25,4,30],4294967297,{"$bytes":"AAAAAAAAAAA="}],"result":{"$bytes":"GQQeAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}},
+{"name":"buildRealitySessionId #4","symbol":"buildRealitySessionId","args":[[256,0,1],1,{"$bytes":"AAAAAAAAAAA="}],"result":{"$bytes":"AAABAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}},
+{"name":"buildRealitySessionId #5","symbol":"buildRealitySessionId","args":[[25,4,30],1,{"$bytes":"AAAAAAAAAA=="}],"error":{"name":"Error","message":"REALITY: shortId must be 8 bytes, got 7"}}
+]

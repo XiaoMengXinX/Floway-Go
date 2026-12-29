@@ -1,0 +1,16 @@
+[
+{"name":"partial","symbol":"FsFileStore.putStream","trace":[["mkdir"],["open","w"],["write",0,5],["write",2,3],["write",4,1],["close"]],"locked":false,"result":{"$undefined":true}},
+{"name":"zero","symbol":"FsFileStore.putStream","trace":[["mkdir"],["open","w"],["write",0,5],["cancel","FsFileStore: short write for key=k"],["close"],["rm"]],"locked":false,"error":{"name":"Error","message":"FsFileStore: short write for key=k"}},
+{"name":"write and close","symbol":"FsFileStore.putStream","trace":[["mkdir"],["open","w"],["write",0,5],["cancel","write"],["close"],["rm"]],"locked":false,"error":{"name":"Error","message":"write"}},
+{"name":"close","symbol":"FsFileStore.putStream","trace":[["mkdir"],["open","w"],["write",0,5],["write",2,3],["write",4,1],["close"],["rm"]],"locked":false,"error":{"name":"Error","message":"close"}},
+{"name":"mkdir","symbol":"FsFileStore.putStream","trace":[["mkdir"],["cancel","mkdir"]],"locked":false,"error":{"name":"Error","message":"mkdir"}},
+{"name":"open","symbol":"FsFileStore.putStream","trace":[["mkdir"],["open","w"],["cancel","open"]],"locked":false,"error":{"name":"Error","message":"open"}},
+{"name":"locked","symbol":"FsFileStore.putStream","trace":[],"locked":true,"error":{"name":"TypeError","code":"ERR_INVALID_STATE","message":"Invalid state: ReadableStream is locked"}},
+{"name":"read failed","symbol":"FsFileStore.getStream","trace":[["open","r"],["read"],["close"]],"error":{"name":"Error","message":"read"}},
+{"name":"read and close failed","symbol":"FsFileStore.getStream","trace":[["open","r"],["read"],["close"]],"error":{"name":"Error","message":"read"}},
+{"name":"eof","symbol":"FsFileStore.getStream","trace":[["open","r"],["read"],["close"]],"result":{"done":true}},
+{"name":"eof close failed","symbol":"FsFileStore.getStream","trace":[["open","r"],["read"],["close"]],"error":{"name":"Error","message":"close"}},
+{"name":"cancel during read","symbol":"FsFileStore.getStream","trace":[["open","r"],["read"],["cancel"],["read finished"],["close"]],"result":{"done":true}},
+{"name":"cancel then read failed","symbol":"FsFileStore.getStream","trace":[["open","r"],["read"],["cancel"],["read finished"],["close"]],"result":{"done":true}},
+{"name":"cancel close failed","symbol":"FsFileStore.getStream","trace":[["open","r"],["read"],["cancel"],["read finished"],["close"]],"error":{"name":"Error","message":"close"}}
+]

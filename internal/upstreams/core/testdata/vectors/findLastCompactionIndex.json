@@ -1,0 +1,8 @@
+[
+{"name":"[[]]","symbol":"findLastCompactionIndex","args":[[]],"result":-1},
+{"name":"[[{\"type\":\"message\",\"role\":\"user\",\"content\":\"1\"}]]","symbol":"findLastCompactionIndex","args":[[{"type":"message","role":"user","content":"1"}]],"result":-1},
+{"name":"[[{\"type\":\"compaction\",\"encrypted_content\":\"b\"}]]","symbol":"findLastCompactionIndex","args":[[{"type":"compaction","encrypted_content":"b"}]],"result":0},
+{"name":"[[{\"type\":\"compaction\",\"encrypted_content\":\"b\"},{\"type\":\"message\",\"role\":\"user\",\"content\":\"1\"},{\"...","symbol":"findLastCompactionIndex","args":[[{"type":"compaction","encrypted_content":"b"},{"type":"message","role":"user","content":"1"},{"type":"compaction","encrypted_content":"b"},{"type":"message","role":"user","content":"2"}]],"result":2},
+{"name":"[[{\"type\":\"compaction_summary\",\"encrypted_content\":\"x\"},{\"type\":\"message\",\"role\":\"user\",\"content\"...","symbol":"findLastCompactionIndex","args":[[{"type":"compaction_summary","encrypted_content":"x"},{"type":"message","role":"user","content":"1"}]],"result":0},
+{"name":"[[{\"type\":\"compaction_trigger\"}]]","symbol":"findLastCompactionIndex","args":[[{"type":"compaction_trigger"}]],"result":-1}
+]

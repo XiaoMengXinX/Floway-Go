@@ -1,0 +1,9 @@
+[
+{"name":"[{\"kind\":\"protocol\",\"head\":{\"status\":400,\"headers\":[]},\"error\":{\"a\":1}}]","symbol":"errorPayloadFromOperationError","args":[{"kind":"protocol","head":{"status":400,"headers":[]},"error":{"a":1}}],"result":{"a":1}},
+{"name":"[{\"kind\":\"raw\",\"head\":{\"status\":400,\"headers\":[]},\"body\":{\"kind\":\"json\",\"value\":5}}]","symbol":"errorPayloadFromOperationError","args":[{"kind":"raw","head":{"status":400,"headers":[]},"body":{"kind":"json","value":5}}],"result":5},
+{"name":"[{\"kind\":\"raw\",\"head\":{\"status\":400,\"headers\":[]},\"body\":{\"kind\":\"text\",\"text\":\"x\"}}]","symbol":"errorPayloadFromOperationError","args":[{"kind":"raw","head":{"status":400,"headers":[]},"body":{"kind":"text","text":"x"}}],"result":{"message":"x"}},
+{"name":"[{\"kind\":\"raw\",\"head\":{\"status\":400,\"headers\":[]},\"body\":{\"kind\":\"text\",\"text\":\"\"}}]","symbol":"errorPayloadFromOperationError","args":[{"kind":"raw","head":{"status":400,"headers":[]},"body":{"kind":"text","text":""}}],"result":{}},
+{"name":"[{\"kind\":\"raw\",\"head\":{\"status\":400,\"headers\":[]},\"body\":{\"kind\":\"bytes\",\"bytes\":{\"$bytes\":\"77u/Q...","symbol":"errorPayloadFromOperationError","args":[{"kind":"raw","head":{"status":400,"headers":[]},"body":{"kind":"bytes","bytes":{"$bytes":"77u/Qf8="}}}],"result":{"message":"A�"}},
+{"name":"[{\"kind\":\"raw\",\"head\":{\"status\":400,\"headers\":[]},\"body\":{\"kind\":\"bytes\",\"bytes\":{\"$bytes\":\"\"}}}]","symbol":"errorPayloadFromOperationError","args":[{"kind":"raw","head":{"status":400,"headers":[]},"body":{"kind":"bytes","bytes":{"$bytes":""}}}],"result":{}},
+{"name":"[{\"kind\":\"raw\",\"head\":{\"status\":400,\"headers\":[]},\"body\":{\"kind\":\"none\"}}]","symbol":"errorPayloadFromOperationError","args":[{"kind":"raw","head":{"status":400,"headers":[]},"body":{"kind":"none"}}],"result":{}}
+]

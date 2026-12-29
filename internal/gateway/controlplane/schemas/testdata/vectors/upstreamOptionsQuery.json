@@ -1,0 +1,6 @@
+[
+{"name":"{}","symbol":"upstreamOptionsQuery","args":[{}],"result":{"success":true,"data":{}}},
+{"name":"{\"view\":\"all\"}","symbol":"upstreamOptionsQuery","args":[{"view":"all"}],"result":{"success":true,"data":{"view":"all"}}},
+{"name":"{\"view\":\"\"}","symbol":"upstreamOptionsQuery","args":[{"view":""}],"result":{"success":false,"issues":[{"code":"invalid_value","values":["key","view","all"],"path":["view"],"message":"Invalid option: expected one of \"key\"|\"view\"|\"all\""}]}},
+{"name":"{\"view\":[\"all\"]}","symbol":"upstreamOptionsQuery","args":[{"view":["all"]}],"result":{"success":false,"issues":[{"code":"invalid_value","values":["key","view","all"],"path":["view"],"message":"Invalid option: expected one of \"key\"|\"view\"|\"all\""}]}}
+]

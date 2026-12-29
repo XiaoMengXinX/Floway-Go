@@ -1,0 +1,9 @@
+[
+  {"name":"none","symbol":"rejectProgramCaller","args":[{"type":"function_call"}],"result":{"$undefined":true}},
+  {"name":"null","symbol":"rejectProgramCaller","args":[{"type":"function_call","caller":null}],"result":{"$undefined":true}},
+  {"name":"direct","symbol":"rejectProgramCaller","args":[{"type":"function_call","caller":{"type":"direct"}}],"result":{"$undefined":true}},
+  {"name":"program","symbol":"rejectProgramCaller","args":[{"type":"function_call","call_id":"c","caller":{"type":"program"}}],"error":{"name":"TranslateInputException","message":"Cannot translate function_call 'c' with a program caller.","failure":{"type":"input-error","message":"Cannot translate function_call 'c' with a program caller."}}},
+  {"name":"program without call_id","symbol":"rejectProgramCaller","args":[{"type":"program_output","caller":{"type":"program"}}],"error":{"name":"TranslateInputException","message":"Cannot translate program_output 'undefined' with a program caller.","failure":{"type":"input-error","message":"Cannot translate program_output 'undefined' with a program caller."}}},
+  {"name":"program null call_id","symbol":"rejectProgramCaller","args":[{"type":"x","call_id":null,"caller":{"type":"program"}}],"error":{"name":"TranslateInputException","message":"Cannot translate x 'null' with a program caller.","failure":{"type":"input-error","message":"Cannot translate x 'null' with a program caller."}}},
+  {"name":"null item","symbol":"rejectProgramCaller","args":[null],"error":{"name":"TypeError","message":"Cannot use 'in' operator to search for 'caller' in null"}}
+]

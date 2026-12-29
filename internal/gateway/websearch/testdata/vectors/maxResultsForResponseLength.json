@@ -1,0 +1,5 @@
+[
+  {"name":"short","symbol":"maxResultsForResponseLength","args":["short"],"result":10},
+  {"name":"medium","symbol":"maxResultsForResponseLength","args":["medium"],"result":20},
+  {"name":"long","symbol":"maxResultsForResponseLength","args":["long"],"result":40}
+]

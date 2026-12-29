@@ -1,0 +1,242 @@
+package anthropicmessages
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	chat "github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/chatcommon"
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/common"
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/shared"
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/websearch"
+	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
+	p "github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
+	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core"
+)
+
+const searchName = "web_search"
+
+var searchTool = j.NewObject(
+	j.M("name", searchName),
+	j.M("description", "The web_search tool searches the internet and returns up-to-date information from web sources."),
+	j.M("input_schema", j.NewObject(j.M("type", "object"), j.M("properties", j.NewObject(j.M("query", j.NewObject(j.M("type", "string"), j.M("description", "Search query"))))), j.M("required", j.NewArray("query")))),
+)
+
+type searchState struct {
+	mode, version string
+	maxUses       *int64
+	filters       *j.Object
+	prior         int64
+	ownership     []string
+}
+
+func nativeTool(t *j.Object) bool {
+	return t.Field("type") == "web_search_20250305" || t.Field("type") == "web_search_20260209"
+}
+
+func validateTools(tools *j.Array) (*j.Object, string) {
+	var native *j.Object
+	index := 0
+	clash := false
+	for i, v := range tools.Items() {
+		t := object(v)
+		if nativeTool(t) {
+			if native != nil {
+				return nil, "Only one native web search tool definition is supported per request."
+			}
+			native, index = t, i
+		} else if t.Field("name") == searchName {
+			clash = true
+		}
+	}
+	if native != nil {
+		if native.Has("name") && native.Field("name") != searchName {
+			return nil, fmt.Sprintf("tools.%d.%s.name: Input should be 'web_search'", index, str(native, "type"))
+		}
+		if clash {
+			return nil, "Native web search tool name collides with another client tool: web_search."
+		}
+	}
+	return native, ""
+}
+
+func domains(value any) (*j.Array, error) {
+	a, ok := value.(*j.Array)
+	if !ok && present(value) {
+		return nil, j.TypeErrorf("domains?.map is not a function")
+	}
+	out := j.NewArray()
+	seen := map[string]bool{}
+	for _, v := range a.Items() {
+		raw, ok := v.(string)
+		if !ok {
+			if v == nil {
+				return nil, j.TypeErrorf("Cannot read properties of null (reading 'trim')")
+			}
+			return nil, j.TypeErrorf("domain.trim is not a function")
+		}
+		d := j.Trim(raw)
+		if d != "" && !seen[d] {
+			seen[d] = true
+			out.Append(d)
+		}
+	}
+	return out, nil
+}
+
+func newSearchState(tool *j.Object, messages *j.Array) (searchState, error) {
+	if tool == nil {
+		if hasOwnedMarkers(messages) {
+			return searchState{mode: "replay_only"}, nil
+		}
+		return searchState{mode: "inactive"}, nil
+	}
+	s := searchState{mode: "active", version: str(tool, "type"), filters: j.NewObject()}
+	if n, ok := j.ReadSafeInteger(tool.Field("max_uses")); ok {
+		s.maxUses = &n
+	}
+	for _, pair := range [][2]string{{"allowed_domains", "allowedDomains"}, {"blocked_domains", "blockedDomains"}} {
+		a, err := domains(tool.Field(pair[0]))
+		if err != nil {
+			return searchState{}, err
+		}
+		if a.Len() > 0 {
+			s.filters.Set(pair[1], a)
+		}
+	}
+	if loc := child(tool, "user_location"); loc != nil {
+		out := j.NewObject()
+		for _, k := range []string{"city", "region", "country", "timezone"} {
+			if v := loc.Field(k); present(v) {
+				out.Set(k, v)
+			}
+		}
+		s.filters.Set("userLocation", out)
+	}
+	return s, nil
+}
+
+func prepareSearch(o *j.Object) (*j.Object, searchState, string, error) {
+	tools, _ := o.Array("tools")
+	if tools == nil && present(o.Field("tools")) {
+		return nil, searchState{}, "", j.TypeErrorf("(payload.tools ?? []).flatMap is not a function")
+	}
+	for _, v := range tools.Items() {
+		if v == nil {
+			return nil, searchState{}, "", j.TypeErrorf("Cannot read properties of null (reading 'type')")
+		}
+	}
+	tool, msg := validateTools(tools)
+	if msg != "" {
+		return nil, searchState{}, msg, nil
+	}
+	messages, ok := o.Array("messages")
+	if err := validateReplay(messages); err != nil {
+		return nil, searchState{}, "", err
+	}
+	state, err := newSearchState(tool, messages)
+	if err != nil {
+		return nil, searchState{}, "", err
+	}
+	if !ok {
+		switch o.Field("messages") {
+		case nil:
+			return nil, searchState{}, "", j.TypeErrorf("Cannot read properties of null (reading 'some')")
+		case j.Undefined:
+			return nil, searchState{}, "", j.TypeErrorf("Cannot read properties of undefined (reading 'some')")
+		}
+		return nil, searchState{}, "", j.TypeErrorf("messages.some is not a function")
+	}
+	if state.mode == "inactive" {
+		return o, state, "", nil
+	}
+	out := o.ShallowCopy()
+	if tools != nil {
+		updated := tools.ShallowCopy()
+		for i, v := range tools.Items() {
+			if nativeTool(object(v)) {
+				updated.Set(i, searchTool)
+			}
+		}
+		out.Set("tools", updated)
+	}
+	out.Set("messages", state.replay(messages))
+	return out, state, "", nil
+}
+
+func invalidSearch(msg string) core.OperationResult {
+	return common.ProtocolError(400, errorEvent(invalidRequest, msg, nil), nil)
+}
+
+func shouldShim(api core.ProtocolOp, opts *j.Object) bool {
+	return api != generate || opts.Field("anthropicMessagesWebSearch") == "shim"
+}
+
+type searchService interface {
+	ResolveBackend(context.Context) (*websearch.ConfiguredBackend, error)
+	Search(context.Context, *websearch.ConfiguredBackend, string, *j.Object) (*j.Object, error)
+}
+
+type searchProvider func(*common.GatewayServices) searchService
+
+func localSearch(s *common.GatewayServices) searchService { return s.LocalWebSearch }
+
+type searchFunc func(context.Context, *j.Object) (*j.Object, error)
+
+func searchStage(op core.ProtocolOp, picker chat.TargetPicker, provider searchProvider) *p.Step {
+	def := p.StepDef{
+		Name:         "gateway:anthropic-messages:shim-web-search",
+		Request:      p.Edge{Needs: p.Spec{core.RequestModel.Required(), core.Payload.Required()}, Provides: p.Spec{core.Payload.Required()}},
+		ShortCircuit: common.GatewayCoreResponse, Response: responseEdge}
+	if op == count {
+		def.Name = "gateway:anthropic-messages-count-tokens:prepare-web-search"
+		def.Response = p.Edge{}
+	}
+	def.Execute = func(ctx context.Context, req p.Record, s *p.StepScope) (p.Record, error) {
+		model := core.RequestModel.Get(req)
+		api, err := picker.Pick(child(model, "endpoints"))
+		if err != nil {
+			return p.Record{}, err
+		}
+		if !shouldShim(api, child(model, "options")) {
+			return s.Next(req).Wait()
+		}
+		payload, state, msg, err := prepareSearch(core.ObjectPayload.Get(req))
+		if err != nil {
+			return p.Record{}, err
+		}
+		if msg != "" {
+			return p.NewRecord(core.Response.Of(invalidSearch(msg))), nil
+		}
+		if state.mode == "inactive" {
+			return s.Next(req).Wait()
+		}
+		req = req.With(core.ObjectPayload.Of(payload))
+		if op == count {
+			return s.Next(req).Wait()
+		}
+		var search searchFunc
+		if state.mode == "active" {
+			services := p.ServicesOf[*common.GatewayServices](s)
+			service := provider(services)
+			backend, err := service.ResolveBackend(ctx)
+			if err != nil {
+				return p.Record{}, err
+			}
+			if backend.Type != "enabled" {
+				msg := "Native Anthropic Messages web search requires an enabled search backend."
+				if backend.Type == "missing-credential" {
+					msg = fmt.Sprintf("Native Anthropic Messages web search is missing the configured %s credential.", backend.Backend)
+				}
+				return p.NewRecord(core.Response.Of(common.ProtocolError(500, internalPayload(shared.ToInternalDebugError(errors.New(msg))), nil))), nil
+			}
+			search = func(ctx context.Context, q *j.Object) (*j.Object, error) {
+				return service.Search(context.WithoutCancel(ctx), backend, services.Auth.APIKey.ID, q)
+			}
+		}
+		return wrapResponse(s.Next(req), func(stream chat.EventStream) (chat.EventStream, error) {
+			return rewriteSearchStream(&s.StageScope, stream, state, search)
+		})
+	}
+	return p.MustStep(def)
+}

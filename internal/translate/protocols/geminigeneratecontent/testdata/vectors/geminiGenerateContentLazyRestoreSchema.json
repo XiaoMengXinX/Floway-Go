@@ -1,0 +1,3 @@
+[
+  {"name":"value","symbol":"geminiGenerateContentLazyRestoreSchema","args":[],"result":{"$json":"{\"items\":{\"fields\":{\"parts\":{\"items\":{\"fields\":{\"text\":true,\"inlineData\":{\"fields\":{\"data\":true}}}}}}}}"}}
+]

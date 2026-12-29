@@ -1,0 +1,4 @@
+[
+{"name":"[{\"$undefined\":true}]","symbol":"transportError","args":[{"$undefined":true}],"result":{"ok":false,"error":{"kind":"transport","error":{"$error":{"name":"Error","message":"boom"}}}}},
+{"name":"[{\"status\":200,\"headers\":[[\"Content-Type\",\"application/json\"],[\"x\",{\"$secret\":\"s\"}]]}]","symbol":"transportError","args":[{"status":200,"headers":[["Content-Type","application/json"],["x",{"$secret":"s"}]]}],"result":{"ok":false,"error":{"kind":"transport","head":{"status":200,"headers":[["Content-Type","application/json"],["x",{"$secret":"s"}]]},"error":{"$error":{"name":"Error","message":"boom"}}}}}
+]

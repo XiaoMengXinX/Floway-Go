@@ -1,0 +1,3 @@
+[
+{"name":"register h1, register h2, unregister h1, trigger twice, register h3, unregister h2, trigger, register h4, unregister h4 twice, trigger","symbol":"createGracefulInterruptController","args":["trigger","register h1","register h2","unregister h1","trigger","trigger","register h3","unregister h2","trigger","register h4","unregister h4","unregister h4","trigger"],"result":[["trigger",false],"h2","rejected",["trigger",true],["trigger",false],"h3",["trigger",true],["trigger",false]]}
+]

@@ -1,0 +1,5 @@
+[
+{"name":"[{\"id\":\"u\",\"kind\":\"ollama\",\"version\":1,\"config\":{\"baseUrl\":\"https://ollama.com\",\"apiKey\":\"key\",\"c...","symbol":"parseOllamaConfigFromSnapshot","args":[{"id":"u","kind":"ollama","version":1,"config":{"baseUrl":"https://ollama.com","apiKey":"key","cloudUsage":true},"proxyFallbackList":[]}],"result":{"baseUrl":"https://ollama.com","apiKey":"key","cloudUsage":true}},
+{"name":"[{\"id\":\"u\",\"kind\":\"custom\",\"version\":1,\"config\":{\"baseUrl\":\"https://ollama.com\",\"apiKey\":\"key\",\"c...","symbol":"parseOllamaConfigFromSnapshot","args":[{"id":"u","kind":"custom","version":1,"config":{"baseUrl":"https://ollama.com","apiKey":"key","cloudUsage":true},"proxyFallbackList":[]}],"error":{"name":"TypeError","message":"Expected ollama upstream record, got custom"}},
+{"name":"[{\"id\":\"u\",\"kind\":\"ollama\",\"version\":1,\"config\":{},\"proxyFallbackList\":[]}]","symbol":"parseOllamaConfigFromSnapshot","args":[{"id":"u","kind":"ollama","version":1,"config":{},"proxyFallbackList":[]}],"error":{"name":"Error","message":"Malformed ollama upstream config: baseUrl must be a non-empty string"}}
+]

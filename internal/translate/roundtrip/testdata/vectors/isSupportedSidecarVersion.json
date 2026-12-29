@@ -1,0 +1,11 @@
+[
+  {"name":"0","symbol":"isSupportedSidecarVersion","args":[0],"result":false},
+  {"name":"1","symbol":"isSupportedSidecarVersion","args":[1],"result":true},
+  {"name":"2","symbol":"isSupportedSidecarVersion","args":[2],"result":true},
+  {"name":"3","symbol":"isSupportedSidecarVersion","args":[3],"result":true},
+  {"name":"4","symbol":"isSupportedSidecarVersion","args":[4],"result":true},
+  {"name":"5","symbol":"isSupportedSidecarVersion","args":[5],"result":false},
+  {"name":"\"4\"","symbol":"isSupportedSidecarVersion","args":["4"],"result":false},
+  {"name":"null","symbol":"isSupportedSidecarVersion","args":[null],"result":false},
+  {"name":"1.5","symbol":"isSupportedSidecarVersion","args":[1.5],"result":false}
+]

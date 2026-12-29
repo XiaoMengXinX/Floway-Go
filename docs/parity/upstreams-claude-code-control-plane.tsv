@@ -1,0 +1,10 @@
+ts_file	ts_symbol	kind	visibility	line	go_symbol	note
+upstreams/claude-code/control-plane/src/index.ts	claudeCodeControlPlaneRegistration	const	export	57	upstreams/claudecode/controlplane.Registration	
+upstreams/claude-code/control-plane/src/routes.ts	oauthCallbackSchema	const	local	40	upstreams/claudecode/controlplane.callbackSchema	
+upstreams/claude-code/control-plane/src/routes.ts	claudeCodeOAuthAuthorizeUrlBody	const	local	46	upstreams/core/controlplane.OAuthAuthorizeURLBody	
+upstreams/claude-code/control-plane/src/routes.ts	claudeCodeOAuthExchangeBody	const	local	48	upstreams/claudecode/controlplane.exchangeBody	
+upstreams/claude-code/control-plane/src/routes.ts	claudeCodeOAuthRefreshBody	const	local	57	upstreams/core/controlplane.RecordOnlyBody	
+upstreams/claude-code/control-plane/src/routes.ts	claudeCodeSetupTokenAuthorizeUrlBody	const	local	58	upstreams/core/controlplane.OAuthAuthorizeURLBody	
+upstreams/claude-code/control-plane/src/routes.ts	claudeCodeSetupTokenExchangeBody	const	local	60	upstreams/claudecode/controlplane.setupExchangeBody	
+upstreams/claude-code/control-plane/src/routes.ts	claudeCodeProbeBody	const	local	65	upstreams/core/controlplane.RecordOnlyBody	
+upstreams/claude-code/control-plane/src/routes.ts	createClaudeCodeControlPlaneRoutes	function	export	72	upstreams/claudecode/controlplane.NewRoutes	

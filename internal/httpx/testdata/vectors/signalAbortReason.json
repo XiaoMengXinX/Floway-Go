@@ -1,0 +1,9 @@
+[
+{"name":"error reason","symbol":"signalAbortReason","args":[{"type":"error","message":"client gone"}],"result":{"name":"Error","message":"client gone"}},
+{"name":"string reason","symbol":"signalAbortReason","args":["bye"],"result":{"name":"AbortError","message":"bye"}},
+{"name":"number reason","symbol":"signalAbortReason","args":[42],"result":{"name":"AbortError","message":"42"}},
+{"name":"null reason","symbol":"signalAbortReason","args":[null],"result":{"name":"AbortError","message":"aborted"}},
+{"name":"default reason","symbol":"signalAbortReason","args":[{"$undefined":true}],"result":{"name":"AbortError","message":"This operation was aborted"}},
+{"name":"object reason","symbol":"signalAbortReason","args":[{"a":1}],"result":{"name":"AbortError","message":"[object Object]"}},
+{"name":"empty string","symbol":"signalAbortReason","args":[""],"result":{"name":"AbortError","message":""}}
+]

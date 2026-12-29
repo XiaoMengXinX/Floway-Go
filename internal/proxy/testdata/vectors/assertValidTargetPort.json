@@ -1,0 +1,12 @@
+[
+{"name":"assertValidTargetPort #1","symbol":"assertValidTargetPort","args":[1,"SS"],"result":{"$undefined":true}},
+{"name":"assertValidTargetPort #2","symbol":"assertValidTargetPort","args":[80,"SS"],"result":{"$undefined":true}},
+{"name":"assertValidTargetPort #3","symbol":"assertValidTargetPort","args":[65535,"SS"],"result":{"$undefined":true}},
+{"name":"assertValidTargetPort #4","symbol":"assertValidTargetPort","args":[0,"SS"],"error":{"name":"ProxyDialError","message":"SS: target port must be 1..65535, got 0","stage":"config"}},
+{"name":"assertValidTargetPort #5","symbol":"assertValidTargetPort","args":[-1,"SS"],"error":{"name":"ProxyDialError","message":"SS: target port must be 1..65535, got -1","stage":"config"}},
+{"name":"assertValidTargetPort #6","symbol":"assertValidTargetPort","args":[65536,"SS"],"error":{"name":"ProxyDialError","message":"SS: target port must be 1..65535, got 65536","stage":"config"}},
+{"name":"assertValidTargetPort #7","symbol":"assertValidTargetPort","args":[1.5,"SS"],"error":{"name":"ProxyDialError","message":"SS: target port must be 1..65535, got 1.5","stage":"config"}},
+{"name":"assertValidTargetPort #8","symbol":"assertValidTargetPort","args":[{"$number":"NaN"},"SS"],"error":{"name":"ProxyDialError","message":"SS: target port must be 1..65535, got NaN","stage":"config"}},
+{"name":"assertValidTargetPort #9","symbol":"assertValidTargetPort","args":[{"$number":"Infinity"},"SS"],"error":{"name":"ProxyDialError","message":"SS: target port must be 1..65535, got Infinity","stage":"config"}},
+{"name":"assertValidTargetPort #10","symbol":"assertValidTargetPort","args":[{"$number":"-0"},"SS"],"error":{"name":"ProxyDialError","message":"SS: target port must be 1..65535, got 0","stage":"config"}}
+]

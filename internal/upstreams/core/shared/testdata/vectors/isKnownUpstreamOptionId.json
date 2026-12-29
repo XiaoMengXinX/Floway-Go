@@ -1,0 +1,7 @@
+[
+{"name":"[\"vendorDialect\"]","symbol":"isKnownUpstreamOptionId","args":["vendorDialect"],"result":true},
+{"name":"[\"toString\"]","symbol":"isKnownUpstreamOptionId","args":["toString"],"result":false},
+{"name":"[\"__proto__\"]","symbol":"isKnownUpstreamOptionId","args":["__proto__"],"result":false},
+{"name":"[\"\"]","symbol":"isKnownUpstreamOptionId","args":[""],"result":false},
+{"name":"[\"VendorDialect\"]","symbol":"isKnownUpstreamOptionId","args":["VendorDialect"],"result":false}
+]

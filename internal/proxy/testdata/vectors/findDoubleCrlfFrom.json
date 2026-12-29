@@ -1,0 +1,12 @@
+[
+{"name":"findDoubleCrlfFrom #1","symbol":"findDoubleCrlfFrom","args":[{"$bytes":""},0],"result":-1},
+{"name":"findDoubleCrlfFrom #2","symbol":"findDoubleCrlfFrom","args":[{"$bytes":"DQoNCg=="},0],"result":0},
+{"name":"findDoubleCrlfFrom #3","symbol":"findDoubleCrlfFrom","args":[{"$bytes":"DQoN"},0],"result":-1},
+{"name":"findDoubleCrlfFrom #4","symbol":"findDoubleCrlfFrom","args":[{"$bytes":"QQ0KDQpC"},0],"result":1},
+{"name":"findDoubleCrlfFrom #5","symbol":"findDoubleCrlfFrom","args":[{"$bytes":"QQ0KDQpC"},1],"result":1},
+{"name":"findDoubleCrlfFrom #6","symbol":"findDoubleCrlfFrom","args":[{"$bytes":"QQ0KDQpC"},2],"result":-1},
+{"name":"findDoubleCrlfFrom #7","symbol":"findDoubleCrlfFrom","args":[{"$bytes":"DQoNDQoNCg=="},0],"result":3},
+{"name":"findDoubleCrlfFrom #8","symbol":"findDoubleCrlfFrom","args":[{"$bytes":"DQoNCg0K"},1],"result":2},
+{"name":"findDoubleCrlfFrom #9","symbol":"findDoubleCrlfFrom","args":[{"$bytes":"DQoNCg=="},9],"result":-1},
+{"name":"findDoubleCrlfFrom #10","symbol":"findDoubleCrlfFrom","args":[{"$bytes":"YQ0KDQpiDQoNCg=="},2],"result":6}
+]

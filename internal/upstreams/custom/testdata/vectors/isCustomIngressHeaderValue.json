@@ -1,0 +1,20 @@
+[
+{"name":"[\"\"]","symbol":"isCustomIngressHeaderValue","args":[""],"result":true},
+{"name":"[\"a\"]","symbol":"isCustomIngressHeaderValue","args":["a"],"result":true},
+{"name":"[\"\\t\"]","symbol":"isCustomIngressHeaderValue","args":["\t"],"result":true},
+{"name":"[\" \"]","symbol":"isCustomIngressHeaderValue","args":[" "],"result":true},
+{"name":"[\"~\"]","symbol":"isCustomIngressHeaderValue","args":["~"],"result":true},
+{"name":"[\"\"]","symbol":"isCustomIngressHeaderValue","args":[""],"result":false},
+{"name":"[\"\\u001f\"]","symbol":"isCustomIngressHeaderValue","args":["\u001f"],"result":false},
+{"name":"[\"\\n\"]","symbol":"isCustomIngressHeaderValue","args":["\n"],"result":false},
+{"name":"[\"\\r\"]","symbol":"isCustomIngressHeaderValue","args":["\r"],"result":false},
+{"name":"[\"\\u0000\"]","symbol":"isCustomIngressHeaderValue","args":["\u0000"],"result":false},
+{"name":"[\"\"]","symbol":"isCustomIngressHeaderValue","args":[""],"result":true},
+{"name":"[\"ÿ\"]","symbol":"isCustomIngressHeaderValue","args":["ÿ"],"result":true},
+{"name":"[\"Ā\"]","symbol":"isCustomIngressHeaderValue","args":["Ā"],"result":false},
+{"name":"[\"é\"]","symbol":"isCustomIngressHeaderValue","args":["é"],"result":true},
+{"name":"[\"中\"]","symbol":"isCustomIngressHeaderValue","args":["中"],"result":false},
+{"name":"[\"😀\"]","symbol":"isCustomIngressHeaderValue","args":["😀"],"result":false},
+{"name":"[{\"$utf16\":[55296]}]","symbol":"isCustomIngressHeaderValue","args":[{"$utf16":[55296]}],"result":false},
+{"name":"[\"ok\\r\\nno\"]","symbol":"isCustomIngressHeaderValue","args":["ok\r\nno"],"result":false}
+]

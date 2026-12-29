@@ -1,0 +1,23 @@
+# Build outputs
+/floway
+/parity
+*.test
+*.out
+coverage.*
+
+# Local runtime data
+/data/
+.env
+.env.*
+!.env.example
+*.db
+*.db-shm
+*.db-wal
+
+# Local review notes and machine-specific paths
+/docs/handoff/
+
+# Editor and OS files
+.DS_Store
+.idea/
+.vscode/

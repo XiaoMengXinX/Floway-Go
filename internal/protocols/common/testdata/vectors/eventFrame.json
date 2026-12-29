@@ -1,0 +1,4 @@
+[
+  {"name":"event","symbol":"eventFrame","args":[{"$json":"{\"type\":\"ping\"}"}],"result":{"$json":"{\"type\":\"event\",\"event\":{\"type\":\"ping\"}}"}},
+  {"name":"null","symbol":"eventFrame","args":[null],"result":{"$json":"{\"type\":\"event\",\"event\":null}"}}
+]

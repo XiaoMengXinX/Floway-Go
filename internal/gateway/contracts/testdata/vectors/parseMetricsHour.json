@@ -1,0 +1,20 @@
+[
+{"name":"[\"2026-05-05T20\"]","symbol":"parseMetricsHour","args":["2026-05-05T20"],"result":1778011200000},
+{"name":"[\"1970-01-01T00\"]","symbol":"parseMetricsHour","args":["1970-01-01T00"],"result":0},
+{"name":"[\"2024-02-29T23\"]","symbol":"parseMetricsHour","args":["2024-02-29T23"],"result":1709247600000},
+{"name":"[\"0000-01-01T00\"]","symbol":"parseMetricsHour","args":["0000-01-01T00"],"result":-62167219200000},
+{"name":"[\"0099-01-01T00\"]","symbol":"parseMetricsHour","args":["0099-01-01T00"],"result":-59042995200000},
+{"name":"[\"9999-12-31T23\"]","symbol":"parseMetricsHour","args":["9999-12-31T23"],"result":253402297200000},
+{"name":"[\"2026-02-30T20\"]","symbol":"parseMetricsHour","args":["2026-02-30T20"],"error":{"name":"RangeError","message":"Invalid metrics UTC hour"}},
+{"name":"[\"2026-05-05T24\"]","symbol":"parseMetricsHour","args":["2026-05-05T24"],"error":{"name":"RangeError","message":"Invalid metrics UTC hour"}},
+{"name":"[\"2026-05-05T25\"]","symbol":"parseMetricsHour","args":["2026-05-05T25"],"error":{"name":"RangeError","message":"Invalid metrics UTC hour"}},
+{"name":"[\"2026-05-05T20:30\"]","symbol":"parseMetricsHour","args":["2026-05-05T20:30"],"error":{"name":"RangeError","message":"Metrics timestamps must be UTC hours"}},
+{"name":"[\"2026-05-05T20Z\"]","symbol":"parseMetricsHour","args":["2026-05-05T20Z"],"error":{"name":"RangeError","message":"Metrics timestamps must be UTC hours"}},
+{"name":"[\"2026-00-01T00\"]","symbol":"parseMetricsHour","args":["2026-00-01T00"],"error":{"name":"RangeError","message":"Invalid metrics UTC hour"}},
+{"name":"[\"2025-02-29T00\"]","symbol":"parseMetricsHour","args":["2025-02-29T00"],"error":{"name":"RangeError","message":"Invalid metrics UTC hour"}},
+{"name":"[\"\"]","symbol":"parseMetricsHour","args":[""],"error":{"name":"RangeError","message":"Metrics timestamps must be UTC hours"}},
+{"name":"[\" 2026-05-05T20\"]","symbol":"parseMetricsHour","args":[" 2026-05-05T20"],"error":{"name":"RangeError","message":"Metrics timestamps must be UTC hours"}},
+{"name":"[\"2026-05-05T20\\n\"]","symbol":"parseMetricsHour","args":["2026-05-05T20\n"],"error":{"name":"RangeError","message":"Metrics timestamps must be UTC hours"}},
+{"name":"[\"2026-05-05t20\"]","symbol":"parseMetricsHour","args":["2026-05-05t20"],"error":{"name":"RangeError","message":"Metrics timestamps must be UTC hours"}},
+{"name":"[\"２026-05-05T20\"]","symbol":"parseMetricsHour","args":["２026-05-05T20"],"error":{"name":"RangeError","message":"Metrics timestamps must be UTC hours"}}
+]

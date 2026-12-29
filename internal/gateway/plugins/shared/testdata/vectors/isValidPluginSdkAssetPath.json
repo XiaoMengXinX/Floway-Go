@@ -1,0 +1,11 @@
+[
+{"name":"\"meta.json\"","symbol":"isValidPluginSdkAssetPath","args":["meta.json"],"result":true},
+{"name":"\"tarballs/a.tgz\"","symbol":"isValidPluginSdkAssetPath","args":["tarballs/a.tgz"],"result":true},
+{"name":"\"a%2f\"","symbol":"isValidPluginSdkAssetPath","args":["a%2f"],"result":false},
+{"name":"\"a?b\"","symbol":"isValidPluginSdkAssetPath","args":["a?b"],"result":false},
+{"name":"\"a#b\"","symbol":"isValidPluginSdkAssetPath","args":["a#b"],"result":false},
+{"name":"\"../a\"","symbol":"isValidPluginSdkAssetPath","args":["../a"],"result":false},
+{"name":"\"/a\"","symbol":"isValidPluginSdkAssetPath","args":["/a"],"result":false},
+{"name":"\"\"","symbol":"isValidPluginSdkAssetPath","args":[""],"result":false},
+{"name":"\"a b\"","symbol":"isValidPluginSdkAssetPath","args":["a b"],"result":true}
+]

@@ -1,0 +1,13 @@
+[
+{"name":"http://127.0.0.1:1/x","symbol":"createNodeExternalResourceFetcher","args":["http://127.0.0.1:1/x"],"error":{"name":"Error","code":"ENETUNREACH","message":"External resource target did not resolve exclusively to public IP addresses"}},
+{"name":"http://[::1]:1/","symbol":"createNodeExternalResourceFetcher","args":["http://[::1]:1/"],"error":{"name":"Error","code":"ENETUNREACH","message":"External resource target did not resolve exclusively to public IP addresses"}},
+{"name":"http://localhost:1/","symbol":"createNodeExternalResourceFetcher","args":["http://localhost:1/"],"error":{"name":"TypeError","message":"fetch failed","cause":{"name":"Error","message":"bad port"}}},
+{"name":"http://0x7f.1:1/","symbol":"createNodeExternalResourceFetcher","args":["http://0x7f.1:1/"],"error":{"name":"Error","code":"ENETUNREACH","message":"External resource target did not resolve exclusively to public IP addresses"}},
+{"name":"http://2130706433:1/","symbol":"createNodeExternalResourceFetcher","args":["http://2130706433:1/"],"error":{"name":"Error","code":"ENETUNREACH","message":"External resource target did not resolve exclusively to public IP addresses"}},
+{"name":"http://[::ffff:8.8.8.8]:1/","symbol":"createNodeExternalResourceFetcher","args":["http://[::ffff:8.8.8.8]:1/"],"error":{"name":"Error","code":"ENETUNREACH","message":"External resource target did not resolve exclusively to public IP addresses"}},
+{"name":"https://10.0.0.1/","symbol":"createNodeExternalResourceFetcher","args":["https://10.0.0.1/"],"error":{"name":"Error","code":"ENETUNREACH","message":"External resource target did not resolve exclusively to public IP addresses"}},
+{"name":"ftp://8.8.8.8/","symbol":"createNodeExternalResourceFetcher","args":["ftp://8.8.8.8/"],"error":{"name":"TypeError","message":"fetch failed","cause":{"name":"Error","message":"unknown scheme"}}},
+{"name":"data:text/plain,hi","symbol":"createNodeExternalResourceFetcher","args":["data:text/plain,hi"],"result":{"status":200,"headers":[["content-type","text/plain"]],"body":"hi"}},
+{"name":"file:///etc/hosts","symbol":"createNodeExternalResourceFetcher","args":["file:///etc/hosts"],"error":{"name":"TypeError","message":"fetch failed","cause":{"name":"Error","message":"not implemented... yet..."}}},
+{"name":"already aborted","symbol":"createNodeExternalResourceFetcher","args":["http://8.8.8.8/"],"aborted":"Error(\"stop\")","error":{"name":"Error","message":"stop"}}
+]

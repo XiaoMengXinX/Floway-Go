@@ -1,0 +1,11 @@
+[
+  {"name":"none","symbol":"geminiResponseSchema","args":[{}],"result":{"$undefined":true}},
+  {"name":"google","symbol":"geminiResponseSchema","args":[{"$json":"{\"responseSchema\":{\"type\":\"STRING\"}}"}],"result":{"$json":"{\"type\":\"string\"}"}},
+  {"name":"json","symbol":"geminiResponseSchema","args":[{"$json":"{\"responseJsonSchema\":{\"type\":\"string\"}}"}],"result":{"$json":"{\"type\":\"string\"}"}},
+  {"name":"true","symbol":"geminiResponseSchema","args":[{"$json":"{\"responseJsonSchema\":true}"}],"result":{}},
+  {"name":"false","symbol":"geminiResponseSchema","args":[{"$json":"{\"responseJsonSchema\":false}"}],"result":{"$json":"{\"not\":{}}"}},
+  {"name":"number","symbol":"geminiResponseSchema","args":[{"$json":"{\"responseJsonSchema\":1}"}],"error":{"name":"TranslateInputException","message":"The target protocol requires an object JSON Schema."}},
+  {"name":"null json","symbol":"geminiResponseSchema","args":[{"$json":"{\"responseJsonSchema\":null}"}],"error":{"name":"TranslateInputException","message":"The target protocol requires an object JSON Schema."}},
+  {"name":"null google","symbol":"geminiResponseSchema","args":[{"$json":"{\"responseSchema\":null}"}],"result":{"$undefined":true}},
+  {"name":"both","symbol":"geminiResponseSchema","args":[{"$json":"{\"responseSchema\":{},\"responseJsonSchema\":{}}"}],"error":{"name":"TranslateInputException","message":"Gemini responseSchema and responseJsonSchema are mutually exclusive."}}
+]

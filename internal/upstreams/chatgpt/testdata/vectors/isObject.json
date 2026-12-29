@@ -1,0 +1,14 @@
+[
+{"name":"[{\"$undefined\":true}]","symbol":"isObject","args":[{"$undefined":true}],"result":false},
+{"name":"[null]","symbol":"isObject","args":[null],"result":false},
+{"name":"[true]","symbol":"isObject","args":[true],"result":false},
+{"name":"[0]","symbol":"isObject","args":[0],"result":false},
+{"name":"[1.5]","symbol":"isObject","args":[1.5],"result":false},
+{"name":"[{\"$number\":\"NaN\"}]","symbol":"isObject","args":[{"$number":"NaN"}],"result":false},
+{"name":"[\"\"]","symbol":"isObject","args":[""],"result":false},
+{"name":"[\"x\"]","symbol":"isObject","args":["x"],"result":false},
+{"name":"[[]]","symbol":"isObject","args":[[]],"result":false},
+{"name":"[{}]","symbol":"isObject","args":[{}],"result":true},
+{"name":"[[1]]","symbol":"isObject","args":[[1]],"result":false},
+{"name":"[{\"a\":1}]","symbol":"isObject","args":[{"a":1}],"result":true}
+]

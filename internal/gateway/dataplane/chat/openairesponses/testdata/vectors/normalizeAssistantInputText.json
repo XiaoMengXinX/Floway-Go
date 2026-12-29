@@ -1,0 +1,6 @@
+[
+{"name":"[[]]","symbol":"normalizeAssistantInputText","args":[[]],"result":"unchanged"},
+{"name":"[[{\"type\":\"message\",\"role\":\"assistant\",\"content\":\"x\"}]]","symbol":"normalizeAssistantInputText","args":[[{"type":"message","role":"assistant","content":"x"}]],"result":"unchanged"},
+{"name":"[[{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"input_text\",\"text\":\"a\",\"x\":1}]},{\"type...","symbol":"normalizeAssistantInputText","args":[[{"type":"message","role":"assistant","content":[{"type":"input_text","text":"a","x":1}]},{"type":"message","role":"user","content":[{"type":"input_text","text":"b"}]}]],"result":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"a","x":1}]},{"type":"message","role":"user","content":[{"type":"input_text","text":"b"}]}]},
+{"name":"[[{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"a\"}]}]]","symbol":"normalizeAssistantInputText","args":[[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"a"}]}]],"result":"unchanged"}
+]

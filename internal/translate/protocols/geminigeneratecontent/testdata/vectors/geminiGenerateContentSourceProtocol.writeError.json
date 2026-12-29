@@ -1,0 +1,4 @@
+[
+  {"name":"status kept","symbol":"geminiGenerateContentSourceProtocol.writeError","args":[{"$json":"{\"message\":\"m\",\"type\":\"rate_limit_error\"}"},503],"result":{"$json":"{\"status\":503,\"body\":{\"error\":{\"code\":503,\"status\":\"UNAVAILABLE\",\"message\":\"m\",\"details\":[{\"@type\":\"type.googleapis.com/google.protobuf.Struct\",\"value\":{\"type\":\"rate_limit_error\"}}]}}}"}},
+  {"name":"context becomes 400","symbol":"geminiGenerateContentSourceProtocol.writeError","args":[{"$json":"{\"message\":\"maximum context length is 5\"}"},500],"result":{"$json":"{\"status\":400,\"body\":{\"error\":{\"code\":400,\"status\":\"INVALID_ARGUMENT\",\"message\":\"maximum context length is 5\"}}}"}}
+]

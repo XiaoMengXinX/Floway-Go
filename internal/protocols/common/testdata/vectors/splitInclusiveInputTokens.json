@@ -1,0 +1,19 @@
+[
+  {"name":"splits reads and writes","symbol":"splitInclusiveInputTokens","args":[100,30,25],"result":{"$json":"{\"input\":45,\"cacheRead\":30,\"cacheWrite\":25}"}},
+  {"name":"absent caches","symbol":"splitInclusiveInputTokens","args":[100,{"$undefined":true},{"$undefined":true}],"result":{"$json":"{\"input\":100,\"cacheRead\":0,\"cacheWrite\":0}"}},
+  {"name":"only read","symbol":"splitInclusiveInputTokens","args":[10,4,{"$undefined":true}],"result":{"$json":"{\"input\":6,\"cacheRead\":4,\"cacheWrite\":0}"}},
+  {"name":"only write","symbol":"splitInclusiveInputTokens","args":[10,{"$undefined":true},4],"result":{"$json":"{\"input\":6,\"cacheRead\":0,\"cacheWrite\":4}"}},
+  {"name":"exact","symbol":"splitInclusiveInputTokens","args":[10,4,6],"result":{"$json":"{\"input\":0,\"cacheRead\":4,\"cacheWrite\":6}"}},
+  {"name":"zero","symbol":"splitInclusiveInputTokens","args":[0,0,0],"result":{"$json":"{\"input\":0,\"cacheRead\":0,\"cacheWrite\":0}"}},
+  {"name":"max safe","symbol":"splitInclusiveInputTokens","args":[9007199254740991,1,0],"result":{"$json":"{\"input\":9007199254740990,\"cacheRead\":1,\"cacheWrite\":0}"}},
+  {"name":"excess","symbol":"splitInclusiveInputTokens","args":[10,6,5],"error":{"name":"RangeError","message":"cache token counts exceed inclusive input tokens: 10 - 6 - 5"}},
+  {"name":"excess with absent write","symbol":"splitInclusiveInputTokens","args":[1,2,{"$undefined":true}],"error":{"name":"RangeError","message":"cache token counts exceed inclusive input tokens: 1 - 2 - 0"}},
+  {"name":"negative input","symbol":"splitInclusiveInputTokens","args":[-1,{"$undefined":true},{"$undefined":true}],"error":{"name":"RangeError","message":"input tokens must be a non-negative safe integer: -1"}},
+  {"name":"fraction read","symbol":"splitInclusiveInputTokens","args":[10,1.5,{"$undefined":true}],"error":{"name":"RangeError","message":"cache-read tokens must be a non-negative safe integer: 1.5"}},
+  {"name":"unsafe write","symbol":"splitInclusiveInputTokens","args":[10,0,9007199254740992],"error":{"name":"RangeError","message":"cache-write tokens must be a non-negative safe integer: 9007199254740992"}},
+  {"name":"nan input","symbol":"splitInclusiveInputTokens","args":[{"$number":"NaN"},{"$undefined":true},{"$undefined":true}],"error":{"name":"RangeError","message":"input tokens must be a non-negative safe integer: NaN"}},
+  {"name":"infinite read","symbol":"splitInclusiveInputTokens","args":[10,{"$number":"Infinity"},{"$undefined":true}],"error":{"name":"RangeError","message":"cache-read tokens must be a non-negative safe integer: Infinity"}},
+  {"name":"large exponent text","symbol":"splitInclusiveInputTokens","args":[1e+21,{"$undefined":true},{"$undefined":true}],"error":{"name":"RangeError","message":"input tokens must be a non-negative safe integer: 1e+21"}},
+  {"name":"first offender in declared order wins","symbol":"splitInclusiveInputTokens","args":[5,-2,-3],"error":{"name":"RangeError","message":"cache-read tokens must be a non-negative safe integer: -2"}},
+  {"name":"null read is rejected","symbol":"splitInclusiveInputTokens","args":[5,null,{"$undefined":true}],"error":{"name":"RangeError","message":"cache-read tokens must be a non-negative safe integer: null"}}
+]

@@ -1,0 +1,8 @@
+[
+  {"name":"message only","symbol":"openaiChatCompletionsErrorFromIR","args":[{"message":"m"}],"result":{"message":"m"}},
+  {"name":"full","symbol":"openaiChatCompletionsErrorFromIR","args":[{"message":"m","type":"t","code":"c","param":"p","status":"S","provider_specific_fields":{"a":1,"status":"T"}}],"result":{"message":"m","type":"t","code":"c","param":"p","provider_specific_fields":{"a":1,"status":"T","status_1":"S"}}},
+  {"name":"nulls","symbol":"openaiChatCompletionsErrorFromIR","args":[{"message":"m","type":"t","code":null,"param":null}],"result":{"message":"m","type":"t","code":null,"param":null}},
+  {"name":"represented value repeated in details","symbol":"openaiChatCompletionsErrorFromIR","args":[{"message":"m","type":"t","provider_specific_fields":{"type":"t","message":"other"}}],"result":{"message":"m","type":"t","provider_specific_fields":{"message":"other"}}},
+  {"name":"raw number kept","symbol":"openaiChatCompletionsErrorFromIR","args":[{"message":"m","limit":{"$rawNumber":"1.0"}}],"result":{"message":"m","provider_specific_fields":{"limit":{"$rawNumber":"1.0"}}}},
+  {"name":"empty provider fields","symbol":"openaiChatCompletionsErrorFromIR","args":[{"message":"m","provider_specific_fields":{}}],"result":{"message":"m","provider_specific_fields":{}}}
+]

@@ -1,0 +1,3 @@
+[
+{"name":"cache counters start at zero","from":"0002_add_account_type.sql","to":"0003_add_cache_tokens.sql","seed":[{"insert":"usage","rows":[{"key_id":"k","model":"m","hour":"2026-01-01T00","requests":1,"input_tokens":2,"output_tokens":3}]}],"tables":{"usage":[{"key_id":"k","model":"m","hour":"2026-01-01T00","requests":1,"input_tokens":2,"output_tokens":3,"cache_read_tokens":0,"cache_creation_tokens":0}]}}
+]

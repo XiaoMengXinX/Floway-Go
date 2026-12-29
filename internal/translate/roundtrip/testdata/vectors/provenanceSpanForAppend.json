@@ -1,0 +1,8 @@
+[
+  {"name":"[\"prefix tracked\",\"tracked\",[3]]","symbol":"provenanceSpanForAppend","args":["prefix tracked","tracked",{"$json":"[3]"}],"result":{"$json":"{\"start\":7,\"endExclusive\":14,\"textFragmentIds\":[3]}"}},
+  {"name":"[\"a b\",\" b\"]","symbol":"provenanceSpanForAppend","args":["a b"," b"],"result":{"$json":"{\"start\":1,\"endExclusive\":3}"}},
+  {"name":"[\"complete\",\"other\"]","symbol":"provenanceSpanForAppend","args":["complete","other"],"error":{"name":"Error","message":"Provenance append does not match accumulated text"}},
+  {"name":"[\"a\",\"ba\"]","symbol":"provenanceSpanForAppend","args":["a","ba"],"error":{"name":"Error","message":"Provenance append does not match accumulated text"}},
+  {"name":"[\"x\",\"\"]","symbol":"provenanceSpanForAppend","args":["x",""],"result":{"$json":"{\"start\":1,\"endExclusive\":1}"}},
+  {"name":"[\"x\",\"x\",[]]","symbol":"provenanceSpanForAppend","args":["x","x",{"$json":"[]"}],"result":{"$json":"{\"start\":0,\"endExclusive\":1,\"textFragmentIds\":[]}"}}
+]

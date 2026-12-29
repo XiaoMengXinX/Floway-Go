@@ -1,0 +1,14 @@
+[
+  {"name":"none","symbol":"geminiFunctionParameters","args":[{"$json":"{\"name\":\"f\"}"}],"result":{"$undefined":true}},
+  {"name":"google schema","symbol":"geminiFunctionParameters","args":[{"$json":"{\"name\":\"f\",\"parameters\":{\"type\":\"OBJECT\"}}"}],"result":{"$json":"{\"type\":\"object\"}"}},
+  {"name":"json schema","symbol":"geminiFunctionParameters","args":[{"$json":"{\"name\":\"f\",\"parametersJsonSchema\":{\"type\":\"object\",\"$x\":1}}"}],"result":{"$json":"{\"type\":\"object\",\"$x\":1}"}},
+  {"name":"true","symbol":"geminiFunctionParameters","args":[{"$json":"{\"name\":\"f\",\"parametersJsonSchema\":true}"}],"result":{}},
+  {"name":"false","symbol":"geminiFunctionParameters","args":[{"$json":"{\"name\":\"f\",\"parametersJsonSchema\":false}"}],"result":{"$json":"{\"not\":{}}"}},
+  {"name":"null json schema","symbol":"geminiFunctionParameters","args":[{"$json":"{\"name\":\"f\",\"parametersJsonSchema\":null}"}],"error":{"name":"TranslateInputException","message":"The target protocol requires an object JSON Schema."}},
+  {"name":"array json schema","symbol":"geminiFunctionParameters","args":[{"$json":"{\"name\":\"f\",\"parametersJsonSchema\":[]}"}],"error":{"name":"TranslateInputException","message":"The target protocol requires an object JSON Schema."}},
+  {"name":"string json schema","symbol":"geminiFunctionParameters","args":[{"$json":"{\"name\":\"f\",\"parametersJsonSchema\":\"x\"}"}],"error":{"name":"TranslateInputException","message":"The target protocol requires an object JSON Schema."}},
+  {"name":"null parameters","symbol":"geminiFunctionParameters","args":[{"$json":"{\"name\":\"f\",\"parameters\":null}"}],"result":{"$undefined":true}},
+  {"name":"null parameters with json schema","symbol":"geminiFunctionParameters","args":[{"$json":"{\"name\":\"f\",\"parameters\":null,\"parametersJsonSchema\":{}}"}],"result":{}},
+  {"name":"both","symbol":"geminiFunctionParameters","args":[{"$json":"{\"name\":\"f\",\"parameters\":{\"type\":\"OBJECT\"},\"parametersJsonSchema\":{}}"}],"error":{"name":"TranslateInputException","message":"Gemini parameters and parametersJsonSchema are mutually exclusive."}},
+  {"name":"both with null json schema","symbol":"geminiFunctionParameters","args":[{"$json":"{\"name\":\"f\",\"parameters\":{},\"parametersJsonSchema\":null}"}],"error":{"name":"TranslateInputException","message":"Gemini parameters and parametersJsonSchema are mutually exclusive."}}
+]

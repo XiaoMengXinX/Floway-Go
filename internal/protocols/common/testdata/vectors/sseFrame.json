@@ -1,0 +1,6 @@
+[
+  {"name":"data","symbol":"sseFrame","args":["x"],"result":{"$json":"{\"type\":\"sse\",\"data\":\"x\"}"}},
+  {"name":"event","symbol":"sseFrame","args":["x","message"],"result":{"$json":"{\"type\":\"sse\",\"event\":\"message\",\"data\":\"x\"}"}},
+  {"name":"undefined event omitted","symbol":"sseFrame","args":["x",{"$undefined":true}],"result":{"$json":"{\"type\":\"sse\",\"data\":\"x\"}"}},
+  {"name":"empty event kept","symbol":"sseFrame","args":["x",""],"result":{"$json":"{\"type\":\"sse\",\"event\":\"\",\"data\":\"x\"}"}}
+]

@@ -1,0 +1,8 @@
+[
+{"name":"[[[\"x-codex-turn-metadata\",\"{\\\"a\\\":1}\"]],{}]","symbol":"callerTurnMetadata","args":[[["x-codex-turn-metadata","{\"a\":1}"]],{}],"result":{"a":1}},
+{"name":"[[[\"x-codex-turn-metadata\",\"{\\\"a\\\":1}\"]],{\"x-codex-turn-metadata\":\"{\\\"b\\\":2}\"}]","symbol":"callerTurnMetadata","args":[[["x-codex-turn-metadata","{\"a\":1}"]],{"x-codex-turn-metadata":"{\"b\":2}"}],"result":{"b":2}},
+{"name":"[[[\"x-codex-turn-metadata\",\"{\\\"a\\\":1}\"]],{\"x-codex-turn-metadata\":\"bad\"}]","symbol":"callerTurnMetadata","args":[[["x-codex-turn-metadata","{\"a\":1}"]],{"x-codex-turn-metadata":"bad"}],"result":{"a":1}},
+{"name":"[[[\"x-codex-turn-metadata\",\"[1]\"]],{}]","symbol":"callerTurnMetadata","args":[[["x-codex-turn-metadata","[1]"]],{}],"result":null},
+{"name":"[[],{}]","symbol":"callerTurnMetadata","args":[[],{}],"result":null},
+{"name":"[[[\"x-codex-turn-metadata\",\"{\\\"n\\\":1.0}\"]],{}]","symbol":"callerTurnMetadata","args":[[["x-codex-turn-metadata","{\"n\":1.0}"]],{}],"result":{"n":{"$rawNumber":"1.0"}}}
+]

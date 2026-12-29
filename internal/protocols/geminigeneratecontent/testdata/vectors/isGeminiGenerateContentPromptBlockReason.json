@@ -1,0 +1,9 @@
+[
+  {"name":"SAFETY","symbol":"isGeminiGenerateContentPromptBlockReason","args":["SAFETY"],"result":true},
+  {"name":"unspecified","symbol":"isGeminiGenerateContentPromptBlockReason","args":["BLOCK_REASON_UNSPECIFIED"],"result":false},
+  {"name":"sdk unspecified","symbol":"isGeminiGenerateContentPromptBlockReason","args":["BLOCKED_REASON_UNSPECIFIED"],"result":false},
+  {"name":"empty","symbol":"isGeminiGenerateContentPromptBlockReason","args":[""],"result":false},
+  {"name":"null","symbol":"isGeminiGenerateContentPromptBlockReason","args":[null],"result":false},
+  {"name":"undefined","symbol":"isGeminiGenerateContentPromptBlockReason","args":[{"$undefined":true}],"result":false},
+  {"name":"number","symbol":"isGeminiGenerateContentPromptBlockReason","args":[1],"result":false}
+]

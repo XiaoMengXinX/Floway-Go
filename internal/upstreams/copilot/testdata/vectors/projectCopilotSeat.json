@@ -1,0 +1,7 @@
+[
+{"name":"[{}]","symbol":"projectCopilotSeat","args":[{}],"result":null},
+{"name":"[{\"copilot_plan\":\"business\"}]","symbol":"projectCopilotSeat","args":[{"copilot_plan":"business"}],"result":{"observed_at":"2026-08-01T19:42:34.000Z","plan":"business","sku":null}},
+{"name":"[{\"access_type_sku\":\"free_limited_copilot\",\"copilot_plan\":\"\"}]","symbol":"projectCopilotSeat","args":[{"access_type_sku":"free_limited_copilot","copilot_plan":""}],"result":{"observed_at":"2026-08-01T19:42:34.000Z","plan":null,"sku":"free_limited_copilot"}},
+{"name":"[{\"access_type_sku\":\"\",\"copilot_plan\":\"\"}]","symbol":"projectCopilotSeat","args":[{"access_type_sku":"","copilot_plan":""}],"result":null},
+{"name":"[{\"access_type_sku\":1,\"copilot_plan\":\"x\"}]","symbol":"projectCopilotSeat","args":[{"access_type_sku":1,"copilot_plan":"x"}],"result":{"observed_at":"2026-08-01T19:42:34.000Z","plan":"x","sku":null}}
+]

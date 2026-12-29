@@ -1,0 +1,7 @@
+[
+  {"name":"undefined","symbol":"documentImage","args":[{"$json":"{\"type\":\"image\",\"image\":{\"source_kind\":\"file\",\"file_id\":\"f\"}}"}],"result":{"$json":"{\"source_kind\":\"file\",\"file_id\":\"f\"}"}},
+  {"name":"null","symbol":"documentImage","args":[{"$json":"{\"type\":\"image\",\"image\":{\"source_kind\":\"file\",\"file_id\":\"f\"},\"transformations\":null}"}],"result":{"$json":"{\"source_kind\":\"file\",\"file_id\":\"f\"}"}},
+  {"name":"{}","symbol":"documentImage","args":[{"$json":"{\"type\":\"image\",\"image\":{\"source_kind\":\"file\",\"file_id\":\"f\"},\"transformations\":{}}"}],"result":{"$json":"{\"source_kind\":\"file\",\"file_id\":\"f\"}"}},
+  {"name":"{\"oversized_image\":\"error\"}","symbol":"documentImage","args":[{"$json":"{\"type\":\"image\",\"image\":{\"source_kind\":\"file\",\"file_id\":\"f\"},\"transformations\":{\"oversized_image\":\"error\"}}"}],"error":{"name":"TranslateInputException","message":"Cannot translate document image transformations to this protocol."}},
+  {"name":"{\"oversized_image\":null}","symbol":"documentImage","args":[{"$json":"{\"type\":\"image\",\"image\":{\"source_kind\":\"file\",\"file_id\":\"f\"},\"transformations\":{\"oversized_image\":null}}"}],"error":{"name":"TranslateInputException","message":"Cannot translate document image transformations to this protocol."}}
+]

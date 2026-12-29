@@ -1,0 +1,6 @@
+[
+{"name":"[{\"id\":\"b\",\"name\":\"Same\"},{\"id\":\"a\",\"name\":\"Same\"}]","symbol":"compareApiKeysByName","args":[{"id":"b","name":"Same"},{"id":"a","name":"Same"}],"result":1},
+{"name":"[{\"id\":\"a\",\"name\":\"Same\"},{\"id\":\"a\",\"name\":\"Same\"}]","symbol":"compareApiKeysByName","args":[{"id":"a","name":"Same"},{"id":"a","name":"Same"}],"result":0},
+{"name":"[{\"id\":\"a\",\"name\":\"b\"},{\"id\":\"b\",\"name\":\"a\"}]","symbol":"compareApiKeysByName","args":[{"id":"a","name":"b"},{"id":"b","name":"a"}],"result":1},
+{"name":"[{\"id\":\"z\",\"name\":\"é\"},{\"id\":\"a\",\"name\":\"é\"}]","symbol":"compareApiKeysByName","args":[{"id":"z","name":"é"},{"id":"a","name":"é"}],"result":-1}
+]

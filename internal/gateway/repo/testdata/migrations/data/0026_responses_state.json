@@ -1,0 +1,3 @@
+[
+{"name":"content hash column","from":"0025_responses_item_metadata.sql","to":"0026_responses_state.sql","seed":[{"insert":"responses_items","rows":[{"id":"a","api_key_id":"k","upstream_id":"u","upstream_item_id":"x","item_type":"message","payload_json":"{}","encrypted_content_hash":null,"created_at":5,"refreshed_at":7}]}],"tables":{"responses_items":[{"id":"a","api_key_id":"k","upstream_id":"u","upstream_item_id":"x","item_type":"message","payload_json":"{}","encrypted_content_hash":null,"created_at":5,"origin":"upstream","refreshed_at":7,"content_hash":null}]}}
+]

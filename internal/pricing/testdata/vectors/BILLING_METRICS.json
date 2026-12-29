@@ -1,0 +1,3 @@
+[
+{"name":"value","symbol":"BILLING_METRICS","args":[],"result":["input_tokens","input_cache_read_tokens","input_cache_write_tokens","input_cache_write_1h_tokens","input_image_tokens","input_audio_tokens","input_audio_seconds","output_tokens","output_image_tokens","rerank_searches"]}
+]

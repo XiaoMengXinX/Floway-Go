@@ -1,0 +1,22 @@
+[
+  {"name":"completed","symbol":"isOpenAIResponsesErrorEvent","args":[{"type":"response.completed","response":{"id":"resp_1","object":"response","model":"m","status":"completed","output":[],"error":null,"incomplete_details":null,"usage":{"input_tokens":1,"output_tokens":{"$rawNumber":"2.0"}}}}],"result":false},
+  {"name":"incomplete","symbol":"isOpenAIResponsesErrorEvent","args":[{"type":"response.incomplete"}],"result":false},
+  {"name":"failed","symbol":"isOpenAIResponsesErrorEvent","args":[{"type":"response.failed"}],"result":false},
+  {"name":"queued","symbol":"isOpenAIResponsesErrorEvent","args":[{"type":"response.queued","response":{"id":"resp_1","object":"response","model":"m","status":"completed","output":[],"error":null,"incomplete_details":null,"usage":{"input_tokens":1,"output_tokens":{"$rawNumber":"2.0"}}}}],"result":false},
+  {"name":"created","symbol":"isOpenAIResponsesErrorEvent","args":[{"type":"response.created","response":{"id":"resp_1","object":"response","model":"m","status":"completed","output":[],"error":null,"incomplete_details":null,"usage":{"input_tokens":1,"output_tokens":{"$rawNumber":"2.0"}}}}],"result":false},
+  {"name":"error flat","symbol":"isOpenAIResponsesErrorEvent","args":[{"type":"error","message":"m"}],"result":true},
+  {"name":"error nested","symbol":"isOpenAIResponsesErrorEvent","args":[{"type":"error","error":{"message":"m"}}],"result":true},
+  {"name":"error without message","symbol":"isOpenAIResponsesErrorEvent","args":[{"type":"error"}],"result":false},
+  {"name":"error null nested","symbol":"isOpenAIResponsesErrorEvent","args":[{"type":"error","error":null}],"result":false},
+  {"name":"error numeric message with nested","symbol":"isOpenAIResponsesErrorEvent","args":[{"type":"error","message":1,"error":{"message":"m"}}],"result":true},
+  {"name":"error empty message","symbol":"isOpenAIResponsesErrorEvent","args":[{"type":"error","message":""}],"result":true},
+  {"name":"delta","symbol":"isOpenAIResponsesErrorEvent","args":[{"type":"response.output_text.delta","delta":"x"}],"result":false},
+  {"name":"empty type","symbol":"isOpenAIResponsesErrorEvent","args":[{"type":""}],"result":false},
+  {"name":"numeric type","symbol":"isOpenAIResponsesErrorEvent","args":[{"type":1}],"result":false},
+  {"name":"empty","symbol":"isOpenAIResponsesErrorEvent","args":[{}],"result":false},
+  {"name":"response null","symbol":"isOpenAIResponsesErrorEvent","args":[{"type":"x","response":null}],"result":false},
+  {"name":"null","symbol":"isOpenAIResponsesErrorEvent","args":[null],"result":false},
+  {"name":"array","symbol":"isOpenAIResponsesErrorEvent","args":[[]],"result":false},
+  {"name":"string","symbol":"isOpenAIResponsesErrorEvent","args":["x"],"result":false},
+  {"name":"undefined","symbol":"isOpenAIResponsesErrorEvent","args":[{"$undefined":true}],"result":false}
+]

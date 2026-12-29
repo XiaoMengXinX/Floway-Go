@@ -1,0 +1,6 @@
+[
+{"name":"null","symbol":"parseChatGPTRateLimitResetOutcome","args":[null],"error":{"name":"TypeError","message":"ChatGPT reset-credit consume response must be an object"}},
+{"name":"{}","symbol":"parseChatGPTRateLimitResetOutcome","args":[{}],"error":{"name":"TypeError","message":"ChatGPT reset-credit consume response.code must be a non-empty string"}},
+{"name":"{\"code\":\" \"}","symbol":"parseChatGPTRateLimitResetOutcome","args":[{"code":" "}],"error":{"name":"TypeError","message":"ChatGPT reset-credit consume response.code must be a non-empty string"}},
+{"name":"{\"code\":\"reset\",\"z\":1}","symbol":"parseChatGPTRateLimitResetOutcome","args":[{"code":"reset","z":1}],"result":{"code":"reset"}}
+]

@@ -1,0 +1,8 @@
+[
+{"name":"getDumpStore uninitialized","symbol":"getDumpStore","args":[],"error":{"name":"Error","message":"DumpStore not initialized — call initDumpStore() first"}},
+{"name":"getDumpBroker uninitialized","symbol":"getDumpBroker","args":[],"error":{"name":"Error","message":"DumpBroker not initialized — call initDumpBroker() first"}},
+{"name":"constant","symbol":"DUMP_DISABLED_REASON","args":[],"result":"dump retention disabled"},
+{"name":"notify, failure=null","symbol":"notifyDisabledBestEffort","args":["k1","deleteKey"],"broker":null,"result":{"$undefined":true},"calls":[["k1","dump retention disabled"]],"logs":[]},
+{"name":"notify, failure=broker down","symbol":"notifyDisabledBestEffort","args":["k1","deleteKey"],"broker":"broker down","result":{"$undefined":true},"calls":[["k1","dump retention disabled"]],"logs":[["[dump] closeChannel failed during deleteKey","k1",{"$error":{"name":"Error","message":"broker down"}}]]},
+{"name":"notify, failure=uninitialized","symbol":"notifyDisabledBestEffort","args":["k1","deleteKey"],"broker":"uninitialized","result":{"$undefined":true},"calls":[],"logs":[["[dump] closeChannel failed during deleteKey","k1",{"$error":{"name":"Error","message":"DumpBroker not initialized — call initDumpBroker() first"}}]]}
+]

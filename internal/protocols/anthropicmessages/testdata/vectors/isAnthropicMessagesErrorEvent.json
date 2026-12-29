@@ -1,0 +1,16 @@
+[
+  {"name":"full","symbol":"isAnthropicMessagesErrorEvent","args":[{"$json":"{\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"overloaded\",\"details\":{\"a\":1}},\"request_id\":\"req_1\"}"}],"result":true},
+  {"name":"empty strings","symbol":"isAnthropicMessagesErrorEvent","args":[{"$json":"{\"type\":\"error\",\"error\":{\"type\":\"\",\"message\":\"\"}}"}],"result":true},
+  {"name":"openai shape","symbol":"isAnthropicMessagesErrorEvent","args":[{"$json":"{\"error\":{\"type\":\"x\",\"message\":\"y\"}}"}],"result":false},
+  {"name":"wrong type","symbol":"isAnthropicMessagesErrorEvent","args":[{"$json":"{\"type\":\"message\",\"error\":{\"type\":\"x\",\"message\":\"y\"}}"}],"result":false},
+  {"name":"no error type","symbol":"isAnthropicMessagesErrorEvent","args":[{"$json":"{\"type\":\"error\",\"error\":{\"message\":\"y\"}}"}],"result":false},
+  {"name":"no message","symbol":"isAnthropicMessagesErrorEvent","args":[{"$json":"{\"type\":\"error\",\"error\":{\"type\":\"api_error\"}}"}],"result":false},
+  {"name":"null error","symbol":"isAnthropicMessagesErrorEvent","args":[{"$json":"{\"type\":\"error\",\"error\":null}"}],"result":false},
+  {"name":"array error","symbol":"isAnthropicMessagesErrorEvent","args":[{"$json":"{\"type\":\"error\",\"error\":[]}"}],"result":false},
+  {"name":"string error","symbol":"isAnthropicMessagesErrorEvent","args":[{"$json":"{\"type\":\"error\",\"error\":\"x\"}"}],"result":false},
+  {"name":"array","symbol":"isAnthropicMessagesErrorEvent","args":[{"$json":"[{\"type\":\"error\",\"error\":{\"type\":\"x\",\"message\":\"y\"}}]"}],"result":false},
+  {"name":"null","symbol":"isAnthropicMessagesErrorEvent","args":[null],"result":false},
+  {"name":"string","symbol":"isAnthropicMessagesErrorEvent","args":["error"],"result":false},
+  {"name":"undefined","symbol":"isAnthropicMessagesErrorEvent","args":[{"$undefined":true}],"result":false},
+  {"name":"stop","symbol":"isAnthropicMessagesErrorEvent","args":[{"$json":"{\"type\":\"message_stop\"}"}],"result":false}
+]

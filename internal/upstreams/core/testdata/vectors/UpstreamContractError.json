@@ -1,0 +1,4 @@
+[
+{"name":"[\"m\",{\"status\":200,\"contentType\":null,\"bodySnippet\":\"s\"}]","symbol":"UpstreamContractError","args":["m",{"status":200,"contentType":null,"bodySnippet":"s"}],"result":{"$error":{"name":"UpstreamContractError","message":"m","status":200,"contentType":null,"bodySnippet":"s","headers":{"$undefined":true}}}},
+{"name":"[\"m\",{\"status\":200,\"contentType\":\"a/b\",\"bodySnippet\":\"\",\"headers\":[[\"a\",\"b\"]],\"cause\":\"c\"}]","symbol":"UpstreamContractError","args":["m",{"status":200,"contentType":"a/b","bodySnippet":"","headers":[["a","b"]],"cause":"c"}],"result":{"$error":{"name":"UpstreamContractError","message":"m","status":200,"contentType":"a/b","bodySnippet":"","headers":[["a","b"]],"cause":{"thrown":"c"}}}}
+]

@@ -1,0 +1,7 @@
+[
+  {"name":"undefined","symbol":"isJsonOmittedValue","args":[{"$undefined":true}],"result":true},
+  {"name":"null","symbol":"isJsonOmittedValue","args":[null],"result":false},
+  {"name":"zero","symbol":"isJsonOmittedValue","args":[0],"result":false},
+  {"name":"object","symbol":"isJsonOmittedValue","args":[{}],"result":false},
+  {"name":"empty string","symbol":"isJsonOmittedValue","args":[""],"result":false}
+]

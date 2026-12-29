@@ -1,0 +1,7 @@
+[
+{"name":"a 1","symbol":"loadServerModule","args":["a",1],"result":{"value":1,"source":"export default () => ({setup(){}, value:1})"}},
+{"name":"a 2","symbol":"loadServerModule","args":["a",2],"result":{"value":1,"source":"export default () => ({setup(){}, value:1})"}},
+{"name":"b 2","symbol":"loadServerModule","args":["b",2],"result":{"value":2,"source":"export default () => ({setup(){}, value:2})"}},
+{"name":"a null","symbol":"evictServerModule","args":["a",null],"result":{"$undefined":true}},
+{"name":"a 3","symbol":"loadServerModule","args":["a",3],"result":{"value":1,"source":"export default () => ({setup(){}, value:3})"}}
+]

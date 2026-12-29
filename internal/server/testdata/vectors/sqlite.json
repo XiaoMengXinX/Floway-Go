@@ -1,0 +1,16 @@
+[
+{"name":"foreign keys","symbol":"first","args":["PRAGMA foreign_keys"],"result":{"foreign_keys":1}},
+{"name":"script","symbol":"exec","args":["CREATE TABLE t(k INTEGER PRIMARY KEY,v); CREATE INDEX idx ON t(v)"],"result":{"$undefined":true}},
+{"name":"empty","symbol":"first","args":["SELECT k,v,typeof(v) AS kind FROM t ORDER BY k"],"result":null},
+{"name":"empty batch","symbol":"batch","args":[[]],"result":[]},
+{"name":"independent binds","symbol":"batch","args":[[["INSERT INTO t VALUES(?,?)",1,"one"],["INSERT INTO t VALUES(?,?)",2,2.5]]],"result":[{"results":[],"success":true,"meta":{"changes":1}},{"results":[],"success":true,"meta":{"changes":1}}]},
+{"name":"first ordered","symbol":"first","args":["SELECT k,v,typeof(v) AS kind FROM t ORDER BY k"],"result":{"k":1,"v":"one","kind":"text"}},
+{"name":"rollback","symbol":"batch","args":[[["INSERT INTO t VALUES(?,?)",3,"three"],["INSERT INTO t VALUES(?,?)",1,"one"]]],"error":{"name":"Error","code":"ERR_SQLITE_ERROR","message":"UNIQUE constraint failed: t.k"}},
+{"name":"foreign adapter","symbol":"batch","args":[[["INSERT INTO t VALUES(?,?)",4,"four"],null]],"error":{"name":"Error","message":"NodeSqliteDatabase.batch received a statement from a different database adapter"}},
+{"name":"after rollback","symbol":"all","args":["SELECT k,v,typeof(v) AS kind FROM t ORDER BY k"],"result":{"results":[{"k":1,"v":"one","kind":"text"},{"k":2,"v":2.5,"kind":"real"}],"success":true,"meta":{}}},
+{"name":"concurrent","symbol":"batch","args":[[["INSERT INTO t VALUES(?,?)",3,null]],[["INSERT INTO t VALUES(?,?)",4,{"$bytes":"AP8="}]]],"result":[[{"results":[],"success":true,"meta":{"changes":1}}],[{"results":[],"success":true,"meta":{"changes":1}}]]},
+{"name":"number binds real","symbol":"run","args":["INSERT INTO t VALUES(?,?)",5,1],"result":{"results":[],"success":true,"meta":{"changes":1}}},
+{"name":"zero changes","symbol":"run","args":["DELETE FROM t WHERE k<0"],"result":{"results":[],"success":true,"meta":{"changes":0}}},
+{"name":"final","symbol":"all","args":["SELECT k,v,typeof(v) AS kind FROM t ORDER BY k"],"result":{"results":[{"k":1,"v":"one","kind":"text"},{"k":2,"v":2.5,"kind":"real"},{"k":3,"v":null,"kind":"null"},{"k":4,"v":{"$bytes":"AP8="},"kind":"blob"},{"k":5,"v":1,"kind":"real"}],"success":true,"meta":{}}},
+{"name":"unsafe","symbol":"first","args":["SELECT 9007199254740993 AS n"],"error":{"name":"RangeError","code":"ERR_OUT_OF_RANGE","message":"Value is too large to be represented as a JavaScript number: 9007199254740993"}}
+]

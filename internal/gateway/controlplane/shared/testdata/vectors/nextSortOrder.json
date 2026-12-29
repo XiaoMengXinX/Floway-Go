@@ -1,0 +1,9 @@
+[
+{"name":"[]","symbol":"nextSortOrder","args":[[]],"result":0},
+{"name":"[0]","symbol":"nextSortOrder","args":[[{"sortOrder":0}]],"result":1},
+{"name":"[3,1]","symbol":"nextSortOrder","args":[[{"sortOrder":3},{"sortOrder":1}]],"result":4},
+{"name":"[-5]","symbol":"nextSortOrder","args":[[{"sortOrder":-5}]],"result":0},
+{"name":"[-1]","symbol":"nextSortOrder","args":[[{"sortOrder":-1}]],"result":0},
+{"name":"[1.5]","symbol":"nextSortOrder","args":[[{"sortOrder":1.5}]],"result":2.5},
+{"name":"[-0.5]","symbol":"nextSortOrder","args":[[{"sortOrder":-0.5}]],"result":0.5}
+]

@@ -1,0 +1,13 @@
+[
+{"name":"[{}]","symbol":"tokenUsageQuantities","args":[{}],"result":{}},
+{"name":"[{\"tier\":\"priority\"}]","symbol":"tokenUsageQuantities","args":[{"tier":"priority"}],"result":{}},
+{"name":"[{\"output\":5,\"input\":3,\"input_cache_read\":0,\"input_cache_write\":1,\"input_cache_write_1h\":2,\"input...","symbol":"tokenUsageQuantities","args":[{"output":5,"input":3,"input_cache_read":0,"input_cache_write":1,"input_cache_write_1h":2,"input_image":7,"output_image":8,"tier":null}],"result":{"input_tokens":"3","input_cache_read_tokens":"0","input_cache_write_tokens":"1","input_cache_write_1h_tokens":"2","input_image_tokens":"7","output_tokens":"5","output_image_tokens":"8"}},
+{"name":"[{\"input\":1e+21}]","symbol":"tokenUsageQuantities","args":[{"input":1e+21}],"result":{"input_tokens":"1000000000000000000000"}},
+{"name":"[{\"input\":1e-7}]","symbol":"tokenUsageQuantities","args":[{"input":1e-7}],"result":{"input_tokens":"0.0000001"}},
+{"name":"[{\"input\":1.5}]","symbol":"tokenUsageQuantities","args":[{"input":1.5}],"result":{"input_tokens":"1.5"}},
+{"name":"[{\"input\":-1}]","symbol":"tokenUsageQuantities","args":[{"input":-1}],"result":{"input_tokens":"-1"}},
+{"name":"[{\"input\":{\"$number\":\"-0\"}}]","symbol":"tokenUsageQuantities","args":[{"input":{"$number":"-0"}}],"result":{"input_tokens":"0"}},
+{"name":"[{\"input\":{\"$number\":\"NaN\"}}]","symbol":"tokenUsageQuantities","args":[{"input":{"$number":"NaN"}}],"error":{"name":"TypeError","message":"token usage input must be a decimal string: \"NaN\""}},
+{"name":"[{\"output\":{\"$number\":\"Infinity\"}}]","symbol":"tokenUsageQuantities","args":[{"output":{"$number":"Infinity"}}],"error":{"name":"TypeError","message":"token usage output must be a decimal string: \"Infinity\""}},
+{"name":"[{\"input\":{\"$undefined\":true}}]","symbol":"tokenUsageQuantities","args":[{"input":{"$undefined":true}}],"result":{}}
+]

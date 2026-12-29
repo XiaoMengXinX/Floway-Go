@@ -1,0 +1,6 @@
+[
+{"name":"{}","symbol":"testProxyBody","args":[{}],"result":{"success":false,"issues":[{"expected":"string","code":"invalid_type","path":["url"],"message":"Invalid input: expected string, received undefined"}]}},
+{"name":"{\"url\":\"x\"}","symbol":"testProxyBody","args":[{"url":"x"}],"result":{"success":true,"data":{"url":"x"}}},
+{"name":"{\"url\":\"x\",\"anchor\":\"aws\",\"dial_timeout_seconds\":null}","symbol":"testProxyBody","args":[{"url":"x","anchor":"aws","dial_timeout_seconds":null}],"result":{"success":true,"data":{"url":"x","dial_timeout_seconds":null,"anchor":"aws"}}},
+{"name":"{\"url\":\"x\",\"anchor\":\"z\"}","symbol":"testProxyBody","args":[{"url":"x","anchor":"z"}],"result":{"success":false,"issues":[{"code":"invalid_value","values":["ipify","aws","ident.me-v6"],"path":["anchor"],"message":"Invalid option: expected one of \"ipify\"|\"aws\"|\"ident.me-v6\""}]}}
+]

@@ -1,0 +1,9 @@
+ts_file	ts_symbol	kind	visibility	line	go_symbol	note
+upstreams/copilot/shared/src/quota-credits.ts	isCopilotCreditQuota	function	export	6	upstreams/copilot/shared.IsCreditQuota	
+upstreams/copilot/shared/src/quota-credits.ts	copilotCreditsToUsd	function	export	8	upstreams/copilot/shared.CreditsToUSD	
+upstreams/copilot/shared/src/quota-entitlement.ts	UNLIMITED_SENTINEL	const	local	3	upstreams/copilot/shared.unlimitedSentinel	
+upstreams/copilot/shared/src/quota-entitlement.ts	resolveCopilotQuotaUnlimited	function	export	5	upstreams/copilot/shared.ResolveQuotaUnlimited	
+upstreams/copilot/shared/src/quota-entitlement.ts	assertCanonicalCopilotQuotaUnlimited	function	export	11	upstreams/copilot/shared.AssertCanonicalQuotaUnlimited	
+upstreams/copilot/shared/src/upstream-metrics.ts	copilotMetrics	function	export	7	upstreams/copilot/shared.Metrics	
+upstreams/copilot/shared/src/upstream-metrics.ts	resolveUpstreamMetricDisplay	function	export	18	upstreams/copilot/shared.ResolveMetricDisplay	
+upstreams/copilot/shared/src/upstream-metrics.ts	resolveUpstreamMetricDisplays	function	export	28	upstreams/copilot/shared.ResolveMetricDisplays	

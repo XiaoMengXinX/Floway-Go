@@ -1,0 +1,11 @@
+[
+{"name":"at start","symbol":"findDoubleCrlfFrom","args":[{"$bytes":"DQoNCg=="},0],"result":0},
+{"name":"middle","symbol":"findDoubleCrlfFrom","args":[{"$bytes":"YWINCg0KY2Q="},0],"result":2},
+{"name":"none","symbol":"findDoubleCrlfFrom","args":[{"$bytes":"YWINCg0="},0],"result":-1},
+{"name":"from after start","symbol":"findDoubleCrlfFrom","args":[{"$bytes":"YWINCg0KY2Q="},3],"result":-1},
+{"name":"from exact","symbol":"findDoubleCrlfFrom","args":[{"$bytes":"YWINCg0KY2Q="},2],"result":2},
+{"name":"LF only","symbol":"findDoubleCrlfFrom","args":[{"$bytes":"YQoKYg=="},0],"result":-1},
+{"name":"overlap CRLFCRLFCRLF","symbol":"findDoubleCrlfFrom","args":[{"$bytes":"DQoNCg0K"},1],"result":2},
+{"name":"empty","symbol":"findDoubleCrlfFrom","args":[{"$bytes":""},0],"result":-1},
+{"name":"from past end","symbol":"findDoubleCrlfFrom","args":[{"$bytes":"DQoNCg=="},9],"result":-1}
+]

@@ -1,0 +1,8 @@
+[
+{"name":"2xx transport","symbol":"openaiAudioTranscriptionsUsageOptions.extractFromError","args":[{"kind":"transport"},{"identity":{"model":"m","upstream":"u","pricing":null},"head":{"status":299,"headers":[]}}],"result":[{"identity":{"model":"m","upstream":"u","pricing":null},"quantities":{}}]},
+{"name":"transport without head","symbol":"openaiAudioTranscriptionsUsageOptions.extractFromError","args":[{"kind":"transport"},{"identity":{"model":"m","upstream":"u","pricing":null},"head":null}],"result":[]},
+{"name":"4xx transport","symbol":"openaiAudioTranscriptionsUsageOptions.extractFromError","args":[{"kind":"transport"},{"identity":{"model":"m","upstream":"u","pricing":null},"head":{"status":400,"headers":[]}}],"result":[]},
+{"name":"300 transport","symbol":"openaiAudioTranscriptionsUsageOptions.extractFromError","args":[{"kind":"transport"},{"identity":{"model":"m","upstream":"u","pricing":null},"head":{"status":300,"headers":[]}}],"result":[]},
+{"name":"raw","symbol":"openaiAudioTranscriptionsUsageOptions.extractFromError","args":[{"kind":"raw"},{"identity":{"model":"m","upstream":"u","pricing":null},"head":{"status":200,"headers":[]}}],"result":[]},
+{"name":"aborted","symbol":"openaiAudioTranscriptionsUsageOptions.extractFromError","args":[{"kind":"aborted"},{"identity":{"model":"m","upstream":"u","pricing":null},"head":null}],"result":[]}
+]

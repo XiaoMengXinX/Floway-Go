@@ -1,0 +1,3 @@
+[
+  {"name":"value","symbol":"GEMINI_GENERATE_CONTENT_CANDIDATE_KEYS","args":[],"result":{"$set":["index","content","finishReason","finishMessage","safetyRatings","logprobsResult"]}}
+]

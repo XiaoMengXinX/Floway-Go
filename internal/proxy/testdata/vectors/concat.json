@@ -1,0 +1,6 @@
+[
+{"name":"concat #1","symbol":"concat","args":[{"$bytes":""},{"$bytes":""}],"result":{"$bytes":""}},
+{"name":"concat #2","symbol":"concat","args":[{"$bytes":"AQ=="},{"$bytes":""}],"result":{"$bytes":"AQ=="}},
+{"name":"concat #3","symbol":"concat","args":[{"$bytes":""},{"$bytes":"Ag=="}],"result":{"$bytes":"Ag=="}},
+{"name":"concat #4","symbol":"concat","args":[{"$bytes":"AQI="},{"$bytes":"AwQ="}],"result":{"$bytes":"AQIDBA=="}}
+]

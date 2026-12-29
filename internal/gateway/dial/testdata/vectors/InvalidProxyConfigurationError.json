@@ -1,0 +1,4 @@
+[
+{"name":"no cause","symbol":"InvalidProxyConfigurationError","args":["m"],"result":{"name":"InvalidProxyConfigurationError","message":"m","hasCause":false,"failoverEligible":false}},
+{"name":"cause","symbol":"InvalidProxyConfigurationError","args":["m",{"name":"Error","message":"c"}],"result":{"name":"InvalidProxyConfigurationError","message":"m","cause":{"name":"Error","message":"c"},"hasCause":true,"failoverEligible":false}}
+]

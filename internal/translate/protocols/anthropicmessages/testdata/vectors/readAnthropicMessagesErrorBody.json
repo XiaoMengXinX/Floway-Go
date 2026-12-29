@@ -1,0 +1,22 @@
+[
+  {"name":"standard","symbol":"readAnthropicMessagesErrorBody","args":[{"$json":"{\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"busy\"}}"}],"result":{"$json":"{\"message\":\"busy\",\"type\":\"overloaded_error\"}"}},
+  {"name":"request id outside","symbol":"readAnthropicMessagesErrorBody","args":[{"$json":"{\"type\":\"error\",\"error\":{\"type\":\"api_error\",\"message\":\"m\"},\"request_id\":\"req_1\"}"}],"result":{"$json":"{\"message\":\"m\",\"type\":\"api_error\",\"provider_specific_fields\":{\"request_id\":\"req_1\"}}"}},
+  {"name":"extra fields inside","symbol":"readAnthropicMessagesErrorBody","args":[{"$json":"{\"type\":\"error\",\"error\":{\"type\":\"api_error\",\"message\":\"m\",\"details\":{\"a\":1},\"code\":\"c\",\"param\":null}}"}],"result":{"$json":"{\"message\":\"m\",\"type\":\"api_error\",\"code\":\"c\",\"param\":null,\"provider_specific_fields\":{\"details\":{\"a\":1}}}"}},
+  {"name":"flat with type error","symbol":"readAnthropicMessagesErrorBody","args":[{"$json":"{\"type\":\"error\",\"message\":\"flat\",\"extra\":1}"}],"result":{"$json":"{\"message\":\"flat\",\"provider_specific_fields\":{\"extra\":1}}"}},
+  {"name":"flat other type","symbol":"readAnthropicMessagesErrorBody","args":[{"$json":"{\"type\":\"api_error\",\"message\":\"flat\"}"}],"result":{"$json":"{\"message\":\"flat\",\"type\":\"api_error\"}"}},
+  {"name":"openai envelope","symbol":"readAnthropicMessagesErrorBody","args":[{"$json":"{\"error\":{\"message\":\"m\",\"type\":\"t\",\"code\":null}}"}],"result":{"$json":"{\"message\":\"m\",\"type\":\"t\",\"code\":null}"}},
+  {"name":"msg alias","symbol":"readAnthropicMessagesErrorBody","args":[{"$json":"{\"error\":{\"msg\":\"alias\",\"type\":\"t\"}}"}],"result":{"$json":"{\"message\":\"alias\",\"type\":\"t\"}"}},
+  {"name":"message beats msg","symbol":"readAnthropicMessagesErrorBody","args":[{"$json":"{\"error\":{\"message\":\"m\",\"msg\":\"alias\"}}"}],"result":{"$json":"{\"message\":\"m\",\"provider_specific_fields\":{\"msg\":\"alias\"}}"}},
+  {"name":"non string message uses msg","symbol":"readAnthropicMessagesErrorBody","args":[{"$json":"{\"error\":{\"message\":5,\"msg\":\"alias\"}}"}],"result":{"$json":"{\"message\":\"alias\",\"provider_specific_fields\":{\"message\":5}}"}},
+  {"name":"no message","symbol":"readAnthropicMessagesErrorBody","args":[{"$json":"{\"type\":\"error\",\"error\":{\"type\":\"api_error\"}}"}],"result":{"$undefined":true}},
+  {"name":"empty message","symbol":"readAnthropicMessagesErrorBody","args":[{"$json":"{\"type\":\"error\",\"error\":{\"type\":\"api_error\",\"message\":\"\"}}"}],"result":{"$json":"{\"message\":\"\",\"type\":\"api_error\"}"}},
+  {"name":"string error","symbol":"readAnthropicMessagesErrorBody","args":[{"$json":"{\"type\":\"error\",\"error\":\"boom\"}"}],"result":{"$undefined":true}},
+  {"name":"empty object","symbol":"readAnthropicMessagesErrorBody","args":[{}],"result":{"$undefined":true}},
+  {"name":"numeric code","symbol":"readAnthropicMessagesErrorBody","args":[{"$json":"{\"error\":{\"message\":\"m\",\"code\":5,\"type\":7}}"}],"result":{"$json":"{\"message\":\"m\",\"provider_specific_fields\":{\"code\":5,\"type\":7}}"}},
+  {"name":"raw number","symbol":"readAnthropicMessagesErrorBody","args":[{"$json":"{\"error\":{\"message\":\"m\",\"retry\":1.0}}"}],"result":{"$json":"{\"message\":\"m\",\"provider_specific_fields\":{\"retry\":1.0}}"}},
+  {"name":"provider fields collide","symbol":"readAnthropicMessagesErrorBody","args":[{"$json":"{\"type\":\"error\",\"error\":{\"message\":\"m\",\"provider_specific_fields\":{\"a\":1},\"a\":2},\"a\":3,\"a_1\":4}"}],"result":{"$json":"{\"message\":\"m\",\"provider_specific_fields\":{\"a\":1,\"a_1\":4,\"a_2\":2,\"a_3\":3}}"}},
+  {"name":"array","symbol":"readAnthropicMessagesErrorBody","args":[{"$json":"[{\"error\":{\"message\":\"m\"}}]"}],"result":{"$undefined":true}},
+  {"name":"null","symbol":"readAnthropicMessagesErrorBody","args":[null],"result":{"$undefined":true}},
+  {"name":"string","symbol":"readAnthropicMessagesErrorBody","args":["x"],"result":{"$undefined":true}},
+  {"name":"undefined","symbol":"readAnthropicMessagesErrorBody","args":[{"$undefined":true}],"result":{"$undefined":true}}
+]

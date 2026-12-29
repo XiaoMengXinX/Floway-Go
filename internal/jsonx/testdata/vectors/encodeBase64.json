@@ -1,0 +1,20 @@
+[
+{"name":"0 bytes","symbol":"encodeBase64","args":[{"$bytes":""}],"result":""},
+{"name":"1 bytes","symbol":"encodeBase64","args":[{"$bytes":"AA=="}],"result":"AA=="},
+{"name":"1 bytes #2","symbol":"encodeBase64","args":[{"$bytes":"/w=="}],"result":"/w=="},
+{"name":"2 bytes","symbol":"encodeBase64","args":[{"$bytes":"+/8="}],"result":"+/8="},
+{"name":"3 bytes","symbol":"encodeBase64","args":[{"$bytes":"ABCD"}],"result":"ABCD"},
+{"name":"4 bytes","symbol":"encodeBase64","args":[{"$bytes":"Zm9vYg=="}],"result":"Zm9vYg=="},
+{"name":"1 bytes #3","symbol":"encodeBase64","args":[{"$bytes":"dA=="}],"result":"dA=="},
+{"name":"4 bytes #2","symbol":"encodeBase64","args":[{"$bytes":"fba0ew=="}],"result":"fba0ew=="},
+{"name":"7 bytes","symbol":"encodeBase64","args":[{"$bytes":"xAb/Qitaiw=="}],"result":"xAb/Qitaiw=="},
+{"name":"10 bytes","symbol":"encodeBase64","args":[{"$bytes":"1b4abelBKkwbew=="}],"result":"1b4abelBKkwbew=="},
+{"name":"13 bytes","symbol":"encodeBase64","args":[{"$bytes":"DwTXc4Esv4FW0JsR/Q=="}],"result":"DwTXc4Esv4FW0JsR/Q=="},
+{"name":"16 bytes","symbol":"encodeBase64","args":[{"$bytes":"DzJ/CH+UemNxtL5AkGEi3w=="}],"result":"DzJ/CH+UemNxtL5AkGEi3w=="},
+{"name":"19 bytes","symbol":"encodeBase64","args":[{"$bytes":"Xu46s5UpJ4h5ZDWrhLRzQhmxZw=="}],"result":"Xu46s5UpJ4h5ZDWrhLRzQhmxZw=="},
+{"name":"22 bytes","symbol":"encodeBase64","args":[{"$bytes":"SBVOdeNtmrwNNYFgsbfmnMqEmQMolA=="}],"result":"SBVOdeNtmrwNNYFgsbfmnMqEmQMolA=="},
+{"name":"25 bytes","symbol":"encodeBase64","args":[{"$bytes":"E87L6vosGVTP3lcySZ8UYkofi71iliC+VA=="}],"result":"E87L6vosGVTP3lcySZ8UYkofi71iliC+VA=="},
+{"name":"28 bytes","symbol":"encodeBase64","args":[{"$bytes":"MXRDG9vFhUomhqXgZ2yI1yhfyBSbBPh+tdaMTQ=="}],"result":"MXRDG9vFhUomhqXgZ2yI1yhfyBSbBPh+tdaMTQ=="},
+{"name":"31 bytes","symbol":"encodeBase64","args":[{"$bytes":"Af4a/nFhyFelmBR9f8VbCfN4wIhsG1HwMpWb4a8fDA=="}],"result":"Af4a/nFhyFelmBR9f8VbCfN4wIhsG1HwMpWb4a8fDA=="},
+{"name":"34 bytes","symbol":"encodeBase64","args":[{"$bytes":"w4RzuRy114upfa3PEXmCt09FzksXt9rG01J+fBSkq6d1ow=="}],"result":"w4RzuRy114upfa3PEXmCt09FzksXt9rG01J+fBSkq6d1ow=="}
+]

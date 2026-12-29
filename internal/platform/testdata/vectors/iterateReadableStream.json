@@ -1,0 +1,6 @@
+[
+{"name":"items then done","symbol":"iterateReadableStream","args":[["a","b"],null],"result":{"$stream":["a","b"]},"locked":false},
+{"name":"items then error","symbol":"iterateReadableStream","args":[["a"],"terminal"],"result":{"$stream":["a"],"$error":{"name":"Error","message":"terminal"}},"locked":false},
+{"name":"empty","symbol":"iterateReadableStream","args":[[],null],"result":{"$stream":[]},"locked":false},
+{"name":"early break cancels with undefined and releases","symbol":"iterateReadableStream","args":[["a","b"],null],"stopAfter":1,"result":{"cancelReason":{"$undefined":true}},"locked":false}
+]

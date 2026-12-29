@@ -1,0 +1,3 @@
+[
+{"name":"value","symbol":"chatgptUpstreamRegistration","args":[],"result":{"kind":"chatgpt","catalogMode":"remote","pipelines":["openaiResponses","alphaSearch","openaiImagesGenerations","openaiImagesEdits"],"keys":["kind","defaultOptions","catalogMode","pipelines","getModels","runScheduledTask"]}}
+]

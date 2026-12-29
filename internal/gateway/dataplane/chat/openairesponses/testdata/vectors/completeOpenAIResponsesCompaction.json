@@ -1,0 +1,5 @@
+[
+{"name":"[{\"id\":\"r\",\"object\":\"x\",\"created_at\":1,\"output\":[],\"usage\":{\"input_tokens\":1,\"output_tokens\":2,\"t...","symbol":"completeOpenAIResponsesCompaction","args":[{"id":"r","object":"x","created_at":1,"output":[],"usage":{"input_tokens":1,"output_tokens":2,"total_tokens":3}},9],"result":{"id":"r","object":"response.compaction","created_at":9,"output":[],"usage":{"input_tokens":1,"output_tokens":2,"total_tokens":3,"input_tokens_details":{"cached_tokens":0},"output_tokens_details":{"reasoning_tokens":0}}}},
+{"name":"[{\"id\":\"r\",\"output\":[]},9]","symbol":"completeOpenAIResponsesCompaction","args":[{"id":"r","output":[]},9],"error":{"name":"UpstreamContractError","message":"OpenAI Responses compaction upstream reported no token usage; the compaction resource requires it"}},
+{"name":"[{\"id\":\"r\",\"output\":[],\"usage\":null},9]","symbol":"completeOpenAIResponsesCompaction","args":[{"id":"r","output":[],"usage":null},9],"error":{"name":"UpstreamContractError","message":"OpenAI Responses compaction upstream reported no token usage; the compaction resource requires it"}}
+]

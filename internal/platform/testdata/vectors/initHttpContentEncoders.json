@@ -1,0 +1,4 @@
+[
+{"name":"layering keeps portable key positions and lets runtime codecs override","symbol":"initHttpContentEncoders","args":[["zstd","gzip"]],"result":{"before":["gzip","deflate"],"after":["gzip","deflate","zstd"],"gzipOverridden":true}},
+{"name":"default response factory passes bytes through","symbol":"createEncodedResponse","args":[{"$bytes":"eno="},{"status":201,"headers":{"content-encoding":"zstd"}}],"result":{"status":201,"headers":[["content-encoding","zstd"]],"body":{"$bytes":"eno="}}}
+]

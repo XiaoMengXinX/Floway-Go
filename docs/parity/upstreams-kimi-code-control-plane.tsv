@@ -1,0 +1,5 @@
+ts_file	ts_symbol	kind	visibility	line	go_symbol	note
+upstreams/kimi-code/control-plane/src/index.ts	kimiCodeConfigSchema	const	local	47	upstreams/kimicode/controlplane.ConfigSchema	
+upstreams/kimi-code/control-plane/src/index.ts	kimiCodeUsageBody	const	local	52	upstreams/core/controlplane.RecordOnlyBody	
+upstreams/kimi-code/control-plane/src/index.ts	createKimiCodeControlPlaneRoutes	function	local	54	upstreams/kimicode/controlplane.NewRoutes	
+upstreams/kimi-code/control-plane/src/index.ts	kimiCodeControlPlaneRegistration	const	export	85	upstreams/kimicode/controlplane.Registration	

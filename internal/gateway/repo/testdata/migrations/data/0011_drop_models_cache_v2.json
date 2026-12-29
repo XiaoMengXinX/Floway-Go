@@ -1,0 +1,3 @@
+[
+{"name":"prefix range","from":"0010_unified_upstreams.sql","to":"0011_drop_models_cache_v2.sql","seed":[{"insert":"config","rows":[{"key":"models_cache_v2:","value":"1"},{"key":"models_cache_v2:zz","value":"1"},{"key":"models_cache_v2;","value":"1"},{"key":"MODELS_CACHE_V2:a","value":"1"},{"key":"models_cache_v3:","value":"1"}]}],"tables":{"config":[{"key":"models_cache_v2;","value":"1"},{"key":"MODELS_CACHE_V2:a","value":"1"},{"key":"models_cache_v3:","value":"1"}]}}
+]

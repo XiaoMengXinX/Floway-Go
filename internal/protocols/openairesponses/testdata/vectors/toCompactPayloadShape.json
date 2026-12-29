@@ -1,0 +1,7 @@
+[
+  {"name":"input only","symbol":"toCompactPayloadShape","args":[{"input":[]}],"result":{"input":[]}},
+  {"name":"full","symbol":"toCompactPayloadShape","args":[{"model":"m","input":[{"type":"message","role":"user","content":"x"}],"instructions":"i","previous_response_id":"p","prompt_cache_key":"k","prompt_cache_options":{"mode":"explicit"},"prompt_cache_retention":"24h","service_tier":"flex","store":true,"tools":[],"temperature":1}],"result":{"input":[{"type":"message","role":"user","content":"x"}],"instructions":"i","previous_response_id":"p","prompt_cache_key":"k","prompt_cache_options":{"mode":"explicit"},"prompt_cache_retention":"24h","service_tier":"flex"}},
+  {"name":"nulls kept","symbol":"toCompactPayloadShape","args":[{"input":[],"service_tier":null,"prompt_cache_retention":null,"prompt_cache_options":null,"prompt_cache_key":null,"previous_response_id":null,"instructions":null}],"result":{"input":[],"instructions":null,"previous_response_id":null,"prompt_cache_key":null,"prompt_cache_options":null,"prompt_cache_retention":null,"service_tier":null}},
+  {"name":"undefined skipped","symbol":"toCompactPayloadShape","args":[{"input":[],"instructions":{"$undefined":true}}],"result":{"input":[]}},
+  {"name":"input missing","symbol":"toCompactPayloadShape","args":[{}],"result":{}}
+]

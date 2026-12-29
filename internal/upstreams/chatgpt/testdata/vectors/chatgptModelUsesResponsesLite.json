@@ -1,0 +1,10 @@
+[
+{"name":"{\"$undefined\":true}","symbol":"chatgptModelUsesResponsesLite","args":[{"id":"m"}],"result":false},
+{"name":"{}","symbol":"chatgptModelUsesResponsesLite","args":[{"id":"m","upstreamData":{}}],"result":false},
+{"name":"{\"useResponsesLite\":true}","symbol":"chatgptModelUsesResponsesLite","args":[{"id":"m","upstreamData":{"useResponsesLite":true}}],"result":true},
+{"name":"{\"useResponsesLite\":false}","symbol":"chatgptModelUsesResponsesLite","args":[{"id":"m","upstreamData":{"useResponsesLite":false}}],"result":false},
+{"name":"{\"useResponsesLite\":\"x\"}","symbol":"chatgptModelUsesResponsesLite","args":[{"id":"m","upstreamData":{"useResponsesLite":"x"}}],"error":{"name":"TypeError","message":"ChatGPT model m upstreamData.useResponsesLite is not a boolean"}},
+{"name":"null","symbol":"chatgptModelUsesResponsesLite","args":[{"id":"m","upstreamData":null}],"error":{"name":"TypeError","message":"ChatGPT model m upstreamData is not an object"}},
+{"name":"\"x\"","symbol":"chatgptModelUsesResponsesLite","args":[{"id":"m","upstreamData":"x"}],"error":{"name":"TypeError","message":"ChatGPT model m upstreamData is not an object"}},
+{"name":"[]","symbol":"chatgptModelUsesResponsesLite","args":[{"id":"m","upstreamData":[]}],"error":{"name":"TypeError","message":"ChatGPT model m upstreamData is not an object"}}
+]

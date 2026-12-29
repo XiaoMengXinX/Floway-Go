@@ -1,0 +1,6 @@
+[
+{"name":"[3600]","symbol":"chatgptTokenExpiresAt","args":[3600],"result":1800003600000},
+{"name":"[0]","symbol":"chatgptTokenExpiresAt","args":[0],"result":1800000000000},
+{"name":"[0.5]","symbol":"chatgptTokenExpiresAt","args":[0.5],"result":1800000000500},
+{"name":"[-10]","symbol":"chatgptTokenExpiresAt","args":[-10],"result":1799999990000}
+]

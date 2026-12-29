@@ -1,0 +1,6 @@
+[
+  {"name":"undefined","symbol":"buildCustomToolInputSchema","args":[{"$undefined":true}],"result":{"$json":"{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"input\"],\"properties\":{\"input\":{\"type\":\"string\"}}}"}},
+  {"name":"{\"type\":\"text\"}","symbol":"buildCustomToolInputSchema","args":[{"$json":"{\"type\":\"text\"}"}],"result":{"$json":"{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"input\"],\"properties\":{\"input\":{\"type\":\"string\"}}}"}},
+  {"name":"{\"type\":\"grammar\",\"definition\":\"d\",\"syntax\":\"lark\"}","symbol":"buildCustomToolInputSchema","args":[{"$json":"{\"type\":\"grammar\",\"definition\":\"d\",\"syntax\":\"lark\"}"}],"result":{"$json":"{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"input\"],\"properties\":{\"input\":{\"type\":\"string\",\"description\":\"Lark grammar: d\"}}}"}},
+  {"name":"{\"type\":\"unrecognized\",\"value\":{\"a\":1}}","symbol":"buildCustomToolInputSchema","args":[{"$json":"{\"type\":\"unrecognized\",\"value\":{\"a\":1}}"}],"error":{"name":"TranslateInputException","message":"Cannot translate an unrecognized custom tool format."}}
+]

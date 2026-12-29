@@ -1,0 +1,17 @@
+[
+{"name":"[\"claude-code\"]","symbol":"isClientProfile","args":["claude-code"],"result":true},
+{"name":"[\"Claude-Code\"]","symbol":"isClientProfile","args":["Claude-Code"],"result":false},
+{"name":"[\" claude-code\"]","symbol":"isClientProfile","args":[" claude-code"],"result":false},
+{"name":"[{\"$undefined\":true}]","symbol":"isClientProfile","args":[{"$undefined":true}],"result":false},
+{"name":"[null]","symbol":"isClientProfile","args":[null],"result":false},
+{"name":"[true]","symbol":"isClientProfile","args":[true],"result":false},
+{"name":"[0]","symbol":"isClientProfile","args":[0],"result":false},
+{"name":"[1.5]","symbol":"isClientProfile","args":[1.5],"result":false},
+{"name":"[{\"$number\":\"NaN\"}]","symbol":"isClientProfile","args":[{"$number":"NaN"}],"result":false},
+{"name":"[\"\"]","symbol":"isClientProfile","args":[""],"result":false},
+{"name":"[\"x\"]","symbol":"isClientProfile","args":["x"],"result":false},
+{"name":"[[]]","symbol":"isClientProfile","args":[[]],"result":false},
+{"name":"[{}]","symbol":"isClientProfile","args":[{}],"result":false},
+{"name":"[[1]]","symbol":"isClientProfile","args":[[1]],"result":false},
+{"name":"[{\"a\":1}]","symbol":"isClientProfile","args":[{"a":1}],"result":false}
+]

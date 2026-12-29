@@ -1,0 +1,22 @@
+[
+  {"name":"400","symbol":"googleRpcStatusForHttpStatus","args":[400],"result":"INVALID_ARGUMENT"},
+  {"name":"401","symbol":"googleRpcStatusForHttpStatus","args":[401],"result":"UNAUTHENTICATED"},
+  {"name":"402","symbol":"googleRpcStatusForHttpStatus","args":[402],"result":{"$undefined":true}},
+  {"name":"403","symbol":"googleRpcStatusForHttpStatus","args":[403],"result":"PERMISSION_DENIED"},
+  {"name":"404","symbol":"googleRpcStatusForHttpStatus","args":[404],"result":"NOT_FOUND"},
+  {"name":"408","symbol":"googleRpcStatusForHttpStatus","args":[408],"result":"DEADLINE_EXCEEDED"},
+  {"name":"409","symbol":"googleRpcStatusForHttpStatus","args":[409],"result":"ABORTED"},
+  {"name":"418","symbol":"googleRpcStatusForHttpStatus","args":[418],"result":{"$undefined":true}},
+  {"name":"422","symbol":"googleRpcStatusForHttpStatus","args":[422],"result":{"$undefined":true}},
+  {"name":"429","symbol":"googleRpcStatusForHttpStatus","args":[429],"result":"RESOURCE_EXHAUSTED"},
+  {"name":"499","symbol":"googleRpcStatusForHttpStatus","args":[499],"result":{"$undefined":true}},
+  {"name":"500","symbol":"googleRpcStatusForHttpStatus","args":[500],"result":"INTERNAL"},
+  {"name":"501","symbol":"googleRpcStatusForHttpStatus","args":[501],"result":"UNIMPLEMENTED"},
+  {"name":"502","symbol":"googleRpcStatusForHttpStatus","args":[502],"result":"UNAVAILABLE"},
+  {"name":"503","symbol":"googleRpcStatusForHttpStatus","args":[503],"result":"UNAVAILABLE"},
+  {"name":"504","symbol":"googleRpcStatusForHttpStatus","args":[504],"result":"DEADLINE_EXCEEDED"},
+  {"name":"505","symbol":"googleRpcStatusForHttpStatus","args":[505],"result":{"$undefined":true}},
+  {"name":"200","symbol":"googleRpcStatusForHttpStatus","args":[200],"result":{"$undefined":true}},
+  {"name":"0","symbol":"googleRpcStatusForHttpStatus","args":[0],"result":{"$undefined":true}},
+  {"name":"NaN","symbol":"googleRpcStatusForHttpStatus","args":[{"$number":"NaN"}],"result":{"$undefined":true}}
+]

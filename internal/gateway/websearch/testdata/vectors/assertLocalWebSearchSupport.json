@@ -1,0 +1,23 @@
+[
+  {"name":"empty","symbol":"assertLocalWebSearchSupport","args":[{}],"result":{"$undefined":true}},
+  {"name":"search","symbol":"assertLocalWebSearchSupport","args":[{"search_query":[{"q":"a"},{"q":"b","recency":3,"domains":["x.com",5,"y.com"]}]}],"result":{"$undefined":true}},
+  {"name":"search bad entries","symbol":"assertLocalWebSearchSupport","args":[{"search_query":[null,"x",{},{"q":""},{"q":5},["a"],{"q":" "}]}],"result":{"$undefined":true}},
+  {"name":"recency variants","symbol":"assertLocalWebSearchSupport","args":[{"search_query":[{"q":"a","recency":0},{"q":"a","recency":-1},{"q":"a","recency":1.5},{"q":"a","recency":"3"},{"q":"a","recency":null},{"q":"a","recency":1000},{"q":"a","recency":{"$rawNumber":"3.0"}}]}],"result":{"$undefined":true}},
+  {"name":"domains variants","symbol":"assertLocalWebSearchSupport","args":[{"search_query":[{"q":"a","domains":[]},{"q":"a","domains":[5]},{"q":"a","domains":"x"},{"q":"a","domains":null},{"q":"a","domains":{}}]}],"result":{"$undefined":true}},
+  {"name":"search extra field","symbol":"assertLocalWebSearchSupport","args":[{"search_query":[{"q":"a","foo":1}]}],"error":{"name":"UnsupportedLocalWebSearchFeatureError","message":"The configured web search backend does not implement OpenAI search feature `commands.search_query[0].foo`."}},
+  {"name":"search extra null field","symbol":"assertLocalWebSearchSupport","args":[{"search_query":[{"q":"a","foo":null}]}],"result":{"$undefined":true}},
+  {"name":"wrong type \"x\"","symbol":"assertLocalWebSearchSupport","args":[{"search_query":"x","open":"x","find":"x"}],"result":{"$undefined":true}},
+  {"name":"wrong type null","symbol":"assertLocalWebSearchSupport","args":[{"search_query":null,"open":null,"find":null}],"result":{"$undefined":true}},
+  {"name":"wrong type 5","symbol":"assertLocalWebSearchSupport","args":[{"search_query":5,"open":5,"find":5}],"result":{"$undefined":true}},
+  {"name":"wrong type {}","symbol":"assertLocalWebSearchSupport","args":[{"search_query":{},"open":{},"find":{}}],"result":{"$undefined":true}},
+  {"name":"wrong type true","symbol":"assertLocalWebSearchSupport","args":[{"search_query":true,"open":true,"find":true}],"result":{"$undefined":true}},
+  {"name":"wrong type raw","symbol":"assertLocalWebSearchSupport","args":[{"open":{"$rawNumber":"1.0"}}],"result":{"$undefined":true}},
+  {"name":"open","symbol":"assertLocalWebSearchSupport","args":[{"open":[{"ref_id":"https://a.com"},{"ref_id":"turn0search0"},{},{"ref_id":5},{"ref_id":"https://"},{"ref_id":"ftp://a"},{"ref_id":"https:a.com"},{"ref_id":" https://a.com"},null,{"ref_id":"https://a.com","lineno":5}]}],"error":{"name":"UnsupportedLocalWebSearchFeatureError","message":"The configured web search backend does not implement OpenAI search feature `commands.open[9].lineno`."}},
+  {"name":"find","symbol":"assertLocalWebSearchSupport","args":[{"find":[{"ref_id":"https://a.com","pattern":"p"},{"ref_id":"x","pattern":"p"},{"pattern":"p"},{"ref_id":"https://a.com"},{"ref_id":"https://a.com","pattern":" "},{"ref_id":"x"},[]]}],"result":{"$undefined":true}},
+  {"name":"order","symbol":"assertLocalWebSearchSupport","args":[{"5":null,"zed":1,"find":[{"ref_id":"https://a.com","pattern":"p"}],"click":[{},{}],"open":[{"ref_id":"https://a.com"}],"response_length":"short","search_query":[{"q":"a"}],"screenshot":[],"weather":{}}],"error":{"name":"UnsupportedLocalWebSearchFeatureError","message":"The configured web search backend does not implement OpenAI search feature `commands.zed`."}},
+  {"name":"response_length","symbol":"assertLocalWebSearchSupport","args":[{"response_length":"long"}],"result":{"$undefined":true}},
+  {"name":"response_length bad","symbol":"assertLocalWebSearchSupport","args":[{"response_length":"huge"}],"error":{"name":"UnsupportedLocalWebSearchFeatureError","message":"The configured web search backend does not implement OpenAI search feature `commands.response_length`."}},
+  {"name":"response_length null","symbol":"assertLocalWebSearchSupport","args":[{"response_length":null}],"result":{"$undefined":true}},
+  {"name":"click null","symbol":"assertLocalWebSearchSupport","args":[{"click":null}],"result":{"$undefined":true}},
+  {"name":"array entry not object","symbol":"assertLocalWebSearchSupport","args":[{"open":["x",[1]]}],"result":{"$undefined":true}}
+]

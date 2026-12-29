@@ -1,0 +1,6 @@
+[
+{"name":"set","symbol":"getEnvOptional","args":["SET","d"],"result":"v","env":{"SET":"v","EMPTY":""}},
+{"name":"empty string is a value","symbol":"getEnvOptional","args":["EMPTY","d"],"result":"","env":{"SET":"v","EMPTY":""}},
+{"name":"unset","symbol":"getEnvOptional","args":["NOPE","d"],"result":"d","env":{"SET":"v","EMPTY":""}},
+{"name":"unset empty default","symbol":"getEnvOptional","args":["NOPE",""],"result":"","env":{"SET":"v","EMPTY":""}}
+]

@@ -1,0 +1,21 @@
+[
+{"name":"transport","symbol":"findHttpBodySourceError","args":[{"type":"transport","cause":{"type":"error","message":"reset"}}],"result":null},
+{"name":"plain","symbol":"findHttpBodySourceError","args":[{"type":"error","message":"x"}],"result":null},
+{"name":"body source","symbol":"findHttpBodySourceError","args":[{"type":"bodySource","message":"b"}],"result":"b"},
+{"name":"transport wrapping body source","symbol":"findHttpBodySourceError","args":[{"type":"transport","cause":{"type":"bodySource","message":"b"}}],"result":"b"},
+{"name":"error caused by transport is not failover","symbol":"findHttpBodySourceError","args":[{"type":"error","message":"o","cause":{"type":"transport","cause":{"type":"error","message":"reset"}}}],"result":null},
+{"name":"aggregate all transport","symbol":"findHttpBodySourceError","args":[{"type":"aggregate","errors":[{"type":"transport","cause":{"type":"error","message":"a"}},{"type":"transport","cause":{"type":"error","message":"b"}}]}],"result":null},
+{"name":"aggregate empty","symbol":"findHttpBodySourceError","args":[{"type":"aggregate","errors":[]}],"result":null},
+{"name":"aggregate mixed","symbol":"findHttpBodySourceError","args":[{"type":"aggregate","errors":[{"type":"transport","cause":{"type":"error","message":"reset"}},{"type":"error","message":"x"}]}],"result":null},
+{"name":"nested aggregate","symbol":"findHttpBodySourceError","args":[{"type":"aggregate","errors":[{"type":"aggregate","errors":[{"type":"transport","cause":{"type":"error","message":"reset"}}]},{"type":"transport","cause":{"type":"error","message":"reset"}}]}],"result":null},
+{"name":"aggregate with body source","symbol":"findHttpBodySourceError","args":[{"type":"aggregate","errors":[{"type":"transport","cause":{"type":"error","message":"reset"}},{"type":"transport","cause":{"type":"bodySource","message":"deep"}}]}],"result":"deep"},
+{"name":"aggregate picks first body source","symbol":"findHttpBodySourceError","args":[{"type":"aggregate","errors":[{"type":"error","message":"e","cause":{"type":"bodySource","message":"first"}},{"type":"bodySource","message":"second"}]}],"result":"first"},
+{"name":"aggregate cause searched before errors","symbol":"findHttpBodySourceError","args":[{"type":"aggregate","errors":[{"type":"bodySource","message":"from errors"}],"cause":{"type":"bodySource","message":"from cause"}}],"result":"from cause"},
+{"name":"deep cause","symbol":"findHttpBodySourceError","args":[{"type":"error","message":"1","cause":{"type":"error","message":"2","cause":{"type":"bodySource","message":"deep"}}}],"result":"deep"},
+{"name":"outer body source wins","symbol":"findHttpBodySourceError","args":[{"type":"bodySource","message":"outer","cause":{"type":"bodySource","message":"inner"}}],"result":"outer"},
+{"name":"abort","symbol":"findHttpBodySourceError","args":[{"type":"abort","message":"cancelled"}],"result":null},
+{"name":"protocol","symbol":"findHttpBodySourceError","args":[{"type":"protocol","message":"p"}],"result":null},
+{"name":"plain object with cause is traversed","symbol":"findHttpBodySourceError","args":[{"type":"object","cause":{"type":"bodySource","message":"in object"}}],"result":"in object"},
+{"name":"string","symbol":"findHttpBodySourceError","args":["network error"],"result":null},
+{"name":"null","symbol":"findHttpBodySourceError","args":[null],"result":null}
+]

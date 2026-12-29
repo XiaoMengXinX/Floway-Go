@@ -1,0 +1,8 @@
+[
+{"name":"pre-aborted with error","symbol":"sleep","args":[60000,"E:gone"],"abortAfterMs":0,"error":{"name":"Error","message":"gone"}},
+{"name":"pre-aborted with string rejects with the raw value","symbol":"sleep","args":[60000,"bye"],"abortAfterMs":0,"error":{"thrown":"bye"}},
+{"name":"pre-aborted with null becomes Aborted","symbol":"sleep","args":[60000,null],"abortAfterMs":0,"error":{"name":"AbortError","message":"Aborted"}},
+{"name":"pre-aborted default reason","symbol":"sleep","args":[60000,{"$undefined":true}],"abortAfterMs":0,"error":{"name":"AbortError","message":"This operation was aborted"}},
+{"name":"aborted mid-wait","symbol":"sleep","args":[60000,"E:gone"],"abortAfterMs":5,"error":{"name":"Error","message":"gone"}},
+{"name":"completes","symbol":"sleep","args":[5,{"$undefined":true}],"abortAfterMs":null,"result":{"$undefined":true}}
+]

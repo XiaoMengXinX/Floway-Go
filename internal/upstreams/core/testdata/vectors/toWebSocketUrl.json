@@ -1,0 +1,14 @@
+[
+{"name":"[\"https://a.b/c?d=1#e\"]","symbol":"toWebSocketUrl","args":["https://a.b/c?d=1#e"],"result":"wss://a.b/c?d=1#e"},
+{"name":"[\"http://A.b:80\"]","symbol":"toWebSocketUrl","args":["http://A.b:80"],"result":"ws://a.b/"},
+{"name":"[\"http://a.b:8080/x\"]","symbol":"toWebSocketUrl","args":["http://a.b:8080/x"],"result":"ws://a.b:8080/x"},
+{"name":"[\"wss://a\"]","symbol":"toWebSocketUrl","args":["wss://a"],"result":"wss://a/"},
+{"name":"[\"ws://a/x\"]","symbol":"toWebSocketUrl","args":["ws://a/x"],"result":"ws://a/x"},
+{"name":"[\"https://u:p@a/\"]","symbol":"toWebSocketUrl","args":["https://u:p@a/"],"result":"wss://u:p@a/"},
+{"name":"[\"HTTPS://a:443/%7e/../b\"]","symbol":"toWebSocketUrl","args":["HTTPS://a:443/%7e/../b"],"result":"wss://a/b"},
+{"name":"[\"ftp://a\"]","symbol":"toWebSocketUrl","args":["ftp://a"],"error":{"name":"Error","message":"Cannot convert URL with protocol \"ftp:\" to WebSocket URL"}},
+{"name":"[\"mailto:x\"]","symbol":"toWebSocketUrl","args":["mailto:x"],"error":{"name":"Error","message":"Cannot convert URL with protocol \"mailto:\" to WebSocket URL"}},
+{"name":"[\"nope\"]","symbol":"toWebSocketUrl","args":["nope"],"error":{"name":"TypeError","message":"Invalid URL"}},
+{"name":"[\"\"]","symbol":"toWebSocketUrl","args":[""],"error":{"name":"TypeError","message":"Invalid URL"}},
+{"name":"[\"https://ü.de/ö\"]","symbol":"toWebSocketUrl","args":["https://ü.de/ö"],"result":"wss://xn--tda.de/%C3%B6"}
+]

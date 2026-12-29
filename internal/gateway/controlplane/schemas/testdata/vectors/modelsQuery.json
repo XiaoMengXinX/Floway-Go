@@ -1,0 +1,5 @@
+[
+{"name":"{}","symbol":"modelsQuery","args":[{}],"result":{"success":true,"data":{}}},
+{"name":"{\"aliases\":\"false\",\"include_unlisted\":\"true\"}","symbol":"modelsQuery","args":[{"aliases":"false","include_unlisted":"true"}],"result":{"success":true,"data":{"aliases":"false","include_unlisted":"true"}}},
+{"name":"{\"aliases\":\"\",\"include_unlisted\":\"TRUE\"}","symbol":"modelsQuery","args":[{"aliases":"","include_unlisted":"TRUE"}],"result":{"success":false,"issues":[{"code":"invalid_value","values":["true","false"],"path":["aliases"],"message":"Invalid option: expected one of \"true\"|\"false\""},{"code":"invalid_value","values":["true","false"],"path":["include_unlisted"],"message":"Invalid option: expected one of \"true\"|\"false\""}]}}
+]

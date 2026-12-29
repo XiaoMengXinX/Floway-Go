@@ -1,0 +1,66 @@
+# Floway-Go architecture
+
+Floway-Go is a clean-room implementation of the server in [Menci/Floway at `4ae8297f`](https://github.com/Menci/Floway/commit/4ae8297f637f0e34cde7678f79f66a85b7f7b80b). The target is the standalone Node deployment. The Go server reports the same `node` runtime kind. Cloudflare Workers is outside the scope of this port.
+
+The [configuration guide](configuration.md) covers deployment. The [behavior specifications](spec/README.md) describe the reference contract. The [SDK metadata](../web/app/dist/client/api/plugins/sdk/meta.json) records the upstream commit and tarball digest. [Compatibility notes](known-quirks.md) distinguish differences in the Go runtime from behavior shared with the reference.
+
+## Request flow
+
+1. [The entry point](../cmd/floway) starts [the server](../internal/server). Startup binds platform services, opens SQLite, applies migrations and loads the plugin registry before listening.
+2. [The application](../internal/gateway/app) mounts the control plane for administration and the data plane for model requests. [Route contracts](../internal/gateway/contracts/paths.go) define the public model endpoints. Static requests use the Dashboard directory. The Plugin SDK has its own asset store under that directory by default.
+3. [Data-plane routes](../internal/gateway/dataplane) compose stages for request handling, model selection, dispatch, metering and response streaming. Stages pass keyed request and response records. Typed accessors let native Go stages share this interface with JavaScript plugins.
+4. [Upstream drivers](../internal/upstreams) handle provider-specific configuration, credentials, model discovery and requests. The translation layer converts requests and events between protocols when required. The HTTP and WebSocket hosts deliver the result and manage stream cancellation.
+
+## Package map
+
+| Reference area | Go packages |
+|---|---|
+| `platforms/node` | `cmd/floway`, `internal/server` |
+| `gateway` | `internal/gateway/{app,controlplane,dataplane,repo,plugins,...}` |
+| `upstreams/core` | `internal/upstreams/core` and its `shared` and `controlplane` subpackages |
+| Provider drivers | `internal/upstreams/{azure,chatgpt,claudecode,copilot,custom,kimicode,ollama,vertex}` |
+| Protocols and translation | `internal/protocols` and `internal/translate`, including the shared intermediate representation in `internal/translate/ir` |
+| HTTP, proxies and platform interfaces | `internal/httpx`, `internal/proxy`, `internal/platform` |
+| Pipeline execution | `internal/pipeline` |
+| JSON, hashing and pricing | `internal/jsonx`, `internal/polyhash`, `internal/pricing` |
+
+### Upstream client identity
+
+ChatGPT, Copilot and Claude Code keep client versions, editor and device identifiers, OAuth client IDs and header values in each driver's `identity.go`. The provider specifications describe when each value appears on the wire.
+
+## Values and control flow
+
+- Open-ended JSON payloads use `*jsonx.Object` and `*jsonx.Array` to preserve unknown fields. Gateway-owned records generally use Go structs. Object enumeration visits array-index keys in ascending order, then other string keys in insertion order.
+- `nil` represents JSON `null`. Serialization omits object properties with an `undefined` value. Use `Object.Define` and `Get` when an explicitly undefined property has to remain distinct from a missing property. Tests can use `Case.JSArg` for this distinction.
+- `jsonx.Number` retains numeric tokens that cannot round-trip through a JavaScript number. Ordinary numbers use JavaScript formatting. `jsonx.LazyText` represents large text values.
+- Strings use UTF-8 with WTF-8 for lone surrogates. Use the `jsonx` UTF-16 helpers for JavaScript indexing, slicing, length and ordering.
+- Asynchronous operations typically take a `context.Context`. Cancellation reasons travel through `context.Cause`. Async iterables generally use `iter.Seq2[T, error]` and byte streams use `io.ReadCloser`. A non-nil iterator error terminates the sequence.
+- Go errors represent thrown values. Typed errors preserve distinctions visible to callers through `errors.As`. Tests compare observable messages. Stack traces come from the local runtime. Clocks, randomness and ID generators can be injected where the contract requires deterministic behavior.
+
+## Runtime services
+
+**Storage.** `modernc.org/sqlite` runs with a single connection and foreign keys enabled. Release rows, connections and transactions before reusing the pool. The migration runner records applied files in `_migrations`. File contents, including plugin archives, live in the file store. Back up both stores together.
+
+**Plugins.** The plugin manager validates archives, persists their metadata and activates upstream contributions. The [host](../internal/gateway/plugins/host) runs server entries with `modernc.org/quickjs` and exposes gateway modules and selected Web APIs. The browser runs web entries. `internal/jsregexp` uses QuickJS for JavaScript regular expressions.
+
+**Networking.** The direct fetch path controls request header order and HTTP framing. Platform sockets use `httpx.StartNodeTLS` with `crypto/tls`. The separate userspace path uses uTLS to configure the ClientHello. The trust store uses embedded Mozilla roots plus certificates supplied through `NODE_EXTRA_CA_CERTS`. See [TLS identity checks](spec/libs-http-tls.md).
+
+**Images.** The server reads the first frame, scales down with Lanczos3 when requested, converts to sRGB and encodes WebP at quality 82. It uses goimgtools, gav1d for AVIF and a JPEG-in-TIFF path for shared tables and strips. Outputs up to 16,384 pixels use the Go port of libwebp. Larger outputs use the context-aware go-webp/v2 encoder. Cache keys incorporate the source digest, dimensions and quality.
+
+**Compression.** The server uses Go implementations of gzip, zlib, Brotli and zstd. For whole-buffer gzip inputs up to 32 bytes, it chooses a stored or fixed Huffman block. Responses storage hashes the compressed bytes and checks that digest before decompression.
+
+## Verification
+
+From the repository root, run the checks independently.
+
+```sh
+go run ./tools/parity
+CGO_ENABLED=0 go build ./...
+go test -count=1 ./...
+```
+
+[Parity tables](parity/) map upstream symbols to Go declarations. `go_symbol` contains one or more comma-separated names such as `httpx.AbortReason` or `package.Type.Method`. A row with no Go declaration requires a `note` explaining where the behavior lives. Pass a table name without the extension, such as `libs-http`, to check one module. This checks declaration coverage only.
+
+The tests exercise package interfaces with [golden vectors](spec/README.md#golden-vectors) and focused regressions. The strict suite currently reports [known differences](known-quirks.md#strict-vector-comparisons). For concurrent changes, run the relevant package tests with `-race` on a supported host with cgo enabled.
+
+The [MIT license](../LICENSE) retains the upstream copyright. [NOTICE](../NOTICE) lists third-party attributions.

@@ -1,0 +1,10 @@
+[
+  {"name":"done","symbol":"isOpenAIAudioTranscriptionDoneEvent","args":[{"type":"transcript.text.done","text":"x"}],"result":true},
+  {"name":"empty text","symbol":"isOpenAIAudioTranscriptionDoneEvent","args":[{"type":"transcript.text.done","text":""}],"result":true},
+  {"name":"missing text","symbol":"isOpenAIAudioTranscriptionDoneEvent","args":[{"type":"transcript.text.done"}],"result":false},
+  {"name":"null text","symbol":"isOpenAIAudioTranscriptionDoneEvent","args":[{"type":"transcript.text.done","text":null}],"result":false},
+  {"name":"delta","symbol":"isOpenAIAudioTranscriptionDoneEvent","args":[{"type":"transcript.text.delta","text":"x"}],"result":false},
+  {"name":"null","symbol":"isOpenAIAudioTranscriptionDoneEvent","args":[null],"result":false},
+  {"name":"array","symbol":"isOpenAIAudioTranscriptionDoneEvent","args":[[]],"result":false},
+  {"name":"string","symbol":"isOpenAIAudioTranscriptionDoneEvent","args":["transcript.text.done"],"result":false}
+]

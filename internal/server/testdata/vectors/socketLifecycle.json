@@ -1,0 +1,19 @@
+[
+{"name":"ok","symbol":"socketToWritable","trace":[["write",{"$bytes":"AQ=="}],["flushed"],["write complete"],["end"]],"errorListeners":0,"result":{"$undefined":true}},
+{"name":"write error","symbol":"socketToWritable","trace":[["write",{"$bytes":"AQ=="}],["flushed"]],"errorListeners":0,"error":{"name":"Error","message":"write"}},
+{"name":"socket error","symbol":"socketToWritable","trace":[],"errorListeners":0,"error":{"name":"Error","message":"socket"}},
+{"name":"abort error","symbol":"socketToWritable","trace":[["destroy",{"name":"Error","message":"x"}]],"errorListeners":0,"result":{"$undefined":true}},
+{"name":"abort string","symbol":"socketToWritable","trace":[["destroy",{"name":"Error","message":"reason"}]],"errorListeners":0,"result":{"$undefined":true}},
+{"name":"abort null","symbol":"socketToWritable","trace":[["destroy",{"name":"Error","message":"aborted"}]],"errorListeners":0,"result":{"$undefined":true}},
+{"name":"{\"host\":\"[::1]\"}","symbol":"startNodeTls","args":[{"host":"[::1]"}],"trace":[["connect","::1",null,null,true,true],["identity","::1"]],"result":{"readable":true,"writable":true}},
+{"name":"{\"host\":\"proxy.test\",\"verifyHost\":\"[::1]\",\"alpn\":[\"http/1.1\"]}","symbol":"startNodeTls","args":[{"host":"proxy.test","verifyHost":"[::1]","alpn":["http/1.1"]}],"trace":[["connect","::1","proxy.test",["http/1.1"],true,true],["identity","::1"]],"result":{"readable":true,"writable":true}},
+{"name":"{\"host\":\"proxy.test\",\"verifyHost\":\"check.test\",\"insecure\":true,\"prefix\":\"x\"}","symbol":"startNodeTls","args":[{"host":"proxy.test","verifyHost":"check.test","insecure":true,"prefix":"x"}],"trace":[["prefix",{"$bytes":"eA=="}],["connect","check.test","proxy.test",null,false,false]],"result":{"readable":true,"writable":true}},
+{"name":"{\"host\":\"proxy.test\",\"prefix\":\"\"}","symbol":"startNodeTls","args":[{"host":"proxy.test","prefix":""}],"trace":[["connect","proxy.test","proxy.test",null,true,true],["identity","proxy.test"]],"result":{"readable":true,"writable":true}},
+{"name":"{\"host\":\"proxy.test\",\"prefix\":\"fail\"}","symbol":"startNodeTls","args":[{"host":"proxy.test","prefix":"fail"}],"trace":[["prefix",{"$bytes":"ZmFpbA=="}]],"error":{"name":"Error","message":"write"}},
+{"name":"{\"host\":\"proxy.test\",\"failure\":true}","symbol":"startNodeTls","args":[{"host":"proxy.test","failure":true}],"trace":[["connect","proxy.test","proxy.test",null,true,true],["identity","proxy.test"]],"error":{"name":"Error","message":"handshake"}},
+{"name":"tcp","symbol":"nodeSocketDial.connect","trace":[["connect","peer.test",443,null,true,true],["keepAlive",true,60000],["returned"],["[socket-dial] post-connect error:","later"],["destroy"]],"result":{"$undefined":true}},
+{"name":"tls","symbol":"nodeSocketDial.connect","trace":[["connect","peer.test",443,"peer.test",null,true],["keepAlive",true,60000],["returned"],["[socket-dial] post-connect error:","later"],["destroy"]],"result":{"$undefined":true}},
+{"name":"abort after","symbol":"nodeSocketDial.connect","trace":[["connect","peer.test",443,null,true,true],["keepAlive",true,60000],["returned"],["destroy"]],"result":{"$undefined":true}},
+{"name":"abort on ready","symbol":"nodeSocketDial.connect","trace":[["connect","peer.test",443,null,true,true],["keepAlive",true,60000],["destroy"],["returned"]],"result":{"$undefined":true}},
+{"name":"connect error","symbol":"nodeSocketDial.connect","trace":[["connect","peer.test",443,null,true,true]],"error":{"name":"Error","message":"dial"}}
+]

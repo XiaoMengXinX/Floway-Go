@@ -1,0 +1,18 @@
+[
+  {"name":"image","symbol":"hasGeminiGenerateContentInlineInputImages","args":[{"$json":"{\"contents\":[{\"role\":\"user\",\"parts\":[{\"inlineData\":{\"mimeType\":\"image/png; charset=binary\",\"data\":\"AQID\"}}]}]}"}],"result":true},
+  {"name":"upper","symbol":"hasGeminiGenerateContentInlineInputImages","args":[{"$json":"{\"contents\":[{\"role\":\"user\",\"parts\":[{\"inlineData\":{\"mimeType\":\"IMAGE/PNG\",\"data\":\"AQID\"}}]}]}"}],"result":true},
+  {"name":"thought","symbol":"hasGeminiGenerateContentInlineInputImages","args":[{"$json":"{\"contents\":[{\"role\":\"user\",\"parts\":[{\"inlineData\":{\"mimeType\":\"image/png\",\"data\":\"AQID\"},\"thought\":true}]}]}"}],"result":false},
+  {"name":"thought false","symbol":"hasGeminiGenerateContentInlineInputImages","args":[{"$json":"{\"contents\":[{\"role\":\"user\",\"parts\":[{\"inlineData\":{\"mimeType\":\"image/png\",\"data\":\"AQID\"},\"thought\":false}]}]}"}],"result":true},
+  {"name":"pdf","symbol":"hasGeminiGenerateContentInlineInputImages","args":[{"$json":"{\"contents\":[{\"role\":\"user\",\"parts\":[{\"inlineData\":{\"mimeType\":\"application/pdf\",\"data\":\"AQID\"}}]}]}"}],"result":false},
+  {"name":"invalid mime","symbol":"hasGeminiGenerateContentInlineInputImages","args":[{"$json":"{\"contents\":[{\"role\":\"user\",\"parts\":[{\"inlineData\":{\"mimeType\":\"image\",\"data\":\"AQID\"}}]}]}"}],"result":false},
+  {"name":"missing mime","symbol":"hasGeminiGenerateContentInlineInputImages","args":[{"$json":"{\"contents\":[{\"role\":\"user\",\"parts\":[{\"inlineData\":{\"data\":\"\"}}]}]}"}],"result":false},
+  {"name":"null mime","symbol":"hasGeminiGenerateContentInlineInputImages","args":[{"$json":"{\"contents\":[{\"role\":\"user\",\"parts\":[{\"inlineData\":{\"mimeType\":null,\"data\":\"AQID\"}}]}]}"}],"result":false},
+  {"name":"file data","symbol":"hasGeminiGenerateContentInlineInputImages","args":[{"$json":"{\"contents\":[{\"role\":\"user\",\"parts\":[{\"fileData\":{\"fileUri\":\"x\",\"mimeType\":\"image/png\"}}]}]}"}],"result":false},
+  {"name":"later part","symbol":"hasGeminiGenerateContentInlineInputImages","args":[{"$json":"{\"contents\":[{\"role\":\"user\",\"parts\":[{\"text\":\"x\"},{\"inlineData\":{\"mimeType\":\"image/webp\",\"data\":\"AQID\"}}]}]}"}],"result":true},
+  {"name":"later content","symbol":"hasGeminiGenerateContentInlineInputImages","args":[{"$json":"{\"contents\":[{},{\"parts\":null},{\"role\":\"user\",\"parts\":[{\"inlineData\":{\"mimeType\":\"image/gif\",\"data\":\"AQID\"}}]}]}"}],"result":true},
+  {"name":"no contents","symbol":"hasGeminiGenerateContentInlineInputImages","args":[{}],"result":false},
+  {"name":"null contents","symbol":"hasGeminiGenerateContentInlineInputImages","args":[{"$json":"{\"contents\":null}"}],"result":false},
+  {"name":"null inline data","symbol":"hasGeminiGenerateContentInlineInputImages","args":[{"$json":"{\"contents\":[{\"role\":\"user\",\"parts\":[{\"inlineData\":null}]}]}"}],"error":{"name":"TypeError","message":"Cannot read properties of null (reading 'mimeType')"}},
+  {"name":"null part","symbol":"hasGeminiGenerateContentInlineInputImages","args":[{"$json":"{\"contents\":[{\"role\":\"user\",\"parts\":[null]}]}"}],"error":{"name":"TypeError","message":"Cannot read properties of null (reading 'thought')"}},
+  {"name":"numeric mime","symbol":"hasGeminiGenerateContentInlineInputImages","args":[{"$json":"{\"contents\":[{\"role\":\"user\",\"parts\":[{\"inlineData\":{\"mimeType\":5,\"data\":\"AQID\"}}]}]}"}],"error":{"name":"TypeError","message":"header.charCodeAt is not a function"}}
+]

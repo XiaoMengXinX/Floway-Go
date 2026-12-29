@@ -1,0 +1,5 @@
+[
+{"name":"[\"up\",[],5]","symbol":"recordUpstreamMetrics","args":["up",[],5],"result":[]},
+{"name":"[\"up\",[{\"name\":\"q\",\"labels\":{\"b\":1,\"a\":\"x\"},\"value\":2},{\"name\":\"r\",\"labels\":{},\"value\":3}],5]","symbol":"recordUpstreamMetrics","args":["up",[{"name":"q","labels":{"b":1,"a":"x"},"value":2},{"name":"r","labels":{},"value":3}],5],"result":[{"upstreamId":"up","name":"q","labels":{"a":"x","b":1},"value":2,"timestamp":5},{"upstreamId":"up","name":"r","labels":{},"value":3,"timestamp":5}]},
+{"name":"[\"up\",[{\"name\":\"q\",\"labels\":{},\"value\":1},{\"name\":\"\",\"labels\":{},\"value\":1}],5]","symbol":"recordUpstreamMetrics","args":["up",[{"name":"q","labels":{},"value":1},{"name":"","labels":{},"value":1}],5],"error":{"name":"TypeError","message":"Upstream metric name must be a nonempty string"}}
+]

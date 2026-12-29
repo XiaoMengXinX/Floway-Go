@@ -1,0 +1,14 @@
+[
+{"name":"[\"hour\"]","symbol":"metricsBucketHours","args":["hour"],"result":1},
+{"name":"[\"2h\"]","symbol":"metricsBucketHours","args":["2h"],"result":2},
+{"name":"[\"4h\"]","symbol":"metricsBucketHours","args":["4h"],"result":4},
+{"name":"[\"6h\"]","symbol":"metricsBucketHours","args":["6h"],"result":6},
+{"name":"[\"8h\"]","symbol":"metricsBucketHours","args":["8h"],"result":8},
+{"name":"[\"12h\"]","symbol":"metricsBucketHours","args":["12h"],"result":12},
+{"name":"[\"day\"]","symbol":"metricsBucketHours","args":["day"],"result":24},
+{"name":"[\"week\"]","symbol":"metricsBucketHours","args":["week"],"result":168},
+{"name":"[\"1d\"]","symbol":"metricsBucketHours","args":["1d"],"result":24},
+{"name":"[\"30d\"]","symbol":"metricsBucketHours","args":["30d"],"result":720},
+{"name":"[\"month\"]","symbol":"metricsBucketHours","args":["month"],"result":{"$number":"NaN"}},
+{"name":"[\"all\"]","symbol":"metricsBucketHours","args":["all"],"result":{"$number":"NaN"}}
+]

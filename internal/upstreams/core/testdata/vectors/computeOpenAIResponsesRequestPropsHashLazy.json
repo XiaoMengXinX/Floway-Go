@@ -1,0 +1,4 @@
+[
+{"name":"lazy","symbol":"computeOpenAIResponsesRequestPropsHash","args":[{"input":[],"instructions":{"$lazyText":[{"kind":"inline","text":"a"},{"kind":"blob","blob":{"fileKey":"k","encoding":"utf8","rawByteLength":19,"textByteLength":19,"jsonEscapedByteLength":23,"sha256":"aa","textHash":"q \"x\" \\ \n中文😀"}}]}}],"result":"v3:6393ca627e45717fd382615670bef28942a0772b2acd611e5319f622da4f9cd0"},
+{"name":"flat","symbol":"computeOpenAIResponsesRequestPropsHash","args":[{"input":[],"instructions":"aq \"x\" \\ \n中文😀"}],"result":"v3:6393ca627e45717fd382615670bef28942a0772b2acd611e5319f622da4f9cd0"}
+]

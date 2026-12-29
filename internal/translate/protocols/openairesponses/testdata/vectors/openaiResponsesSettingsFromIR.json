@@ -1,0 +1,22 @@
+[
+  {"name":"empty","symbol":"openaiResponsesSettingsFromIR","args":[{"stream":true}],"result":{}},
+  {"name":"both ceilings","symbol":"openaiResponsesSettingsFromIR","args":[{"stream":true,"max_output_tokens":5,"max_visible_output_tokens":3}],"result":{"max_output_tokens":5}},
+  {"name":"visible ceiling","symbol":"openaiResponsesSettingsFromIR","args":[{"stream":true,"max_visible_output_tokens":3}],"result":{"max_output_tokens":3}},
+  {"name":"output ceiling null wins","symbol":"openaiResponsesSettingsFromIR","args":[{"stream":true,"max_output_tokens":null,"max_visible_output_tokens":3}],"result":{"max_output_tokens":null}},
+  {"name":"effort beats budget","symbol":"openaiResponsesSettingsFromIR","args":[{"stream":true,"reasoning_effort":"x","reasoning_budget":1}],"result":{"reasoning":{"effort":"x"}}},
+  {"name":"budget zero","symbol":"openaiResponsesSettingsFromIR","args":[{"stream":true,"reasoning_budget":0}],"result":{"reasoning":{"effort":"none"}}},
+  {"name":"budget 2048","symbol":"openaiResponsesSettingsFromIR","args":[{"stream":true,"reasoning_budget":2048}],"result":{"reasoning":{"effort":"low"}}},
+  {"name":"budget 2049","symbol":"openaiResponsesSettingsFromIR","args":[{"stream":true,"reasoning_budget":2049}],"result":{"reasoning":{"effort":"medium"}}},
+  {"name":"budget 8193 raw","symbol":"openaiResponsesSettingsFromIR","args":[{"stream":true,"reasoning_budget":{"$rawNumber":"8193.0"}}],"result":{"reasoning":{"effort":"high"}}},
+  {"name":"budget dynamic only","symbol":"openaiResponsesSettingsFromIR","args":[{"stream":true,"reasoning_budget_dynamic":true}],"result":{}},
+  {"name":"budget NaN","symbol":"openaiResponsesSettingsFromIR","args":[{"stream":true,"reasoning_budget":{"$number":"NaN"}}],"error":{"name":"RangeError","message":"reasoning_budget must be a JSON number"}},
+  {"name":"metadata and lists","symbol":"openaiResponsesSettingsFromIR","args":[{"stream":true,"metadata":{"a":"b"},"stop":["x"],"top_k":4,"seed":1,"choice_count":3,"prompt_cache_options":{"mode":"m"}}],"result":{"metadata":{"a":"b"},"prompt_cache_options":{"mode":"m"}}},
+  {"name":"nulls","symbol":"openaiResponsesSettingsFromIR","args":[{"stream":true,"metadata":null,"store":null,"service_tier":null,"parallel_tool_calls":null,"logprobs":null,"prompt_cache_key":null}],"result":{"metadata":null,"store":null,"service_tier":null,"parallel_tool_calls":null,"prompt_cache_key":null,"include":null}},
+  {"name":"logprobs false","symbol":"openaiResponsesSettingsFromIR","args":[{"stream":true,"logprobs":false}],"result":{"include":[]}},
+  {"name":"schema unnamed","symbol":"openaiResponsesSettingsFromIR","args":[{"stream":true,"output_format":{"type":"json_schema","schema":{}}}],"result":{"text":{"format":{"type":"json_schema","name":"response","schema":{}}}}},
+  {"name":"schema missing","symbol":"openaiResponsesSettingsFromIR","args":[{"stream":true,"output_format":{"type":"json_schema"}}],"error":{"name":"TranslateInputException","message":"Cannot translate json_schema response format without a schema.","failure":{"type":"input-error","message":"Cannot translate json_schema response format without a schema."}}},
+  {"name":"schema strict null","symbol":"openaiResponsesSettingsFromIR","args":[{"stream":true,"output_format":{"type":"json_schema","name":"n","description":"","schema":{},"strict":null}}],"result":{"text":{"format":{"type":"json_schema","name":"n","schema":{},"description":"","strict":null}}}},
+  {"name":"verbosity only","symbol":"openaiResponsesSettingsFromIR","args":[{"stream":true,"verbosity":"low"}],"result":{"text":{"verbosity":"low"}}},
+  {"name":"summary only","symbol":"openaiResponsesSettingsFromIR","args":[{"stream":true,"reasoning_summary":"auto"}],"result":{"reasoning":{"summary":"auto"}}},
+  {"name":"json object with verbosity","symbol":"openaiResponsesSettingsFromIR","args":[{"stream":true,"verbosity":"low","output_format":{"type":"json_object"}}],"result":{"text":{"verbosity":"low","format":{"type":"json_object"}}}}
+]

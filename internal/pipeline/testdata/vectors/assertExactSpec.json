@@ -1,0 +1,17 @@
+[
+{"name":"exact","symbol":"assertExactSpec","args":[{"a":1},[["a","required"]],"CTX"],"result":{"$undefined":true}},
+{"name":"optional absent","symbol":"assertExactSpec","args":[{},[["a","optional"]],"CTX"],"result":{"$undefined":true}},
+{"name":"optional present","symbol":"assertExactSpec","args":[{"a":1},[["a","optional"]],"CTX"],"result":{"$undefined":true}},
+{"name":"required undefined counts as present","symbol":"assertExactSpec","args":[{"a":{"$undefined":true}},[["a","required"]],"CTX"],"result":{"$undefined":true}},
+{"name":"missing required","symbol":"assertExactSpec","args":[{},[["a","required"]],"CTX"],"error":{"name":"Error","message":"Missing required key \"a\" at CTX"}},
+{"name":"first missing in spec order","symbol":"assertExactSpec","args":[{},[["z","optional"],["b","required"],["a","required"]],"CTX"],"error":{"name":"Error","message":"Missing required key \"b\" at CTX"}},
+{"name":"undeclared","symbol":"assertExactSpec","args":[{"a":1,"x":1,"y":2},[["a","required"]],"CTX"],"error":{"name":"Error","message":"Undeclared key \"x\" at CTX"}},
+{"name":"missing reported before undeclared","symbol":"assertExactSpec","args":[{"x":1},[["a","required"]],"CTX"],"error":{"name":"Error","message":"Missing required key \"a\" at CTX"}},
+{"name":"array","symbol":"assertExactSpec","args":[[],[],"CTX"],"error":{"name":"Error","message":"Expected plain object at CTX"}},
+{"name":"null","symbol":"assertExactSpec","args":[null,[],"CTX"],"error":{"name":"Error","message":"Expected plain object at CTX"}},
+{"name":"string","symbol":"assertExactSpec","args":["s",[],"CTX"],"error":{"name":"Error","message":"Expected plain object at CTX"}},
+{"name":"undefined","symbol":"assertExactSpec","args":[{"$undefined":true},[],"CTX"],"error":{"name":"Error","message":"Expected plain object at CTX"}},
+{"name":"class instance","symbol":"assertExactSpec","args":[{"$instance":{}},[],"CTX"],"error":{"name":"Error","message":"Expected plain object at CTX"}},
+{"name":"prototype names are ordinary","symbol":"assertExactSpec","args":[{"toString":1},[["toString","required"]],"CTX"],"result":{"$undefined":true}},
+{"name":"prototype names do not satisfy","symbol":"assertExactSpec","args":[{},[["toString","required"]],"CTX"],"error":{"name":"Error","message":"Missing required key \"toString\" at CTX"}}
+]

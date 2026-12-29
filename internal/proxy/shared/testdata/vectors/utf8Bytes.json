@@ -1,0 +1,11 @@
+[
+{"name":"utf8Bytes #1","symbol":"utf8Bytes","args":[""],"result":{"$bytes":""}},
+{"name":"utf8Bytes #2","symbol":"utf8Bytes","args":["abc"],"result":{"$bytes":"YWJj"}},
+{"name":"utf8Bytes #3","symbol":"utf8Bytes","args":["é"],"result":{"$bytes":"w6k="}},
+{"name":"utf8Bytes #4","symbol":"utf8Bytes","args":["密码"],"result":{"$bytes":"5a+G56CB"}},
+{"name":"utf8Bytes #5","symbol":"utf8Bytes","args":["😀"],"result":{"$bytes":"8J+YgA=="}},
+{"name":"utf8Bytes #6","symbol":"utf8Bytes","args":[{"$utf16":[55296]}],"result":{"$bytes":"77+9"}},
+{"name":"utf8Bytes #7","symbol":"utf8Bytes","args":[{"$utf16":[97,56320,98]}],"result":{"$bytes":"Ye+/vWI="}},
+{"name":"utf8Bytes #8","symbol":"utf8Bytes","args":[{"$utf16":[56320,55296]}],"result":{"$bytes":"77+977+9"}},
+{"name":"utf8Bytes #9","symbol":"utf8Bytes","args":["\u0000"],"result":{"$bytes":"AA=="}}
+]

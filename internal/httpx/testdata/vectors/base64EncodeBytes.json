@@ -1,0 +1,8 @@
+[
+{"name":"empty","symbol":"base64EncodeBytes","args":[{"$bytes":""}],"result":""},
+{"name":"1","symbol":"base64EncodeBytes","args":[{"$bytes":"Zg=="}],"result":"Zg=="},
+{"name":"2","symbol":"base64EncodeBytes","args":[{"$bytes":"Zm8="}],"result":"Zm8="},
+{"name":"3","symbol":"base64EncodeBytes","args":[{"$bytes":"Zm9v"}],"result":"Zm9v"},
+{"name":"plus slash","symbol":"base64EncodeBytes","args":[{"$bytes":"+/+/"}],"result":"+/+/"},
+{"name":"16 bytes","symbol":"base64EncodeBytes","args":[{"$bytes":"AAECAwQFBgcICQoLDA0ODw=="}],"result":"AAECAwQFBgcICQoLDA0ODw=="}
+]

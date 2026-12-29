@@ -1,0 +1,8 @@
+[
+{"name":"[0]","symbol":"uint16be","args":[0],"result":{"$utf8":"\u0000\u0000"}},
+{"name":"[1]","symbol":"uint16be","args":[1],"result":{"$utf8":"\u0000\u0001"}},
+{"name":"[255]","symbol":"uint16be","args":[255],"result":{"$bytes":"AP8="}},
+{"name":"[256]","symbol":"uint16be","args":[256],"result":{"$utf8":"\u0001\u0000"}},
+{"name":"[65535]","symbol":"uint16be","args":[65535],"result":{"$bytes":"//8="}},
+{"name":"[65536]","symbol":"uint16be","args":[65536],"result":{"$utf8":"\u0000\u0000"}}
+]

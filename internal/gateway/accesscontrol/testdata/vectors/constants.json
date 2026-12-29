@@ -1,0 +1,5 @@
+[
+{"name":"ACCESS_PERMISSIONS","symbol":"ACCESS_PERMISSIONS","args":[],"result":["Model.Use","Upstream.View","Upstream.Edit","User.ViewStats","Permission.View"]},
+{"name":"upstreamEditLevelRank","symbol":"upstreamEditLevelRank","args":[],"result":{"off":0,"models":1,"full":2}},
+{"name":"groupRuleAppliesToMembers","symbol":"groupRuleAppliesToMembers","args":[],"result":{"Model.Use":false,"Upstream.View":false,"Upstream.Edit":false,"User.ViewStats":true,"Permission.View":false}}
+]

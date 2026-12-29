@@ -1,0 +1,5 @@
+[
+{"name":"[[[\"Session-Id\",\" s1 \"],[\"x-empty\",\"  \"],[\"session-id\",\"s2\"]],\"session-id\"]","symbol":"trimHeader","args":[[["Session-Id"," s1 "],["x-empty","  "],["session-id","s2"]],"session-id"],"result":"s1"},
+{"name":"[[[\"Session-Id\",\" s1 \"],[\"x-empty\",\"  \"],[\"session-id\",\"s2\"]],\"x-empty\"]","symbol":"trimHeader","args":[[["Session-Id"," s1 "],["x-empty","  "],["session-id","s2"]],"x-empty"],"result":null},
+{"name":"[[[\"Session-Id\",\" s1 \"],[\"x-empty\",\"  \"],[\"session-id\",\"s2\"]],\"none\"]","symbol":"trimHeader","args":[[["Session-Id"," s1 "],["x-empty","  "],["session-id","s2"]],"none"],"result":null}
+]

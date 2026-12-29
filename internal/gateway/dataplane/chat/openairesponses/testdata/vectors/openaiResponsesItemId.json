@@ -1,0 +1,7 @@
+[
+{"name":"[{}]","symbol":"openaiResponsesItemId","args":[{}],"result":null},
+{"name":"[{\"id\":\"\"}]","symbol":"openaiResponsesItemId","args":[{"id":""}],"result":null},
+{"name":"[{\"id\":5}]","symbol":"openaiResponsesItemId","args":[{"id":5}],"result":null},
+{"name":"[{\"id\":\"a\"}]","symbol":"openaiResponsesItemId","args":[{"id":"a"}],"result":"a"},
+{"name":"[{\"id\":null}]","symbol":"openaiResponsesItemId","args":[{"id":null}],"result":null}
+]

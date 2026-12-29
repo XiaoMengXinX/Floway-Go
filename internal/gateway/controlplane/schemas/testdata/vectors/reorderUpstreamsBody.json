@@ -1,0 +1,7 @@
+[
+{"name":"{}","symbol":"reorderUpstreamsBody","args":[{}],"result":{"success":false,"issues":[{"expected":"array","code":"invalid_type","path":["expectedIds"],"message":"Invalid input: expected array, received undefined"},{"expected":"array","code":"invalid_type","path":["ids"],"message":"Invalid input: expected array, received undefined"}]}},
+{"name":"{\"expectedIds\":[\"a\",\"b\"],\"ids\":[\"b\",\"a\"]}","symbol":"reorderUpstreamsBody","args":[{"expectedIds":["a","b"],"ids":["b","a"]}],"result":{"success":true,"data":{"expectedIds":["a","b"],"ids":["b","a"]}}},
+{"name":"{\"expectedIds\":[\"a\",\"b\"],\"ids\":[\"a\",\"b\"]}","symbol":"reorderUpstreamsBody","args":[{"expectedIds":["a","b"],"ids":["a","b"]}],"result":{"success":false,"issues":[{"code":"custom","path":[],"message":"Reordering must change the order while preserving exactly the same upstream IDs."}]}},
+{"name":"{\"expectedIds\":[\"a\"],\"ids\":[\"a\",\"b\"]}","symbol":"reorderUpstreamsBody","args":[{"expectedIds":["a"],"ids":["a","b"]}],"result":{"success":false,"issues":[{"origin":"array","code":"too_small","minimum":2,"inclusive":true,"path":["expectedIds"],"message":"Too small: expected array to have >=2 items"},{"code":"custom","path":[],"message":"Reordering must change the order while preserving exactly the same upstream IDs."}]}},
+{"name":"{\"expectedIds\":[\"a\",\"b\",\"c\"],\"ids\":[\"a\",\"c\",\"b\"]}","symbol":"reorderUpstreamsBody","args":[{"expectedIds":["a","b","c"],"ids":["a","c","b"]}],"result":{"success":true,"data":{"expectedIds":["a","b","c"],"ids":["a","c","b"]}}}
+]

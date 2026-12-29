@@ -1,0 +1,7 @@
+[
+{"name":"idle keep-alive with defaults","symbol":"createNodeHttpServer","kind":"timeout","tune":{},"send":["GET / HTTP/1.1\r\nHost: x.test\r\n\r\n"],"response":"HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=UTF-8\r\nDate: <date>\r\nConnection: keep-alive\r\nKeep-Alive: timeout=5\r\nContent-Length: 1\r\n\r\nx","closed":true,"afterMs":6007},
+{"name":"no bytes sent","symbol":"createNodeHttpServer","kind":"timeout","tune":{"headersTimeout":1000,"requestTimeout":2000},"send":[],"response":"HTTP/1.1 408 Request Timeout\r\nConnection: close\r\n\r\n","closed":true,"afterMs":30008},
+{"name":"partial head","symbol":"createNodeHttpServer","kind":"timeout","tune":{"headersTimeout":1000,"requestTimeout":2000},"send":["GET / HTTP/1.1\r\nHos"],"response":"HTTP/1.1 408 Request Timeout\r\nConnection: close\r\n\r\n","closed":true,"afterMs":30008},
+{"name":"partial body","symbol":"createNodeHttpServer","kind":"timeout","tune":{"headersTimeout":1000,"requestTimeout":2000},"send":["POST / HTTP/1.1\r\nHost: x.test\r\nContent-Length: 5\r\n\r\nab"],"response":"HTTP/1.1 408 Request Timeout\r\nConnection: close\r\n\r\n","closed":true,"afterMs":30008},
+{"name":"partial head with defaults","symbol":"createNodeHttpServer","kind":"timeout","tune":{},"send":["GET / HTTP/1.1\r\nHos"],"response":"HTTP/1.1 408 Request Timeout\r\nConnection: close\r\n\r\n","closed":true,"afterMs":90012}
+]

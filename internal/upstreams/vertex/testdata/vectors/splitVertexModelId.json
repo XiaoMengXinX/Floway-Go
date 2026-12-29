@@ -1,0 +1,17 @@
+[
+{"name":"[\"gemini-3-pro\"]","symbol":"splitVertexModelId","args":["gemini-3-pro"],"result":{"publisher":{"$undefined":true},"model":"gemini-3-pro"}},
+{"name":"[\"google/gemini\"]","symbol":"splitVertexModelId","args":["google/gemini"],"result":{"publisher":"google","model":"gemini"}},
+{"name":"[\"anthropic/claude-x@20260101\"]","symbol":"splitVertexModelId","args":["anthropic/claude-x@20260101"],"result":{"publisher":"anthropic","model":"claude-x@20260101"}},
+{"name":"[\"claude-x\"]","symbol":"splitVertexModelId","args":["claude-x"],"result":{"publisher":{"$undefined":true},"model":"claude-x"}},
+{"name":"[\"meta/llama\"]","symbol":"splitVertexModelId","args":["meta/llama"],"result":{"publisher":"meta","model":"llama"}},
+{"name":"[\"\"]","symbol":"splitVertexModelId","args":[""],"result":{"publisher":{"$undefined":true},"model":""}},
+{"name":"[\"/\"]","symbol":"splitVertexModelId","args":["/"],"result":{"publisher":"","model":""}},
+{"name":"[\"a/\"]","symbol":"splitVertexModelId","args":["a/"],"result":{"publisher":"a","model":""}},
+{"name":"[\"/b\"]","symbol":"splitVertexModelId","args":["/b"],"result":{"publisher":"","model":"b"}},
+{"name":"[\" /b\"]","symbol":"splitVertexModelId","args":[" /b"],"result":{"publisher":" ","model":"b"}},
+{"name":"[\"a/ \"]","symbol":"splitVertexModelId","args":["a/ "],"result":{"publisher":"a","model":" "}},
+{"name":"[\"a/b/c\"]","symbol":"splitVertexModelId","args":["a/b/c"],"result":{"publisher":"a","model":"b/c"}},
+{"name":"[\" \"]","symbol":"splitVertexModelId","args":[" "],"result":{"publisher":{"$undefined":true},"model":" "}},
+{"name":"[\"Anthropic/x\"]","symbol":"splitVertexModelId","args":["Anthropic/x"],"result":{"publisher":"Anthropic","model":"x"}},
+{"name":"[\" anthropic/x\"]","symbol":"splitVertexModelId","args":[" anthropic/x"],"result":{"publisher":" anthropic","model":"x"}}
+]

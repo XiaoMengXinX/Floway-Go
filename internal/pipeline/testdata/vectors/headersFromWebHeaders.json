@@ -1,0 +1,9 @@
+[
+{"name":"empty","symbol":"headersFromWebHeaders","args":[[]],"result":[]},
+{"name":"sorted","symbol":"headersFromWebHeaders","args":[[["Zeta","1"],["alpha","2"],["Mid","3"]]],"result":[["alpha","2"],["mid","3"],["zeta","1"]]},
+{"name":"joined","symbol":"headersFromWebHeaders","args":[[["X-Multi","a"],["x-other","z"],["x-multi","b"],["X-MULTI","c"]]],"result":[["x-multi","a, b, c"],["x-other","z"]]},
+{"name":"cookies","symbol":"headersFromWebHeaders","args":[[["Set-Cookie","a=1; Path=/"],["x-z","last"],["set-cookie","b=2, c"],["accept","*/*"],["Cookie","q=1"]]],"result":[["accept","*/*"],["cookie","q=1"],["x-z","last"],["set-cookie","a=1; Path=/"],["set-cookie","b=2, c"]]},
+{"name":"trimmed","symbol":"headersFromWebHeaders","args":[[["x-pad","  v \t"],["x-empty",""]]],"result":[["x-empty",""],["x-pad","v"]]},
+{"name":"latin1","symbol":"headersFromWebHeaders","args":[[["x-l","éÿ"]]],"result":[["x-l","éÿ"]]},
+{"name":"onlyCookie","symbol":"headersFromWebHeaders","args":[[["set-cookie","only"]]],"result":[["set-cookie","only"]]}
+]

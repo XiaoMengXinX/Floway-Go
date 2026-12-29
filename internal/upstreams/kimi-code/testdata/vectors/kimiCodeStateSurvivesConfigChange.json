@@ -1,0 +1,5 @@
+[
+{"name":"[{\"region\":\"china\",\"apiKey\":\"sk-test\"},{\"region\":\"overseas\",\"apiKey\":\"sk-test\"}]","symbol":"kimiCodeStateSurvivesConfigChange","args":[{"region":"china","apiKey":"sk-test"},{"region":"overseas","apiKey":"sk-test"}],"result":true},
+{"name":"[{\"region\":\"china\",\"apiKey\":\"sk-test\"},{\"region\":\"china\",\"apiKey\":\"x\"}]","symbol":"kimiCodeStateSurvivesConfigChange","args":[{"region":"china","apiKey":"sk-test"},{"region":"china","apiKey":"x"}],"result":false},
+{"name":"[{},{\"region\":\"china\",\"apiKey\":\"sk-test\"}]","symbol":"kimiCodeStateSurvivesConfigChange","args":[{},{"region":"china","apiKey":"sk-test"}],"error":{"name":"TypeError","message":"Malformed kimi-code upstream config: region must be china or overseas"}}
+]

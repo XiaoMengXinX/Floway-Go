@@ -1,0 +1,105 @@
+package geminigeneratecontent
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
+)
+
+func TestGroundingSharedIndex(t *testing.T) {
+	old := fields("groundingChunks", j.NewArray(fields("web", fields("uri", "w"), "image", fields("imageUri", "i"))))
+	image := fields("image", fields("imageUri", "i", "title", "I"))
+	got := mergeGrounding(old, fields("groundingChunks", j.NewArray(webChunk("w", "W"), image)))
+	if quoted(got) != quoted(fields("groundingChunks", j.NewArray(image))) {
+		t.Fatal(quoted(got))
+	}
+}
+
+func TestFinishedSignatureAndOrder(t *testing.T) {
+	a, b := fields(signature, "s", "text", "a"), fields("text", "b", signature, "t")
+	current := fields("content", content("model", j.NewArray(a)), "finishReason", "STOP")
+	next := fields("content", content("model", j.NewArray(b)))
+	if err := normalizeSignatures(current); err != nil {
+		t.Fatal(err)
+	}
+	relocateContinuation(current, next)
+	if quoted(a) != `{"text":"a","thoughtSignature":"s"}` || b.Field(signature) != "t" {
+		t.Fatal(quoted(a), quoted(b))
+	}
+}
+
+func TestForwardEmptySignature(t *testing.T) {
+	a := fields("content", content("model", j.NewArray(fields(signature, ""))), "x", j.Int(1))
+	part := fields("text", "b")
+	b := fields("content", content("model", j.NewArray(part)), "y", j.Int(2))
+	removed := map[object]bool{}
+	if err := relocateOnly(a, b, true, removed); err != nil {
+		t.Fatal(err)
+	}
+	if !removed[a] || part.Field(signature) != "" || !strings.HasSuffix(quoted(b), `"x":1,"y":2}`) {
+		t.Fatal(quoted(b))
+	}
+}
+
+func TestHostedFrameOrder(t *testing.T) {
+	f := modelFrame(fields("modelVersion", "m", "responseId", "r"), j.NewArray())
+	if !strings.HasPrefix(quoted(f), `{"responseId":"r","modelVersion":"m","candidates":`) {
+		t.Fatal(quoted(f))
+	}
+}
+
+func TestSettledSlotAfterCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	close(done)
+	cancel()
+	for _, err := range []error{nil, errors.New("failed")} {
+		s := slot{done: done, err: err}
+		if got := s.wait(ctx); got != err {
+			t.Fatal(got)
+		}
+	}
+}
+
+func TestEmptyHistoryID(t *testing.T) {
+	req := prepared{tools: []*helper{{toolSpec: registrations[0], name: webName}}}
+	call := fields("toolCall", fields("toolType", webType, "id", "", "args", fields()))
+	response := fields("x", j.Int(1))
+	reply := fields("toolResponse", fields("toolType", webType, "id", "", "response", response))
+	got, err := req.expandHistory(j.NewArray(content("model", j.NewArray(call, reply))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !j.Equal(field(field(as(arr(as(got.At(1)), "parts").At(0)), "functionResponse"), "response"), response) {
+		t.Fatal(quoted(got))
+	}
+}
+
+func TestEmptyURLMessages(t *testing.T) {
+	const url = "https://a/"
+	batch := fields("type", "error", "message", "", "errorCode", "E")
+	single := fields("type", "ok", "failures", j.NewArray(fields("url", url, "message", "", "errorCode", "E")))
+	ctx, f := newFixture(t, fields("search", fields("pages", j.NewArray(batch, single))))
+	r := toolRunner{search: f}
+	for i := range 2 {
+		out, err := r.runURLs(ctx, &backend{Type: "enabled"}, j.NewArray(url), 1, 0, make(chan struct{}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		res := field(out.result, "response")
+		if i == 0 && res.Field("error") != "" || i == 1 && !strings.Contains(str(res, "result"), "().") {
+			t.Fatal(quoted(res))
+		}
+	}
+}
+
+func TestSearchOptionOrder(t *testing.T) {
+	config := fields("timeRangeFilter", fields("startTime", "2025-01-01T00:00:00Z"), "excludeDomains", j.NewArray("example.org"))
+	_, options, msg := searchConfig(j.NewArray(fields("googleSearch", config)), fields())
+	if msg != "" || strings.Join(options.Keys(), ",") != "blockedDomains,publishedAfter" {
+		t.Fatal(msg, quoted(options))
+	}
+}

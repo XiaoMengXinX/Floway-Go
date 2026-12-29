@@ -1,0 +1,5 @@
+[
+  {"name":"null","symbol":"cloneAnthropicMessagesUsageIterations","args":[null],"result":null},
+  {"name":"empty","symbol":"cloneAnthropicMessagesUsageIterations","args":[[]],"result":[]},
+  {"name":"nested","symbol":"cloneAnthropicMessagesUsageIterations","args":[{"$json":"[{\"type\":\"compaction\",\"input_tokens\":1e2,\"output_tokens\":1,\"cache_creation\":{\"ephemeral_5m_input_tokens\":3},\"x\":{\"a\":[1,{\"b\":2}]}}]"}],"result":{"$json":"[{\"type\":\"compaction\",\"input_tokens\":1e2,\"output_tokens\":1,\"cache_creation\":{\"ephemeral_5m_input_tokens\":3},\"x\":{\"a\":[1,{\"b\":2}]}}]"}}
+]

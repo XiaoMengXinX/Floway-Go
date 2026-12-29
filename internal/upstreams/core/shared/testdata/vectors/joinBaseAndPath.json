@@ -1,0 +1,8 @@
+[
+{"name":"[\"https://h/api\",\"/v1\"]","symbol":"joinBaseAndPath","args":["https://h/api","/v1"],"result":"https://h/api/v1"},
+{"name":"[\"https://h/api///\",\"/v1\"]","symbol":"joinBaseAndPath","args":["https://h/api///","/v1"],"result":"https://h/api/v1"},
+{"name":"[\"\",\"/v1\"]","symbol":"joinBaseAndPath","args":["","/v1"],"result":"/v1"},
+{"name":"[\"/\",\"\"]","symbol":"joinBaseAndPath","args":["/",""],"result":""},
+{"name":"[\"https://h/\\n\",\"/x\"]","symbol":"joinBaseAndPath","args":["https://h/\n","/x"],"result":"https://h/\n/x"},
+{"name":"[\"https://h/a/b/\",\"x\"]","symbol":"joinBaseAndPath","args":["https://h/a/b/","x"],"result":"https://h/a/bx"}
+]

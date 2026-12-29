@@ -1,0 +1,273 @@
+package host
+
+import (
+	"context"
+	"crypto/subtle"
+	"encoding/base64"
+	"fmt"
+	"os"
+	"strings"
+
+	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
+	"github.com/XiaoMengXinX/Floway-Go/internal/logcapture"
+	"github.com/XiaoMengXinX/Floway-Go/internal/platform"
+	"github.com/XiaoMengXinX/Floway-Go/internal/pricing"
+)
+
+func entry(e pricing.Entry) *jsonx.Object {
+	o := jsonx.NewObject()
+	if e.Selector != nil {
+		o.Set("selector", e.Selector)
+	}
+	o.Set("rates", e.Rates)
+	return o
+}
+func pricingBindings() *jsonx.Object {
+	axes := jsonx.NewArray()
+	for _, axis := range pricing.Axes {
+		axes.Append(object("id", axis.ID, "kind", string(axis.Kind), "label", axis.Label, "contextKey", axis.ContextKey))
+	}
+	arg := func(a []any, i int) any {
+		if i < len(a) {
+			return a[i]
+		}
+		return jsonx.Undefined
+	}
+	binary := func(f func(jsonx.Value, jsonx.Value) (string, error)) callback {
+		return func(_ context.Context, a []any) (any, error) { return f(arg(a, 0), arg(a, 1)) }
+	}
+	return object("PRICING_AXES", axes, "BILLING_METRICS", pricing.BillingMetrics,
+		"addDecimalStrings", binary(pricing.AddDecimalStrings), "multiplyDecimalStrings", binary(pricing.MultiplyDecimalStrings),
+		"divideDecimalString", binary(pricing.DivideDecimalString),
+		"decimalStringToNumber", callback(func(_ context.Context, a []any) (any, error) { return pricing.DecimalStringToFloat(arg(a, 0)) }),
+		"decimalStringIsZero", callback(func(_ context.Context, a []any) (any, error) { return pricing.DecimalStringIsZero(arg(a, 0)) }),
+		"parseDecimalString", callback(func(_ context.Context, a []any) (any, error) {
+			return pricing.ParseDecimalString(arg(a, 0), str(arg(a, 1)))
+		}),
+		"parseNonNegativeDecimalString", callback(func(_ context.Context, a []any) (any, error) {
+			return pricing.ParseNonNegativeDecimalString(arg(a, 0), str(arg(a, 1)))
+		}),
+		"tokenPricingEntry", callback(func(_ context.Context, a []any) (any, error) {
+			e, err := pricing.TokenEntry(arg(a, 0), asObject(arg(a, 1)))
+			return entry(e), err
+		}),
+		"tokenBasePricing", callback(func(_ context.Context, a []any) (any, error) {
+			catalog, err := pricing.TokenBase(arg(a, 0))
+			if err != nil {
+				return nil, err
+			}
+			entries := jsonx.NewArray()
+			for _, e := range catalog.Entries {
+				entries.Append(entry(e))
+			}
+			return object("entries", entries), nil
+		}),
+		"canonicalPricingSelectorKey", callback(func(_ context.Context, a []any) (any, error) { return pricing.CanonicalSelectorKey(asObject(a[0])) }),
+		"billableServiceTier", callback(func(_ context.Context, a []any) (any, error) {
+			tier, ok := pricing.BillableServiceTier(str(a[0]))
+			if !ok {
+				return nil, nil
+			}
+			return tier, nil
+		}),
+		"canonicalizePricingSelector", callback(func(_ context.Context, a []any) (any, error) { return pricing.CanonicalSelector(asObject(a[0])) }),
+		"collectModelPricingIssues", callback(collectPricingIssues), "priceRequest", callback(priceRequest),
+		"parseBillingMetric", callback(func(_ context.Context, a []any) (any, error) { return pricing.ParseBillingMetric(a[0], str(a[1])) }),
+		"parsePricingSelectorKey", callback(func(_ context.Context, a []any) (any, error) { return pricing.ParseSelectorKey(str(a[0])) }),
+		"perMillionTokenRates", callback(func(_ context.Context, a []any) (any, error) { return pricing.PerMillionTokenRates(arg(a, 0)) }),
+		"validateModelPricing", callback(func(_ context.Context, a []any) (any, error) {
+			return jsonx.Undefined, catalog(a[0]).Validate()
+		}))
+}
+func platformBindings() *jsonx.Object {
+	return object("getEnvOptional", callback(func(_ context.Context, a []any) (any, error) { return platform.EnvOr(str(a[0]), str(a[1])), nil }),
+		"getRuntimeKind", callback(func(context.Context, []any) (any, error) { return string(platform.GetRuntimeKind()), nil }),
+		"normalizeDialHost", callback(func(_ context.Context, a []any) (any, error) { return platform.NormalizeDialHost(str(a[0])), nil }),
+		"sha256Hex", asyncCallback(func(_ context.Context, a []any) (any, error) { return platform.SHA256Hex(a[0].([]byte)), nil }),
+		"timingSafeEqual", callback(func(_ context.Context, a []any) (any, error) {
+			return subtle.ConstantTimeCompare(a[0].([]byte), a[1].([]byte)) == 1, nil
+		}),
+		"gzipBytes", asyncCallback(func(_ context.Context, a []any) (any, error) { return platform.GzipBytes(a[0].([]byte)), nil }),
+		"gunzipBytes", asyncCallback(func(_ context.Context, a []any) (any, error) { return platform.GunzipBytes(a[0].([]byte)) }),
+		"dimensionsFromBytes", callback(func(_ context.Context, a []any) (any, error) {
+			size, ok := platform.DetectImageSize(a[0].([]byte))
+			if !ok {
+				return nil, nil
+			}
+			return object("width", size.Width, "height", size.Height), nil
+		}),
+		"fitWithin", callback(func(_ context.Context, a []any) (any, error) {
+			size, limits := asObject(a[0]), asObject(a[1])
+			if size == nil {
+				return object("width", jsonx.Undefined, "height", jsonx.Undefined), nil
+			}
+			width, _ := jsonx.ReadFinite(size.Field("width"))
+			height, _ := jsonx.ReadFinite(size.Field("height"))
+			bound := func(k string) *float64 {
+				n, ok := jsonx.ReadFinite(limits.Field(k))
+				if !ok {
+					return nil
+				}
+				return &n
+			}
+			fit := platform.FitWithin(platform.ImageSize{Width: width, Height: height}, platform.SizeLimits{MaxLongEdge: bound("maxLongEdge"), MaxShortEdge: bound("maxShortEdge"), MaxArea: bound("maxArea")})
+			return object("width", fit.Width, "height", fit.Height), nil
+		}))
+}
+func jsonBindings() *jsonx.Object {
+	forgiving := func(f func(string) ([]byte, error)) callback {
+		return func(_ context.Context, a []any) (any, error) {
+			b, err := f(str(a[0]))
+			if err != nil {
+				return nil, nil
+			}
+			return b, nil
+		}
+	}
+	decode := func(f func(string) ([]byte, bool)) callback {
+		return func(_ context.Context, a []any) (any, error) {
+			v, ok := f(str(a[0]))
+			if !ok {
+				return nil, nil
+			}
+			return v, nil
+		}
+	}
+	return object(
+		"canonicalBase64DecodedByteLength", base64Length(jsonx.CanonicalBase64DecodedLen),
+		"strictBinaryLazyBase64DecodedByteLength", base64Length(jsonx.StrictLazyBase64DecodedLen),
+		"matchInlineDataUrlPrefix", callback(func(_ context.Context, a []any) (any, error) {
+			out, ok, err := jsonx.MatchInlineDataURLPrefix(a[0])
+			if err != nil {
+				return nil, err
+			}
+			if !ok {
+				return nil, nil
+			}
+			return object("header", out.Header, "mimeType", out.MimeType, "rest", out.Rest), nil
+		}),
+		"emitJsonStringContentBytes", callback(func(_ context.Context, a []any) (any, error) {
+			out := jsonx.NewArray()
+			for b := range jsonx.EscapedChunks(str(a[0])) {
+				out.Append(b)
+			}
+			return out, nil
+		}),
+		"parseJsonNumber", callback(func(_ context.Context, a []any) (any, error) { return jsonx.ParseNumber(a[0], str(a[1])) }),
+		"encodeBase64url", callback(func(_ context.Context, a []any) (any, error) {
+			return base64.RawURLEncoding.EncodeToString(a[0].([]byte)), nil
+		}),
+		"decodeCanonicalBase64", decode(jsonx.DecodeCanonicalBase64), "decodeCanonicalBase64url", decode(jsonx.DecodeCanonicalBase64URL),
+		"decodeForgivingBase64", forgiving(jsonx.DecodeForgivingBase64), "decodeForgivingBase64url", forgiving(jsonx.DecodeForgivingBase64URL), "decodeHex", forgiving(jsonx.DecodeHex),
+		"requireFiniteJsonNumber", callback(func(_ context.Context, a []any) (any, error) { return jsonx.RequireFinite(a[0], str(a[1])) }),
+		"requireSafeJsonInteger", callback(func(_ context.Context, a []any) (any, error) { return jsonx.RequireSafeInteger(a[0], str(a[1])) }),
+		"requireNonNegativeSafeJsonInteger", callback(func(_ context.Context, a []any) (any, error) {
+			return jsonx.RequireNonNegativeSafeInteger(a[0], str(a[1]))
+		}),
+		"jsonEscapedStringUtf8ByteLength", callback(func(_ context.Context, a []any) (any, error) { return jsonx.EscapedLen(str(a[0])), nil }),
+		"sliceEndOutsideSurrogatePair", callback(func(_ context.Context, a []any) (any, error) {
+			return jsonx.SliceEndOutsideSurrogatePair(str(a[0]), integer(a[1]), integer(a[2])), nil
+		}),
+		"cloneJsonValue", callback(func(_ context.Context, a []any) (any, error) { return jsonx.Clone(a[0]), nil }),
+		"jsonByteChunks", callback(func(_ context.Context, a []any) (any, error) {
+			chunks := jsonx.NewArray()
+			for b, err := range jsonx.EncodeChunks(a[0]) {
+				if err != nil {
+					return nil, err
+				}
+				chunks.Append(b)
+			}
+			return chunks, nil
+		}))
+}
+
+// ConsoleMap preserves the entry order of a JavaScript Map logged by a plugin.
+type ConsoleMap [][2]any
+
+func consoleLog(_ context.Context, args []any) (any, error) {
+	if len(args) == 0 {
+		return logcapture.Active(), nil
+	}
+	if len(args) == 3 {
+		values := asArray(args[1]).Items()
+		for _, index := range asArray(args[2]).All() {
+			i := integer(index)
+			var entries ConsoleMap
+			for _, item := range asArray(values[i]).All() {
+				pair := asArray(item)
+				entries = append(entries, [2]any{pair.At(0), pair.At(1)})
+			}
+			values[i] = entries
+		}
+		logcapture.Record(str(args[0]), values...)
+		return jsonx.Undefined, nil
+	}
+	w := os.Stdout
+	if args[0] == "warn" || args[0] == "error" {
+		w = os.Stderr
+	}
+	fmt.Fprintln(w, strings.Join(stringsOf(asArray(args[1])), " "))
+	return jsonx.Undefined, nil
+}
+
+const librarySource = `
+const PR=modules["@floway-dev/pricing"],J=modules["@floway-dev/json-shared"],H=modules["@floway-dev/http"],PF=modules["@floway-dev/platform"];
+function tokenPricingEntry(rates,selector){return go.pricing.tokenPricingEntry(rates,selector)}
+Object.assign(PR,go.pricing,{tokenPricingEntry,
+ modelPricing(...entries){const model={entries};PR.validateModelPricing(model);return model},
+ parseBillingMetric:(value,label="billing metric")=>go.pricing.parseBillingMetric(value,label),parseDecimalString:(x,label="decimal")=>go.pricing.parseDecimalString(x,label),
+ parseNonNegativeDecimalString:(x,label="decimal")=>go.pricing.parseNonNegativeDecimalString(x,label)});
+class VerifiedBlobError extends Error{constructor(message){super(message);this.name="VerifiedBlobError"}}
+async function sha256Hex(b){return go.platform.sha256Hex(b)}
+Object.assign(PF,go.platform,{WEBP_QUALITY:go.webp,createGunzipTransform:()=>new DecompressionStream("gzip"),createGzipTransform:()=>new CompressionStream("gzip"),sha256Hex,VerifiedBlobError,
+ iterateReadableStream});
+class HttpTransportError extends Error{
+ constructor(cause,message){super(message??(cause instanceof Error?cause.message:String(cause)),{cause});this.name="HttpTransportError";this[H.HTTP_TRANSPORT_FAILURE]=true}
+}
+class HttpBodySourceError extends Error{
+ constructor(message,opts){super(message,opts);this.name="HttpBodySourceError";this[Symbol.for("floway.http.bodySourceError")]=true}
+}
+Object.assign(H,{HttpTransportError,HttpBodySourceError,HTTP_TRANSPORT_FAILURE:Symbol.for("floway.http.transportFailure"),
+ STATUS_LINE:/^HTTP\/(?:1\.[01]) (\d{3}) (\S.*|)$/,
+ isReplayableBody:v=>typeof v?.open==="function",
+ signalAbortReason:s=>s.reason instanceof Error?s.reason:new DOMException(String(s.reason??"aborted"),"AbortError"),
+ toWebSocketMessage:x=>typeof x==="string"?{kind:"text",text:x}:{kind:"binary",bytes:bytes(x)}});
+function encodeJsonBody(v){return web.encode(JSON.stringify(v))}
+const lazyValues=new WeakSet();
+function createLazyText(chunks){
+ const result=[];let external=false;
+ for(const c of chunks){
+  if(c.kind==="blob"){external=true;result.push({kind:"blob",blob:Object.freeze({...c.blob})})}
+  else if(c.text){if(result.at(-1)?.kind==="inline")result.at(-1).text+=c.text;else result.push({kind:"inline",text:c.text})}
+ }
+ if(!external)return result[0]?.text??"";
+ const t={chunks:result};lazyValues.add(t);return t
+}
+function concatTextValues(...parts){return createLazyText(parts.flatMap(x=>typeof x==="string"?[{kind:"inline",text:x}]:x.chunks??[]))}
+function lazy(strings,...parts){const out=[strings[0]];parts.forEach((v,i)=>out.push(v,strings[i+1]));return concatTextValues(...out)}
+function containsLazyText(x){return lazyValues.has(x)||!!(x&&typeof x==="object"&&!JSON.isRawJSON(x)&&!ArrayBuffer.isView(x)&&Object.values(x).some(containsLazyText))}
+` + lazySource + `
+const readNumber=x=>typeof x==="number"?x:JSON.isRawJSON(x)?Number(x.rawJSON):undefined;
+Object.assign(J,go.json,{unspillLazyFields,
+ emitJsonStringContentBytes(value,onBytes){for(const b of go.json.emitJsonStringContentBytes(value))onBytes(b)},
+ parseJSONWithRawNumbers:go.parse,parsePartialJSONWithRawNumbers:go.partial,rawJsonNumber:go.raw,
+ encodeJsonBody,encodeBase64:web.base64,encodeHex:b=>b.toHex(),isRawNumber:x=>JSON.isRawJSON(x),
+ isJsonNumber:x=>typeof x==="number"||JSON.isRawJSON(x),jsonNumberText:x=>x.rawJSON??String(x),jsonInteger:x=>go.parse(String(x)),
+ isJsonObject:x=>cp.isRecord(x)&&!JSON.isRawJSON(x)&&!lazyValues.has(x),
+ readFiniteJsonNumber:x=>Number.isFinite(readNumber(x))?readNumber(x):undefined,
+ readSafeJsonInteger:x=>Number.isSafeInteger(readNumber(x))?readNumber(x):undefined,
+ lazy,createLazyText,concatTextValues,containsLazyText,isLazyText:x=>lazyValues.has(x),unspillAllLazyText,unspillLazyText,
+ isTextValue:x=>typeof x==="string"||lazyValues.has(x),isTextValueNonEmpty:x=>typeof x==="string"?!!x:x?.chunks?.some(c=>c.text||c.blob?.textByteLength>0)??false,
+ jsonByteChunks:function* jsonByteChunks(v){yield* go.json.jsonByteChunks(v)}});
+function btoa(s){const b=Uint8Array.from(String(s),c=>{if(c.charCodeAt(0)>255)throw new DOMException("Invalid character","InvalidCharacterError");return c.charCodeAt(0)});return web.base64(b)}
+function atob(s){const b=go.json.decodeForgivingBase64(String(s));if(!b)throw new DOMException(/^[A-Za-z0-9+/\s]+$/.test(s)?"The string to be decoded is not correctly encoded.":"Invalid character","InvalidCharacterError");return Array.from(b,n=>String.fromCharCode(n)).join("")}
+Object.assign(globalThis,{atob,btoa,console:Object.fromEntries(["log","info","debug","warn","error"].map(k=>[k,(...args)=>{
+ if(!go.console())return go.console(k,args.map(a=>typeof a==="string"?a:a instanceof Error?String(a):JSON.stringify(a)??String(a)));
+ const maps=[];
+ go.console(k,args.map((a,i)=>{
+  if(a instanceof Map){maps.push(i);return [...a]}
+  if(a&&Object.getPrototypeOf(a)===Object.prototype)return Object.fromEntries(Object.entries(a).filter(([,v])=>v!==undefined));
+  return a
+ }),maps);
+}]))});
+`

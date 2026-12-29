@@ -1,0 +1,681 @@
+{
+ "now": 1780272000000,
+ "env": {
+  "ADMIN_KEY": "admin-secret",
+  "NODE_ENV": "production"
+ },
+ "actors": {
+  "admin": [
+   [
+    "x-floway-session",
+    "sess-admin"
+   ]
+  ],
+  "alice": [
+   [
+    "x-floway-session",
+    "sess-alice"
+   ]
+  ],
+  "bob": [
+   [
+    "x-floway-session",
+    "sess-bob"
+   ]
+  ],
+  "carol": [
+   [
+    "x-floway-session",
+    "sess-carol"
+   ]
+  ],
+  "erin": [
+   [
+    "x-floway-session",
+    "sess-erin"
+   ]
+  ],
+  "admin-key": [
+   [
+    "x-floway-admin-key",
+    "admin-secret"
+   ]
+  ],
+  "key:admin": [
+   [
+    "x-api-key",
+    "raw-k_admin"
+   ]
+  ],
+  "key:alice": [
+   [
+    "x-api-key",
+    "raw-k_alice"
+   ]
+  ],
+  "key:alice2": [
+   [
+    "x-api-key",
+    "raw-k_alice2"
+   ]
+  ],
+  "key:bob": [
+   [
+    "x-api-key",
+    "raw-k_bob"
+   ]
+  ],
+  "key:carol": [
+   [
+    "x-api-key",
+    "raw-k_carol"
+   ]
+  ]
+ },
+ "rows": [
+  [
+   "users",
+   [
+    {
+     "id": 2,
+     "username": "alice",
+     "is_admin": 0,
+     "created_at": "2026-01-02T00:00:00.000Z",
+     "password_hash": "pbkdf2-sha256$1000$AAECAwQFBgcICQoLDA0ODw==$yRTMTwbMbo9G0VfjobWqerzuuxe7BETNTErBbKKumGQ="
+    },
+    {
+     "id": 3,
+     "username": "bob",
+     "is_admin": 0,
+     "created_at": "2026-01-03T00:00:00.000Z"
+    },
+    {
+     "id": 4,
+     "username": "Carol",
+     "is_admin": 1,
+     "created_at": "2026-01-04T00:00:00.000Z",
+     "password_hash": "pbkdf2-sha256$1000$AAECAwQFBgcICQoLDA0ODw==$yRTMTwbMbo9G0VfjobWqerzuuxe7BETNTErBbKKumGQ="
+    },
+    {
+     "id": 5,
+     "username": "dave",
+     "is_admin": 0,
+     "created_at": "2026-01-05T00:00:00.000Z",
+     "deleted_at": "2026-01-20T00:00:00.000Z"
+    },
+    {
+     "id": 6,
+     "username": "erin",
+     "is_admin": 0,
+     "created_at": "2026-01-06T00:00:00.000Z"
+    }
+   ]
+  ],
+  [
+   "groups",
+   [
+    {
+     "id": 1,
+     "name": "Team",
+     "hue": 10,
+     "created_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+     "id": 2,
+     "name": "Ops",
+     "hue": 200,
+     "created_at": "2026-01-02T00:00:00.000Z"
+    },
+    {
+     "id": 3,
+     "name": "Old",
+     "hue": 5,
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "deleted_at": "2026-01-09T00:00:00.000Z"
+    }
+   ]
+  ],
+  [
+   "group_members",
+   [
+    {
+     "group_id": 1,
+     "user_id": 2,
+     "created_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+     "group_id": 1,
+     "user_id": 3,
+     "created_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+     "group_id": 2,
+     "user_id": 4,
+     "created_at": "2026-01-01T00:00:00.000Z"
+    }
+   ]
+  ],
+  [
+   "access_records",
+   [
+    {
+     "id": 10,
+     "principal_type": "user",
+     "principal_id": 2,
+     "scope_json": "{\"kind\":\"upstream\",\"upstreamId\":\"up_custom\"}",
+     "scope_key": "[\"upstream\",\"up_custom\"]",
+     "sort_order": 0,
+     "values_json": "{\"Upstream.View\":true,\"Upstream.Edit\":\"models\"}",
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+     "id": 11,
+     "principal_type": "user",
+     "principal_id": 2,
+     "scope_json": "{\"kind\":\"user\",\"userId\":3}",
+     "scope_key": "[\"user\",3]",
+     "sort_order": 0,
+     "values_json": "{\"User.ViewStats\":true,\"Permission.View\":true}",
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+     "id": 12,
+     "principal_type": "user",
+     "principal_id": 2,
+     "scope_json": "{\"kind\":\"upstreamModel\",\"upstreamId\":\"up_custom\",\"model\":{\"kind\":\"exact\",\"value\":\"chat-b\"}}",
+     "scope_key": "[\"upstreamModel\",\"up_custom\",\"exact\",\"chat-b\"]",
+     "sort_order": 1,
+     "values_json": "{\"Model.Use\":false}",
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+     "id": 13,
+     "principal_type": "user",
+     "principal_id": 3,
+     "scope_json": "{\"kind\":\"upstream\",\"upstreamId\":\"up_custom\"}",
+     "scope_key": "[\"upstream\",\"up_custom\"]",
+     "sort_order": 0,
+     "values_json": "{\"Upstream.View\":true,\"Upstream.Edit\":\"full\"}",
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+     "id": 14,
+     "principal_type": "user",
+     "principal_id": 3,
+     "scope_json": "{\"kind\":\"upstream\",\"upstreamId\":\"up_stub\"}",
+     "scope_key": "[\"upstream\",\"up_stub\"]",
+     "sort_order": 0,
+     "values_json": "{\"Upstream.Edit\":\"full\"}",
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+     "id": 15,
+     "principal_type": "user",
+     "principal_id": 3,
+     "scope_json": "{\"kind\":\"upstreamModel\",\"upstreamId\":\"up_custom\",\"model\":{\"kind\":\"regex\",\"value\":\"^chat-\"}}",
+     "scope_key": "[\"upstreamModel\",\"up_custom\",\"regex\",\"^chat-\"]",
+     "sort_order": 0,
+     "values_json": "{\"Model.Use\":true}",
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+     "id": 16,
+     "principal_type": "group",
+     "principal_id": 1,
+     "scope_json": "{\"kind\":\"upstream\",\"upstreamId\":\"up_azure\"}",
+     "scope_key": "[\"upstream\",\"up_azure\"]",
+     "sort_order": 0,
+     "values_json": "{\"Model.Use\":true}",
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+     "id": 17,
+     "principal_type": "group",
+     "principal_id": 1,
+     "scope_json": "{\"kind\":\"upstream\",\"upstreamId\":\"up_custom\"}",
+     "scope_key": "[\"upstream\",\"up_custom\"]",
+     "sort_order": 0,
+     "values_json": "{\"Model.Use\":true}",
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+     "id": 18,
+     "principal_type": "group",
+     "principal_id": 2,
+     "scope_json": "{\"kind\":\"upstreams\"}",
+     "scope_key": "upstreams",
+     "sort_order": 0,
+     "values_json": "{\"Model.Use\":true}",
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-01T00:00:00.000Z"
+    }
+   ]
+  ],
+  [
+   "proxies",
+   [
+    {
+     "id": "px_a",
+     "name": "Proxy A",
+     "url": "http://198.51.100.20:3128",
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+     "id": "px_b",
+     "name": "Proxy B",
+     "url": "socks5://user:pass@198.51.100.10:1080",
+     "dial_timeout_seconds": 5,
+     "created_at": "2026-01-02T00:00:00.000Z",
+     "updated_at": "2026-01-02T00:00:00.000Z"
+    }
+   ]
+  ],
+  [
+   "upstreams",
+   [
+    {
+     "id": "up_custom",
+     "kind": "custom",
+     "name": "Custom",
+     "enabled": 1,
+     "sort_order": 1,
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-01T00:00:00.000Z",
+     "config_json": "{\"baseUrl\":\"https://custom.test\",\"apiKey\":\"custom-key-1\",\"endpoints\":{\"openaiChatCompletions\":{}},\"ingressHeadersRules\":[],\"modelsFetch\":{\"enabled\":true,\"authStyle\":\"bearer\"},\"openaiResponsesRetentionSeconds\":0,\"openaiResponsesWebSocket\":false}",
+     "state_json": null,
+     "option_overrides": "{}",
+     "disabled_public_model_ids": "[\"chat-c\"]",
+     "proxy_fallback_list_json": "[{\"id\":\"direct_fetch\"},{\"id\":\"px_a\",\"colos\":[\"LOCAL\"]},{\"id\":\"px_gone\"}]",
+     "hue": 210,
+     "version": 11,
+     "models_cache_revision": 45,
+     "models_cache_fetched_at": 1780271940000
+    },
+    {
+     "id": "up_azure",
+     "kind": "azure",
+     "name": "Azure",
+     "enabled": 1,
+     "sort_order": 2,
+     "created_at": "2026-01-02T00:00:00.000Z",
+     "updated_at": "2026-01-02T00:00:00.000Z",
+     "config_json": "{\"apiKey\":\"azure-key-1\",\"endpoint\":\"https://r.openai.azure.com\"}",
+     "state_json": null,
+     "option_overrides": "{}",
+     "disabled_public_model_ids": "[]",
+     "proxy_fallback_list_json": "[]",
+     "hue": 30,
+     "version": 12,
+     "model_prefix": "az/",
+     "model_prefix_addressable": "both",
+     "model_prefix_listed": "both",
+     "usage_refresh_interval_minutes": 5,
+     "models_cache_revision": 45,
+     "models_cache_fetched_at": 1780271940000
+    },
+    {
+     "id": "up_stub",
+     "kind": "stub",
+     "name": "Stub",
+     "enabled": 1,
+     "sort_order": 3,
+     "created_at": "2026-01-03T00:00:00.000Z",
+     "updated_at": "2026-01-03T00:00:00.000Z",
+     "config_json": "{\"apiKey\":\"stub-key-1\",\"baseUrl\":\"https://stub.test\"}",
+     "state_json": "{\"token\":\"stub-token-1\"}",
+     "option_overrides": "{}",
+     "disabled_public_model_ids": "[]",
+     "proxy_fallback_list_json": "[{\"id\":\"direct_fetch\"}]",
+     "hue": 90,
+     "version": 13,
+     "models_cache_revision": null,
+     "models_cache_fetched_at": 1780271100000,
+     "models_cache_error_message": "Upstream returned HTTP 500",
+     "models_cache_error_at": 1780271970000,
+     "models_cache_failure_count": 2
+    },
+    {
+     "id": "up_plug",
+     "kind": "acme-offline",
+     "name": "Plugin",
+     "enabled": 1,
+     "sort_order": 4,
+     "created_at": "2026-01-04T00:00:00.000Z",
+     "updated_at": "2026-01-04T00:00:00.000Z",
+     "config_json": "{\"anything\":[\"kept\",1]}",
+     "state_json": "{\"token\":\"plug-token-1\"}",
+     "option_overrides": "{}",
+     "disabled_public_model_ids": "[]",
+     "proxy_fallback_list_json": "[{\"id\":\"direct_fetch\"}]",
+     "hue": 0,
+     "version": 14,
+     "models_cache_revision": 45,
+     "models_cache_fetched_at": 1780271940000
+    },
+    {
+     "id": "up_off",
+     "kind": "ollama",
+     "name": "Disabled",
+     "enabled": 0,
+     "sort_order": 9,
+     "created_at": "2026-01-05T00:00:00.000Z",
+     "updated_at": "2026-01-05T00:00:00.000Z",
+     "config_json": "{\"baseUrl\":\"https://ollama.test\",\"cloudUsage\":false}",
+     "state_json": null,
+     "option_overrides": "{}",
+     "disabled_public_model_ids": "[]",
+     "proxy_fallback_list_json": "[{\"id\":\"direct_fetch\"}]",
+     "hue": 359,
+     "version": 15
+    }
+   ]
+  ],
+  [
+   "upstream_models",
+   [
+    {
+     "upstream_id": "up_custom",
+     "model_id": "chat-a",
+     "upstream_model_id": "chat-a",
+     "kind": "generation",
+     "source": "auto",
+     "disabled": 0,
+     "model_json": "{\"id\":\"chat-a\",\"upstreamModelId\":\"chat-a\",\"limits\":{\"max_output_tokens\":100},\"kind\":\"generation\",\"endpoints\":{\"openaiChatCompletions\":{}},\"opaqueBlobCompatibilityScope\":{\"bindToUpstream\":true},\"options\":{},\"display_name\":\"Chat A\",\"pricing\":{\"entries\":[{\"rates\":{\"input_tokens\":\"1\"}}]},\"generation\":{\"image_detail_original\":true}}"
+    },
+    {
+     "upstream_id": "up_custom",
+     "model_id": "chat-b",
+     "upstream_model_id": "chat-b",
+     "kind": "generation",
+     "source": "auto",
+     "disabled": 0,
+     "model_json": "{\"id\":\"chat-b\",\"upstreamModelId\":\"chat-b\",\"limits\":{},\"kind\":\"generation\",\"endpoints\":{\"openaiChatCompletions\":{}},\"opaqueBlobCompatibilityScope\":{\"bindToUpstream\":true},\"options\":{}}"
+    },
+    {
+     "upstream_id": "up_custom",
+     "model_id": "chat-c",
+     "upstream_model_id": "chat-c",
+     "kind": "generation",
+     "source": "auto",
+     "disabled": 1,
+     "model_json": "{\"id\":\"chat-c\",\"upstreamModelId\":\"chat-c\",\"limits\":{},\"kind\":\"generation\",\"endpoints\":{\"openaiChatCompletions\":{}},\"opaqueBlobCompatibilityScope\":{\"bindToUpstream\":true},\"options\":{}}"
+    },
+    {
+     "upstream_id": "up_custom",
+     "model_id": "embed",
+     "upstream_model_id": "embed",
+     "kind": "embedding",
+     "source": "auto",
+     "disabled": 0,
+     "model_json": "{\"id\":\"embed\",\"upstreamModelId\":\"embed\",\"limits\":{},\"kind\":\"embedding\",\"endpoints\":{\"openaiEmbeddings\":{}},\"opaqueBlobCompatibilityScope\":{\"bindToUpstream\":true},\"options\":{}}"
+    },
+    {
+     "upstream_id": "up_azure",
+     "model_id": "chat-a",
+     "upstream_model_id": "gpt-prod",
+     "kind": "generation",
+     "source": "manual",
+     "disabled": 0,
+     "model_json": "{\"id\":\"chat-a\",\"upstreamModelId\":\"gpt-prod\",\"limits\":{},\"kind\":\"generation\",\"endpoints\":{\"openaiChatCompletions\":{}},\"opaqueBlobCompatibilityScope\":{\"bindToUpstream\":true},\"options\":{}}"
+    },
+    {
+     "upstream_id": "up_stub",
+     "model_id": "stub-1",
+     "upstream_model_id": "stub-1",
+     "kind": "generation",
+     "source": "auto",
+     "disabled": 0,
+     "model_json": "{\"id\":\"stub-1\",\"upstreamModelId\":\"stub-1\",\"limits\":{},\"kind\":\"generation\",\"endpoints\":{\"openaiChatCompletions\":{}},\"opaqueBlobCompatibilityScope\":{\"bindToUpstream\":true},\"options\":{}}"
+    },
+    {
+     "upstream_id": "up_plug",
+     "model_id": "plug-1",
+     "upstream_model_id": "plug-1",
+     "kind": "generation",
+     "source": "auto",
+     "disabled": 0,
+     "model_json": "{\"id\":\"plug-1\",\"upstreamModelId\":\"plug-1\",\"limits\":{},\"kind\":\"generation\",\"endpoints\":{\"openaiChatCompletions\":{}},\"opaqueBlobCompatibilityScope\":{\"bindToUpstream\":true},\"options\":{}}"
+    }
+   ]
+  ],
+  [
+   "upstream_manual_models",
+   [
+    {
+     "upstream_id": "up_azure",
+     "position": 0,
+     "upstream_model_id": "gpt-prod",
+     "public_model_id": "chat-a",
+     "kind": "generation",
+     "config_json": "{\"upstreamModelId\":\"gpt-prod\",\"kind\":\"generation\",\"endpoints\":{\"openaiChatCompletions\":{}},\"publicModelId\":\"chat-a\"}"
+    },
+    {
+     "upstream_id": "up_plug",
+     "position": 0,
+     "upstream_model_id": "plug-m",
+     "public_model_id": "plug-m",
+     "kind": "generation",
+     "config_json": "{\"upstreamModelId\":\"plug-m\",\"kind\":\"generation\",\"endpoints\":{\"openaiChatCompletions\":{}}}"
+    }
+   ]
+  ],
+  [
+   "proxy_upstream_backoffs",
+   [
+    {
+     "proxy_id": "px_a",
+     "upstream_id": "up_custom",
+     "fail_count": 2,
+     "expires_at": 1780272060,
+     "last_error": "refused",
+     "last_error_at": 1780271995
+    },
+    {
+     "proxy_id": "px_b",
+     "upstream_id": "up_stub",
+     "fail_count": 1,
+     "expires_at": 1780272010,
+     "last_error": null,
+     "last_error_at": null
+    }
+   ]
+  ],
+  [
+   "api_keys",
+   [
+    {
+     "id": "k_admin",
+     "user_id": 1,
+     "name": "Admin key",
+     "key": "raw-k_admin",
+     "enabled": 1,
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "server_secret": "c6534c1ee2f316ddef66567577f674b90f836a44d1da01daab13af619a1b2eb9"
+    },
+    {
+     "id": "k_alice",
+     "user_id": 2,
+     "name": "key-10",
+     "key": "raw-k_alice",
+     "enabled": 1,
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "server_secret": "025e0958e062f73dae1a54d6fc481ebc90bfa50d1908e98fab7f3062e24656d1",
+     "last_used_at": "2026-01-10T00:00:00.000Z",
+     "dump_retention_seconds": 3600
+    },
+    {
+     "id": "k_alice2",
+     "user_id": 2,
+     "name": "key-2",
+     "key": "raw-k_alice2",
+     "enabled": 1,
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "server_secret": "17b43e627c53be14f335b729fef8e771730441bf5b409fe1835a1164adeff970",
+     "upstream_ids": "[\"up_azure\",\"up_gone\"]"
+    },
+    {
+     "id": "k_alice_old",
+     "user_id": 2,
+     "name": "Old",
+     "key": "raw-k_alice_old",
+     "enabled": 1,
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "server_secret": "79988893e791c180e425976d2f9a09bf13c080c3391926469ed2b984780addf4",
+     "deleted_at": "2026-01-09T00:00:00.000Z"
+    },
+    {
+     "id": "k_alice_off",
+     "user_id": 2,
+     "name": "Off",
+     "key": "raw-k_alice_off",
+     "enabled": 0,
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "server_secret": "9454f0f34b71c1014b8ed7500112d10ea741ee8f62b1ade16e7b4b2b611ff23a"
+    },
+    {
+     "id": "k_bob",
+     "user_id": 3,
+     "name": "Key k_bob",
+     "key": "raw-k_bob",
+     "enabled": 1,
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "server_secret": "ff5bb7f07ec4f44321640c62a32a80ef5061551fcf3f8201dd535debda37c452"
+    },
+    {
+     "id": "k_carol",
+     "user_id": 4,
+     "name": "Key k_carol",
+     "key": "raw-k_carol",
+     "enabled": 1,
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "server_secret": "58c1c1bacb59295d8c5aade3e3a6d8851c8a7a9b5a856bb2ea70c35620562bab",
+     "dump_retention_seconds": 60
+    },
+    {
+     "id": "k_dave",
+     "user_id": 5,
+     "name": "Key k_dave",
+     "key": "raw-k_dave",
+     "enabled": 1,
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "server_secret": "ef93aa37683a5880a33f1b2be3d8fa370505e8044f643dd5aeadd8e3f8da4577",
+     "deleted_at": "2026-01-20T00:00:00.000Z"
+    }
+   ]
+  ],
+  [
+   "sessions",
+   [
+    {
+     "id": "sess-admin",
+     "user_id": 1,
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "last_seen_at": "2026-06-01T00:00:00.000Z"
+    },
+    {
+     "id": "sess-alice",
+     "user_id": 2,
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "last_seen_at": "2026-06-01T00:00:00.000Z"
+    },
+    {
+     "id": "sess-alice-2",
+     "user_id": 2,
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "last_seen_at": "2026-06-01T00:00:00.000Z"
+    },
+    {
+     "id": "sess-bob",
+     "user_id": 3,
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "last_seen_at": "2026-06-01T00:00:00.000Z"
+    },
+    {
+     "id": "sess-carol",
+     "user_id": 4,
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "last_seen_at": "2026-06-01T00:00:00.000Z"
+    },
+    {
+     "id": "sess-erin",
+     "user_id": 6,
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "last_seen_at": "2026-06-01T00:00:00.000Z"
+    }
+   ]
+  ],
+  [
+   "user_preferences",
+   [
+    {
+     "user_id": 2,
+     "preferences_json": "{\"quotaDisplay\":\"used\",\"language\":\"zh-Hans\"}",
+     "updated_at": "2026-01-01T00:00:00.000Z"
+    }
+   ]
+  ],
+  [
+   "client_settings",
+   [
+    {
+     "scope": "global",
+     "scope_id": "global",
+     "settings_json": "{\"randomizeUpstreams\":true}",
+     "updated_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+     "scope": "user",
+     "scope_id": "2",
+     "settings_json": "{\"streamItemSerialization\":\"always\"}",
+     "updated_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+     "scope": "key",
+     "scope_id": "k_alice",
+     "settings_json": "{\"openaiResponsesRetentionSeconds\":86400}",
+     "updated_at": "2026-01-01T00:00:00.000Z"
+    }
+   ]
+  ],
+  [
+   "model_aliases",
+   [
+    {
+     "id": "al_fast",
+     "name": "fast",
+     "kind": "generation",
+     "selection": "first-available",
+     "display_name": "Fast",
+     "visible_in_models_list": 1,
+     "targets": "[{\"target_model_id\":\"chat-a\",\"rules\":{\"reasoning\":{\"effort\":\"low\"}}},{\"target_model_id\":\"chat-b\",\"rules\":{}}]",
+     "announced_metadata_json": null,
+     "sort_order": 3,
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+     "id": "al_slash",
+     "name": "team/embed",
+     "kind": "embedding",
+     "selection": "first-available",
+     "display_name": null,
+     "visible_in_models_list": 0,
+     "targets": "[{\"target_model_id\":\"embed\",\"rules\":{}}]",
+     "announced_metadata_json": "{\"limits\":{\"max_prompt_tokens\":8}}",
+     "sort_order": 1,
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-01T00:00:00.000Z"
+    }
+   ]
+  ]
+ ]
+}

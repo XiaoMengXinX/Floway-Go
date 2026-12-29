@@ -1,0 +1,6 @@
+[
+{"name":"empty","symbol":"aggregateUsageForDisplay","args":[[]],"result":[]},
+{"name":"NUL inside the coordinates","symbol":"aggregateUsageForDisplay","args":[[{"keyId":"a\u0000b","model":"c","hour":"h","upstream":null,"requests":1,"metrics":[],"pricingSelector":{}},{"keyId":"a","model":"b\u0000c","hour":"h","upstream":null,"requests":1,"metrics":[],"pricingSelector":{}}]],"result":[{"keyId":"a\u0000b","model":"c","hour":"h","requests":2,"metrics":[],"cost":null}]},
+{"name":"empty #2","symbol":"aggregateUsageByUserForDisplay","args":[[],{"$map":[["a",1],["b",1]]}],"result":[]},
+{"name":"NUL inside the coordinates #2","symbol":"aggregateUsageByUserForDisplay","args":[[{"keyId":"a","model":"m\u0000n","hour":"h","upstream":null,"requests":1,"metrics":[],"pricingSelector":{}},{"keyId":"b","model":"m","hour":"n\u0000h","upstream":null,"requests":1,"metrics":[],"pricingSelector":{}}],{"$map":[["a",1],["b",1]]}],"result":[{"userId":1,"model":"m\u0000n","hour":"h","requests":2,"metrics":[],"cost":null}]}
+]

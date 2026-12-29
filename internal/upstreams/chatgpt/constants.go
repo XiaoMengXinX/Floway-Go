@@ -1,0 +1,28 @@
+package chatgpt
+
+const (
+	ClientID              = "app_EMoamEEZ73f0CkXaXp7hrann"
+	AuthorizeURL          = "https://auth.openai.com/oauth/authorize"
+	OAuthTokenURL         = "https://auth.openai.com/oauth/token"
+	RedirectURI           = "http://localhost:1455/auth/callback"
+	OAuthScope            = "openid profile email offline_access"
+	OAuthUserAgent        = "codex-cli/0.91.0"
+	BackendBase           = "https://chatgpt.com/backend-api"
+	ResponsesPath         = "/codex/responses"
+	CompactPath           = "/codex/responses/compact"
+	AlphaSearchPath       = "/codex/alpha/search"
+	ModelsPath            = "/codex/models"
+	ResetPath             = "/wham/rate-limit-reset-credits"
+	ConsumePath           = "/wham/rate-limit-reset-credits/consume"
+	UsagePath             = "/wham/usage"
+	ImageModelID          = "gpt-image-2"
+	GenerationsPath       = "/codex/images/generations"
+	EditsPath             = "/codex/images/edits"
+	CLIVersion            = "0.177.3"
+	LiteHeader            = "x-openai-internal-codex-responses-lite"
+	LiteMetadataKey       = "ws_request_header_x_openai_internal_codex_responses_lite"
+	WebSocketBeta         = "responses_websockets=2026-02-06"
+	MaxMessageBytesHeader = "x-codex-websocket-max-message-bytes"
+	Originator            = "codex_cli_rs"
+	UserAgent             = "codex_cli_rs/" + CLIVersion + " (Mac OS 26.5.0; arm64) iTerm.app/3.6.10"
+)

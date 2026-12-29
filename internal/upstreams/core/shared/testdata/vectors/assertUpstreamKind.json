@@ -1,0 +1,6 @@
+[
+{"name":"[\"acme-ai-2\"]","symbol":"assertUpstreamKind","args":["acme-ai-2"],"result":"acme-ai-2"},
+{"name":"[\"Bad_Kind\"]","symbol":"assertUpstreamKind","args":["Bad_Kind"],"error":{"name":"TypeError","message":"Invalid upstream kind: Bad_Kind"}},
+{"name":"[\"\"]","symbol":"assertUpstreamKind","args":[""],"error":{"name":"TypeError","message":"Invalid upstream kind: "}},
+{"name":"[\"a\\n\"]","symbol":"assertUpstreamKind","args":["a\n"],"error":{"name":"TypeError","message":"Invalid upstream kind: a\n"}}
+]

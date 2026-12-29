@@ -1,0 +1,4 @@
+[
+{"name":"extension fields","symbol":"buildChatGPTOpenAIResponsesCompactBody","args":[{"input":[{"type":"message","role":"user","content":"hi"}],"max_output_tokens":1,"temperature":1,"top_p":1,"frequency_penalty":1,"presence_penalty":1,"user":"u","metadata":{},"prompt_cache_retention":"24h","safety_identifier":"s","stream_options":{},"tools":[],"store":true,"service_tier":"flex","include":["x"],"instructions":"i","parallel_tool_calls":false,"reasoning":{"effort":"low"},"text":null,"tool_choice":"auto","previous_response_id":"p"},"m"],"result":{"input":[{"type":"message","role":"user","content":"hi"}],"instructions":"i","previous_response_id":"p","prompt_cache_retention":"24h","service_tier":"flex","model":"m","tools":[],"parallel_tool_calls":false,"reasoning":{"effort":"low"},"text":null}},
+{"name":"minimal","symbol":"buildChatGPTOpenAIResponsesCompactBody","args":[{"input":[]},"m"],"result":{"input":[],"model":"m"}}
+]

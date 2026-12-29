@@ -1,0 +1,4 @@
+[
+{"name":"delete","symbol":"deleteAccessRecord","steps":[{"method":"DELETE","path":"/api/access-records/10","as":"admin","response":{"status":200,"headers":[["access-control-allow-origin","*"],["content-type","application/json"]],"body":"{\"ok\":true}"},"after":{"access_records":{"del":[[10]]}}},{"method":"DELETE","path":"/api/access-records/10","as":"admin","response":{"status":404,"headers":[["access-control-allow-origin","*"],["content-type","application/json"]],"body":"{\"error\":\"Permission rule not found\"}"}}]},
+{"name":"invalid id","symbol":"deleteAccessRecord","steps":[{"method":"DELETE","path":"/api/access-records/x","as":"admin","response":{"status":400,"headers":[["access-control-allow-origin","*"],["content-type","application/json"]],"body":"{\"error\":\"Invalid permission rule ID\"}"}}]}
+]

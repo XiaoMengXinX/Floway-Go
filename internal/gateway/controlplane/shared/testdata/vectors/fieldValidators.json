@@ -1,0 +1,16 @@
+[
+{"name":"null","symbol":"isRecord","args":[null],"result":false},
+{"name":"{}","symbol":"isRecord","args":[{}],"result":true},
+{"name":"[]","symbol":"isRecord","args":[[]],"result":false},
+{"name":"\"a\"","symbol":"isRecord","args":["a"],"result":false},
+{"name":"1","symbol":"isRecord","args":[1],"result":false},
+{"name":"{\"a\":1}","symbol":"isRecord","args":[{"a":1}],"result":true},
+{"name":"{\"$undefined\":true}","symbol":"isRecord","args":[{"$undefined":true}],"result":false},
+{"name":"\"a\" #2","symbol":"nonEmptyStringField","args":["a","name"],"result":"a"},
+{"name":"\" a \"","symbol":"nonEmptyStringField","args":[" a ","name"],"result":"a"},
+{"name":"\"\"","symbol":"nonEmptyStringField","args":["","name"],"error":{"name":"Error","message":"name must be a non-empty string"}},
+{"name":"\"  \"","symbol":"nonEmptyStringField","args":["  ","name"],"error":{"name":"Error","message":"name must be a non-empty string"}},
+{"name":"1 #2","symbol":"nonEmptyStringField","args":[1,"name"],"error":{"name":"Error","message":"name must be a string"}},
+{"name":"null #2","symbol":"nonEmptyStringField","args":[null,"name"],"error":{"name":"Error","message":"name must be a string"}},
+{"name":"{\"$undefined\":true} #2","symbol":"nonEmptyStringField","args":[{"$undefined":true},"name"],"error":{"name":"Error","message":"name must be a string"}}
+]

@@ -1,0 +1,20 @@
+[
+  {"name":"plain","symbol":"decodeGeminiGenerateContentError","args":[{"$json":"{\"kind\":\"json\",\"value\":{\"error\":{\"code\":503,\"message\":\"overloaded\",\"status\":\"UNAVAILABLE\"}}}"}],"result":{"$json":"{\"error\":{\"error\":{\"code\":503,\"message\":\"overloaded\",\"status\":\"UNAVAILABLE\"}}}"}},
+  {"name":"rpc code","symbol":"decodeGeminiGenerateContentError","args":[{"$json":"{\"kind\":\"json\",\"value\":{\"error\":{\"code\":8,\"message\":\"\",\"status\":\"\"},\"x\":1}}"}],"result":{"$json":"{\"error\":{\"error\":{\"code\":8,\"message\":\"\",\"status\":\"\"},\"x\":1}}"}},
+  {"name":"raw code","symbol":"decodeGeminiGenerateContentError","args":[{"$json":"{\"kind\":\"json\",\"value\":{\"error\":{\"code\":429.0,\"message\":\"q\",\"status\":\"S\",\"details\":[{}]}}}"}],"result":{"$json":"{\"error\":{\"error\":{\"code\":429.0,\"message\":\"q\",\"status\":\"S\",\"details\":[{}]}}}"}},
+  {"name":"wrapped","symbol":"decodeGeminiGenerateContentError","args":[{"$json":"{\"kind\":\"json\",\"value\":[{\"error\":{\"code\":503,\"message\":\"overloaded\",\"status\":\"UNAVAILABLE\"}}]}"}],"result":{"$json":"{\"error\":{\"error\":{\"code\":503,\"message\":\"overloaded\",\"status\":\"UNAVAILABLE\"}}}"}},
+  {"name":"wrapped twice","symbol":"decodeGeminiGenerateContentError","args":[{"$json":"{\"kind\":\"json\",\"value\":[[{\"error\":{\"code\":503,\"message\":\"overloaded\",\"status\":\"UNAVAILABLE\"}}]]}"}],"result":null},
+  {"name":"two elements","symbol":"decodeGeminiGenerateContentError","args":[{"$json":"{\"kind\":\"json\",\"value\":[{\"error\":{\"code\":503,\"message\":\"overloaded\",\"status\":\"UNAVAILABLE\"}},{\"error\":{\"code\":503,\"message\":\"overloaded\",\"status\":\"UNAVAILABLE\"}}]}"}],"result":null},
+  {"name":"empty array","symbol":"decodeGeminiGenerateContentError","args":[{"$json":"{\"kind\":\"json\",\"value\":[]}"}],"result":null},
+  {"name":"string code","symbol":"decodeGeminiGenerateContentError","args":[{"$json":"{\"kind\":\"json\",\"value\":{\"error\":{\"code\":\"5\",\"message\":\"q\",\"status\":\"S\"}}}"}],"result":null},
+  {"name":"no code","symbol":"decodeGeminiGenerateContentError","args":[{"$json":"{\"kind\":\"json\",\"value\":{\"error\":{\"message\":\"q\",\"status\":\"S\"}}}"}],"result":null},
+  {"name":"no message","symbol":"decodeGeminiGenerateContentError","args":[{"$json":"{\"kind\":\"json\",\"value\":{\"error\":{\"code\":5,\"status\":\"S\"}}}"}],"result":null},
+  {"name":"no status","symbol":"decodeGeminiGenerateContentError","args":[{"$json":"{\"kind\":\"json\",\"value\":{\"error\":{\"code\":5,\"message\":\"q\"}}}"}],"result":null},
+  {"name":"null status","symbol":"decodeGeminiGenerateContentError","args":[{"$json":"{\"kind\":\"json\",\"value\":{\"error\":{\"code\":5,\"message\":\"q\",\"status\":null}}}"}],"result":null},
+  {"name":"null error","symbol":"decodeGeminiGenerateContentError","args":[{"$json":"{\"kind\":\"json\",\"value\":{\"error\":null}}"}],"result":null},
+  {"name":"null","symbol":"decodeGeminiGenerateContentError","args":[{"$json":"{\"kind\":\"json\",\"value\":null}"}],"result":null},
+  {"name":"string","symbol":"decodeGeminiGenerateContentError","args":[{"$json":"{\"kind\":\"json\",\"value\":\"x\"}"}],"result":null},
+  {"name":"text","symbol":"decodeGeminiGenerateContentError","args":[{"$json":"{\"kind\":\"text\",\"text\":\"html\"}"}],"result":null},
+  {"name":"bytes","symbol":"decodeGeminiGenerateContentError","args":[{"kind":"bytes","bytes":{"$bytes":"/wA="}}],"result":null},
+  {"name":"none","symbol":"decodeGeminiGenerateContentError","args":[{"$json":"{\"kind\":\"none\"}"}],"result":null}
+]

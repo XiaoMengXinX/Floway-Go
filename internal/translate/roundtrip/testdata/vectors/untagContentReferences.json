@@ -1,0 +1,11 @@
+[
+  {"name":"refs","symbol":"untagContentReferences","args":[{"$json":"{\"a\":{\"$tagged\":[65536,[0,[1,2,3]]]},\"b\":[{\"$tagged\":[65537,[]]}],\"c\":{\"kind\":\"text\",\"parts\":[0]},\"r\":1.0,\"by\":{\"$bytes\":\"AAA=\"}}"}],"result":{"$json":"{\"a\":{\"$contentRef\":{\"kind\":\"text\",\"parts\":[0,[1,2,3]]}},\"b\":[{\"$contentRef\":{\"kind\":\"json\",\"parts\":[]}}],\"c\":{\"kind\":\"text\",\"parts\":[0]},\"r\":1.0,\"by\":{\"$bytes\":\"AAA=\"}}"}},
+  {"name":"root","symbol":"untagContentReferences","args":[{"$json":"{\"$tagged\":[65536,[1]]}"}],"result":{"$json":"{\"$contentRef\":{\"kind\":\"text\",\"parts\":[1]}}"}},
+  {"name":"other tag","symbol":"untagContentReferences","args":[{"$json":"{\"u\":{\"$tagged\":[65540,{\"o\":1}]}}"}],"result":{"$json":"{\"u\":{\"$tagged\":[65540,{\"o\":1}]}}"}},
+  {"name":"not array","symbol":"untagContentReferences","args":[{"$json":"{\"$tagged\":[65536,1]}"}],"error":{"name":"TypeError","message":"Thin reference sidecar tag requires reference parts"}},
+  {"name":"bad segment","symbol":"untagContentReferences","args":[{"$json":"[{\"$tagged\":[65537,[0,[1,3,2]]]}]"}],"error":{"name":"TypeError","message":"Thin reference sidecar tag requires reference parts"}},
+  {"name":"negative","symbol":"untagContentReferences","args":[{"$json":"{\"$tagged\":[65536,[-1]]}"}],"error":{"name":"TypeError","message":"Thin reference sidecar tag requires reference parts"}},
+  {"name":"two items","symbol":"untagContentReferences","args":[{"$json":"{\"$tagged\":[65536,[[0,1]]]}"}],"error":{"name":"TypeError","message":"Thin reference sidecar tag requires reference parts"}},
+  {"name":"fraction","symbol":"untagContentReferences","args":[{"$json":"{\"$tagged\":[65536,[0.5]]}"}],"error":{"name":"TypeError","message":"Thin reference sidecar tag requires reference parts"}},
+  {"name":"raw","symbol":"untagContentReferences","args":[{"$json":"{\"$tagged\":[65536,[1.0]]}"}],"error":{"name":"TypeError","message":"Thin reference sidecar tag requires reference parts"}}
+]

@@ -1,0 +1,12 @@
+[
+  {"name":"splits","symbol":"splitInclusiveOutputTokens","args":[5,2],"result":{"$json":"{\"output\":3,\"reasoning\":2}"}},
+  {"name":"absent","symbol":"splitInclusiveOutputTokens","args":[5,{"$undefined":true}],"result":{"$json":"{\"output\":5,\"reasoning\":0}"}},
+  {"name":"equal","symbol":"splitInclusiveOutputTokens","args":[5,5],"result":{"$json":"{\"output\":0,\"reasoning\":5}"}},
+  {"name":"zero","symbol":"splitInclusiveOutputTokens","args":[0,0],"result":{"$json":"{\"output\":0,\"reasoning\":0}"}},
+  {"name":"excess","symbol":"splitInclusiveOutputTokens","args":[5,6],"error":{"name":"RangeError","message":"reasoning tokens exceed inclusive output tokens: 5 - 6"}},
+  {"name":"fraction","symbol":"splitInclusiveOutputTokens","args":[5,1.5],"error":{"name":"RangeError","message":"reasoning tokens must be a non-negative safe integer: 1.5"}},
+  {"name":"negative output","symbol":"splitInclusiveOutputTokens","args":[-5,{"$undefined":true}],"error":{"name":"RangeError","message":"output tokens must be a non-negative safe integer: -5"}},
+  {"name":"negative reasoning","symbol":"splitInclusiveOutputTokens","args":[5,-1],"error":{"name":"RangeError","message":"reasoning tokens must be a non-negative safe integer: -1"}},
+  {"name":"nan","symbol":"splitInclusiveOutputTokens","args":[{"$number":"NaN"},1],"error":{"name":"RangeError","message":"output tokens must be a non-negative safe integer: NaN"}},
+  {"name":"small exponent text","symbol":"splitInclusiveOutputTokens","args":[5,1e-7],"error":{"name":"RangeError","message":"reasoning tokens must be a non-negative safe integer: 1e-7"}}
+]

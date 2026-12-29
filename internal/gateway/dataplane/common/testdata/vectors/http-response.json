@@ -1,0 +1,16 @@
+[
+{"name":"none","symbol":"serializeBufferedHttpResponseBody","args":[{"kind":"none"}],"result":null},
+{"name":"json","symbol":"serializeBufferedHttpResponseBody","args":[{"kind":"json","value":{"a":[1,"x",null],"b":{"$undefined":true}}}],"result":{"$bytes":"eyJhIjpbMSwieCIsbnVsbF19"}},
+{"name":"json string","symbol":"serializeBufferedHttpResponseBody","args":[{"kind":"json","value":"s"}],"result":{"$bytes":"InMi"}},
+{"name":"text","symbol":"serializeBufferedHttpResponseBody","args":[{"kind":"text","text":"héllo"}],"result":{"$bytes":"aMOpbGxv"}},
+{"name":"bytes","symbol":"serializeBufferedHttpResponseBody","args":[{"kind":"bytes","bytes":{"$bytes":"AP8="}}],"result":{"$bytes":"AP8="}},
+{"name":"sse (not buffered)","symbol":"serializeBufferedHttpResponseBody","args":[{"kind":"sse","stream":{}}],"result":{"$undefined":true}},
+{"name":"json error response sets content-type and filters","symbol":"jsonErrorHttpResponse","args":[429,{"error":{"message":"slow"}},[["Content-Type","text/plain"],["Retry-After","5"],["Set-Cookie","a=1"]]],"result":{"inbound.http.response":{"head":{"status":429,"headers":[["Retry-After","5"],["content-type","application/json"]]},"body":{"kind":"json","value":{"error":{"message":"slow"}}}}}},
+{"name":"json error response default headers","symbol":"jsonErrorHttpResponse","args":[400,{"error":"x"}],"result":{"inbound.http.response":{"head":{"status":400,"headers":[["content-type","application/json"]]},"body":{"kind":"json","value":{"error":"x"}}}}},
+{"name":"sse response headers","symbol":"sseResponseHeaders","args":[{"status":200,"headers":[["Content-Type","application/json"],["Cache-Control","max-age=1"],["X-A","1"],["Content-Encoding","gzip"]]}],"result":[["cache-control","no-cache"],["X-A","1"],["content-type","text/event-stream; charset=utf-8"]]},
+{"name":"json content-type kept","symbol":"jsonResponseHeaders","args":[{"status":200,"headers":[["content-type","application/json; charset=utf-8"],["x-a","1"]]}],"result":[["content-type","application/json; charset=utf-8"],["x-a","1"]]},
+{"name":"text content-type replaced","symbol":"jsonResponseHeaders","args":[{"status":200,"headers":[["content-type","text/plain"],["x-a","1"]]}],"result":[["content-type","application/json"],["x-a","1"]]},
+{"name":"missing content-type added","symbol":"jsonResponseHeaders","args":[{"status":200,"headers":[["x-a","1"]]}],"result":[["x-a","1"],["content-type","application/json"]]},
+{"name":"blocked dropped, problem+json kept","symbol":"jsonResponseHeaders","args":[{"status":200,"headers":[["content-type","application/problem+json"],["content-length","5"],["set-cookie","a=1"]]}],"result":[["content-type","application/problem+json"]]},
+{"name":"empty headers","symbol":"jsonResponseHeaders","args":[{"status":200,"headers":[]}],"result":[["content-type","application/json"]]}
+]

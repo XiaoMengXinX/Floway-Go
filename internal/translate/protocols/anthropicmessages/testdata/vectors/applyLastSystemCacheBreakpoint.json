@@ -1,0 +1,5 @@
+[
+  {"name":"last","symbol":"applyLastSystemCacheBreakpoint","args":[{"$json":"[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"\"}]"}],"result":{"$json":"[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"\",\"cache_control\":{\"type\":\"ephemeral\"}}]"}},
+  {"name":"empty","symbol":"applyLastSystemCacheBreakpoint","args":[[]],"result":[]},
+  {"name":"undefined","symbol":"applyLastSystemCacheBreakpoint","args":[{"$undefined":true}],"result":{"$undefined":true}}
+]

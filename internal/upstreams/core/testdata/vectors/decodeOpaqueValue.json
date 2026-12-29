@@ -1,0 +1,16 @@
+[
+{"name":"[\"\"]","symbol":"decodeOpaqueValue","args":[""],"result":{"bytes":{"$utf8":""},"origin":"raw"}},
+{"name":"[\"AP+A\"]","symbol":"decodeOpaqueValue","args":["AP+A"],"result":{"bytes":{"$bytes":"AP+A"},"origin":"base64"}},
+{"name":"[\"AP-A\"]","symbol":"decodeOpaqueValue","args":["AP-A"],"result":{"bytes":{"$bytes":"AP+A"},"origin":"base64url"}},
+{"name":"[\"AQKqu8wAAw==\"]","symbol":"decodeOpaqueValue","args":["AQKqu8wAAw=="],"result":{"bytes":{"$bytes":"AQKqu8wAAw=="},"origin":"base64"}},
+{"name":"[\"-_8BAgMAAw\"]","symbol":"decodeOpaqueValue","args":["-_8BAgMAAw"],"result":{"bytes":{"$bytes":"+/8BAgMAAw=="},"origin":"base64url"}},
+{"name":"[\"abc\"]","symbol":"decodeOpaqueValue","args":["abc"],"result":{"bytes":{"$bytes":"abc="},"origin":"base64url"}},
+{"name":"[\"abcd\"]","symbol":"decodeOpaqueValue","args":["abcd"],"result":{"bytes":{"$bytes":"abcd"},"origin":"base64"}},
+{"name":"[\"a b\"]","symbol":"decodeOpaqueValue","args":["a b"],"result":{"bytes":{"$utf8":"\u0000a\u0000 \u0000b"},"origin":"raw"}},
+{"name":"[\"é😀\"]","symbol":"decodeOpaqueValue","args":["é😀"],"result":{"bytes":{"$bytes":"AOnYPd4A"},"origin":"raw"}},
+{"name":"[\"QQ==\"]","symbol":"decodeOpaqueValue","args":["QQ=="],"result":{"bytes":{"$utf8":"A"},"origin":"base64"}},
+{"name":"[\"QQ\"]","symbol":"decodeOpaqueValue","args":["QQ"],"result":{"bytes":{"$utf8":"A"},"origin":"base64url"}},
+{"name":"[\"QR==\"]","symbol":"decodeOpaqueValue","args":["QR=="],"result":{"bytes":{"$utf8":"\u0000Q\u0000R\u0000=\u0000="},"origin":"raw"}},
+{"name":"[\"﻿x\"]","symbol":"decodeOpaqueValue","args":["﻿x"],"result":{"bytes":{"$bytes":"/v8AeA=="},"origin":"raw"}},
+{"name":"lone surrogate","symbol":"decodeOpaqueValue","args":[{"$utf16":[55296,65]}],"result":{"bytes":{"$bytes":"2AAAQQ=="},"origin":"raw"}}
+]

@@ -1,0 +1,9 @@
+[
+{"name":"buildSocks5ConnectRequest #1","symbol":"buildSocks5ConnectRequest","args":["example.com",80],"result":{"$bytes":"BQEAAwtleGFtcGxlLmNvbQBQ"}},
+{"name":"buildSocks5ConnectRequest #2","symbol":"buildSocks5ConnectRequest","args":["1.2.3.4",443],"result":{"$bytes":"BQEAAQECAwQBuw=="}},
+{"name":"buildSocks5ConnectRequest #3","symbol":"buildSocks5ConnectRequest","args":["2001:db8::1",65535],"result":{"$bytes":"BQEABCABDbgAAAAAAAAAAAAAAAH//w=="}},
+{"name":"buildSocks5ConnectRequest #4","symbol":"buildSocks5ConnectRequest","args":["::ffff:1.2.3.4",258],"result":{"$bytes":"BQEABAAAAAAAAAAAAAD//wECAwQBAg=="}},
+{"name":"buildSocks5ConnectRequest #5","symbol":"buildSocks5ConnectRequest","args":["h",0],"error":{"name":"ProxyDialError","message":"SOCKS5: target port must be 1..65535, got 0","stage":"config"}},
+{"name":"buildSocks5ConnectRequest #6","symbol":"buildSocks5ConnectRequest","args":["h",65536],"error":{"name":"ProxyDialError","message":"SOCKS5: target port must be 1..65535, got 65536","stage":"config"}},
+{"name":"buildSocks5ConnectRequest #7","symbol":"buildSocks5ConnectRequest","args":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",1],"result":{"$bytes":"BQEAA/9hYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWEAAQ=="}}
+]

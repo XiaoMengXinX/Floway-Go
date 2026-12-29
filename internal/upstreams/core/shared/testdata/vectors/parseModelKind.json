@@ -1,0 +1,24 @@
+[
+{"name":"[\"generation\"]","symbol":"parseModelKind","args":["generation"],"result":"generation"},
+{"name":"[\"embedding\"]","symbol":"parseModelKind","args":["embedding"],"result":"embedding"},
+{"name":"[\"rerank\"]","symbol":"parseModelKind","args":["rerank"],"result":"rerank"},
+{"name":"[\"transcription\"]","symbol":"parseModelKind","args":["transcription"],"result":"transcription"},
+{"name":"[\"decision\"]","symbol":"parseModelKind","args":["decision"],"result":"decision"},
+{"name":"[{\"$undefined\":true}]","symbol":"parseModelKind","args":[{"$undefined":true}],"error":{"name":"Error","message":"model kind is invalid: undefined"}},
+{"name":"[null]","symbol":"parseModelKind","args":[null],"error":{"name":"Error","message":"model kind is invalid: null"}},
+{"name":"[true]","symbol":"parseModelKind","args":[true],"error":{"name":"Error","message":"model kind is invalid: true"}},
+{"name":"[0]","symbol":"parseModelKind","args":[0],"error":{"name":"Error","message":"model kind is invalid: 0"}},
+{"name":"[1.5]","symbol":"parseModelKind","args":[1.5],"error":{"name":"Error","message":"model kind is invalid: 1.5"}},
+{"name":"[{\"$number\":\"NaN\"}]","symbol":"parseModelKind","args":[{"$number":"NaN"}],"error":{"name":"Error","message":"model kind is invalid: null"}},
+{"name":"[\"\"]","symbol":"parseModelKind","args":[""],"error":{"name":"Error","message":"model kind is invalid: \"\""}},
+{"name":"[\"x\"]","symbol":"parseModelKind","args":["x"],"error":{"name":"Error","message":"model kind is invalid: \"x\""}},
+{"name":"[[]]","symbol":"parseModelKind","args":[[]],"error":{"name":"Error","message":"model kind is invalid: []"}},
+{"name":"[{}]","symbol":"parseModelKind","args":[{}],"error":{"name":"Error","message":"model kind is invalid: {}"}},
+{"name":"[[1]]","symbol":"parseModelKind","args":[[1]],"error":{"name":"Error","message":"model kind is invalid: [1]"}},
+{"name":"[{\"a\":1}]","symbol":"parseModelKind","args":[{"a":1}],"error":{"name":"Error","message":"model kind is invalid: {\"a\":1}"}},
+{"name":"[\"chat\"]","symbol":"parseModelKind","args":["chat"],"error":{"name":"Error","message":"model kind is invalid: \"chat\""}},
+{"name":"[\"chat\",\"record kind\"]","symbol":"parseModelKind","args":["chat","record kind"],"error":{"name":"Error","message":"record kind is invalid: \"chat\""}},
+{"name":"[{\"b\":1,\"a\":[1,\"x\"]},\"k\"]","symbol":"parseModelKind","args":[{"b":1,"a":[1,"x"]},"k"],"error":{"name":"Error","message":"k is invalid: {\"b\":1,\"a\":[1,\"x\"]}"}},
+{"name":"[\"Generation\"]","symbol":"parseModelKind","args":["Generation"],"error":{"name":"Error","message":"model kind is invalid: \"Generation\""}},
+{"name":"[\"q\\\"\\n é\"]","symbol":"parseModelKind","args":["q\"\n é"],"error":{"name":"Error","message":"model kind is invalid: \"q\\\"\\n é\""}}
+]

@@ -1,0 +1,3 @@
+[
+{"name":"value","symbol":"GPT_IMAGE_2_PRICING","args":[],"result":{"entries":[{"rates":{"input_tokens":"0.000005","input_cache_read_tokens":"0.00000125","input_image_tokens":"0.000008","output_image_tokens":"0.00003"}}]}}
+]

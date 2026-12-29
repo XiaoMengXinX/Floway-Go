@@ -1,0 +1,14 @@
+[
+{"name":"[{\"$undefined\":true}]","symbol":"isRecord","args":[{"$undefined":true}],"result":false},
+{"name":"[null]","symbol":"isRecord","args":[null],"result":false},
+{"name":"[true]","symbol":"isRecord","args":[true],"result":false},
+{"name":"[0]","symbol":"isRecord","args":[0],"result":false},
+{"name":"[1.5]","symbol":"isRecord","args":[1.5],"result":false},
+{"name":"[{\"$number\":\"NaN\"}]","symbol":"isRecord","args":[{"$number":"NaN"}],"result":false},
+{"name":"[\"\"]","symbol":"isRecord","args":[""],"result":false},
+{"name":"[\"x\"]","symbol":"isRecord","args":["x"],"result":false},
+{"name":"[[]]","symbol":"isRecord","args":[[]],"result":false},
+{"name":"[{}]","symbol":"isRecord","args":[{}],"result":true},
+{"name":"[[1]]","symbol":"isRecord","args":[[1]],"result":false},
+{"name":"[{\"a\":1}]","symbol":"isRecord","args":[{"a":1}],"result":true}
+]

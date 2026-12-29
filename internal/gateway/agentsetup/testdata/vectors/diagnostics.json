@@ -1,0 +1,11 @@
+[
+{"name":"unavailable","symbol":"publicErrorDiagnostics","args":[{},"test"],"result":"DbError\n(stack unavailable)"},
+{"name":"no frames","symbol":"publicErrorDiagnostics","args":[{"stack":"Error: test\n abc"},"test"],"result":"DbError\n(stack unavailable)"},
+{"name":"multiple matches","symbol":"publicErrorDiagnostics","args":[{"stack":"DbError: test\n  at a(test)\n    at test.test\nother test"},"test"],"result":"DbError\n  at a([setup-token])\n    at [setup-token].[setup-token]\nother [setup-token]"},
+{"name":"frame at zero","symbol":"publicErrorDiagnostics","args":[{"stack":"at fn(test)"},"test"],"result":"DbError\nat fn([setup-token])"},
+{"name":"string","symbol":"publicErrorDiagnostics","args":[{"value":"test"},"test"],"result":"Thrown value type: string"},
+{"name":"null","symbol":"publicErrorDiagnostics","args":[{"value":null},"test"],"result":"Thrown value type: object"},
+{"name":"number","symbol":"publicErrorDiagnostics","args":[{"value":0},"test"],"result":"Thrown value type: number"},
+{"name":"boolean","symbol":"publicErrorDiagnostics","args":[{"value":false},"test"],"result":"Thrown value type: boolean"},
+{"name":"unrelated error","symbol":"withFreshToken","args":[],"attempts":1,"error":{"name":"Error","message":"insert failed"}}
+]

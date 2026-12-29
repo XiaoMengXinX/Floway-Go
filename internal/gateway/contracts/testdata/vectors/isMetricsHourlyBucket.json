@@ -1,0 +1,16 @@
+[
+{"name":"[\"hour\"]","symbol":"isMetricsHourlyBucket","args":["hour"],"result":true},
+{"name":"[\"2h\"]","symbol":"isMetricsHourlyBucket","args":["2h"],"result":true},
+{"name":"[\"4h\"]","symbol":"isMetricsHourlyBucket","args":["4h"],"result":true},
+{"name":"[\"6h\"]","symbol":"isMetricsHourlyBucket","args":["6h"],"result":true},
+{"name":"[\"8h\"]","symbol":"isMetricsHourlyBucket","args":["8h"],"result":true},
+{"name":"[\"12h\"]","symbol":"isMetricsHourlyBucket","args":["12h"],"result":true},
+{"name":"[\"day\"]","symbol":"isMetricsHourlyBucket","args":["day"],"result":false},
+{"name":"[\"week\"]","symbol":"isMetricsHourlyBucket","args":["week"],"result":false},
+{"name":"[\"month\"]","symbol":"isMetricsHourlyBucket","args":["month"],"result":false},
+{"name":"[\"year\"]","symbol":"isMetricsHourlyBucket","args":["year"],"result":false},
+{"name":"[\"all\"]","symbol":"isMetricsHourlyBucket","args":["all"],"result":false},
+{"name":"[\"1d\"]","symbol":"isMetricsHourlyBucket","args":["1d"],"result":false},
+{"name":"[\"2d\"]","symbol":"isMetricsHourlyBucket","args":["2d"],"result":false},
+{"name":"[\"1530d\"]","symbol":"isMetricsHourlyBucket","args":["1530d"],"result":false}
+]

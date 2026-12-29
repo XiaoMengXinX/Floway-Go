@@ -1,0 +1,9 @@
+[
+{"name":"formatHostForUri #1","symbol":"formatHostForUri","args":[""],"result":""},
+{"name":"formatHostForUri #2","symbol":"formatHostForUri","args":["example.com"],"result":"example.com"},
+{"name":"formatHostForUri #3","symbol":"formatHostForUri","args":["1.2.3.4"],"result":"1.2.3.4"},
+{"name":"formatHostForUri #4","symbol":"formatHostForUri","args":["::1"],"result":"[::1]"},
+{"name":"formatHostForUri #5","symbol":"formatHostForUri","args":["2001:db8::1"],"result":"[2001:db8::1]"},
+{"name":"formatHostForUri #6","symbol":"formatHostForUri","args":["[::1]"],"result":"[[::1]]"},
+{"name":"formatHostForUri #7","symbol":"formatHostForUri","args":["a:b"],"result":"[a:b]"}
+]

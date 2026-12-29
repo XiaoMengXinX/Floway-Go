@@ -1,0 +1,7 @@
+[
+{"name":"[{\"endpoint\":\"https://r.openai.azure.com\",\"apiKey\":\"test-key\"}]","symbol":"openAIHeaders","args":[{"endpoint":"https://r.openai.azure.com","apiKey":"test-key"}],"result":[["api-key",{"$secret":"test-key"}],["content-type","application/json"]]},
+{"name":"[{\"endpoint\":\"https://r.openai.azure.com\",\"apiKey\":\"test-key\"},\"json\"]","symbol":"openAIHeaders","args":[{"endpoint":"https://r.openai.azure.com","apiKey":"test-key"},"json"],"result":[["api-key",{"$secret":"test-key"}],["content-type","application/json"]]},
+{"name":"[{\"endpoint\":\"https://r.openai.azure.com\",\"apiKey\":\"test-key\"},\"multipart\"]","symbol":"openAIHeaders","args":[{"endpoint":"https://r.openai.azure.com","apiKey":"test-key"},"multipart"],"result":[["api-key",{"$secret":"test-key"}]]},
+{"name":"[{\"endpoint\":\"https://r.openai.azure.com\",\"apiKey\":\"test-key\"},\"text\"]","symbol":"openAIHeaders","args":[{"endpoint":"https://r.openai.azure.com","apiKey":"test-key"},"text"],"result":[["api-key",{"$secret":"test-key"}]]},
+{"name":"[{\"endpoint\":\"https://r.openai.azure.com\",\"apiKey\":\"test-key\"},\"none\"]","symbol":"openAIHeaders","args":[{"endpoint":"https://r.openai.azure.com","apiKey":"test-key"},"none"],"result":[["api-key",{"$secret":"test-key"}]]}
+]

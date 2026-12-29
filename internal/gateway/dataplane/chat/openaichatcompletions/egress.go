@@ -1,0 +1,271 @@
+package openaichatcompletions
+
+import (
+	"context"
+	"slices"
+
+	chat "github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/chatcommon"
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/common"
+	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
+	p "github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
+	protocol "github.com/XiaoMengXinX/Floway-Go/internal/protocols/common"
+	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/jsvalue"
+	wire "github.com/XiaoMengXinX/Floway-Go/internal/protocols/openaichatcompletions"
+	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core"
+)
+
+var requiredChunkKeys = []string{"id", "object", "created", "model", "choices"}
+
+func eventWithChoices(event *j.Object, choices *j.Array, extras bool) *j.Object {
+	out := j.NewObject()
+	for _, k := range requiredChunkKeys {
+		if k == "choices" {
+			out.Set(k, choices)
+		} else {
+			out.Set(k, event.Field(k))
+		}
+	}
+	if extras {
+		for k, v := range event.All() {
+			if !slices.Contains(requiredChunkKeys, k) {
+				out.Define(k, v)
+			}
+		}
+	}
+	return out
+}
+
+func hasOptionalChunkFields(event *j.Object) bool {
+	for k := range event.All() {
+		if !slices.Contains(requiredChunkKeys, k) {
+			return true
+		}
+	}
+	return false
+}
+
+func wrapReasoningDetails(delta *j.Object, options chat.AffinityEgressOptions) error {
+	details := array(delta, "reasoning_details")
+	var indices []int
+	for i, v := range details.All() {
+		if IsEncryptedReasoningDetail(v) {
+			indices = append(indices, i)
+		}
+	}
+	if len(indices) == 0 {
+		return nil
+	}
+	out := details.ShallowCopy()
+	err := wrapBatch(len(indices), func(n int) error {
+		i := indices[n]
+		detail := object(details.At(i)).ShallowCopy()
+		value := text(detail, "data")
+		wrapped, err := options.Codec.Wrap(&value, options.Affinity, detailDomain, chat.AffinityWrapOptions{})
+		if err != nil {
+			return err
+		}
+		detail.Set("data", wrapped)
+		out.Set(i, detail)
+		return nil
+	})
+	if err == nil {
+		delta.Set("reasoning_details", out)
+	}
+	return err
+}
+
+func wrapBatch(n int, wrap func(int) error) error {
+	if n == 1 {
+		return wrap(0)
+	}
+	results := make(chan error, n)
+	for i := range n {
+		go func() { results <- wrap(i) }()
+	}
+	for range n {
+		if err := <-results; err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+type choiceState struct {
+	index  int64
+	opaque *string
+	closed bool
+}
+
+type egressStream struct {
+	options chat.AffinityEgressOptions
+	choices map[int64]*choiceState
+	order   []int64
+}
+
+func (s *egressStream) carriers(event *j.Object, states []*choiceState) (*j.Object, error) {
+	out := make([]any, len(states))
+	err := wrapBatch(len(states), func(i int) error {
+		state := states[i]
+		value, err := s.options.Codec.Wrap(state.opaque, s.options.Affinity, opaqueDomain, chat.AffinityWrapOptions{})
+		if err != nil {
+			return err
+		}
+		out[i] = j.NewObject(j.M("index", j.Int(state.index)), j.M("delta", j.NewObject(j.M("reasoning_opaque", value))), j.M("finish_reason", nil))
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return eventWithChoices(event, j.NewArray(out...), false), nil
+}
+
+func (s *egressStream) emit(event *j.Object, yield p.Yield[*j.Object]) error {
+	choices, ok := event.Array("choices")
+	if !ok {
+		if value, isString := event.Field("choices").(string); isString {
+			if value == "" {
+				choices = j.NewArray()
+			} else {
+				_, err := j.RequireNonNegativeSafeInteger(j.Undefined, "Chat Completions choice index")
+				return err
+			}
+		} else {
+			return j.TypeErrorf("event.choices is not iterable")
+		}
+	}
+	visible := j.NewArray()
+
+	var finished []*choiceState
+	end := j.NewArray()
+	for _, v := range choices.All() {
+		choice, err := protocol.ReadableObject(v, "index")
+		if err != nil {
+			return err
+		}
+		index, err := j.RequireNonNegativeSafeInteger(choice.Field("index"), "Chat Completions choice index")
+		if err != nil {
+			return err
+		}
+		state := s.choices[index]
+		if state == nil {
+			s.order = append(s.order, index)
+		}
+		if state == nil || state.closed {
+			state = &choiceState{index: index}
+			s.choices[index] = state
+		}
+		source := choice.Field("delta")
+		if source == nil || source == j.Undefined {
+			return j.TypeErrorf("Cannot destructure property 'reasoning_opaque' of 'sourceDelta' as it is %s.", protocol.StringOf(source))
+		}
+		delta, _ := jsvalue.OwnProperties(source)
+		if opaque, ok := delta.String("reasoning_opaque"); ok {
+			state.opaque = &opaque
+		}
+		delta = delta.ShallowCopy()
+		delta.Delete("reasoning_opaque")
+		if delta.Has("reasoning_details") {
+			if err := wrapReasoningDetails(delta, s.options); err != nil {
+				return err
+			}
+		}
+		out := j.NewObject(j.M("index", j.Int(index)))
+		for k, value := range choice.All() {
+			switch k {
+			case "index", "delta", "finish_reason":
+			default:
+				out.Define(k, value)
+			}
+		}
+		if delta.Len() > 0 || out.Len() > 1 {
+			out.Set("delta", delta)
+			out.Set("finish_reason", nil)
+			visible.Append(out)
+		}
+		if reason := choice.Field("finish_reason"); wire.IsTerminalFinishReason(reason) {
+			finished = append(finished, state)
+			end.Append(j.NewObject(j.M("index", j.Int(index)), j.M("delta", j.NewObject()), j.M("finish_reason", reason)))
+		}
+	}
+	if visible.Len() > 0 || choices.Len() == 0 || hasOptionalChunkFields(event) {
+		yield.Ok(eventWithChoices(event, visible, true))
+	}
+	if len(finished) > 0 {
+		carrier, err := s.carriers(event, finished)
+		if err != nil {
+			return err
+		}
+		yield.Ok(carrier)
+		for _, state := range finished {
+			state.closed = true
+		}
+		yield.Ok(eventWithChoices(event, end, false))
+	}
+	return nil
+}
+
+func wrapAffinityEgress(scope *p.StageScope, source chat.EventStream, options chat.AffinityEgressOptions) (chat.EventStream, error) {
+	return p.NewStream(scope, p.StreamOptions{MoveResources: []p.Resource{source}}, func(ctx context.Context, producer *p.StageScope, yield p.Yield[*j.Object]) (resultErr error) {
+		reader, err := source.Open(producer)
+		if err != nil {
+			return err
+		}
+		defer func() {
+			if err := reader.Discard(); err != nil {
+				resultErr = err
+			}
+		}()
+		stream := egressStream{options: options, choices: make(map[int64]*choiceState)}
+		var last *j.Object
+		failed := false
+		for item, err := range reader.All() {
+			if err != nil {
+				return err
+			}
+			if item.Err != nil {
+				yield(item)
+				return nil
+			}
+			if wire.IsErrorEvent(item.Value) {
+				failed = true
+				yield(item)
+				continue
+			}
+			last = item.Value
+			if err := stream.emit(last, yield); err != nil {
+				return err
+			}
+		}
+		if !failed && ctx.Err() == nil && last != nil {
+			var pending []*choiceState
+			for _, index := range stream.order {
+				if state := stream.choices[index]; !state.closed {
+					pending = append(pending, state)
+				}
+			}
+			if len(pending) > 0 {
+				carrier, err := stream.carriers(last, pending)
+				if err != nil {
+					return err
+				}
+				yield.Ok(carrier)
+			}
+		}
+		return nil
+	})
+}
+
+var StampAffinityEgressStage = p.MustStep(p.StepDef{
+	Name:    prefix + ":stamp-affinity-egress",
+	Request: p.Edge{Needs: p.Spec{common.Candidate.Required(), core.Upstream.Required(), core.RequestModel.Required()}}, Response: responseEdge,
+	Execute: func(_ context.Context, req p.Record, scope *p.StepScope) (p.Record, error) {
+		return wrapResponse(scope.Next(req), func(source chat.EventStream) (chat.EventStream, error) {
+			codec, err := chat.AffinityCodecFor(p.ServicesOf[*common.GatewayServices](scope).Auth)
+			if err != nil {
+				return chat.EventStream{}, err
+			}
+			identity := chat.NewAffinityIdentity(core.Upstream.Get(req), core.RequestModel.Get(req), common.Candidate.Get(req).Rules)
+			return wrapAffinityEgress(&scope.StageScope, source, chat.AffinityEgressOptions{Codec: codec, Affinity: identity})
+		})
+	},
+})

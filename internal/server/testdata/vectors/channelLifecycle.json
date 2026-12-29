@@ -1,0 +1,7 @@
+[
+{"name":"return","symbol":"EventTargetChannelBroker","result":[["encode",1],["decode","1"],{"result":{"done":true,"value":"early"}},["encode",2],{"result":{"done":true}}]},
+{"name":"encode fails","symbol":"EventTargetChannelBroker","result":[["encode","fail"],{"error":{"name":"Error","message":"encode"}},["encode",1],["decode","1"],{"result":{"value":1,"done":false}}]},
+{"name":"pending reads fail","symbol":"EventTargetChannelBroker","result":[["encode","bad"],["decode","\"bad\""],{"error":{"name":"Error","message":"decode"}},{"error":{"name":"Error","message":"decode"}},{"result":{"done":true}}]},
+{"name":"close then reopen","symbol":"EventTargetChannelBroker","result":[["encode",1],["decode","1"],["encode",2],["decode","2"],{"result":{"value":1,"done":false}},{"result":{"done":true}},{"result":{"value":2,"done":false}}]},
+{"name":"abort before subscribe","symbol":"EventTargetChannelBroker","result":[["encode",1],{"result":{"done":true}}]}
+]

@@ -1,0 +1,11 @@
+[
+  {"name":"undefined","symbol":"outputFormatToMime","args":[{"$undefined":true}],"result":"image/png"},
+  {"name":"\"\"","symbol":"outputFormatToMime","args":[""],"result":"image/png"},
+  {"name":"\"png\"","symbol":"outputFormatToMime","args":["png"],"result":"image/png"},
+  {"name":"\"JPEG\"","symbol":"outputFormatToMime","args":["JPEG"],"result":"image/jpeg"},
+  {"name":"\"jpg\"","symbol":"outputFormatToMime","args":["jpg"],"result":"image/jpeg"},
+  {"name":"\"WebP\"","symbol":"outputFormatToMime","args":["WebP"],"result":"image/webp"},
+  {"name":"\"gif\"","symbol":"outputFormatToMime","args":["gif"],"result":"image/png"},
+  {"name":"\" jpeg\"","symbol":"outputFormatToMime","args":[" jpeg"],"result":"image/png"},
+  {"name":"\"image/jpeg\"","symbol":"outputFormatToMime","args":["image/jpeg"],"result":"image/png"}
+]

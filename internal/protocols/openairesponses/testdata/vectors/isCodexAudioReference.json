@@ -1,0 +1,10 @@
+[
+  {"name":"url","symbol":"isCodexAudioReference","args":[{"audio_url":"u"}],"result":true},
+  {"name":"lazy url","symbol":"isCodexAudioReference","args":[{"audio_url":{"$lazyText":[{"kind":"blob","blob":{"fileKey":"text:u","encoding":"utf8","rawByteLength":1,"textByteLength":1,"jsonEscapedByteLength":1,"sha256":"0000000000000000000000000000000000000000000000000000000000000000"}}]}}],"result":true},
+  {"name":"file","symbol":"isCodexAudioReference","args":[{"file_id":"f"}],"result":true},
+  {"name":"both","symbol":"isCodexAudioReference","args":[{"audio_url":"u","file_id":"f"}],"result":false},
+  {"name":"neither","symbol":"isCodexAudioReference","args":[{}],"result":false},
+  {"name":"null url","symbol":"isCodexAudioReference","args":[{"audio_url":null}],"result":false},
+  {"name":"numeric file","symbol":"isCodexAudioReference","args":[{"file_id":1}],"result":false},
+  {"name":"url with null file_id","symbol":"isCodexAudioReference","args":[{"audio_url":"u","file_id":null}],"result":false}
+]

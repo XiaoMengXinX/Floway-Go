@@ -1,0 +1,3 @@
+[
+  {"name":"basic","symbol":"unsupportedLocalWebSearchFeatureIr","args":[{"type":"open_page","url":"u"},"msg"],"result":{"action":{"type":"open_page","url":"u"},"results":[{"type":"text_result","url":"","title":"Unsupported search feature","snippet":"msg"}],"outputText":"msg"}}
+]

@@ -1,0 +1,16 @@
+[
+{"name":"[{\"$undefined\":true},{\"permission\":\"Model.Use\"}]","symbol":"accessValueSatisfied","args":[{"$undefined":true},{"permission":"Model.Use"}],"result":false},
+{"name":"[{\"$undefined\":true},{\"permission\":\"Permission.View\"}]","symbol":"accessValueSatisfied","args":[{"$undefined":true},{"permission":"Permission.View"}],"result":false},
+{"name":"[true,{\"permission\":\"Model.Use\"}]","symbol":"accessValueSatisfied","args":[true,{"permission":"Model.Use"}],"result":true},
+{"name":"[true,{\"permission\":\"Permission.View\"}]","symbol":"accessValueSatisfied","args":[true,{"permission":"Permission.View"}],"result":true},
+{"name":"[false,{\"permission\":\"Model.Use\"}]","symbol":"accessValueSatisfied","args":[false,{"permission":"Model.Use"}],"result":false},
+{"name":"[false,{\"permission\":\"Permission.View\"}]","symbol":"accessValueSatisfied","args":[false,{"permission":"Permission.View"}],"result":false},
+{"name":"[{\"$undefined\":true},{\"permission\":\"Upstream.Edit\",\"level\":\"models\"}]","symbol":"accessValueSatisfied","args":[{"$undefined":true},{"permission":"Upstream.Edit","level":"models"}],"result":false},
+{"name":"[{\"$undefined\":true},{\"permission\":\"Upstream.Edit\",\"level\":\"full\"}]","symbol":"accessValueSatisfied","args":[{"$undefined":true},{"permission":"Upstream.Edit","level":"full"}],"result":false},
+{"name":"[\"off\",{\"permission\":\"Upstream.Edit\",\"level\":\"models\"}]","symbol":"accessValueSatisfied","args":["off",{"permission":"Upstream.Edit","level":"models"}],"result":false},
+{"name":"[\"off\",{\"permission\":\"Upstream.Edit\",\"level\":\"full\"}]","symbol":"accessValueSatisfied","args":["off",{"permission":"Upstream.Edit","level":"full"}],"result":false},
+{"name":"[\"models\",{\"permission\":\"Upstream.Edit\",\"level\":\"models\"}]","symbol":"accessValueSatisfied","args":["models",{"permission":"Upstream.Edit","level":"models"}],"result":true},
+{"name":"[\"models\",{\"permission\":\"Upstream.Edit\",\"level\":\"full\"}]","symbol":"accessValueSatisfied","args":["models",{"permission":"Upstream.Edit","level":"full"}],"result":false},
+{"name":"[\"full\",{\"permission\":\"Upstream.Edit\",\"level\":\"models\"}]","symbol":"accessValueSatisfied","args":["full",{"permission":"Upstream.Edit","level":"models"}],"result":true},
+{"name":"[\"full\",{\"permission\":\"Upstream.Edit\",\"level\":\"full\"}]","symbol":"accessValueSatisfied","args":["full",{"permission":"Upstream.Edit","level":"full"}],"result":true}
+]

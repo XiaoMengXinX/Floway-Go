@@ -1,0 +1,22 @@
+[
+{"name":"[\"github.com\"]","symbol":"githubApiOrigin","args":["github.com"],"result":"https://api.github.com"},
+{"name":"[\" GitHub.com \"]","symbol":"githubApiOrigin","args":[" GitHub.com "],"result":"https://api.github.com"},
+{"name":"[\"octo.ghe.com\"]","symbol":"githubApiOrigin","args":["octo.ghe.com"],"result":"https://api.octo.ghe.com"},
+{"name":"[\"OCTO-1.GHE.com\"]","symbol":"githubApiOrigin","args":["OCTO-1.GHE.com"],"result":"https://api.octo-1.ghe.com"},
+{"name":"[\"-a.ghe.com\"]","symbol":"githubApiOrigin","args":["-a.ghe.com"],"error":{"name":"Error","message":"GitHub host must be github.com or a tenant hostname ending in .ghe.com"}},
+{"name":"[\"a-.ghe.com\"]","symbol":"githubApiOrigin","args":["a-.ghe.com"],"error":{"name":"Error","message":"GitHub host must be github.com or a tenant hostname ending in .ghe.com"}},
+{"name":"[\"a.b.ghe.com\"]","symbol":"githubApiOrigin","args":["a.b.ghe.com"],"error":{"name":"Error","message":"GitHub host must be github.com or a tenant hostname ending in .ghe.com"}},
+{"name":"[\"a.ghe.com\"]","symbol":"githubApiOrigin","args":["a.ghe.com"],"result":"https://api.a.ghe.com"},
+{"name":"[\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.ghe.com\"]","symbol":"githubApiOrigin","args":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.ghe.com"],"result":"https://api.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.ghe.com"},
+{"name":"[\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.ghe.com\"]","symbol":"githubApiOrigin","args":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.ghe.com"],"error":{"name":"Error","message":"GitHub host must be github.com or a tenant hostname ending in .ghe.com"}},
+{"name":"[\".ghe.com\"]","symbol":"githubApiOrigin","args":[".ghe.com"],"error":{"name":"Error","message":"GitHub host must be github.com or a tenant hostname ending in .ghe.com"}},
+{"name":"[\"ghe.com\"]","symbol":"githubApiOrigin","args":["ghe.com"],"error":{"name":"Error","message":"GitHub host must be github.com or a tenant hostname ending in .ghe.com"}},
+{"name":"[\"https://github.com\"]","symbol":"githubApiOrigin","args":["https://github.com"],"error":{"name":"Error","message":"GitHub host must be github.com or a tenant hostname ending in .ghe.com"}},
+{"name":"[\"github.com:443\"]","symbol":"githubApiOrigin","args":["github.com:443"],"error":{"name":"Error","message":"GitHub host must be github.com or a tenant hostname ending in .ghe.com"}},
+{"name":"[\"github.com/\"]","symbol":"githubApiOrigin","args":["github.com/"],"error":{"name":"Error","message":"GitHub host must be github.com or a tenant hostname ending in .ghe.com"}},
+{"name":"[\"\"]","symbol":"githubApiOrigin","args":[""],"error":{"name":"Error","message":"GitHub host must be github.com or a tenant hostname ending in .ghe.com"}},
+{"name":"[\"a.ghe.com\\n\"]","symbol":"githubApiOrigin","args":["a.ghe.com\n"],"result":"https://api.a.ghe.com"},
+{"name":"[\"a_b.ghe.com\"]","symbol":"githubApiOrigin","args":["a_b.ghe.com"],"error":{"name":"Error","message":"GitHub host must be github.com or a tenant hostname ending in .ghe.com"}},
+{"name":"[\"api.github.com\"]","symbol":"githubApiOrigin","args":["api.github.com"],"error":{"name":"Error","message":"GitHub host must be github.com or a tenant hostname ending in .ghe.com"}},
+{"name":"[\"Ka.ghe.com\"]","symbol":"githubApiOrigin","args":["Ka.ghe.com"],"result":"https://api.ka.ghe.com"}
+]

@@ -1,0 +1,12 @@
+[
+  {"name":"200","symbol":"httpStatusToErrorCode","args":[200],"result":"unavailable"},
+  {"name":"400","symbol":"httpStatusToErrorCode","args":[400],"result":"invalid_tool_input"},
+  {"name":"401","symbol":"httpStatusToErrorCode","args":[401],"result":"unavailable"},
+  {"name":"404","symbol":"httpStatusToErrorCode","args":[404],"result":"unavailable"},
+  {"name":"413","symbol":"httpStatusToErrorCode","args":[413],"result":"request_too_large"},
+  {"name":"429","symbol":"httpStatusToErrorCode","args":[429],"result":"too_many_requests"},
+  {"name":"430","symbol":"httpStatusToErrorCode","args":[430],"result":"unavailable"},
+  {"name":"500","symbol":"httpStatusToErrorCode","args":[500],"result":"unavailable"},
+  {"name":"0","symbol":"httpStatusToErrorCode","args":[0],"result":"unavailable"},
+  {"name":"999","symbol":"httpStatusToErrorCode","args":[999],"result":"unavailable"}
+]

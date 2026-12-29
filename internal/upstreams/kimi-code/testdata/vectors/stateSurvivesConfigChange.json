@@ -1,0 +1,4 @@
+[
+{"name":"[{\"region\":\"china\",\"apiKey\":\"sk-test\"},{\"region\":\"overseas\",\"apiKey\":\"sk-test\"}]","symbol":"stateSurvivesConfigChange","args":[{"region":"china","apiKey":"sk-test"},{"region":"overseas","apiKey":"sk-test"}],"result":true},
+{"name":"[{\"region\":\"china\",\"apiKey\":\"sk-test\"},{\"region\":\"china\",\"apiKey\":\"x\"}]","symbol":"stateSurvivesConfigChange","args":[{"region":"china","apiKey":"sk-test"},{"region":"china","apiKey":"x"}],"result":false}
+]

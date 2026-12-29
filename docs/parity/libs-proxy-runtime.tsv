@@ -1,0 +1,77 @@
+ts_file	ts_symbol	kind	visibility	line	go_symbol	note
+libs/proxy/runtime/src/bytes.ts	copy	function	export	15		bytes.Clone and slices.Clone allocate independent buffers.
+libs/proxy/runtime/src/bytes.ts	formatHostForUri	function	export	27	proxy.formatHostForURI	
+libs/proxy/runtime/src/bytes.ts	concat	function	export	37		slices.Concat and append assemble byte slices.
+libs/proxy/runtime/src/bytes.ts	randomBytes	function	export	47	proxy.dialer.randomBytes	
+libs/proxy/runtime/src/bytes.ts	findDoubleCrlfFrom	function	export	66	proxy.findDoubleCRLF	
+libs/proxy/runtime/src/bytes.ts	parseIpLiteral	function	local	85	proxy.parseIPLiteral	
+libs/proxy/runtime/src/bytes.ts	encodeAtypAddress	function	export	140	proxy.appendAddress	
+libs/proxy/runtime/src/dial-error.ts	ProxyDialError	class	export	25	proxy.DialError	
+libs/proxy/runtime/src/dial-error.ts	ProxyDialError.constructor	constructor	export	29	proxy.newDialError	
+libs/proxy/runtime/src/dial-target.ts	assertValidTargetPort	function	export	10	proxy.validateTargetPort	
+libs/proxy/runtime/src/dial-target.ts	assertValidTargetHost	function	export	32	proxy.validateTargetHost	
+libs/proxy/runtime/src/dial-target.ts	connectOrDialError	function	export	71	proxy.dialer.connect	
+libs/proxy/runtime/src/dialer.ts	dial	function	export	31	proxy.dial	
+libs/proxy/runtime/src/dialer.ts	withDialDeadline	function	local	45	proxy.withDialDeadline	
+libs/proxy/runtime/src/dialer.ts	dispatchDial	function	local	88	proxy.dialer.dispatch	
+libs/proxy/runtime/src/dialer.ts	runProxiedRequest	function	export	128	proxy.RunRequest	
+libs/proxy/runtime/src/dialer.ts	runDirectConnectRequest	function	export	155	proxy.RunDirectRequest	
+libs/proxy/runtime/src/dialer.ts	runProxiedWebSocket	function	export	178	proxy.ConnectWebSocket	
+libs/proxy/runtime/src/dialer.ts	runDirectConnectWebSocket	function	export	192	proxy.ConnectWebSocketDirect	
+libs/proxy/runtime/src/dialer.ts	dialDirectConnectSocket	function	local	208	proxy.dialDirect	
+libs/proxy/runtime/src/dialer.ts	defaultHostHeaderValue	function	local	231	proxy.RequestTarget.defaultHostHeader	
+libs/proxy/runtime/src/dialer.ts	openUpstreamStream	function	local	237	proxy.connection.openUpstream	
+libs/proxy/runtime/src/dialer.ts	runRequestOnStream	function	local	269	proxy.connection.sendRequest	
+libs/proxy/runtime/src/dialer.ts	runWebSocketOnStream	function	local	297	proxy.connection.openWebSocket	
+libs/proxy/runtime/src/dialer.ts	closeSocketWithWebSocket	function	local	358	proxy.closeSocketWithWebSocket	
+libs/proxy/runtime/src/dialer.ts	closeSocketWithResponse	function	local	398	proxy.closeSocketWithResponse	
+libs/proxy/runtime/src/encoding.ts	hexDecode	function	export	8	jsonx.DecodeHex	
+libs/proxy/runtime/src/encoding.ts	base64EncodeBytes	function	export	12		encoding/base64.StdEncoding.EncodeToString produces padded standard Base64.
+libs/proxy/runtime/src/exact-reader.ts	makeExactReader	function	export	4	proxy.newExactReader,proxy.exactReader.read	
+libs/proxy/runtime/src/protocols/http-connect.ts	dialHttpConnect	function	export	20	proxy.dialer.dialHTTPConnect	
+libs/proxy/runtime/src/protocols/http-connect.ts	dialHttpConnectInner	function	local	49	proxy.buildConnectRequest,proxy.socketRelay.forwardAfterConnect	
+libs/proxy/runtime/src/protocols/reality.ts	cryptoInstalled	const	local	59		Go initializes imported crypto packages once per process.
+libs/proxy/runtime/src/protocols/reality.ts	ensureCrypto	function	local	60		Go package initialization makes the crypto APIs available before dialing.
+libs/proxy/runtime/src/protocols/reality.ts	XRAY_VERSION	const	local	67	proxy.xrayVersion	
+libs/proxy/runtime/src/protocols/reality.ts	MAX_SHORT_ID_BYTES	const	local	73	proxy.maxShortIDBytes	
+libs/proxy/runtime/src/protocols/reality.ts	dialReality	function	export	75	proxy.dialer.dialREALITY	
+libs/proxy/runtime/src/protocols/reality.ts	runRealityHandshake	function	local	109	proxy.dialer.handshakeREALITY,proxy.startREALITYTLS	
+libs/proxy/runtime/src/protocols/reality.ts	verifyRealityLeaf	function	export	402	proxy.verifyREALITYLeaf	
+libs/proxy/runtime/src/protocols/reality.ts	parseShortId	function	export	429	proxy.parseShortID	
+libs/proxy/runtime/src/protocols/reality.ts	buildRealitySessionId	function	export	459	proxy.buildREALITYSessionID	
+libs/proxy/runtime/src/protocols/reality.ts	buildRealityAad	function	export	488	proxy.buildREALITYAdditionalData	
+libs/proxy/runtime/src/protocols/reality.ts	ED25519_SPKI_PREFIX	const	local	503	proxy.ed25519SPKIPrefix	
+libs/proxy/runtime/src/protocols/reality.ts	extractEd25519RawPubKey	function	export	519	proxy.extractEd25519PublicKey	
+libs/proxy/runtime/src/protocols/shadowsocks-2022.ts	KEY_LEN_2022	const	local	25	proxy.shadowsocks2022Ciphers	
+libs/proxy/runtime/src/protocols/shadowsocks-2022.ts	TAG	const	local	31	proxy.aeadTagBytes	
+libs/proxy/runtime/src/protocols/shadowsocks-2022.ts	MAX	const	local	34	proxy.maxShadowsocks2022Payload	
+libs/proxy/runtime/src/protocols/shadowsocks-2022.ts	SUBKEY_CONTEXT_BYTES	const	local	35	proxy.subkeyContext	
+libs/proxy/runtime/src/protocols/shadowsocks-2022.ts	REQ_HEADER_TYPE	const	local	37	proxy.requestHeaderType	
+libs/proxy/runtime/src/protocols/shadowsocks-2022.ts	RESP_HEADER_TYPE	const	local	38	proxy.responseHeaderType	
+libs/proxy/runtime/src/protocols/shadowsocks-2022.ts	dialShadowsocks2022	function	export	40	proxy.dialer.dialShadowsocks2022	
+libs/proxy/runtime/src/protocols/shadowsocks-2022.ts	dialShadowsocks2022Inner	function	local	74	proxy.dialer.startShadowsocks2022	
+libs/proxy/runtime/src/protocols/shadowsocks-2022.ts	buildSs2022RequestHeader	function	export	221	proxy.dialer.buildShadowsocks2022Header	
+libs/proxy/runtime/src/protocols/shadowsocks-aead.ts	NONCE_LEN	const	local	12	proxy.aeadNonceBytes	
+libs/proxy/runtime/src/protocols/shadowsocks-aead.ts	leNonce	function	export	23	proxy.nonce,proxy.nonce.advance	
+libs/proxy/runtime/src/protocols/shadowsocks-aead.ts	makeAead	function	export	37	proxy.newAEAD	
+libs/proxy/runtime/src/protocols/shadowsocks.ts	METHOD_KEY_LEN	const	local	31	proxy.shadowsocksCiphers	
+libs/proxy/runtime/src/protocols/shadowsocks.ts	TAG_LEN	const	local	37	proxy.aeadTagBytes	
+libs/proxy/runtime/src/protocols/shadowsocks.ts	MAX_PAYLOAD	const	local	38	proxy.maxShadowsocksPayload	
+libs/proxy/runtime/src/protocols/shadowsocks.ts	dialShadowsocks	function	export	40	proxy.dialer.dialShadowsocks	
+libs/proxy/runtime/src/protocols/shadowsocks.ts	dialShadowsocksInner	function	local	59	proxy.dialer.startShadowsocks	
+libs/proxy/runtime/src/protocols/shadowsocks.ts	encryptFrame	function	local	155	proxy.aeadSequence.sealFrame	
+libs/proxy/runtime/src/protocols/shadowsocks.ts	evpBytesToKey	function	export	168	proxy.evpBytesToKey	
+libs/proxy/runtime/src/protocols/shadowsocks.ts	buildSsAddress	function	export	185	proxy.buildShadowsocksAddress	
+libs/proxy/runtime/src/protocols/socks5.ts	dialSocks5	function	export	10	proxy.dialer.dialSOCKS5	
+libs/proxy/runtime/src/protocols/socks5.ts	dialSocks5Inner	function	local	32	proxy.negotiateSOCKS5	
+libs/proxy/runtime/src/protocols/socks5.ts	buildSocks5ConnectRequest	function	export	136	proxy.buildSOCKS5ConnectRequest	
+libs/proxy/runtime/src/protocols/trojan.ts	dialTrojan	function	export	29	proxy.dialer.dialTrojan	
+libs/proxy/runtime/src/protocols/trojan.ts	dialTrojanInner	function	local	46	proxy.dialer.dialTrojan,proxy.buildTrojanHeader	
+libs/proxy/runtime/src/protocols/trojan.ts	buildTrojanRequestHeader	function	export	83	proxy.buildTrojanHeader	
+libs/proxy/runtime/src/protocols/trojan.ts	HEX_CHARS	const	local	104		encoding/hex.AppendEncode uses lowercase hexadecimal digits.
+libs/proxy/runtime/src/protocols/vless-core.ts	vlessFrameOverStream	function	export	10	proxy.startVLESS	
+libs/proxy/runtime/src/protocols/vless-core.ts	buildVlessHeader	function	local	40	proxy.buildVLESSHeader	
+libs/proxy/runtime/src/protocols/vless-core.ts	parseUuid	function	local	55	proxy.parseUUID	
+libs/proxy/runtime/src/protocols/vless-core.ts	stripVlessReplyPrefix	function	local	66	proxy.readVLESSReply,proxy.vlessStream.Read	
+libs/proxy/runtime/src/protocols/vless.ts	dialVlessTcpTls	function	export	13	proxy.dialer.dialVLESSTCP	
+libs/proxy/runtime/src/protocols/vless.ts	dialVlessWsTls	function	export	30	proxy.dialer.dialVLESSWebSocket	

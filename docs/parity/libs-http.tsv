@@ -1,0 +1,95 @@
+ts_file	ts_symbol	kind	visibility	line	go_symbol	note
+libs/http/src/abort.ts	signalAbortReason	function	export	4	httpx.AbortReason	
+libs/http/src/abort.ts	runAbortable	function	export	13	httpx.RunAbortable	
+libs/http/src/bytes.ts	copy	function	export	13		bytes.Clone
+libs/http/src/bytes.ts	concat	function	export	26		slices.Concat
+libs/http/src/bytes.ts	findDoubleCrlfFrom	function	export	48		bytes.Index
+libs/http/src/bytes.ts	utf8Bytes	function	export	59		jsonx.ToWellFormed; Go strings are already UTF-8
+libs/http/src/bytes.ts	base64EncodeBytes	function	export	61		base64.StdEncoding.EncodeToString
+libs/http/src/bytes.ts	EMPTY_BYTES	const	local	63		a nil slice
+libs/http/src/bytes.ts	concatChunks	function	export	65		bytes.Join, which derives the total length
+libs/http/src/bytes.ts	truncateUtf8Bytes	function	export	81	httpx.truncateUTF8	
+libs/http/src/chunked.ts	decodeChunked	function	export	9	httpx.chunkedReader.Read	
+libs/http/src/chunked.ts	findCrlfFrom	function	local	173		bytes.Index
+libs/http/src/direct-fetcher.ts	directFetcher	function	export	4	httpx.Client.Fetch	
+libs/http/src/errors.ts	HttpProtocolError	class	export	32	httpx.ProtocolError	
+libs/http/src/errors.ts	HttpProtocolError.constructor	constructor	export	38	httpx.ProtocolError	
+libs/http/src/errors.ts	WebSocketUpgradeRejectedError	class	export	45	httpx.UpgradeRejectedError	
+libs/http/src/errors.ts	WebSocketUpgradeRejectedError.constructor	constructor	export	52	httpx.UpgradeRejectedError.Error	
+libs/http/src/errors.ts	HTTP_BODY_SOURCE_ERROR	const	local	70	bodysource.Error	
+libs/http/src/errors.ts	HttpBodySourceError	class	export	72	bodysource.Error	
+libs/http/src/errors.ts	HttpBodySourceError.constructor	constructor	export	76	bodysource.Error	
+libs/http/src/errors.ts	isHttpBodySourceError	function	local	81	httpx.FindBodySourceError	
+libs/http/src/errors.ts	findHttpBodySourceError	function	export	85	httpx.FindBodySourceError	
+libs/http/src/errors.ts	HTTP_TRANSPORT_FAILURE	const	export	117	httpx.TransportFailure	
+libs/http/src/errors.ts	HttpTransportError	class	export	119	httpx.TransportError	
+libs/http/src/errors.ts	HttpTransportError.constructor	constructor	export	123	httpx.NewTransportError	
+libs/http/src/errors.ts	isFailoverTransportError	function	export	128	httpx.IsFailoverTransportError	
+libs/http/src/fetch-on-stream.ts	BODY_WRITE_CHUNK_SIZE	const	local	14	httpx.bodyWriteChunkBytes	
+libs/http/src/fetch-on-stream.ts	bodyLength	function	local	16	httpx.BytesBody.ContentLength	
+libs/http/src/fetch-on-stream.ts	writeBytes	function	local	19	httpx.copyBody	
+libs/http/src/fetch-on-stream.ts	writeStreamBody	function	local	28	httpx.Request.write	
+libs/http/src/fetch-on-stream.ts	fetchOnStream	function	export	57	httpx.FetchOnStream	
+libs/http/src/grammar.ts	TCHAR	const	export	7	httpx.isToken	
+libs/http/src/grammar.ts	ASCII_DECODER	const	export	10	httpx.decodeUTF8Lossy	
+libs/http/src/grammar.ts	decodeAsciiHeaderSection	function	export	16	httpx.decodeASCIIHead	
+libs/http/src/grammar.ts	trimFieldValueOws	function	export	33	httpx.trimOWS	
+libs/http/src/grammar.ts	STATUS_LINE	const	export	41	httpx.ParseStatusLine	
+libs/http/src/grammar.ts	validateFieldValueBytes	function	export	51	httpx.forbiddenFieldByte	
+libs/http/src/grammar.ts	validateRequestTargetBytes	function	export	69	httpx.checkTarget	
+libs/http/src/parser.ts	toWebResponse	function	export	22	httpx.RawResponse.ToResponse	
+libs/http/src/parser.ts	portableContentDecoders	const	local	54	httpx.builtinDecoders	
+libs/http/src/parser.ts	decodeContentEncoding	function	local	59	httpx.decodeContent	
+libs/http/src/parser.ts	parseHttpResponse	function	export	105	httpx.ParseResponse	
+libs/http/src/parser.ts	readResponseHead	function	local	147	httpx.readResponseHead	
+libs/http/src/parser.ts	finalizeResponse	function	local	267	httpx.responseHead.framing	
+libs/http/src/parser.ts	lengthBody	function	local	346	httpx.lengthReader.Read	
+libs/http/src/parser.ts	untilEofBody	function	local	411	httpx.buffered.Read	
+libs/http/src/read-head-section.ts	readHeadSection	function	export	17	httpx.headSection.read	
+libs/http/src/request-body.ts	isReplayableBody	function	export	3		a type assertion to bodysource.Replayable
+libs/http/src/request-body.ts	toRequestInit	function	export	13	httpx.FetchInit	
+libs/http/src/request-body.ts	readReplayableBody	function	export	33	httpx.ReadReplayableBody	
+libs/http/src/tls.ts	cryptoInstalled	const	local	21		crypto/tls needs no crypto provider
+libs/http/src/tls.ts	ensureCrypto	function	local	22		crypto/tls needs no crypto provider
+libs/http/src/tls.ts	toIdentityCertificate	function	local	121	httpx.hostIdentity.check	
+libs/http/src/tls.ts	userspaceTls	function	export	136	httpx.StartTLS	
+libs/http/src/tls.ts	logTlsTeardownError	function	local	395		DuplexStream teardown methods report no errors
+libs/http/src/ws-fetch.ts	fatalUtf8Decoder	const	local	24	httpx.cutUTF8	
+libs/http/src/ws-fetch.ts	toWebSocketMessage	function	export	31	httpx.newMessage	
+libs/http/src/ws-fetch.ts	readStreamToUtf8	function	local	40	httpx.readText	
+libs/http/src/ws-fetch.ts	wrapNativeWebSocket	function	export	76	httpx.wrapNativeWebSocket	
+libs/http/src/ws-fetch.ts	wsConnectViaFetch	function	export	215	httpx.ConnectWebSocketViaFetch	
+libs/http/src/ws-upgrade.ts	WS_GUID	const	local	68	httpx.webSocketGUID	
+libs/http/src/ws-upgrade.ts	WS_RESERVED_HEADER_NAMES	const	export	73	httpx.checkReservedUpgradeField	
+libs/http/src/ws-upgrade.ts	WS_SHORT_LEN_MAX	const	local	85	httpx.maxShortLength	
+libs/http/src/ws-upgrade.ts	WS_16BIT_LEN_MAX	const	local	86	httpx.max16BitLength	
+libs/http/src/ws-upgrade.ts	WS_MAX_MESSAGE_SIZE	const	local	94	httpx.maxWebSocketMessage	
+libs/http/src/ws-upgrade.ts	WS_OUTBOUND_FRAGMENT_BYTES	const	local	99	httpx.outboundFragmentBytes	
+libs/http/src/ws-upgrade.ts	WS_HEAD_BUFFER_CAP	const	local	103	httpx.readUpgradeHead	
+libs/http/src/ws-upgrade.ts	WS_REJECT_BODY_CAP	const	export	105	httpx.MaxRejectionBody	
+libs/http/src/ws-upgrade.ts	WS_CLOSE_NORMAL	const	export	109	httpx.CloseNormal	
+libs/http/src/ws-upgrade.ts	WS_CLOSE_PROTOCOL_ERROR	const	local	110	httpx.closeProtocolError	
+libs/http/src/ws-upgrade.ts	WS_CLOSE_NO_STATUS	const	local	111	httpx.closeNoStatus	
+libs/http/src/ws-upgrade.ts	WS_CLOSE_ABNORMAL	const	export	112	httpx.CloseAbnormal	
+libs/http/src/ws-upgrade.ts	WS_CLOSE_INVALID_PAYLOAD	const	local	113	httpx.closeInvalidPayload	
+libs/http/src/ws-upgrade.ts	WS_CLOSE_MESSAGE_TOO_LARGE	const	local	114	httpx.closeMessageTooLarge	
+libs/http/src/ws-upgrade.ts	WS_CLOSE_INTERNAL_ERROR	const	export	115	httpx.CloseInternalError	
+libs/http/src/ws-upgrade.ts	EMPTY_BYTES	const	local	117		a nil slice
+libs/http/src/ws-upgrade.ts	textEncoder	const	local	118		jsonx.ToWellFormed; Go strings are already UTF-8
+libs/http/src/ws-upgrade.ts	wsUpgradeAndFrame	function	export	140	httpx.UpgradeToFrames	
+libs/http/src/ws-upgrade.ts	wsConnectOnStream	function	export	173	httpx.ConnectWebSocket	
+libs/http/src/ws-upgrade.ts	performUpgradeHandshake	function	local	204	httpx.upgrade	
+libs/http/src/ws-upgrade.ts	sendUpgradeRequest	function	local	273	httpx.UpgradeRequest.head	
+libs/http/src/ws-upgrade.ts	readBoundedRejectionBytes	function	export	351	httpx.readRejectedContent	
+libs/http/src/ws-upgrade.ts	readBoundedRejectBody	function	local	388	httpx.readRejectionBody	
+libs/http/src/ws-upgrade.ts	readUpgradeHead	function	local	419	httpx.readUpgradeHead	
+libs/http/src/ws-upgrade.ts	parseUpgradeHeaders	function	local	447	httpx.upgradeResponse.fields	
+libs/http/src/ws-upgrade.ts	validateUpgradeResponse	function	local	471	httpx.UpgradeRequest.validate	
+libs/http/src/ws-upgrade.ts	encodeClosePayload	function	local	523	httpx.encodeClosePayload	
+libs/http/src/ws-upgrade.ts	isValidWireCloseCode	function	local	535	httpx.isWireCloseCode	
+libs/http/src/ws-upgrade.ts	parseClosePayload	function	local	544	httpx.parseClosePayload	
+libs/http/src/ws-upgrade.ts	runInboundFramePump	function	local	604	httpx.pumpFrames	
+libs/http/src/ws-upgrade.ts	frameDuplexOnTransport	function	local	760	httpx.tunnel	
+libs/http/src/ws-upgrade.ts	createMessageClientOnTransport	function	local	872	httpx.WebSocket	
+libs/http/src/ws-upgrade.ts	tryParseFrameHeader	function	local	1220	httpx.parseFrameHeader	
+libs/http/src/ws-upgrade.ts	writeFrame	function	local	1290	httpx.frameWriter.write	

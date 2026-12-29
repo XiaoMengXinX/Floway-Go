@@ -1,0 +1,5 @@
+[
+  {"name":"sorted","symbol":"replayMaterialsByType","args":[{"$json":"[{\"type\":\"b\",\"n\":1},{\"type\":\"a\"},{\"type\":\"b\",\"n\":2},{\"type\":\"B\"},{\"type\":\"￿\"},{\"type\":\"😀\"}]"}],"result":{"$json":"[[\"B\",[{\"type\":\"B\"}]],[\"a\",[{\"type\":\"a\"}]],[\"b\",[{\"type\":\"b\",\"n\":1},{\"type\":\"b\",\"n\":2}]],[\"😀\",[{\"type\":\"😀\"}]],[\"￿\",[{\"type\":\"￿\"}]]]"}},
+  {"name":"bucket by k","symbol":"replayMaterialsByType","args":[{"$json":"[{\"type\":\"b\",\"k\":\"z\"},{\"type\":\"a\",\"k\":\"z\"},{\"type\":\"c\",\"k\":\"y\"}]"}],"result":{"$json":"[[\"y\",[{\"type\":\"c\",\"k\":\"y\"}]],[\"z\",[{\"type\":\"b\",\"k\":\"z\"},{\"type\":\"a\",\"k\":\"z\"}]]]"}},
+  {"name":"empty","symbol":"replayMaterialsByType","args":[{"$json":"[]"}],"result":{"$json":"[]"}}
+]

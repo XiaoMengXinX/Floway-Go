@@ -1,0 +1,4 @@
+[
+  {"name":"true","symbol":"requireStreaming","args":[{"$json":"{\"stream\":true}"}],"result":true},
+  {"name":"false","symbol":"requireStreaming","args":[{"$json":"{\"stream\":false}"}],"error":{"name":"Error","message":"A translation target requires a streaming request, but the IR states a non-streaming one."}}
+]

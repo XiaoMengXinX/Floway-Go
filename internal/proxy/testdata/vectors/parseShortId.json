@@ -1,0 +1,11 @@
+[
+{"name":"parseShortId #1","symbol":"parseShortId","args":[{"$undefined":true}],"result":{"$bytes":"AAAAAAAAAAA="}},
+{"name":"parseShortId #2","symbol":"parseShortId","args":[""],"result":{"$bytes":"AAAAAAAAAAA="}},
+{"name":"parseShortId #3","symbol":"parseShortId","args":["ab"],"result":{"$bytes":"qwAAAAAAAAA="}},
+{"name":"parseShortId #4","symbol":"parseShortId","args":["AB"],"result":{"$bytes":"qwAAAAAAAAA="}},
+{"name":"parseShortId #5","symbol":"parseShortId","args":["0123456789abcdef"],"result":{"$bytes":"ASNFZ4mrze8="}},
+{"name":"parseShortId #6","symbol":"parseShortId","args":["0123456789abcdef0"],"error":{"name":"ProxyDialError","message":"REALITY: shortId hex must be 0..16 chars, got 17","stage":"config"}},
+{"name":"parseShortId #7","symbol":"parseShortId","args":["abc"],"error":{"name":"ProxyDialError","message":"REALITY: invalid hex in sid","stage":"config","cause":{"name":"SyntaxError","message":"Input string must contain hex characters in even length"}}},
+{"name":"parseShortId #8","symbol":"parseShortId","args":["zz"],"error":{"name":"ProxyDialError","message":"REALITY: invalid hex in sid","stage":"config","cause":{"name":"SyntaxError","message":"Input string must contain hex characters in even length"}}},
+{"name":"parseShortId #9","symbol":"parseShortId","args":["0123456789abcdefab"],"error":{"name":"ProxyDialError","message":"REALITY: shortId hex must be 0..16 chars, got 18","stage":"config"}}
+]

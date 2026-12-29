@@ -1,0 +1,13 @@
+[
+{"name":"[[]]","symbol":"normalizeDisabledPublicModelIds","args":[[]],"result":[]},
+{"name":"[[\" gpt-4o \",\"claude\",\"gpt-4o\",\"\",\"  \",\"claude\"]]","symbol":"normalizeDisabledPublicModelIds","args":[[" gpt-4o ","claude","gpt-4o","","  ","claude"]],"result":["gpt-4o","claude"]},
+{"name":"[[\" a﻿\",\"a\",\"A\"]]","symbol":"normalizeDisabledPublicModelIds","args":[[" a﻿","a","A"]],"result":["a","A"]},
+{"name":"[[\"a\"]]","symbol":"normalizeDisabledPublicModelIds","args":[["a"]],"result":["a"]},
+{"name":"[[\"b\",\"a\",\"10\",\"2\"]]","symbol":"normalizeDisabledPublicModelIds","args":[["b","a","10","2"]],"result":["b","a","10","2"]},
+{"name":"[[1]]","symbol":"normalizeDisabledPublicModelIds","args":[[1]],"error":{"name":"Error","message":"disabledPublicModelIds entries must be strings, got number"}},
+{"name":"[[\"a\",null]]","symbol":"normalizeDisabledPublicModelIds","args":[["a",null]],"error":{"name":"Error","message":"disabledPublicModelIds entries must be strings, got object"}},
+{"name":"[[{\"$undefined\":true}]]","symbol":"normalizeDisabledPublicModelIds","args":[[{"$undefined":true}]],"error":{"name":"Error","message":"disabledPublicModelIds entries must be strings, got undefined"}},
+{"name":"[[{}]]","symbol":"normalizeDisabledPublicModelIds","args":[[{}]],"error":{"name":"Error","message":"disabledPublicModelIds entries must be strings, got object"}},
+{"name":"[[[]]]","symbol":"normalizeDisabledPublicModelIds","args":[[[]]],"error":{"name":"Error","message":"disabledPublicModelIds entries must be strings, got object"}},
+{"name":"[[true]]","symbol":"normalizeDisabledPublicModelIds","args":[[true]],"error":{"name":"Error","message":"disabledPublicModelIds entries must be strings, got boolean"}}
+]

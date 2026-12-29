@@ -1,0 +1,10 @@
+[
+{"name":"text","symbol":"toWebSocketMessage","args":["hi"],"result":{"kind":"text","text":"hi"}},
+{"name":"bytes","symbol":"toWebSocketMessage","args":[{"$bytes":"AQI="}],"result":{"kind":"binary","bytes":{"$bytes":"AQI="}}},
+{"name":"array buffer","symbol":"toWebSocketMessage","args":[{"$bytes":"Aw=="}],"result":{"kind":"binary","bytes":{"$bytes":"Aw=="}}},
+{"name":"view offset","symbol":"toWebSocketMessage","args":[{"$bytes":"AgM="}],"result":{"kind":"binary","bytes":{"$bytes":"AgM="}}},
+{"name":"number","symbol":"toWebSocketMessage","args":[5],"error":{"name":"TypeError","message":"Unsupported WebSocket message data: number"}},
+{"name":"null","symbol":"toWebSocketMessage","args":[null],"error":{"name":"TypeError","message":"Unsupported WebSocket message data: object"}},
+{"name":"undefined","symbol":"toWebSocketMessage","args":[{"$undefined":true}],"error":{"name":"TypeError","message":"Unsupported WebSocket message data: undefined"}},
+{"name":"object","symbol":"toWebSocketMessage","args":[{}],"error":{"name":"TypeError","message":"Unsupported WebSocket message data: object"}}
+]

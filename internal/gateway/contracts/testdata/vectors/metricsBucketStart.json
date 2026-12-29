@@ -1,0 +1,10 @@
+[
+{"name":"[0,0,1]","symbol":"metricsBucketStart","args":[0,0,1],"result":0},
+{"name":"[18000000,0,2]","symbol":"metricsBucketStart","args":[18000000,0,2],"result":14400000},
+{"name":"[-3600000,0,2]","symbol":"metricsBucketStart","args":[-3600000,0,2],"result":-7200000},
+{"name":"[36000000,10800000,4]","symbol":"metricsBucketStart","args":[36000000,10800000,4],"result":25200000},
+{"name":"[7200000,10800000,4]","symbol":"metricsBucketStart","args":[7200000,10800000,4],"result":-3600000},
+{"name":"[19800000,0,1]","symbol":"metricsBucketStart","args":[19800000,0,1],"result":18000000},
+{"name":"[1778011200000,1777593600000,24]","symbol":"metricsBucketStart","args":[1778011200000,1777593600000,24],"result":1777939200000},
+{"name":"[3600000,0,0]","symbol":"metricsBucketStart","args":[3600000,0,0],"result":{"$number":"NaN"}}
+]

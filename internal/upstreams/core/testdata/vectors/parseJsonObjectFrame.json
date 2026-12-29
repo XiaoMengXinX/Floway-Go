@@ -1,0 +1,10 @@
+[
+{"name":"[\"{\\\"a\\\":1.0}\"]","symbol":"parseJsonObjectFrame","args":["{\"a\":1.0}"],"result":{"ok":true,"value":{"a":{"$rawNumber":"1.0"}}}},
+{"name":"[\"[]\"]","symbol":"parseJsonObjectFrame","args":["[]"],"result":{"ok":false,"error":{"message":"Malformed upstream OpenAI Responses WebSocket JSON: expected JSON object"}}},
+{"name":"[\"null\"]","symbol":"parseJsonObjectFrame","args":["null"],"result":{"ok":false,"error":{"message":"Malformed upstream OpenAI Responses WebSocket JSON: expected JSON object"}}},
+{"name":"[\"1\"]","symbol":"parseJsonObjectFrame","args":["1"],"result":{"ok":false,"error":{"message":"Malformed upstream OpenAI Responses WebSocket JSON: expected JSON object"}}},
+{"name":"[\"{\"]","symbol":"parseJsonObjectFrame","args":["{"],"result":{"ok":false,"error":{"message":"Malformed upstream OpenAI Responses WebSocket JSON: {","cause":{"$error":{"name":"SyntaxError","message":"Expected property name or '}' in JSON at position 1 (line 1 column 2)"}}}}},
+{"name":"[\"\"]","symbol":"parseJsonObjectFrame","args":[""],"result":{"ok":false,"error":{"message":"Malformed upstream OpenAI Responses WebSocket JSON: ","cause":{"$error":{"name":"SyntaxError","message":"Unexpected end of JSON input"}}}}},
+{"name":"[\"﻿{}\"]","symbol":"parseJsonObjectFrame","args":["﻿{}"],"result":{"ok":false,"error":{"message":"Malformed upstream OpenAI Responses WebSocket JSON: ﻿{}","cause":{"$error":{"name":"SyntaxError","message":"Unexpected token '﻿', \"﻿{}\" is not valid JSON"}}}}},
+{"name":"[\" {} \"]","symbol":"parseJsonObjectFrame","args":[" {} "],"result":{"ok":true,"value":{}}}
+]

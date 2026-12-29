@@ -1,0 +1,5 @@
+[
+{"name":"backgroundSchedulerFromContext","symbol":"backgroundSchedulerFromContext","args":[],"error":{"name":"Error","message":"Background scheduler resolver not initialized — call initBackgroundSchedulerResolver() first"}},
+{"name":"gatewayRuntimeBindingsFromContext","symbol":"gatewayRuntimeBindingsFromContext","args":[],"error":{"name":"Error","message":"GatewayRuntimeBindings resolver not initialized — call initGatewayRuntimeBindingsResolver() at platform startup"}},
+{"name":"webSocketUpgradeResolver","symbol":"webSocketUpgradeResolver","args":[],"result":null}
+]

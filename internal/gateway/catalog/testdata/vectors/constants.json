@@ -1,0 +1,5 @@
+[
+{"name":"MODEL_CATALOG_REVISION","symbol":"MODEL_CATALOG_REVISION","args":[],"result":45},
+{"name":"AUTOMATIC_REFRESH_INTERVAL_MS","symbol":"AUTOMATIC_REFRESH_INTERVAL_MS","args":[],"result":600000},
+{"name":"MAX_STORED_MODEL_ERROR_LENGTH","symbol":"MAX_STORED_MODEL_ERROR_LENGTH","args":[],"result":16384}
+]

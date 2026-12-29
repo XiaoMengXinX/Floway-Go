@@ -1,0 +1,7 @@
+[
+{"name":"{\"config\":1}","symbol":"createBodyFields","args":[{"config":1}],"result":{"success":true,"data":{"config":1}}},
+{"name":"{}","symbol":"createBodyFields","args":[{}],"result":{"success":false,"issues":[{"code":"invalid_type","expected":"nonoptional","path":["config"],"message":"Invalid input: expected nonoptional, received undefined"}],"errorMessage":"[\n  {\n    \"code\": \"invalid_type\",\n    \"expected\": \"nonoptional\",\n    \"path\": [\n      \"config\"\n    ],\n    \"message\": \"Invalid input: expected nonoptional, received undefined\"\n  }\n]"}},
+{"name":"{\"config\":{\"$undefined\":true}}","symbol":"createBodyFields","args":[{"config":{"$undefined":true}}],"result":{"success":true,"data":{"config":{"$undefined":true}}}},
+{"name":"{\"config\":{},\"state\":{\"$undefined\":true}}","symbol":"createBodyFields","args":[{"config":{},"state":{"$undefined":true}}],"result":{"success":true,"data":{"config":{},"state":{"$undefined":true}}}},
+{"name":"{\"config\":{},\"state\":{\"a\":1}}","symbol":"createBodyFields","args":[{"config":{},"state":{"a":1}}],"result":{"success":true,"data":{"config":{},"state":{"a":1}}}}
+]

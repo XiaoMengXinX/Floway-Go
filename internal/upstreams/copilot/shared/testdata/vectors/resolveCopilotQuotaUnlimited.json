@@ -1,0 +1,12 @@
+[
+{"name":"[0,false]","symbol":"resolveCopilotQuotaUnlimited","args":[0,false],"result":false},
+{"name":"[0,true]","symbol":"resolveCopilotQuotaUnlimited","args":[0,true],"result":true},
+{"name":"[5,false]","symbol":"resolveCopilotQuotaUnlimited","args":[5,false],"result":false},
+{"name":"[5,true]","symbol":"resolveCopilotQuotaUnlimited","args":[5,true],"result":true},
+{"name":"[-1,false]","symbol":"resolveCopilotQuotaUnlimited","args":[-1,false],"result":true},
+{"name":"[-1,true]","symbol":"resolveCopilotQuotaUnlimited","args":[-1,true],"result":true},
+{"name":"[-2,false]","symbol":"resolveCopilotQuotaUnlimited","args":[-2,false],"error":{"name":"TypeError","message":"Invalid Copilot quota entitlement"}},
+{"name":"[-2,true]","symbol":"resolveCopilotQuotaUnlimited","args":[-2,true],"result":true},
+{"name":"[-0.5,false]","symbol":"resolveCopilotQuotaUnlimited","args":[-0.5,false],"error":{"name":"TypeError","message":"Invalid Copilot quota entitlement"}},
+{"name":"[{\"$number\":\"NaN\"},false]","symbol":"resolveCopilotQuotaUnlimited","args":[{"$number":"NaN"},false],"result":false}
+]

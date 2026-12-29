@@ -1,0 +1,4 @@
+[
+{"name":"{\"view\":\"self-by-key\",\"backend\":\"zz\"}","symbol":"webSearchUsageQuery","args":[{"view":"self-by-key","backend":"zz"}],"result":{"success":true,"data":{"view":"self-by-key","backend":"zz"}}},
+{"name":"{\"view\":\"self-by-key\",\"backend\":[\"a\",\"b\"]}","symbol":"webSearchUsageQuery","args":[{"view":"self-by-key","backend":["a","b"]}],"result":{"success":false,"issues":[{"expected":"string","code":"invalid_type","path":["backend"],"message":"Invalid input: expected string, received array"}]}}
+]

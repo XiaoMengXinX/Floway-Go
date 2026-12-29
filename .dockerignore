@@ -1,0 +1,16 @@
+*
+!go.mod
+!go.sum
+!cmd/
+!cmd/**
+!internal/
+!internal/**
+!web/
+!web/app/
+!web/app/dist/
+!web/app/dist/client/
+!web/app/dist/client/**
+!LICENSE
+!NOTICE
+internal/**/testdata/
+internal/**/*_test.go

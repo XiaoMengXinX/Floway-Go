@@ -1,0 +1,6 @@
+[
+{"name":"short","symbol":"storedModelErrorMessage","args":["x"],"result":{"length":1,"tail":"x"}},
+{"name":"at limit","symbol":"storedModelErrorMessage","args":[{"$repeat":["x",16384]}],"result":{"length":16384,"tail":"xxx"}},
+{"name":"over limit","symbol":"storedModelErrorMessage","args":[{"$repeat":["x",16385]}],"result":{"length":16384,"tail":"xx…"}},
+{"name":"surrogate cut","symbol":"storedModelErrorMessage","args":[{"$repeat":["😀",8193]}],"result":{"length":16384,"tail":{"$utf16":[56832,55357,8230]}}}
+]

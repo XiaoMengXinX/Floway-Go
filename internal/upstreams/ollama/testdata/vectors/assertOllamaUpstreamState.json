@@ -1,0 +1,7 @@
+[
+{"name":"[null]","symbol":"assertOllamaUpstreamState","args":[null],"error":{"name":"TypeError","message":"OllamaUpstreamState must be a plain object"}},
+{"name":"[{\"$undefined\":true}]","symbol":"assertOllamaUpstreamState","args":[{"$undefined":true}],"error":{"name":"TypeError","message":"OllamaUpstreamState must be a plain object"}},
+{"name":"[{}]","symbol":"assertOllamaUpstreamState","args":[{}],"result":{"$undefined":true}},
+{"name":"[{\"usageProbe\":{\"attemptedAt\":9,\"observation\":{\"fetchedAt\":5,\"data\":{\"usage\":{\"range\":\"7d\",\"scope...","symbol":"assertOllamaUpstreamState","args":[{"usageProbe":{"attemptedAt":9,"observation":{"fetchedAt":5,"data":{"usage":{"range":"7d","scope":"self","from":"2026-10-04T00:00:00Z","until":"2026-10-11T04:00:00Z","totals":{"request_count":15,"usage_usd":3.25}},"balance":{"included":{"balance_usd":18,"allowance_usd":60,"period":{"from":"2026-10-01T00:00:00Z","until":"2026-11-01T00:00:00Z"}},"purchased":{"balance_usd":25}}}},"error":null},"account":{"fetchedAt":7,"plan":"free","name":"N","email":"e@example.com"}}],"result":{"$undefined":true}},
+{"name":"[{\"x\":1}]","symbol":"assertOllamaUpstreamState","args":[{"x":1}],"error":{"name":"TypeError","message":"OllamaUpstreamState has unexpected key 'x'"}}
+]

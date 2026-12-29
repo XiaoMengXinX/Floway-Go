@@ -1,0 +1,5 @@
+[
+{"name":"[{\"message\":\"m\"}]","symbol":"openaiResponsesInputErrorBody","args":[{"message":"m"}],"result":{"error":{"message":"m","type":"invalid_request_error","param":"input","code":null}}},
+{"name":"[{\"message\":\"m\",\"param\":null,\"code\":\"c\",\"errorType\":\"t\"}]","symbol":"openaiResponsesInputErrorBody","args":[{"message":"m","param":null,"code":"c","errorType":"t"}],"result":{"error":{"message":"m","type":"t","param":null,"code":"c"}}},
+{"name":"[{\"message\":\"m\",\"param\":\"p\",\"code\":null}]","symbol":"openaiResponsesInputErrorBody","args":[{"message":"m","param":"p","code":null}],"result":{"error":{"message":"m","type":"invalid_request_error","param":"p","code":null}}}
+]

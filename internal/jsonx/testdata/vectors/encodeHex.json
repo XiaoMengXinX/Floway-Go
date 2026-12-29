@@ -1,0 +1,20 @@
+[
+{"name":"0 bytes","symbol":"encodeHex","args":[{"$bytes":""}],"result":""},
+{"name":"1 bytes","symbol":"encodeHex","args":[{"$bytes":"AA=="}],"result":"00"},
+{"name":"1 bytes #2","symbol":"encodeHex","args":[{"$bytes":"/w=="}],"result":"ff"},
+{"name":"2 bytes","symbol":"encodeHex","args":[{"$bytes":"+/8="}],"result":"fbff"},
+{"name":"3 bytes","symbol":"encodeHex","args":[{"$bytes":"ABCD"}],"result":"001083"},
+{"name":"4 bytes","symbol":"encodeHex","args":[{"$bytes":"Zm9vYg=="}],"result":"666f6f62"},
+{"name":"1 bytes #3","symbol":"encodeHex","args":[{"$bytes":"dA=="}],"result":"74"},
+{"name":"4 bytes #2","symbol":"encodeHex","args":[{"$bytes":"fba0ew=="}],"result":"7db6b47b"},
+{"name":"7 bytes","symbol":"encodeHex","args":[{"$bytes":"xAb/Qitaiw=="}],"result":"c406ff422b5a8b"},
+{"name":"10 bytes","symbol":"encodeHex","args":[{"$bytes":"1b4abelBKkwbew=="}],"result":"d5be1a6de9412a4c1b7b"},
+{"name":"13 bytes","symbol":"encodeHex","args":[{"$bytes":"DwTXc4Esv4FW0JsR/Q=="}],"result":"0f04d773812cbf8156d09b11fd"},
+{"name":"16 bytes","symbol":"encodeHex","args":[{"$bytes":"DzJ/CH+UemNxtL5AkGEi3w=="}],"result":"0f327f087f947a6371b4be40906122df"},
+{"name":"19 bytes","symbol":"encodeHex","args":[{"$bytes":"Xu46s5UpJ4h5ZDWrhLRzQhmxZw=="}],"result":"5eee3ab395292788796435ab84b4734219b167"},
+{"name":"22 bytes","symbol":"encodeHex","args":[{"$bytes":"SBVOdeNtmrwNNYFgsbfmnMqEmQMolA=="}],"result":"48154e75e36d9abc0d358160b1b7e69cca8499032894"},
+{"name":"25 bytes","symbol":"encodeHex","args":[{"$bytes":"E87L6vosGVTP3lcySZ8UYkofi71iliC+VA=="}],"result":"13cecbeafa2c1954cfde5732499f14624a1f8bbd629620be54"},
+{"name":"28 bytes","symbol":"encodeHex","args":[{"$bytes":"MXRDG9vFhUomhqXgZ2yI1yhfyBSbBPh+tdaMTQ=="}],"result":"3174431bdbc5854a2686a5e0676c88d7285fc8149b04f87eb5d68c4d"},
+{"name":"31 bytes","symbol":"encodeHex","args":[{"$bytes":"Af4a/nFhyFelmBR9f8VbCfN4wIhsG1HwMpWb4a8fDA=="}],"result":"01fe1afe7161c857a598147d7fc55b09f378c0886c1b51f032959be1af1f0c"},
+{"name":"34 bytes","symbol":"encodeHex","args":[{"$bytes":"w4RzuRy114upfa3PEXmCt09FzksXt9rG01J+fBSkq6d1ow=="}],"result":"c38473b91cb5d78ba97dadcf117982b74f45ce4b17b7dac6d3527e7c14a4aba775a3"}
+]

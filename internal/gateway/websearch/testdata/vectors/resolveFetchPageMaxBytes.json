@@ -1,0 +1,14 @@
+[
+  {"name":"undefined","symbol":"resolveFetchPageMaxBytes","args":[{"$undefined":true}],"result":10240},
+  {"name":"1","symbol":"resolveFetchPageMaxBytes","args":[1],"result":1},
+  {"name":"1.9","symbol":"resolveFetchPageMaxBytes","args":[1.9],"result":1},
+  {"name":"10240","symbol":"resolveFetchPageMaxBytes","args":[10240],"result":10240},
+  {"name":"NaN","symbol":"resolveFetchPageMaxBytes","args":[{"$number":"NaN"}],"error":{"name":"RangeError","message":"maxBytes must be a positive finite number: NaN."}},
+  {"name":"Infinity","symbol":"resolveFetchPageMaxBytes","args":[{"$number":"Infinity"}],"error":{"name":"RangeError","message":"maxBytes must be a positive finite number: Infinity."}},
+  {"name":"-Infinity","symbol":"resolveFetchPageMaxBytes","args":[{"$number":"-Infinity"}],"error":{"name":"RangeError","message":"maxBytes must be a positive finite number: -Infinity."}},
+  {"name":"0","symbol":"resolveFetchPageMaxBytes","args":[0],"error":{"name":"RangeError","message":"maxBytes must be a positive finite number: 0."}},
+  {"name":"-0","symbol":"resolveFetchPageMaxBytes","args":[{"$number":"-0"}],"error":{"name":"RangeError","message":"maxBytes must be a positive finite number: 0."}},
+  {"name":"0.5","symbol":"resolveFetchPageMaxBytes","args":[0.5],"error":{"name":"RangeError","message":"maxBytes must be a positive finite number: 0.5."}},
+  {"name":"-5","symbol":"resolveFetchPageMaxBytes","args":[-5],"error":{"name":"RangeError","message":"maxBytes must be a positive finite number: -5."}},
+  {"name":"1e+21","symbol":"resolveFetchPageMaxBytes","args":[1e+21],"result":1e+21}
+]

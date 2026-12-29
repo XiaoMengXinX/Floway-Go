@@ -1,0 +1,21 @@
+[
+  {"name":"1 1","symbol":"sameJSONValue","args":[1,1],"result":true},
+  {"name":"0 {\"$number\":\"-0\"}","symbol":"sameJSONValue","args":[0,{"$number":"-0"}],"result":true},
+  {"name":"{\"$number\":\"NaN\"} {\"$number\":\"NaN\"}","symbol":"sameJSONValue","args":[{"$number":"NaN"},{"$number":"NaN"}],"result":false},
+  {"name":"1 1 #3","symbol":"sameJSONValue","args":[1,{"$rawNumber":"1"}],"result":true},
+  {"name":"1 1.0","symbol":"sameJSONValue","args":[1,{"$rawNumber":"1.0"}],"result":false},
+  {"name":"1.0 1.0","symbol":"sameJSONValue","args":[{"$rawNumber":"1.0"},{"$rawNumber":"1.0"}],"result":true},
+  {"name":"1.0 1.00","symbol":"sameJSONValue","args":[{"$rawNumber":"1.0"},{"$rawNumber":"1.00"}],"result":false},
+  {"name":"1 \"1\"","symbol":"sameJSONValue","args":[{"$rawNumber":"1"},"1"],"result":false},
+  {"name":"[1,2] [1,2]","symbol":"sameJSONValue","args":[{"$json":"[1,2]"},{"$json":"[1,2]"}],"result":true},
+  {"name":"[1] [1,2]","symbol":"sameJSONValue","args":[{"$json":"[1]"},{"$json":"[1,2]"}],"result":false},
+  {"name":"[] {}","symbol":"sameJSONValue","args":[{"$json":"[]"},{"$json":"{}"}],"result":false},
+  {"name":"{} []","symbol":"sameJSONValue","args":[{"$json":"{}"},{"$json":"[]"}],"result":false},
+  {"name":"{\"a\":1,\"b\":2} {\"b\":2,\"a\":1}","symbol":"sameJSONValue","args":[{"$json":"{\"a\":1,\"b\":2}"},{"$json":"{\"b\":2,\"a\":1}"}],"result":true},
+  {"name":"{\"a\":1} {\"b\":1}","symbol":"sameJSONValue","args":[{"$json":"{\"a\":1}"},{"$json":"{\"b\":1}"}],"result":false},
+  {"name":"{\"a\":{\"b\":[null]}} {\"a\":{\"b\":[null]}}","symbol":"sameJSONValue","args":[{"$json":"{\"a\":{\"b\":[null]}}"},{"$json":"{\"a\":{\"b\":[null]}}"}],"result":true},
+  {"name":"null {}","symbol":"sameJSONValue","args":[null,{"$json":"{}"}],"result":false},
+  {"name":"\"a\" \"a\"","symbol":"sameJSONValue","args":["a","a"],"result":true},
+  {"name":"null null","symbol":"sameJSONValue","args":[null,null],"result":true},
+  {"name":"{\"a\":{\"$undefined\":true}} {\"b\":{\"$undefined\":true}}","symbol":"sameJSONValue","args":[{"$json":"{\"a\":{\"$undefined\":true}}"},{"$json":"{\"b\":{\"$undefined\":true}}"}],"result":false}
+]

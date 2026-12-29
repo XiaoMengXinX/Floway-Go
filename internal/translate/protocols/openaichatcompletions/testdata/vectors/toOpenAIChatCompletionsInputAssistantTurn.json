@@ -1,0 +1,4 @@
+[
+  {"name":"audio reduced to id","symbol":"toOpenAIChatCompletionsInputAssistantTurn","args":[{"role":"assistant","content":null,"refusal":null,"audio":{"id":"a","data":"d","transcript":"t","expires_at":1}},{}],"result":{"turn":{"role":"assistant","content":null,"refusal":null,"audio":{"id":"a"}},"state":{}}},
+  {"name":"state copied","symbol":"toOpenAIChatCompletionsInputAssistantTurn","args":[{"role":"assistant","content":"x","refusal":null},{"content":"S"}],"result":{"turn":{"role":"assistant","content":"x","refusal":null},"state":{"content":"S"}}}
+]

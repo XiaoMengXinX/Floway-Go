@@ -1,0 +1,10 @@
+[
+  {"name":"low","symbol":"isSearchResponseLength","args":["low"],"result":false},
+  {"name":"medium","symbol":"isSearchResponseLength","args":["medium"],"result":true},
+  {"name":"high","symbol":"isSearchResponseLength","args":["high"],"result":false},
+  {"name":"LOW","symbol":"isSearchResponseLength","args":["LOW"],"result":false},
+  {"name":"undefined","symbol":"isSearchResponseLength","args":[{"$undefined":true}],"result":false},
+  {"name":"null","symbol":"isSearchResponseLength","args":[null],"result":false},
+  {"name":"1","symbol":"isSearchResponseLength","args":[1],"result":false},
+  {"name":"short","symbol":"isSearchResponseLength","args":["short"],"result":true}
+]

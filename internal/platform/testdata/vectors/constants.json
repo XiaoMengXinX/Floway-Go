@@ -1,0 +1,4 @@
+[
+{"name":"IMAGE_CACHE_POLICY","symbol":"IMAGE_CACHE_POLICY","args":[],"result":{"ttlMs":86400000,"refreshIfOlderThanMs":64800000}},
+{"name":"WEBP_QUALITY","symbol":"WEBP_QUALITY","args":[],"result":82}
+]

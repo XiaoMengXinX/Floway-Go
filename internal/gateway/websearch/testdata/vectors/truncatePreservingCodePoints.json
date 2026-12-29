@@ -1,0 +1,9 @@
+[
+  {"name":"\"abc\" 3","symbol":"truncatePreservingCodePoints","args":["abc",3],"result":"abc"},
+  {"name":"\"abc\" 2","symbol":"truncatePreservingCodePoints","args":["abc",2],"result":"ab"},
+  {"name":"\"a😀b\" 2","symbol":"truncatePreservingCodePoints","args":["a😀b",2],"result":"a"},
+  {"name":"\"a😀b\" 3","symbol":"truncatePreservingCodePoints","args":["a😀b",3],"result":"a😀"},
+  {"name":"\"a\\udc00b\" 2","symbol":"truncatePreservingCodePoints","args":[{"$utf16":[97,56320,98]},2],"result":{"$utf16":[97,56320]}},
+  {"name":"\"😀\" 1","symbol":"truncatePreservingCodePoints","args":["😀",1],"result":""},
+  {"name":"\"\\ud800\\ud800\\ud800\" 2","symbol":"truncatePreservingCodePoints","args":[{"$utf16":[55296,55296,55296]},2],"result":{"$utf16":[55296]}}
+]

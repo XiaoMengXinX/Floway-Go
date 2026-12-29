@@ -1,0 +1,6 @@
+[
+{"name":"[{\"message\":\"m\"}]","symbol":"OAuthTokenRateLimitError","args":[{"message":"m"}],"result":{"$error":{"name":"OAuthTokenRateLimitError","message":"m","status":429,"headers":[],"body":{"kind":"none"},"retryAfter":null}}},
+{"name":"[{\"message\":\"m\",\"status\":503,\"retryAfter\":\"5\",\"body\":{\"kind\":\"text\",\"text\":\"x\"},\"headers\":[[\"Retr...","symbol":"OAuthTokenRateLimitError","args":[{"message":"m","status":503,"retryAfter":"5","body":{"kind":"text","text":"x"},"headers":[["Retry-After","1"],["a","b"],["retry-after","2"]]}],"result":{"$error":{"name":"OAuthTokenRateLimitError","message":"m","status":503,"headers":[["retry-after","5"],["a","b"]],"body":{"kind":"text","text":"x"},"retryAfter":"5"}}},
+{"name":"[{\"message\":\"m\",\"retryAfter\":\"\"}]","symbol":"OAuthTokenRateLimitError","args":[{"message":"m","retryAfter":""}],"result":{"$error":{"name":"OAuthTokenRateLimitError","message":"m","status":429,"headers":[],"body":{"kind":"none"},"retryAfter":""}}},
+{"name":"[{\"message\":\"m\",\"retryAfter\":null,\"headers\":[[\"retry-after\",\"9\"]]}]","symbol":"OAuthTokenRateLimitError","args":[{"message":"m","retryAfter":null,"headers":[["retry-after","9"]]}],"result":{"$error":{"name":"OAuthTokenRateLimitError","message":"m","status":429,"headers":[["retry-after","9"]],"body":{"kind":"none"},"retryAfter":null}}}
+]

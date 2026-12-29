@@ -1,0 +1,17 @@
+[
+  {"name":"value \"low\"","symbol":"isOpenAIAlphaSearchResponseLength","args":["low"],"result":false},
+  {"name":"value \"medium\"","symbol":"isOpenAIAlphaSearchResponseLength","args":["medium"],"result":true},
+  {"name":"value \"high\"","symbol":"isOpenAIAlphaSearchResponseLength","args":["high"],"result":false},
+  {"name":"value \"short\"","symbol":"isOpenAIAlphaSearchResponseLength","args":["short"],"result":true},
+  {"name":"value \"long\"","symbol":"isOpenAIAlphaSearchResponseLength","args":["long"],"result":true},
+  {"name":"value \"Low\"","symbol":"isOpenAIAlphaSearchResponseLength","args":["Low"],"result":false},
+  {"name":"value \"\"","symbol":"isOpenAIAlphaSearchResponseLength","args":[""],"result":false},
+  {"name":"value \" low\"","symbol":"isOpenAIAlphaSearchResponseLength","args":[" low"],"result":false},
+  {"name":"value null","symbol":"isOpenAIAlphaSearchResponseLength","args":[null],"result":false},
+  {"name":"value undefined","symbol":"isOpenAIAlphaSearchResponseLength","args":[{"$undefined":true}],"result":false},
+  {"name":"value 1","symbol":"isOpenAIAlphaSearchResponseLength","args":[1],"result":false},
+  {"name":"value true","symbol":"isOpenAIAlphaSearchResponseLength","args":[true],"result":false},
+  {"name":"value [\"low\"]","symbol":"isOpenAIAlphaSearchResponseLength","args":[["low"]],"result":false},
+  {"name":"value {\"a\":1}","symbol":"isOpenAIAlphaSearchResponseLength","args":[{"a":1}],"result":false},
+  {"name":"value \"constructor\"","symbol":"isOpenAIAlphaSearchResponseLength","args":["constructor"],"result":false}
+]

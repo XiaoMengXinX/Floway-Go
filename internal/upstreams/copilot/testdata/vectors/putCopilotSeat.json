@@ -1,0 +1,3 @@
+[
+{"name":"seat","symbol":"putCopilotSeat","args":["up",{"observed_at":"x","plan":"business","sku":null}],"result":{"$undefined":true},"trace":[["repo.saveState","up",{"knownModels":null,"copilotToken":{"token":"tok-0","expiresAt":4102444800,"baseUrl":"https://api.copilot.example"},"quotaSnapshot":null,"seat":{"fetchedAt":1800000000000,"data":{"observed_at":"x","plan":"business","sku":null}}}]]}
+]

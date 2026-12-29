@@ -1,0 +1,10 @@
+[
+{"name":"[0,true]","symbol":"httpSessionWritesState","args":[0,true],"result":false},
+{"name":"[0,false]","symbol":"httpSessionWritesState","args":[0,false],"result":false},
+{"name":"[0,null]","symbol":"httpSessionWritesState","args":[0,null],"result":false},
+{"name":"[0,{\"$undefined\":true}]","symbol":"httpSessionWritesState","args":[0,{"$undefined":true}],"result":false},
+{"name":"[86400,true]","symbol":"httpSessionWritesState","args":[86400,true],"result":true},
+{"name":"[86400,false]","symbol":"httpSessionWritesState","args":[86400,false],"result":false},
+{"name":"[86400,null]","symbol":"httpSessionWritesState","args":[86400,null],"result":true},
+{"name":"[86400,{\"$undefined\":true}]","symbol":"httpSessionWritesState","args":[86400,{"$undefined":true}],"result":true}
+]

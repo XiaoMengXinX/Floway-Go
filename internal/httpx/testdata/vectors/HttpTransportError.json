@@ -1,0 +1,7 @@
+[
+{"name":"from error","symbol":"HttpTransportError","args":[{"type":"error","message":"boom"}],"result":{"name":"HttpTransportError","message":"boom"}},
+{"name":"from string","symbol":"HttpTransportError","args":["ECONNREFUSED"],"result":{"name":"HttpTransportError","message":"ECONNREFUSED"}},
+{"name":"explicit message","symbol":"HttpTransportError","args":[{"type":"error","message":"boom"},"dial failed"],"result":{"name":"HttpTransportError","message":"dial failed"}},
+{"name":"empty explicit message","symbol":"HttpTransportError","args":["x",""],"result":{"name":"HttpTransportError","message":""}},
+{"name":"null cause","symbol":"HttpTransportError","args":[null],"result":{"name":"HttpTransportError","message":"null"}}
+]

@@ -1,0 +1,11 @@
+[
+  {"name":"empty","symbol":"usageFromIR","args":[{}],"result":{"input_tokens":0,"output_tokens":0,"total_tokens":0}},
+  {"name":"input only","symbol":"usageFromIR","args":[{"input_tokens_inclusive":3}],"result":{"input_tokens":3,"output_tokens":0,"total_tokens":3}},
+  {"name":"output only","symbol":"usageFromIR","args":[{"output_tokens_inclusive":3}],"result":{"input_tokens":0,"output_tokens":3,"total_tokens":3}},
+  {"name":"all","symbol":"usageFromIR","args":[{"input_tokens_inclusive":10,"output_tokens_inclusive":5,"total_tokens":99,"cached_input_tokens":3,"cache_creation_input_tokens":2,"reasoning_tokens":1,"input_audio_tokens":1,"input_image_tokens":2,"input_text_tokens":7,"output_audio_tokens":0,"output_text_tokens":4}],"result":{"input_tokens":10,"output_tokens":5,"total_tokens":99,"input_tokens_details":{"cached_tokens":3,"cache_write_tokens":2},"output_tokens_details":{"reasoning_tokens":1}}},
+  {"name":"cache write only","symbol":"usageFromIR","args":[{"cache_creation_input_tokens":2}],"result":{"input_tokens":0,"output_tokens":0,"total_tokens":0,"input_tokens_details":{"cache_write_tokens":2}}},
+  {"name":"fractional","symbol":"usageFromIR","args":[{"input_tokens_inclusive":1.5}],"error":{"name":"RangeError","message":"input_tokens_inclusive must be a non-negative safe integer: 1.5"}},
+  {"name":"negative total","symbol":"usageFromIR","args":[{"total_tokens":-1}],"error":{"name":"RangeError","message":"total_tokens must be a non-negative safe integer: -1"}},
+  {"name":"fractional reasoning","symbol":"usageFromIR","args":[{"reasoning_tokens":0.5}],"error":{"name":"RangeError","message":"reasoning_tokens must be a non-negative safe integer: 0.5"}},
+  {"name":"fractional audio is ignored by Responses","symbol":"usageFromIR","args":[{"input_audio_tokens":0.5}],"result":{"input_tokens":0,"output_tokens":0,"total_tokens":0}}
+]

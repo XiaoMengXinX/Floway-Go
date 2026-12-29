@@ -1,0 +1,3 @@
+[
+{"name":"[11,10]","symbol":"WebSocketMessageTooLargeError","args":[11,10],"result":{"$error":{"name":"WebSocketMessageTooLargeError","message":"WebSocket request payload (11 bytes) exceeds server limit (10 bytes).","bodyByteLength":11,"maxMessageBytes":10}}}
+]

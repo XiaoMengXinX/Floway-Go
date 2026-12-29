@@ -1,0 +1,6 @@
+[
+{"name":"[\"x\",500]","symbol":"wrapNonJsonOpenAIResponsesError","args":["x",500],"result":{"error":{"type":"server_error","code":"server_error","message":"x","param":null}}},
+{"name":"[\"\",499]","symbol":"wrapNonJsonOpenAIResponsesError","args":["",499],"result":{"error":{"type":"invalid_request_error","code":"invalid_request_error","message":"OpenAI Responses request failed with status 499.","param":null}}},
+{"name":"[\" \",400]","symbol":"wrapNonJsonOpenAIResponsesError","args":[" ",400],"result":{"error":{"type":"invalid_request_error","code":"invalid_request_error","message":" ","param":null}}},
+{"name":"[\"\",503]","symbol":"wrapNonJsonOpenAIResponsesError","args":["",503],"result":{"error":{"type":"server_error","code":"server_error","message":"OpenAI Responses request failed with status 503.","param":null}}}
+]

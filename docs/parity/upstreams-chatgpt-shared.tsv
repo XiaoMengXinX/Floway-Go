@@ -1,0 +1,27 @@
+ts_file	ts_symbol	kind	visibility	line	go_symbol	note
+upstreams/chatgpt/shared/src/auth/guards.ts	isObject	function	export	6	upstreams/chatgpt/shared.IsObject	
+upstreams/chatgpt/shared/src/auth/guards.ts	requireObject	function	export	8	upstreams/chatgpt/shared.RequireObject	
+upstreams/chatgpt/shared/src/auth/guards.ts	assertAllowedObjectKeys	function	export	15	upstreams/chatgpt/shared.AllowedObject	
+upstreams/chatgpt/shared/src/auth/guards.ts	requireString	function	export	24	upstreams/chatgpt/shared.RequireString	
+upstreams/chatgpt/shared/src/auth/guards.ts	assertStringOrNull	function	export	30	upstreams/chatgpt/shared.AssertStringOrNull	
+upstreams/chatgpt/shared/src/auth/guards.ts	optionalString	function	export	39	upstreams/chatgpt/shared.OptionalString	
+upstreams/chatgpt/shared/src/auth/guards.ts	isUnsafeObjectKey	function	export	46	upstreams/chatgpt/shared.UnsafeKey	
+upstreams/chatgpt/shared/src/state.ts	findChatGPTAccountIndex	function	export	99	upstreams/chatgpt/shared.FindAccountIndex	
+upstreams/chatgpt/shared/src/state.ts	replaceChatGPTAccount	function	export	102	upstreams/chatgpt/shared.ReplaceAccount	
+upstreams/chatgpt/shared/src/state.ts	ALLOWED_CREDENTIAL_KEYS_MAP	const	local	111	upstreams/chatgpt/shared.credentialKeys	
+upstreams/chatgpt/shared/src/state.ts	CREDENTIAL_ALLOWED_KEYS	const	local	122	upstreams/chatgpt/shared.credentialKeys	
+upstreams/chatgpt/shared/src/state.ts	ALLOWED_STATE_KEYS_MAP	const	local	124	upstreams/chatgpt/shared.stateKeys	
+upstreams/chatgpt/shared/src/state.ts	STATE_ALLOWED_KEYS	const	local	128	upstreams/chatgpt/shared.stateKeys	
+upstreams/chatgpt/shared/src/state.ts	ALLOWED_ACCESS_TOKEN_KEYS_MAP	const	local	130	upstreams/chatgpt/shared.tokenKeys	
+upstreams/chatgpt/shared/src/state.ts	ACCESS_TOKEN_ALLOWED_KEYS	const	local	138	upstreams/chatgpt/shared.tokenKeys	
+upstreams/chatgpt/shared/src/state.ts	ALLOWED_QUOTA_SNAPSHOT_KEYS_MAP	const	local	140	upstreams/chatgpt/shared.bucketKeys	
+upstreams/chatgpt/shared/src/state.ts	QUOTA_SNAPSHOT_ALLOWED_KEYS	const	local	145	upstreams/chatgpt/shared.bucketKeys	
+upstreams/chatgpt/shared/src/state.ts	assertChatGPTAccessTokenEntry	function	local	147	upstreams/chatgpt/shared.assertToken	
+upstreams/chatgpt/shared/src/state.ts	assertChatGPTQuotaSnapshotEntry	function	local	173	upstreams/chatgpt/shared.assertBucket	
+upstreams/chatgpt/shared/src/state.ts	assertChatGPTQuotaSnapshotEntryMap	function	local	183	upstreams/chatgpt/shared.assertBuckets	
+upstreams/chatgpt/shared/src/state.ts	assertChatGPTAccountCredential	function	local	196	upstreams/chatgpt/shared.assertCredential	
+upstreams/chatgpt/shared/src/state.ts	assertChatGPTUpstreamState	function	export	220	upstreams/chatgpt/shared.AssertState	
+upstreams/chatgpt/shared/src/state.ts	readChatGPTUpstreamState	function	export	242	upstreams/chatgpt/shared.ReadState	
+upstreams/chatgpt/shared/src/upstream-metrics.ts	chatgptMetrics	function	export	5	upstreams/chatgpt/shared.Metrics	
+upstreams/chatgpt/shared/src/upstream-metrics.ts	resolveUpstreamMetricDisplay	function	export	19	upstreams/chatgpt/shared.ResolveMetricDisplay	
+upstreams/chatgpt/shared/src/upstream-metrics.ts	resolveUpstreamMetricDisplays	function	export	39	upstreams/chatgpt/shared.ResolveMetricDisplays	

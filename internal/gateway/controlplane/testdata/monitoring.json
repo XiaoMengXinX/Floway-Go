@@ -1,0 +1,478 @@
+{
+ "rows": [
+  [
+   "usage",
+   [
+    {
+     "key_id": "k_alice",
+     "model": "chat-a",
+     "upstream": "up_custom",
+     "hour": "2026-05-31T10",
+     "pricing_selector": "{}",
+     "metric": "input_tokens",
+     "quantity": "100",
+     "unit_price": "0.000001"
+    },
+    {
+     "key_id": "k_alice",
+     "model": "chat-a",
+     "upstream": "up_custom",
+     "hour": "2026-05-31T10",
+     "pricing_selector": "{}",
+     "metric": "output_tokens",
+     "quantity": "20",
+     "unit_price": null
+    },
+    {
+     "key_id": "k_alice",
+     "model": "chat-a",
+     "upstream": "up_azure",
+     "hour": "2026-05-31T10",
+     "pricing_selector": "{}",
+     "metric": "input_tokens",
+     "quantity": "5",
+     "unit_price": "0.1"
+    },
+    {
+     "key_id": "k_alice",
+     "model": "chat-a",
+     "upstream": "up_azure",
+     "hour": "2026-05-31T10",
+     "pricing_selector": "{}",
+     "metric": "input_cache_read_tokens",
+     "quantity": "3",
+     "unit_price": "0"
+    },
+    {
+     "key_id": "k_alice",
+     "model": "chat-b",
+     "upstream": null,
+     "hour": "2026-05-31T09",
+     "pricing_selector": "{}",
+     "metric": "output_tokens",
+     "quantity": "7",
+     "unit_price": null
+    },
+    {
+     "key_id": "k_alice2",
+     "model": "chat-a",
+     "upstream": "up_custom",
+     "hour": "2026-05-31T10",
+     "pricing_selector": "{\"serviceTier\":\"flex\"}",
+     "metric": "input_tokens",
+     "quantity": "9007199254740993",
+     "unit_price": "1"
+    },
+    {
+     "key_id": "k_alice_old",
+     "model": "chat-a",
+     "upstream": "up_stub",
+     "hour": "2026-05-30T23",
+     "pricing_selector": "{}",
+     "metric": "input_tokens",
+     "quantity": "1",
+     "unit_price": "2"
+    },
+    {
+     "key_id": "k_bob",
+     "model": "chat-a",
+     "upstream": "up_custom",
+     "hour": "2026-05-31T22",
+     "pricing_selector": "{}",
+     "metric": "input_tokens",
+     "quantity": "50",
+     "unit_price": "0.5"
+    },
+    {
+     "key_id": "k_bob",
+     "model": "embed",
+     "upstream": "up_gone",
+     "hour": "2026-05-31T23",
+     "pricing_selector": "{}",
+     "metric": "input_tokens",
+     "quantity": "1.5",
+     "unit_price": null
+    },
+    {
+     "key_id": "k_carol",
+     "model": "chat-a",
+     "upstream": "up_azure",
+     "hour": "2026-05-31T23",
+     "pricing_selector": "{}",
+     "metric": "input_tokens",
+     "quantity": "8",
+     "unit_price": "0.25"
+    },
+    {
+     "key_id": "k_ghost",
+     "model": "chat-a",
+     "upstream": "up_custom",
+     "hour": "2026-05-31T23",
+     "pricing_selector": "{}",
+     "metric": "input_tokens",
+     "quantity": "11",
+     "unit_price": "1"
+    },
+    {
+     "key_id": "k_ghost",
+     "model": "zeta",
+     "upstream": "up_stub",
+     "hour": "2026-05-01T00",
+     "pricing_selector": "{}",
+     "metric": "output_tokens",
+     "quantity": "2",
+     "unit_price": null
+    },
+    {
+     "key_id": "k_admin",
+     "model": "chat-a",
+     "upstream": "up_custom",
+     "hour": "2026-06-01T00",
+     "pricing_selector": "{}",
+     "metric": "input_tokens",
+     "quantity": "4",
+     "unit_price": "1"
+    }
+   ]
+  ],
+  [
+   "usage_requests",
+   [
+    {
+     "key_id": "k_alice",
+     "model": "chat-a",
+     "upstream": "up_custom",
+     "hour": "2026-05-31T10",
+     "pricing_selector": "{}",
+     "requests": 2
+    },
+    {
+     "key_id": "k_alice",
+     "model": "chat-a",
+     "upstream": "up_azure",
+     "hour": "2026-05-31T10",
+     "pricing_selector": "{}",
+     "requests": 1
+    },
+    {
+     "key_id": "k_alice",
+     "model": "chat-b",
+     "upstream": null,
+     "hour": "2026-05-31T09",
+     "pricing_selector": "{}",
+     "requests": 1
+    },
+    {
+     "key_id": "k_alice2",
+     "model": "chat-a",
+     "upstream": "up_custom",
+     "hour": "2026-05-31T10",
+     "pricing_selector": "{\"serviceTier\":\"flex\"}",
+     "requests": 4
+    },
+    {
+     "key_id": "k_alice_old",
+     "model": "chat-a",
+     "upstream": "up_stub",
+     "hour": "2026-05-30T23",
+     "pricing_selector": "{}",
+     "requests": 1
+    },
+    {
+     "key_id": "k_bob",
+     "model": "chat-a",
+     "upstream": "up_custom",
+     "hour": "2026-05-31T22",
+     "pricing_selector": "{}",
+     "requests": 3
+    },
+    {
+     "key_id": "k_bob",
+     "model": "embed",
+     "upstream": "up_gone",
+     "hour": "2026-05-31T23",
+     "pricing_selector": "{}",
+     "requests": 1
+    },
+    {
+     "key_id": "k_carol",
+     "model": "chat-a",
+     "upstream": "up_azure",
+     "hour": "2026-05-31T23",
+     "pricing_selector": "{}",
+     "requests": 1
+    },
+    {
+     "key_id": "k_ghost",
+     "model": "chat-a",
+     "upstream": "up_custom",
+     "hour": "2026-05-31T23",
+     "pricing_selector": "{}",
+     "requests": 5
+    },
+    {
+     "key_id": "k_ghost",
+     "model": "zeta",
+     "upstream": "up_stub",
+     "hour": "2026-05-01T00",
+     "pricing_selector": "{}",
+     "requests": 1
+    },
+    {
+     "key_id": "k_admin",
+     "model": "chat-a",
+     "upstream": "up_custom",
+     "hour": "2026-06-01T00",
+     "pricing_selector": "{}",
+     "requests": 1
+    },
+    {
+     "key_id": "k_dave",
+     "model": "chat-a",
+     "upstream": null,
+     "hour": "2026-05-29T05",
+     "pricing_selector": "{}",
+     "requests": 1
+    }
+   ]
+  ],
+  [
+   "search_usage",
+   [
+    {
+     "backend": "tavily",
+     "key_id": "k_alice",
+     "action": "search",
+     "hour": "2026-05-31T10",
+     "requests": 3
+    },
+    {
+     "backend": "tavily",
+     "key_id": "k_alice",
+     "action": "fetch_page",
+     "hour": "2026-05-31T10",
+     "requests": 4
+    },
+    {
+     "backend": "jina",
+     "key_id": "k_alice2",
+     "action": "search",
+     "hour": "2026-05-31T10",
+     "requests": 1
+    },
+    {
+     "backend": "jina",
+     "key_id": "k_alice_old",
+     "action": "search",
+     "hour": "2026-05-31T09",
+     "requests": 1
+    },
+    {
+     "backend": "tavily",
+     "key_id": "k_bob",
+     "action": "search",
+     "hour": "2026-05-31T10",
+     "requests": 9
+    },
+    {
+     "backend": "microsoft-web-iq",
+     "key_id": "k_ghost",
+     "action": "fetch_page",
+     "hour": "2026-05-31T12",
+     "requests": 2
+    },
+    {
+     "backend": "tavily",
+     "key_id": "k_carol",
+     "action": "search",
+     "hour": "2026-05-31T12",
+     "requests": 1
+    }
+   ]
+  ],
+  [
+   "performance_summary",
+   [
+    {
+     "hour": "2026-05-31T10",
+     "key_id": "k_alice",
+     "model": "chat-a",
+     "upstream": "up_custom",
+     "operation": "chat",
+     "runtime_location": "LOCAL",
+     "requests": 5,
+     "ttft_samples_ok": 3,
+     "errors_with_output": 1,
+     "errors_no_output": 1,
+     "tpot_samples": 2,
+     "ttft_ms_sum": 900,
+     "tpot_us_sum": 3000
+    },
+    {
+     "hour": "2026-05-31T10",
+     "key_id": "k_alice2",
+     "model": "chat-a",
+     "upstream": "up_custom",
+     "operation": "chat",
+     "runtime_location": "LOCAL",
+     "requests": 1,
+     "ttft_samples_ok": 1
+    },
+    {
+     "hour": "2026-05-31T11",
+     "key_id": "k_bob",
+     "model": "embed",
+     "upstream": "up_stub",
+     "operation": "embeddings",
+     "runtime_location": "SJC",
+     "requests": 2,
+     "neutral": 2
+    },
+    {
+     "hour": "2026-05-31T23",
+     "key_id": "k_carol",
+     "model": "chat-b",
+     "upstream": "up_azure",
+     "operation": "chat",
+     "runtime_location": "LOCAL",
+     "requests": 4,
+     "ttft_samples_ok": 4
+    },
+    {
+     "hour": "2026-05-31T23",
+     "key_id": "k_ghost",
+     "model": "chat-b",
+     "upstream": "up_custom",
+     "operation": "chat",
+     "runtime_location": "LOCAL",
+     "requests": 3,
+     "errors_no_output": 3
+    },
+    {
+     "hour": "2026-05-30T01",
+     "key_id": "k_alice_old",
+     "model": "chat-a",
+     "upstream": "up_gone",
+     "operation": "image_edit",
+     "runtime_location": "LOCAL",
+     "requests": 1,
+     "ttft_samples_ok": 1
+    }
+   ]
+  ],
+  [
+   "performance_buckets",
+   [
+    {
+     "hour": "2026-05-31T10",
+     "key_id": "k_alice",
+     "model": "chat-a",
+     "upstream": "up_custom",
+     "operation": "chat",
+     "runtime_location": "LOCAL",
+     "metric": "ttft_ms",
+     "lower": 100,
+     "upper": 200,
+     "count": 3
+    },
+    {
+     "hour": "2026-05-31T10",
+     "key_id": "k_alice",
+     "model": "chat-a",
+     "upstream": "up_custom",
+     "operation": "chat",
+     "runtime_location": "LOCAL",
+     "metric": "ttft_ms",
+     "lower": 300,
+     "upper": 500,
+     "count": 1
+    },
+    {
+     "hour": "2026-05-31T10",
+     "key_id": "k_alice",
+     "model": "chat-a",
+     "upstream": "up_custom",
+     "operation": "chat",
+     "runtime_location": "LOCAL",
+     "metric": "tpot_us",
+     "lower": 1000,
+     "upper": 2000,
+     "count": 2
+    },
+    {
+     "hour": "2026-05-31T10",
+     "key_id": "k_alice2",
+     "model": "chat-a",
+     "upstream": "up_custom",
+     "operation": "chat",
+     "runtime_location": "LOCAL",
+     "metric": "ttft_ms",
+     "lower": 300000,
+     "upper": null,
+     "count": 1
+    },
+    {
+     "hour": "2026-05-31T23",
+     "key_id": "k_carol",
+     "model": "chat-b",
+     "upstream": "up_azure",
+     "operation": "chat",
+     "runtime_location": "LOCAL",
+     "metric": "ttft_ms",
+     "lower": 0,
+     "upper": 100,
+     "count": 4
+    },
+    {
+     "hour": "2026-05-30T01",
+     "key_id": "k_alice_old",
+     "model": "chat-a",
+     "upstream": "up_gone",
+     "operation": "image_edit",
+     "runtime_location": "LOCAL",
+     "metric": "ttft_ms",
+     "lower": 0,
+     "upper": 100,
+     "count": 1
+    }
+   ]
+  ],
+  [
+   "upstream_metrics",
+   [
+    {
+     "upstream_id": "up_custom",
+     "metric_name": "quota.used",
+     "metric_labels": "{\"window\":5}",
+     "bucket": 0,
+     "timestamp": 1000,
+     "value": 5
+    },
+    {
+     "upstream_id": "up_custom",
+     "metric_name": "quota.used",
+     "metric_labels": "{\"window\":5}",
+     "bucket": 1,
+     "timestamp": 61000,
+     "value": 6
+    },
+    {
+     "upstream_id": "up_custom",
+     "metric_name": "quota.used",
+     "metric_labels": "{\"window\":5}",
+     "bucket": 2,
+     "timestamp": 125000,
+     "value": 7.5
+    },
+    {
+     "upstream_id": "up_custom",
+     "metric_name": "balance",
+     "metric_labels": "{}",
+     "bucket": 1,
+     "timestamp": 61000,
+     "value": 1
+    }
+   ]
+  ]
+ ]
+}

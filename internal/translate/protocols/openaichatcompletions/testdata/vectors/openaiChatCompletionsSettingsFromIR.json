@@ -1,0 +1,22 @@
+[
+  {"name":"empty","symbol":"openaiChatCompletionsSettingsFromIR","args":[{"stream":true}],"result":{}},
+  {"name":"both ceilings","symbol":"openaiChatCompletionsSettingsFromIR","args":[{"stream":true,"max_output_tokens":5,"max_visible_output_tokens":3}],"result":{"max_completion_tokens":5}},
+  {"name":"visible ceiling","symbol":"openaiChatCompletionsSettingsFromIR","args":[{"stream":true,"max_visible_output_tokens":3}],"result":{"max_completion_tokens":3}},
+  {"name":"output ceiling null wins","symbol":"openaiChatCompletionsSettingsFromIR","args":[{"stream":true,"max_output_tokens":null,"max_visible_output_tokens":3}],"result":{"max_completion_tokens":null}},
+  {"name":"effort beats budget","symbol":"openaiChatCompletionsSettingsFromIR","args":[{"stream":true,"reasoning_effort":"x","reasoning_budget":1}],"result":{"reasoning_effort":"x"}},
+  {"name":"budget zero","symbol":"openaiChatCompletionsSettingsFromIR","args":[{"stream":true,"reasoning_budget":0}],"result":{"reasoning_effort":"none"}},
+  {"name":"budget 2048","symbol":"openaiChatCompletionsSettingsFromIR","args":[{"stream":true,"reasoning_budget":2048}],"result":{"reasoning_effort":"low"}},
+  {"name":"budget 2049","symbol":"openaiChatCompletionsSettingsFromIR","args":[{"stream":true,"reasoning_budget":2049}],"result":{"reasoning_effort":"medium"}},
+  {"name":"budget 8193 raw","symbol":"openaiChatCompletionsSettingsFromIR","args":[{"stream":true,"reasoning_budget":{"$rawNumber":"8193.0"}}],"result":{"reasoning_effort":"high"}},
+  {"name":"budget dynamic only","symbol":"openaiChatCompletionsSettingsFromIR","args":[{"stream":true,"reasoning_budget_dynamic":true}],"result":{}},
+  {"name":"budget NaN","symbol":"openaiChatCompletionsSettingsFromIR","args":[{"stream":true,"reasoning_budget":{"$number":"NaN"}}],"error":{"name":"RangeError","message":"reasoning_budget must be a JSON number"}},
+  {"name":"metadata and lists","symbol":"openaiChatCompletionsSettingsFromIR","args":[{"stream":true,"metadata":{"a":"b"},"stop":["x"],"top_k":4,"seed":1,"choice_count":3,"prompt_cache_options":{"mode":"m"}}],"result":{"stop":["x"],"seed":1,"metadata":{"a":"b"},"prompt_cache_options":{"mode":"m"},"n":3}},
+  {"name":"nulls","symbol":"openaiChatCompletionsSettingsFromIR","args":[{"stream":true,"metadata":null,"store":null,"service_tier":null,"parallel_tool_calls":null,"logprobs":null,"prompt_cache_key":null}],"result":{"metadata":null,"store":null,"service_tier":null,"prompt_cache_key":null,"logprobs":null}},
+  {"name":"logprobs false","symbol":"openaiChatCompletionsSettingsFromIR","args":[{"stream":true,"logprobs":false}],"result":{"logprobs":false}},
+  {"name":"schema unnamed","symbol":"openaiChatCompletionsSettingsFromIR","args":[{"stream":true,"output_format":{"type":"json_schema","schema":{}}}],"result":{"response_format":{"type":"json_schema","json_schema":{"name":"response","schema":{}}}}},
+  {"name":"schema missing","symbol":"openaiChatCompletionsSettingsFromIR","args":[{"stream":true,"output_format":{"type":"json_schema"}}],"result":{"response_format":{"type":"json_schema","json_schema":{"name":"response"}}}},
+  {"name":"schema strict null","symbol":"openaiChatCompletionsSettingsFromIR","args":[{"stream":true,"output_format":{"type":"json_schema","name":"n","description":"","schema":{},"strict":null}}],"result":{"response_format":{"type":"json_schema","json_schema":{"name":"n","description":"","schema":{},"strict":null}}}},
+  {"name":"verbosity only","symbol":"openaiChatCompletionsSettingsFromIR","args":[{"stream":true,"verbosity":"low"}],"result":{"verbosity":"low"}},
+  {"name":"summary only","symbol":"openaiChatCompletionsSettingsFromIR","args":[{"stream":true,"reasoning_summary":"auto"}],"result":{}},
+  {"name":"json object with verbosity","symbol":"openaiChatCompletionsSettingsFromIR","args":[{"stream":true,"verbosity":"low","output_format":{"type":"json_object"}}],"result":{"verbosity":"low","response_format":{"type":"json_object"}}}
+]

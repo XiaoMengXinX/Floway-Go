@@ -1,0 +1,14 @@
+[
+{"name":"[{}]","symbol":"formatAliasRuleBadges","args":[{}],"result":[]},
+{"name":"[{\"reasoning\":{}}]","symbol":"formatAliasRuleBadges","args":[{"reasoning":{}}],"result":[]},
+{"name":"[{\"reasoning\":{\"effort\":\"high\"}}]","symbol":"formatAliasRuleBadges","args":[{"reasoning":{"effort":"high"}}],"result":[{"field":"reasoning.effort","label":"high effort","value":"high"}]},
+{"name":"[{\"reasoning\":{\"effort\":\"\"}}]","symbol":"formatAliasRuleBadges","args":[{"reasoning":{"effort":""}}],"result":[{"field":"reasoning.effort","label":" effort","value":""}]},
+{"name":"[{\"reasoning\":{\"budget_tokens\":1024}}]","symbol":"formatAliasRuleBadges","args":[{"reasoning":{"budget_tokens":1024}}],"result":[{"field":"reasoning.budget_tokens","label":"1024tok budget","value":1024}]},
+{"name":"[{\"reasoning\":{\"budget_tokens\":0}}]","symbol":"formatAliasRuleBadges","args":[{"reasoning":{"budget_tokens":0}}],"result":[{"field":"reasoning.budget_tokens","label":"0tok budget","value":0}]},
+{"name":"[{\"reasoning\":{\"adaptive\":true}}]","symbol":"formatAliasRuleBadges","args":[{"reasoning":{"adaptive":true}}],"result":[{"field":"reasoning.adaptive","label":"adaptive","value":true}]},
+{"name":"[{\"reasoning\":{\"adaptive\":false}}]","symbol":"formatAliasRuleBadges","args":[{"reasoning":{"adaptive":false}}],"result":[{"field":"reasoning.adaptive","label":"non-adaptive","value":false}]},
+{"name":"[{\"reasoning\":{\"summary\":\"auto\"}}]","symbol":"formatAliasRuleBadges","args":[{"reasoning":{"summary":"auto"}}],"result":[{"field":"reasoning.summary","label":"summary: auto","value":"auto"}]},
+{"name":"[{\"verbosity\":\"low\"}]","symbol":"formatAliasRuleBadges","args":[{"verbosity":"low"}],"result":[{"field":"verbosity","label":"low verbosity","value":"low"}]},
+{"name":"[{\"serviceTier\":\"fast\"}]","symbol":"formatAliasRuleBadges","args":[{"serviceTier":"fast"}],"result":[{"field":"serviceTier","label":"fast tier","value":"fast"}]},
+{"name":"[{\"serviceTier\":\"flex\",\"verbosity\":\"low\",\"reasoning\":{\"summary\":\"none\",\"adaptive\":false,\"budget_t...","symbol":"formatAliasRuleBadges","args":[{"serviceTier":"flex","verbosity":"low","reasoning":{"summary":"none","adaptive":false,"budget_tokens":5,"effort":"x"}}],"result":[{"field":"reasoning.effort","label":"x effort","value":"x"},{"field":"reasoning.budget_tokens","label":"5tok budget","value":5},{"field":"reasoning.adaptive","label":"non-adaptive","value":false},{"field":"reasoning.summary","label":"summary: none","value":"none"},{"field":"verbosity","label":"low verbosity","value":"low"},{"field":"serviceTier","label":"flex tier","value":"flex"}]}
+]

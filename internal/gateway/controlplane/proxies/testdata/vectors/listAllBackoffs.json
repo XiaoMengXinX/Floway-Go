@@ -1,0 +1,3 @@
+[
+{"name":"all","symbol":"listAllBackoffs","steps":[{"method":"GET","path":"/api/proxies/backoffs","as":"admin","response":{"status":200,"headers":[["access-control-allow-origin","*"],["content-type","application/json"]],"body":"[{\"proxy_id\":\"px_a\",\"upstream_id\":\"up_custom\",\"upstream\":{\"id\":\"up_custom\",\"name\":\"Custom\",\"kind\":\"custom\",\"hue\":210},\"fail_count\":2,\"expires_at\":1780272060,\"last_error\":\"refused\",\"last_error_at\":1780271995},{\"proxy_id\":\"px_b\",\"upstream_id\":\"up_stub\",\"upstream\":{\"id\":\"up_stub\",\"name\":\"Stub\",\"kind\":\"stub\",\"hue\":90},\"fail_count\":1,\"expires_at\":1780272010,\"last_error\":null,\"last_error_at\":null}]"}}]}
+]

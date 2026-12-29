@@ -1,0 +1,7 @@
+[
+{"name":"[\"null\",\"user 1\"]","symbol":"parseStoredUserPreferences","args":["null","user 1"],"result":{"quotaDisplay":"remaining","language":null,"uiTextEditor":false,"mergeModelVariants":false,"foldSmallSeries":false}},
+{"name":"[\"{\",\"user 1\"]","symbol":"parseStoredUserPreferences","args":["{","user 1"],"error":{"name":"TypeError","message":"user 1: preferences is not valid JSON"}},
+{"name":"[\"{\\\"language\\\":\\\"xx\\\"}\",\"user 1\"]","symbol":"parseStoredUserPreferences","args":["{\"language\":\"xx\"}","user 1"],"error":{"name":"TypeError","message":"user 1: preferences.language is not one of en, zh-Hans, null"}},
+{"name":"[\"[]\",\"backup\"]","symbol":"parseStoredUserPreferences","args":["[]","backup"],"error":{"name":"TypeError","message":"backup: preferences must be an object"}},
+{"name":"[\"{\\\"quotaDisplay\\\":\\\"used\\\"}\",\"user 1\"]","symbol":"parseStoredUserPreferences","args":["{\"quotaDisplay\":\"used\"}","user 1"],"result":{"quotaDisplay":"used","language":null,"uiTextEditor":false,"mergeModelVariants":false,"foldSmallSeries":false}}
+]

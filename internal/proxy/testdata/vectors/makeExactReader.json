@@ -1,0 +1,8 @@
+[
+{"name":"leftover then refill","symbol":"makeExactReader","args":[[{"$bytes":"AQIDBAU="},{"$bytes":"Bgc="}],"T",[2,5]],"result":[{"value":{"$bytes":"AQI="}},{"value":{"$bytes":"AwQFBgc="}}]},
+{"name":"exact chunk","symbol":"makeExactReader","args":[[{"$bytes":"AQI="}],"T",[2]],"result":[{"value":{"$bytes":"AQI="}}]},
+{"name":"zero read never touches the source","symbol":"makeExactReader","args":[[],"T",[0]],"result":[{"value":{"$bytes":""}}]},
+{"name":"EOF midway consumes the partial bytes","symbol":"makeExactReader","args":[[{"$bytes":"AQID"}],"T",[2,4,1]],"result":[{"value":{"$bytes":"AQI="}},{"error":{"name":"Error","message":"T: EOF, want 4 got 1"}},{"error":{"name":"Error","message":"T: EOF, want 1 got 0"}}]},
+{"name":"empty chunks skipped","symbol":"makeExactReader","args":[[{"$bytes":""},{"$bytes":"AQ=="},{"$bytes":""},{"$bytes":"Ag=="}],"T",[2]],"result":[{"value":{"$bytes":"AQI="}}]},
+{"name":"many reads from one chunk","symbol":"makeExactReader","args":[[{"$bytes":"AQIDBAUG"}],"T",[1,1,3,1,1]],"result":[{"value":{"$bytes":"AQ=="}},{"value":{"$bytes":"Ag=="}},{"value":{"$bytes":"AwQF"}},{"value":{"$bytes":"Bg=="}},{"error":{"name":"Error","message":"T: EOF, want 1 got 0"}}]}
+]

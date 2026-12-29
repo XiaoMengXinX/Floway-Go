@@ -1,0 +1,8 @@
+[
+{"name":"[\"https://r.openai.azure.com\",\"/responses\"]","symbol":"azureOpenAiV1Url","args":["https://r.openai.azure.com","/responses"],"result":"https://r.openai.azure.com/openai/v1/responses"},
+{"name":"[\"https://r.services.ai.azure.com/api/projects/p-1\",\"/responses\"]","symbol":"azureOpenAiV1Url","args":["https://r.services.ai.azure.com/api/projects/p-1","/responses"],"result":"https://r.services.ai.azure.com/api/projects/p-1/openai/v1/responses"},
+{"name":"[\"https://r.openai.azure.com/openai/v1\",\"/images/edits\",\"api-version=preview\"]","symbol":"azureOpenAiV1Url","args":["https://r.openai.azure.com/openai/v1","/images/edits","api-version=preview"],"result":"https://r.openai.azure.com/openai/v1/images/edits?api-version=preview"},
+{"name":"[\"https://r.openai.azure.com\",\"/x\",\"\"]","symbol":"azureOpenAiV1Url","args":["https://r.openai.azure.com","/x",""],"result":"https://r.openai.azure.com/openai/v1/x"},
+{"name":"[\"https://r.openai.azure.com\",\"/x?a=1\",\"b=2&b=3&c=a%20b+c\"]","symbol":"azureOpenAiV1Url","args":["https://r.openai.azure.com","/x?a=1","b=2&b=3&c=a%20b+c"],"result":"https://r.openai.azure.com/openai/v1/x?a=1&b=2&b=3&c=a+b+c"},
+{"name":"[\"https://r.openai.azure.com\",\"/x\",\"k=é\"]","symbol":"azureOpenAiV1Url","args":["https://r.openai.azure.com","/x","k=é"],"result":"https://r.openai.azure.com/openai/v1/x?k=%C3%A9"}
+]

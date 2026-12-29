@@ -1,0 +1,10 @@
+[
+{"name":"CLAUDE_CODE_AUTHORIZE_URL","symbol":"CLAUDE_CODE_AUTHORIZE_URL","args":[],"result":"https://claude.ai/oauth/authorize"},
+{"name":"CLAUDE_CODE_OAUTH_TOKEN_URL","symbol":"CLAUDE_CODE_OAUTH_TOKEN_URL","args":[],"result":"https://platform.claude.com/v1/oauth/token"},
+{"name":"CLAUDE_CODE_REDIRECT_URI","symbol":"CLAUDE_CODE_REDIRECT_URI","args":[],"result":"https://platform.claude.com/oauth/code/callback"},
+{"name":"CLAUDE_CODE_OAUTH_SCOPE","symbol":"CLAUDE_CODE_OAUTH_SCOPE","args":[],"result":"org:create_api_key user:profile user:inference"},
+{"name":"CLAUDE_CODE_OAUTH_SETUP_TOKEN_SCOPE","symbol":"CLAUDE_CODE_OAUTH_SETUP_TOKEN_SCOPE","args":[],"result":"user:inference"},
+{"name":"CLAUDE_CODE_SETUP_TOKEN_EXPIRES_IN_SECONDS","symbol":"CLAUDE_CODE_SETUP_TOKEN_EXPIRES_IN_SECONDS","args":[],"result":31536000},
+{"name":"CLAUDE_CODE_PROFILE_URL","symbol":"CLAUDE_CODE_PROFILE_URL","args":[],"result":"https://api.anthropic.com/api/oauth/profile"},
+{"name":"CLAUDE_CODE_USAGE_PROBE_URL","symbol":"CLAUDE_CODE_USAGE_PROBE_URL","args":[],"result":"https://api.anthropic.com/api/oauth/usage"}
+]

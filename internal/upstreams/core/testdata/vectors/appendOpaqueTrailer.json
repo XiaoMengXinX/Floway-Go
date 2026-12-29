@@ -1,0 +1,9 @@
+[
+{"name":"[{\"bytes\":{\"$bytes\":\"+/8=\"},\"origin\":\"raw\"},{\"$bytes\":\"AQID\"}]","symbol":"appendOpaqueTrailer","args":[{"bytes":{"$bytes":"+/8="},"origin":"raw"},{"$bytes":"AQID"}],"result":"+/8BAgMAAw=="},
+{"name":"[{\"bytes\":{\"$bytes\":\"+/8=\"},\"origin\":\"base64\"},{\"$bytes\":\"AQID\"}]","symbol":"appendOpaqueTrailer","args":[{"bytes":{"$bytes":"+/8="},"origin":"base64"},{"$bytes":"AQID"}],"result":"+/8BAgMAAw=="},
+{"name":"[{\"bytes\":{\"$bytes\":\"+/8=\"},\"origin\":\"base64url\"},{\"$bytes\":\"AQID\"}]","symbol":"appendOpaqueTrailer","args":[{"bytes":{"$bytes":"+/8="},"origin":"base64url"},{"$bytes":"AQID"}],"result":"-_8BAgMAAw"},
+{"name":"[{\"$undefined\":true},{\"$bytes\":\"AQ==\"}]","symbol":"appendOpaqueTrailer","args":[{"$undefined":true},{"$bytes":"AQ=="}],"result":"AQAB"},
+{"name":"[{\"$undefined\":true},{\"$bytes\":\"\"}]","symbol":"appendOpaqueTrailer","args":[{"$undefined":true},{"$bytes":""}],"result":"AAA="},
+{"name":"65535 zero bytes, result length only","symbol":"appendOpaqueTrailer","args":[65535],"result":87384},
+{"name":"65536 zero bytes","symbol":"appendOpaqueTrailer","args":[65536],"error":{"name":"RangeError","message":"Opaque trailer exceeds the 2-byte length marker"}}
+]

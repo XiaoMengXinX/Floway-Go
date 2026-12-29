@@ -1,0 +1,4 @@
+[
+{"name":"[{\"observed_at\":\"2027-01-15T08:00:00.000Z\"}]","symbol":"hasChatGPTQuotaReading","args":[{"observed_at":"2027-01-15T08:00:00.000Z"}],"result":false},
+{"name":"[{\"observed_at\":\"2027-01-15T08:00:00.000Z\",\"plan_type\":\"x\"}]","symbol":"hasChatGPTQuotaReading","args":[{"observed_at":"2027-01-15T08:00:00.000Z","plan_type":"x"}],"result":true}
+]

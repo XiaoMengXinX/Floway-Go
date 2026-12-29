@@ -1,0 +1,19 @@
+[
+{"name":"schemaVersion 1","symbol":"readUnsupportedManifestSchemaVersion","args":[{"schemaVersion":1}],"result":null},
+{"name":"schemaVersion 2","symbol":"readUnsupportedManifestSchemaVersion","args":[{"schemaVersion":2}],"result":"2"},
+{"name":"schemaVersion \"1\"","symbol":"readUnsupportedManifestSchemaVersion","args":[{"schemaVersion":"1"}],"result":"\"1\""},
+{"name":"schemaVersion null","symbol":"readUnsupportedManifestSchemaVersion","args":[{"schemaVersion":null}],"result":"null"},
+{"name":"schemaVersion 0","symbol":"readUnsupportedManifestSchemaVersion","args":[{"schemaVersion":0}],"result":"0"},
+{"name":"schemaVersion -1","symbol":"readUnsupportedManifestSchemaVersion","args":[{"schemaVersion":-1}],"result":"-1"},
+{"name":"schemaVersion true","symbol":"readUnsupportedManifestSchemaVersion","args":[{"schemaVersion":true}],"result":"true"},
+{"name":"schemaVersion [1]","symbol":"readUnsupportedManifestSchemaVersion","args":[{"schemaVersion":[1]}],"result":"[1]"},
+{"name":"schemaVersion {\"a\":1}","symbol":"readUnsupportedManifestSchemaVersion","args":[{"schemaVersion":{"a":1}}],"result":"{\"a\":1}"},
+{"name":"schemaVersion \"a\\\"b\"","symbol":"readUnsupportedManifestSchemaVersion","args":[{"schemaVersion":"a\"b"}],"result":"\"a\\\"b\""},
+{"name":"schemaVersion 1.5","symbol":"readUnsupportedManifestSchemaVersion","args":[{"schemaVersion":1.5}],"result":"1.5"},
+{"name":"raw {}","symbol":"readUnsupportedManifestSchemaVersion","args":[{}],"result":null},
+{"name":"raw null","symbol":"readUnsupportedManifestSchemaVersion","args":[null],"result":null},
+{"name":"raw []","symbol":"readUnsupportedManifestSchemaVersion","args":[[]],"result":null},
+{"name":"raw 5","symbol":"readUnsupportedManifestSchemaVersion","args":[5],"result":null},
+{"name":"raw \"x\"","symbol":"readUnsupportedManifestSchemaVersion","args":["x"],"result":null},
+{"name":"explicit undefined","symbol":"readUnsupportedManifestSchemaVersion","args":[{"schemaVersion":{"$undefined":true}}],"result":{"$undefined":true}}
+]

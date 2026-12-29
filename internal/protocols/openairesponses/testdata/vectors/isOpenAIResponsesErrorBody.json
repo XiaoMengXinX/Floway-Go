@@ -1,0 +1,11 @@
+[
+  {"name":"error envelope","symbol":"isOpenAIResponsesErrorBody","args":[{"error":{"message":"m"}}],"result":true},
+  {"name":"envelope without message","symbol":"isOpenAIResponsesErrorBody","args":[{"error":{"type":"t"}}],"result":false},
+  {"name":"flat","symbol":"isOpenAIResponsesErrorBody","args":[{"type":"error","message":"m","code":null}],"result":true},
+  {"name":"flat without message","symbol":"isOpenAIResponsesErrorBody","args":[{"type":"error"}],"result":false},
+  {"name":"flat empty message","symbol":"isOpenAIResponsesErrorBody","args":[{"type":"error","message":""}],"result":true},
+  {"name":"other type","symbol":"isOpenAIResponsesErrorBody","args":[{"type":"x","message":"m"}],"result":false},
+  {"name":"null","symbol":"isOpenAIResponsesErrorBody","args":[null],"result":false},
+  {"name":"array","symbol":"isOpenAIResponsesErrorBody","args":[[]],"result":false},
+  {"name":"string","symbol":"isOpenAIResponsesErrorBody","args":["x"],"result":false}
+]

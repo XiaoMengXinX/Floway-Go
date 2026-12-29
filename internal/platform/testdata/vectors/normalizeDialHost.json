@@ -1,0 +1,13 @@
+[
+{"name":"\"[2001:db8::1]\"","symbol":"normalizeDialHost","args":["[2001:db8::1]"],"result":"2001:db8::1"},
+{"name":"\"api.example.com\"","symbol":"normalizeDialHost","args":["api.example.com"],"result":"api.example.com"},
+{"name":"\"[\"","symbol":"normalizeDialHost","args":["["],"result":"["},
+{"name":"\"]\"","symbol":"normalizeDialHost","args":["]"],"result":"]"},
+{"name":"\"[]\"","symbol":"normalizeDialHost","args":["[]"],"result":""},
+{"name":"\"[a\"","symbol":"normalizeDialHost","args":["[a"],"result":"[a"},
+{"name":"\"a]\"","symbol":"normalizeDialHost","args":["a]"],"result":"a]"},
+{"name":"\"\"","symbol":"normalizeDialHost","args":[""],"result":""},
+{"name":"\"[[::1]]\"","symbol":"normalizeDialHost","args":["[[::1]]"],"result":"[::1]"},
+{"name":"\"192.0.2.1\"","symbol":"normalizeDialHost","args":["192.0.2.1"],"result":"192.0.2.1"},
+{"name":"\"[::1]:80\"","symbol":"normalizeDialHost","args":["[::1]:80"],"result":"[::1]:80"}
+]

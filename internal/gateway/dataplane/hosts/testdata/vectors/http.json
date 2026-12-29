@@ -1,0 +1,22 @@
+[
+{"name":"null bytes","symbol":"parseHttpRequestBody","args":[null,"application/json"],"result":{"kind":"none"}},
+{"name":"empty bytes","symbol":"parseHttpRequestBody","args":[{"$bytes":""},"application/json"],"result":{"kind":"none"}},
+{"name":"json object","symbol":"parseHttpRequestBody","args":[{"$bytes":"IHsiYSI6MSwiYiI6OTAwNzE5OTI1NDc0MDk5M30g"},"application/json"],"result":{"kind":"json","value":{"a":1,"b":{"rawJSON":"9007199254740993"}}}},
+{"name":"json array raw numbers","symbol":"parseHttpRequestBody","args":[{"$bytes":"WzEsIngiLHRydWUsbnVsbF0="},"text/plain"],"result":{"kind":"json","value":[1,"x",true,null]}},
+{"name":"malformed json","symbol":"parseHttpRequestBody","args":[{"$bytes":"eyJhIjo="},"application/json"],"result":{"kind":"text","text":"{\"a\":"}},
+{"name":"raw text with BOM/whitespace","symbol":"parseHttpRequestBody","args":[{"$bytes":"ICBoZWxsbyAg"},null],"result":{"kind":"text","text":"  hello  "}},
+{"name":"invalid utf8","symbol":"parseHttpRequestBody","args":[{"$bytes":"/0E="},"application/json"],"result":{"kind":"text","text":"�A"}},
+{"name":"multipart zero copy","symbol":"parseHttpRequestBody","args":[{"$bytes":"LS0tLS0tV2ViS2l0Rm9ybUJvdW5kYXJ5YWJjDQpDb250ZW50LURpc3Bvc2l0aW9uOiBmb3JtLWRhdGE7IG5hbWU9ImEiDQoNCmhlbGxvDQotLS0tLS1XZWJLaXRGb3JtQm91bmRhcnlhYmMtLQ0K"},"multipart/form-data; boundary=----WebKitFormBoundaryabc"],"result":{"kind":"multipart","parts":[{"name":"a","value":"hello"}]}},
+{"name":"multipart invalid becomes text","symbol":"parseHttpRequestBody","args":[{"$bytes":"LS1iYWQ="},"multipart/form-data; boundary=----WebKitFormBoundaryabc"],"result":{"kind":"text","text":"--bad"}},
+{"name":"multipart filename* falls back to formData","symbol":"parseHttpRequestBody","args":[{"$bytes":"LS0tLS0tV2ViS2l0Rm9ybUJvdW5kYXJ5YWJjDQpDb250ZW50LURpc3Bvc2l0aW9uOiBmb3JtLWRhdGE7IG5hbWU9ImEiOyBmaWxlbmFtZSo9VVRGLTgnJ3gudHh0DQoNCmhlbGxvDQotLS0tLS1XZWJLaXRGb3JtQm91bmRhcnlhYmMtLQ0K"},"multipart/form-data; boundary=----WebKitFormBoundaryabc"],"result":{"kind":"multipart","parts":[{"name":"a","contentType":"text/plain","value":{"name":"x.txt","mediaType":"text/plain","bytes":{"$bytes":"aGVsbG8="}}}]}},
+{"name":"strip auth","symbol":"stripFlowayAuthHeaders","args":[[["Authorization","Bearer x"],["x-api-key","k"],["X-Goog-Api-Key","g"],["x-floway-admin-key","a"],["x-floway-session","s"],["content-type","application/json"],["authorization","second"]]],"result":[["content-type","application/json"]]},
+{"name":"keeps others","symbol":"stripFlowayAuthHeaders","args":[[["user-agent","codex-tui/0.177.3"],["x-other","1"]]],"result":[["user-agent","codex-tui/0.177.3"],["x-other","1"]]},
+{"name":"empty","symbol":"stripFlowayAuthHeaders","args":[[]],"result":[]},
+{"name":"webHeaderPairs","symbol":"webHeaderPairs","args":[],"result":[["a","1"],["b","2"]]},
+{"name":"json 200","symbol":"renderBufferedInboundHttpResponse","args":[],"result":{"status":200,"headers":[["content-type","application/json"]],"body":"{\"a\":1}"}},
+{"name":"json 204 no body allowed","symbol":"renderBufferedInboundHttpResponse","args":[],"result":{"status":204,"headers":[],"body":""}},
+{"name":"text 101","symbol":"renderBufferedInboundHttpResponse","args":[],"result":{"error":{"name":"RangeError","message":"init[\"status\"] must be in the range of 200 to 599, inclusive."}}},
+{"name":"none 304","symbol":"renderBufferedInboundHttpResponse","args":[],"result":{"status":304,"headers":[],"body":""}},
+{"name":"bytes 400","symbol":"renderBufferedInboundHttpResponse","args":[],"result":{"status":400,"headers":[["x-a","b"]],"body":"\u0001\u0002"}},
+{"name":"sse throws","symbol":"renderBufferedInboundHttpResponse","args":[],"result":{"error":{"name":"Error","message":"renderHostError must return a buffered InboundHttpResponse"}}}
+]

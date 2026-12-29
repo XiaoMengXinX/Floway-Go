@@ -1,0 +1,6 @@
+[
+{"name":"[{\"baseUrl\":\"https://ollama.com\",\"apiKey\":\"key\",\"cloudUsage\":true}]","symbol":"isOllamaUsageEnabled","args":[{"baseUrl":"https://ollama.com","apiKey":"key","cloudUsage":true}],"result":true},
+{"name":"[{\"baseUrl\":\"https://ollama.com\",\"apiKey\":\"key\",\"cloudUsage\":false}]","symbol":"isOllamaUsageEnabled","args":[{"baseUrl":"https://ollama.com","apiKey":"key","cloudUsage":false}],"result":false},
+{"name":"[{\"baseUrl\":\"x\",\"cloudUsage\":true}]","symbol":"isOllamaUsageEnabled","args":[{"baseUrl":"x","cloudUsage":true}],"result":false},
+{"name":"[{\"baseUrl\":\"https://ollama.com\",\"apiKey\":\"\",\"cloudUsage\":true}]","symbol":"isOllamaUsageEnabled","args":[{"baseUrl":"https://ollama.com","apiKey":"","cloudUsage":true}],"result":true}
+]

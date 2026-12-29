@@ -1,0 +1,8 @@
+[
+{"name":"ascii","symbol":"decodeAsciiHeaderSection","args":[{"$bytes":"QTogYg=="},"ctx"],"result":"A: b"},
+{"name":"0x80","symbol":"decodeAsciiHeaderSection","args":[{"$bytes":"QYA="},"response headers"],"error":{"name":"HttpProtocolError","message":"non-ASCII byte 0x80 at offset 1 in response headers","code":"BAD_HEADERS","rfc":"RFC 9112 §5"}},
+{"name":"utf8","symbol":"decodeAsciiHeaderSection","args":[{"$bytes":"w6k="},"ctx"],"error":{"name":"HttpProtocolError","message":"non-ASCII byte 0xc3 at offset 0 in ctx","code":"BAD_HEADERS","rfc":"RFC 9112 §5"}},
+{"name":"0xff","symbol":"decodeAsciiHeaderSection","args":[{"$bytes":"/w=="},"ctx"],"error":{"name":"HttpProtocolError","message":"non-ASCII byte 0xff at offset 0 in ctx","code":"BAD_HEADERS","rfc":"RFC 9112 §5"}},
+{"name":"controls pass","symbol":"decodeAsciiHeaderSection","args":[{"$bytes":"AAF/"},"ctx"],"result":"\u0000\u0001"},
+{"name":"empty","symbol":"decodeAsciiHeaderSection","args":[{"$bytes":""},"ctx"],"result":""}
+]

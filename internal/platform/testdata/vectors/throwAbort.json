@@ -1,0 +1,7 @@
+[
+{"name":"error","symbol":"throwAbort","args":["E:gone"],"error":{"name":"Error","message":"gone"}},
+{"name":"string","symbol":"throwAbort","args":["bye"],"error":{"name":"AbortError","message":"bye"}},
+{"name":"number","symbol":"throwAbort","args":[7],"error":{"name":"AbortError","message":"7"}},
+{"name":"null","symbol":"throwAbort","args":[null],"error":{"name":"AbortError","message":"aborted"}},
+{"name":"default","symbol":"throwAbort","args":[{"$undefined":true}],"error":{"name":"AbortError","message":"This operation was aborted"}}
+]

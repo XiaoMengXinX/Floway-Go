@@ -1,0 +1,11 @@
+[
+{"name":"[{}]","symbol":"outputTokenQuantity","args":[{}],"result":null},
+{"name":"[{\"output_tokens\":\"5\",\"input_tokens\":\"10\",\"rerank_searches\":\"1\"}]","symbol":"outputTokenQuantity","args":[{"output_tokens":"5","input_tokens":"10","rerank_searches":"1"}],"result":5},
+{"name":"[{\"input_tokens\":\"0\"}]","symbol":"outputTokenQuantity","args":[{"input_tokens":"0"}],"result":null},
+{"name":"[{\"input_tokens\":\"0.1\",\"input_cache_read_tokens\":\"0.2\"}]","symbol":"outputTokenQuantity","args":[{"input_tokens":"0.1","input_cache_read_tokens":"0.2"}],"result":null},
+{"name":"[{\"input_audio_seconds\":\"3\"}]","symbol":"outputTokenQuantity","args":[{"input_audio_seconds":"3"}],"result":null},
+{"name":"[{\"input_audio_tokens\":\"1\",\"input_image_tokens\":\"2\",\"input_cache_write_tokens\":\"3\",\"input_cache_w...","symbol":"outputTokenQuantity","args":[{"input_audio_tokens":"1","input_image_tokens":"2","input_cache_write_tokens":"3","input_cache_write_1h_tokens":"4"}],"result":null},
+{"name":"[{\"output_image_tokens\":\"3\"}]","symbol":"outputTokenQuantity","args":[{"output_image_tokens":"3"}],"result":null},
+{"name":"[{\"input_tokens\":\"9007199254740993\"}]","symbol":"outputTokenQuantity","args":[{"input_tokens":"9007199254740993"}],"result":null},
+{"name":"[{\"input_tokens\":\"x\",\"output_tokens\":\"x\"}]","symbol":"outputTokenQuantity","args":[{"input_tokens":"x","output_tokens":"x"}],"error":{"name":"TypeError","message":"decimal must be a decimal string: \"x\""}}
+]

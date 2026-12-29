@@ -1,0 +1,6 @@
+[
+{"name":"string body","symbol":"nodeFetch","args":[{"method":"POST","headers":{"X-A":"1"},"body":"abc"}],"result":{"method":"POST","rawHeaders":["host","127.0.0.1:{port}","connection","keep-alive","X-A","1","content-type","text/plain;charset=UTF-8","accept","*/*","accept-language","*","sec-fetch-mode","cors","user-agent","node","accept-encoding","gzip, deflate","content-length","3"],"body":"abc"}},
+{"name":"replayable body","symbol":"nodeFetch","args":[{"method":"POST","headers":{"X-A":"1","Content-Length":"99"},"body":{"contentLength":3}}],"opened":1,"result":{"method":"POST","rawHeaders":["host","127.0.0.1:{port}","connection","keep-alive","X-A","1","accept","*/*","accept-language","*","sec-fetch-mode","cors","user-agent","node","accept-encoding","gzip, deflate","content-length","3"],"body":"abc"}},
+{"name":"replayable negative length","symbol":"nodeFetch","args":[{"method":"POST","headers":{},"body":{"contentLength":-1}}],"opened":0,"error":{"name":"RangeError","message":"Replayable body content length must be a non-negative safe integer"}},
+{"name":"replayable fractional length","symbol":"nodeFetch","args":[{"method":"POST","headers":{},"body":{"contentLength":1.5}}],"opened":0,"error":{"name":"RangeError","message":"Replayable body content length must be a non-negative safe integer"}}
+]

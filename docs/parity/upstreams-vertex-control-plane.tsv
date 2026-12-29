@@ -1,0 +1,4 @@
+ts_file	ts_symbol	kind	visibility	line	go_symbol	note
+upstreams/vertex/control-plane/src/index.ts	vertexConfigSchema	const	local	40	upstreams/vertex/controlplane.ConfigSchema	
+upstreams/vertex/control-plane/src/index.ts	vertexManualModelsSchema	const	local	46	upstreams/vertex/controlplane.ManualModelsSchema	
+upstreams/vertex/control-plane/src/index.ts	vertexControlPlaneRegistration	const	export	49	upstreams/vertex/controlplane.Registration	

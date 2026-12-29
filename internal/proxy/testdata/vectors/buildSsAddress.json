@@ -1,0 +1,9 @@
+[
+{"name":"buildSsAddress #1","symbol":"buildSsAddress","args":["example.com",80],"result":{"$bytes":"AwtleGFtcGxlLmNvbQBQ"}},
+{"name":"buildSsAddress #2","symbol":"buildSsAddress","args":["1.2.3.4",443],"result":{"$bytes":"AQECAwQBuw=="}},
+{"name":"buildSsAddress #3","symbol":"buildSsAddress","args":["2001:db8::1",65535],"result":{"$bytes":"BCABDbgAAAAAAAAAAAAAAAH//w=="}},
+{"name":"buildSsAddress #4","symbol":"buildSsAddress","args":["::ffff:1.2.3.4",258],"result":{"$bytes":"BAAAAAAAAAAAAAD//wECAwQBAg=="}},
+{"name":"buildSsAddress #5","symbol":"buildSsAddress","args":["h",0],"error":{"name":"ProxyDialError","message":"SS: target port must be 1..65535, got 0","stage":"config"}},
+{"name":"buildSsAddress #6","symbol":"buildSsAddress","args":["h",65536],"error":{"name":"ProxyDialError","message":"SS: target port must be 1..65535, got 65536","stage":"config"}},
+{"name":"buildSsAddress #7","symbol":"buildSsAddress","args":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",1],"result":{"$bytes":"A/9hYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWEAAQ=="}}
+]

@@ -1,0 +1,14 @@
+[
+{"name":"chat 2 tokens with tpot","symbol":"persistPerformanceSample","args":[],"result":{"calls":[["sample",{"keyId":"k","model":"m","upstream":"u","operation":"chat","runtimeLocation":"loc","hour":"<hour>","ttftMs":120,"tpotUs":200000,"success":true}]]}},
+{"name":"chat 1 token no tpot","symbol":"persistPerformanceSample","args":[],"result":{"calls":[["sample",{"keyId":"k","model":"m","upstream":"u","operation":"chat","runtimeLocation":"loc","hour":"<hour>","ttftMs":50,"success":false}]]}},
+{"name":"chat 0 tokens success -> neutral","symbol":"persistPerformanceSample","args":[],"result":{"calls":[["neutral",{"keyId":"k","model":"m","upstream":"u","operation":"chat","runtimeLocation":"loc","hour":"<hour>"}]]}},
+{"name":"chat 0 tokens failed -> zero error","symbol":"persistPerformanceSample","args":[],"result":{"calls":[["zero",{"keyId":"k","model":"m","upstream":"u","operation":"chat","runtimeLocation":"loc","hour":"<hour>"}]]}},
+{"name":"chat failed with output tokens -> sample failed","symbol":"persistPerformanceSample","args":[],"result":{"calls":[["sample",{"keyId":"k","model":"m","upstream":"u","operation":"chat","runtimeLocation":"loc","hour":"<hour>","ttftMs":10,"tpotUs":150000,"success":false}]]}},
+{"name":"chat null ttft success -> neutral","symbol":"persistPerformanceSample","args":[],"result":{"calls":[["neutral",{"keyId":"k","model":"m","upstream":"u","operation":"chat","runtimeLocation":"loc","hour":"<hour>"}]]}},
+{"name":"chat null first token failed -> zero error","symbol":"persistPerformanceSample","args":[],"result":{"calls":[["zero",{"keyId":"k","model":"m","upstream":"u","operation":"chat","runtimeLocation":"loc","hour":"<hour>"}]]}},
+{"name":"non-chat op -> neutral","symbol":"persistPerformanceSample","args":[],"result":{"calls":[["neutral",{"keyId":"k","model":"m","upstream":"u","operation":"embeddings","runtimeLocation":"loc","hour":"<hour>"}]]}},
+{"name":"non-chat op failed -> zero error","symbol":"persistPerformanceSample","args":[],"result":{"calls":[["zero",{"keyId":"k","model":"m","upstream":"u","operation":"rerank","runtimeLocation":"loc","hour":"<hour>"}]]}},
+{"name":"two tokens zero interval","symbol":"persistPerformanceSample","args":[],"result":{"calls":[["sample",{"keyId":"k","model":"m","upstream":"u","operation":"chat","runtimeLocation":"loc","hour":"<hour>","ttftMs":0,"tpotUs":0,"success":true}]]}},
+{"name":"rounding .5 up","symbol":"persistPerformanceSample","args":[],"result":{"calls":[["sample",{"keyId":"k","model":"m","upstream":"u","operation":"chat","runtimeLocation":"loc","hour":"<hour>","ttftMs":5,"tpotUs":500,"success":true}]]}},
+{"name":"negative output tokens throws","symbol":"persistPerformanceSample","args":[],"result":{"calls":[],"error":{"name":"Error","message":"recordPerformance: negative outputTokens=-1"}}}
+]

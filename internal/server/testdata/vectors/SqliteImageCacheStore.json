@@ -1,0 +1,12 @@
+[
+{"name":"put","symbol":"SqliteImageCacheStore.put","now":1800000000000,"args":["k",{"$bytes":"AQID"}],"result":{"$undefined":true},"rows":[{"key":"k","value":{"$bytes":"AQID"},"expires_at":1800086400000,"last_refreshed_at":1800000000000}]},
+{"name":"miss","symbol":"SqliteImageCacheStore.get","now":1800000000000,"args":["z"],"result":null,"rows":[{"key":"k","value":{"$bytes":"AQID"},"expires_at":1800086400000,"last_refreshed_at":1800000000000}]},
+{"name":"hit without refresh","symbol":"SqliteImageCacheStore.get","now":1800064799999,"args":["k"],"result":{"$bytes":"AQID"},"rows":[{"key":"k","value":{"$bytes":"AQID"},"expires_at":1800086400000,"last_refreshed_at":1800000000000}]},
+{"name":"hit refreshes","symbol":"SqliteImageCacheStore.get","now":1800064800000,"args":["k"],"result":{"$bytes":"AQID"},"rows":[{"key":"k","value":{"$bytes":"AQID"},"expires_at":1800151200000,"last_refreshed_at":1800064800000}]},
+{"name":"last live millisecond","symbol":"SqliteImageCacheStore.get","now":1800151199999,"args":["k"],"result":{"$bytes":"AQID"},"rows":[{"key":"k","value":{"$bytes":"AQID"},"expires_at":1800237599999,"last_refreshed_at":1800151199999}]},
+{"name":"put second","symbol":"SqliteImageCacheStore.put","now":1800151199999,"args":["k2",{"$bytes":""}],"result":{"$undefined":true},"rows":[{"key":"k","value":{"$bytes":"AQID"},"expires_at":1800237599999,"last_refreshed_at":1800151199999},{"key":"k2","value":{"$bytes":""},"expires_at":1800237599999,"last_refreshed_at":1800151199999}]},
+{"name":"expired","symbol":"SqliteImageCacheStore.get","now":1800237599999,"args":["k"],"result":null,"rows":[{"key":"k","value":{"$bytes":"AQID"},"expires_at":1800237599999,"last_refreshed_at":1800151199999},{"key":"k2","value":{"$bytes":""},"expires_at":1800237599999,"last_refreshed_at":1800151199999}]},
+{"name":"sweep","symbol":"SqliteImageCacheStore.sweepExpired","now":1800237599999,"args":[1800237599999],"result":{"$undefined":true},"rows":[]},
+{"name":"put replaces an expired row","symbol":"SqliteImageCacheStore.put","now":1800237599999,"args":["k",{"$bytes":"CQ=="}],"result":{"$undefined":true},"rows":[{"key":"k","value":{"$bytes":"CQ=="},"expires_at":1800323999999,"last_refreshed_at":1800237599999}]},
+{"name":"row with last_refreshed_at 0","symbol":"SqliteImageCacheStore.get","now":1800237600004,"args":["k"],"result":{"$bytes":"CQ=="},"rows":[{"key":"k","value":{"$bytes":"CQ=="},"expires_at":1800324000004,"last_refreshed_at":1800237600004}]}
+]

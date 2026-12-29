@@ -1,0 +1,14 @@
+[
+  {"name":"error envelope","symbol":"decodeOpenAIResponsesError","args":[{"kind":"json","value":{"error":{"message":"m"}}}],"result":{"error":{"error":{"message":"m"}}}},
+  {"name":"envelope without message","symbol":"decodeOpenAIResponsesError","args":[{"kind":"json","value":{"error":{"type":"t"}}}],"result":null},
+  {"name":"flat","symbol":"decodeOpenAIResponsesError","args":[{"kind":"json","value":{"type":"error","message":"m","code":null}}],"result":{"error":{"type":"error","message":"m","code":null}}},
+  {"name":"flat without message","symbol":"decodeOpenAIResponsesError","args":[{"kind":"json","value":{"type":"error"}}],"result":null},
+  {"name":"flat empty message","symbol":"decodeOpenAIResponsesError","args":[{"kind":"json","value":{"type":"error","message":""}}],"result":{"error":{"type":"error","message":""}}},
+  {"name":"other type","symbol":"decodeOpenAIResponsesError","args":[{"kind":"json","value":{"type":"x","message":"m"}}],"result":null},
+  {"name":"null","symbol":"decodeOpenAIResponsesError","args":[{"kind":"json","value":null}],"result":null},
+  {"name":"array","symbol":"decodeOpenAIResponsesError","args":[{"kind":"json","value":[]}],"result":null},
+  {"name":"string","symbol":"decodeOpenAIResponsesError","args":[{"kind":"json","value":"x"}],"result":null},
+  {"name":"text","symbol":"decodeOpenAIResponsesError","args":[{"kind":"text","text":"{\"type\":\"error\",\"message\":\"m\"}"}],"result":null},
+  {"name":"none","symbol":"decodeOpenAIResponsesError","args":[{"kind":"none"}],"result":null},
+  {"name":"bytes","symbol":"decodeOpenAIResponsesError","args":[{"kind":"bytes","bytes":{"$bytes":"AQ=="}}],"result":null}
+]

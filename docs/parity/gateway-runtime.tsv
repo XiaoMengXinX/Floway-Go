@@ -1,0 +1,40 @@
+ts_file	ts_symbol	kind	visibility	line	go_symbol	note
+gateway/runtime/src/background.ts	_resolver	const	local	5	gateway/runtime.Resolvers	
+gateway/runtime/src/background.ts	initBackgroundSchedulerResolver	function	export	7	gateway/runtime.Resolvers	
+gateway/runtime/src/background.ts	backgroundSchedulerFromContext	function	export	13	gateway/runtime.Resolvers.BackgroundSchedulerFromContext	
+gateway/runtime/src/bindings.ts	resolver	const	local	26	gateway/runtime.Resolvers	
+gateway/runtime/src/bindings.ts	initGatewayRuntimeBindingsResolver	function	export	28	gateway/runtime.Resolvers	
+gateway/runtime/src/bindings.ts	gatewayRuntimeBindingsFromContext	function	export	32	gateway/runtime.Resolvers.GatewayRuntimeBindingsFromContext	
+gateway/runtime/src/encoded-json-response.ts	textEncoder	const	local	3		Go strings and jsonx.Encode use UTF-8
+gateway/runtime/src/encoded-json-response.ts	PREFERRED_CONTENT_ENCODINGS	const	local	6	gateway/runtime.preferredContentEncodings	
+gateway/runtime/src/encoded-json-response.ts	QVALUE_PATTERN	const	local	9	gateway/runtime.qvaluePattern	
+gateway/runtime/src/encoded-json-response.ts	toOwnedBytes	function	local	11		Go byte slices hold the encoded body
+gateway/runtime/src/encoded-json-response.ts	normalizeCoding	function	local	20	gateway/runtime.normalizeCoding	
+gateway/runtime/src/encoded-json-response.ts	negotiateContentEncoding	function	export	28	gateway/runtime.NegotiateContentEncoding	
+gateway/runtime/src/encoded-json-response.ts	appendVaryHeader	function	local	98	gateway/runtime.appendVaryHeader	
+gateway/runtime/src/encoded-json-response.ts	encodedJsonResponse	function	export	109	gateway/runtime.EncodedJSONResponse	
+gateway/runtime/src/middleware/auth.ts	utf8	const	local	8	gateway/runtime.equalKeys	
+gateway/runtime/src/middleware/auth.ts	isProductionRequest	function	local	62	gateway/runtime.isProductionRequest	
+gateway/runtime/src/middleware/auth.ts	resolveAuthenticatedAdminKey	function	export	67	gateway/runtime.ResolveAuthenticatedAdminKey	
+gateway/runtime/src/middleware/auth.ts	extractSessionToken	function	local	86	gateway/runtime.extractSessionToken	
+gateway/runtime/src/middleware/auth.ts	authenticateApiKey	function	local	97	gateway/runtime.authenticateAPIKey	
+gateway/runtime/src/middleware/auth.ts	authenticateDataPlaneRequest	function	export	124	gateway/runtime.AuthenticateDataPlaneRequest	
+gateway/runtime/src/middleware/auth.ts	controlPlaneAuthMiddleware	function	export	142	gateway/runtime.ControlPlaneAuthMiddleware	
+gateway/runtime/src/middleware/auth.ts	resolveAuthenticatedApiKey	function	export	179	gateway/runtime.ResolveAuthenticatedAPIKey	
+gateway/runtime/src/middleware/auth.ts	presentOrUndefined	function	local	214	jsonx.Trim	
+gateway/runtime/src/middleware/auth.ts	extractApiKey	function	local	220	gateway/runtime.extractAPIKey	
+gateway/runtime/src/middleware/auth.ts	apiKeyFromContext	function	export	235	gateway/runtime.APIKeyFromContext	
+gateway/runtime/src/middleware/auth.ts	userFromContext	function	export	241	gateway/runtime.UserFromContext	
+gateway/runtime/src/middleware/auth.ts	sessionIdFromContext	function	export	247	gateway/runtime.SessionIDFromContext	
+gateway/runtime/src/middleware/auth.ts	authMethodFromContext	function	export	249	gateway/runtime.AuthMethodFromContext	
+gateway/runtime/src/middleware/auth.ts	clientSettingsFromContext	function	export	255	gateway/runtime.ClientSettingsFromContext	
+gateway/runtime/src/middleware/auth.ts	effectiveUpstreamIdsFromContext	function	export	264	gateway/runtime.EffectiveUpstreamIDsFromContext	
+gateway/runtime/src/middleware/internal-error-response.ts	serializeErrorCause	function	local	3	gateway/runtime.serializeErrorCause	
+gateway/runtime/src/middleware/internal-error-response.ts	internalErrorResponse	function	export	23	gateway/runtime.InternalErrorResponse	
+gateway/runtime/src/runtime-info.ts	getRuntimeLocation	function	export	9	gateway/runtime.GetRuntimeLocation	
+gateway/runtime/src/runtime-info.ts	getRuntimeInfo	function	export	21	gateway/runtime.GetRuntimeInfo	
+gateway/runtime/src/short-id.ts	shortId	function	export	5	gateway/runtime.ShortID	
+gateway/runtime/src/websocket.ts	_resolver	const	local	22	gateway/runtime.Resolvers	
+gateway/runtime/src/websocket.ts	initWebSocketUpgradeResolver	function	export	24	gateway/runtime.Resolvers	
+gateway/runtime/src/websocket.ts	webSocketUpgradeResolver	function	export	30	gateway/runtime.Resolvers.WebSocketUpgradeResolver	
+gateway/runtime/src/zod-validator.ts	zValidator	function	export	13	gateway/runtime.Validate	

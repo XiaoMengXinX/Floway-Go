@@ -1,0 +1,20 @@
+[
+{"name":"write, half-close, read to EOF","symbol":"nodeSocketDial.connect","steps":["write ab","close writable","read to EOF"],"peer":"echoes; on FIN writes after-fin and closes","result":"abafter-fin"},
+{"name":"close is idempotent and ends reads","symbol":"nodeSocketDial.connect","steps":["close","close","read"],"result":{"readError":{"name":"AbortError","code":"ABORT_ERR","message":"The operation was aborted"}}},
+{"name":"refused","symbol":"nodeSocketDial.connect","target":"closed port","error":{"name":"Error","code":"ECONNREFUSED","message":"connect ECONNREFUSED 127.0.0.1:<port>"}},
+{"name":"bracketed IPv6 host","symbol":"nodeSocketDial.connect","target":"[::1], closed port","error":{"name":"Error","code":"ECONNREFUSED","message":"connect ECONNREFUSED ::1:<port>"}},
+{"name":"already aborted","symbol":"nodeSocketDial.connect","abort":"before, Error(\"stop\")","error":{"name":"Error","message":"stop"}},
+{"name":"abort after connect, Error reason","symbol":"nodeSocketDial.connect","steps":["connect","abort","read","write"],"result":{"read":{"error":{"name":"AbortError","code":"ABORT_ERR","message":"The operation was aborted"}},"write":{"error":{"name":"AbortError","code":"ABORT_ERR","message":"The operation was aborted"}}}},
+{"name":"abort after connect, string reason","symbol":"nodeSocketDial.connect","steps":["connect","abort","read","write"],"result":{"read":{"error":{"name":"AbortError","code":"ABORT_ERR","message":"The operation was aborted"}},"write":{"error":{"name":"AbortError","code":"ABORT_ERR","message":"The operation was aborted"}}}},
+{"name":"tls with an untrusted certificate","symbol":"nodeSocketDial.connect","tls":true,"certificate":"self-signed","error":{"name":"TypeError","code":"ERR_INVALID_ARG_VALUE","message":"The property 'options.servername' Setting the TLS ServerName to an IP address is not permitted.. Received '127.0.0.1'"}},
+{"name":"startTls untrusted","symbol":"startNodeTls","opts":{"host":"a.test"},"certificate":"self-signed for a.test and 127.0.0.1","error":{"name":"Error","code":"DEPTH_ZERO_SELF_SIGNED_CERT","message":"self-signed certificate; if the root CA is installed locally, try running Node.js with --use-system-ca"}},
+{"name":"startTls insecure","symbol":"startNodeTls","opts":{"host":"a.test","insecure":true},"result":"sni=a.test alpn=false TLSv1.3"},
+{"name":"startTls insecure, IP host sends no SNI","symbol":"startNodeTls","opts":{"host":"127.0.0.1","insecure":true},"result":"sni=false alpn=false TLSv1.3"},
+{"name":"startTls ALPN","symbol":"startNodeTls","opts":{"host":"a.test","insecure":true,"alpn":["http/1.1","h2"]},"result":"sni=a.test alpn=h2 TLSv1.3"},
+{"name":"startTls ALPN without overlap","symbol":"startNodeTls","opts":{"host":"a.test","insecure":true,"alpn":["zz"]},"error":{"name":"Error","code":"ERR_SSL_TLSV1_ALERT_NO_APPLICATION_PROTOCOL","message":"C059430D02000000:error:0A000460:SSL routines:ssl3_read_bytes:tlsv1 alert no application protocol:ssl/record/rec_layer_s3.c:921:SSL alert number 120\n"}},
+{"name":"startTls against a plaintext peer","symbol":"startNodeTls","opts":{"host":"a.test","insecure":true},"peer":"echoes the ClientHello","error":{"name":"Error","code":"ERR_SSL_UNEXPECTED_MESSAGE","message":"C059430D02000000:error:0A0000F4:SSL routines:ossl_statem_client_read_transition:unexpected message:ssl/statem/statem_clnt.c:408:\n"}},
+{"name":"startTls peer closes during the handshake","symbol":"startNodeTls","opts":{"host":"a.test","insecure":true},"error":{"name":"Error","code":"ECONNRESET","message":"Client network socket disconnected before secure TLS connection was established"}},
+{"name":"startTls already aborted","symbol":"startNodeTls","abort":"before, Error(\"stop\")","error":{"name":"Error","message":"stop"}},
+{"name":"startTls aborted during the handshake","symbol":"startNodeTls","abort":"after 30ms, Error(\"stop\")","peer":"never answers","error":{"name":"AbortError","code":"ABORT_ERR","message":"The operation was aborted"}},
+{"name":"startTls prefix is written before the ClientHello","symbol":"startNodeTls","opts":{"host":"a.test","insecure":true,"prefix":{"$utf8":"PRE"}},"result":{"startsWith":"PRE"}}
+]

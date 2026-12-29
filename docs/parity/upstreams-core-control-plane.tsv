@@ -1,0 +1,33 @@
+ts_file	ts_symbol	kind	visibility	line	go_symbol	note
+upstreams/core/control-plane/src/helpers.ts	isRecord	function	export	6	upstreams/core/controlplane.IsRecord	
+upstreams/core/control-plane/src/helpers.ts	hasSecret	function	export	9	upstreams/core/controlplane.HasSecret	
+upstreams/core/control-plane/src/helpers.ts	cloneValue	function	export	12	upstreams/core/controlplane.CloneValue	
+upstreams/core/control-plane/src/helpers.ts	statelessUpstream	function	export	14	upstreams/core/controlplane.StatelessUpstream	
+upstreams/core/control-plane/src/helpers.ts	upstreamErrorMessage	function	export	21	upstreams/core/controlplane.UpstreamErrorMessage	
+upstreams/core/control-plane/src/helpers.ts	resolveControlPlaneFetcher	function	export	31	upstreams/core/controlplane.ResolveFetcher	
+upstreams/core/control-plane/src/registration.ts	defineUpstreamControlPlaneRegistration	function	export	143	upstreams/core/controlplane.Registration	A *Registration retains its identity when passed directly to NewRegistry.
+upstreams/core/control-plane/src/registration.ts	createUpstreamControlPlaneRegistry	function	export	279	upstreams/core/controlplane.NewRegistry	
+upstreams/core/control-plane/src/registration.ts	validateCreateUpstreamBody	function	export	302	upstreams/core/controlplane.ValidateCreateUpstreamBody	
+upstreams/core/control-plane/src/schemas.ts	optionOverridesSchema	const	export	26	upstreams/core/controlplane.OptionOverridesSchema	
+upstreams/core/control-plane/src/schemas.ts	disabledPublicModelIdsSchema	const	export	39	upstreams/core/controlplane.DisabledPublicModelIDsSchema	
+upstreams/core/control-plane/src/schemas.ts	modelEndpointsSchema	const	export	45	upstreams/core/controlplane.ModelEndpointsSchema	
+upstreams/core/control-plane/src/schemas.ts	priceSchema	const	local	59	upstreams/core/controlplane.priceSchema	
+upstreams/core/control-plane/src/schemas.ts	pricingMetricShape	const	local	68	upstreams/core/controlplane.pricingMetricShape	
+upstreams/core/control-plane/src/schemas.ts	modalityArraySchema	const	local	81	upstreams/core/controlplane.modalityArraySchema	
+upstreams/core/control-plane/src/schemas.ts	inputModalityArraySchema	const	local	85	upstreams/core/controlplane.inputModalityArraySchema	
+upstreams/core/control-plane/src/schemas.ts	modalitiesSchema	const	local	88	upstreams/core/controlplane.modalitiesSchema	
+upstreams/core/control-plane/src/schemas.ts	effortSchema	const	local	93	upstreams/core/controlplane.effortSchema	
+upstreams/core/control-plane/src/schemas.ts	budgetTokensSchema	const	local	106	upstreams/core/controlplane.budgetTokensSchema	
+upstreams/core/control-plane/src/schemas.ts	reasoningSchema	const	local	114	upstreams/core/controlplane.reasoningSchema	
+upstreams/core/control-plane/src/schemas.ts	generationSchema	const	export	124	upstreams/core/controlplane.GenerationSchema	
+upstreams/core/control-plane/src/schemas.ts	limitsSchema	const	export	135	upstreams/core/controlplane.LimitsSchema	
+upstreams/core/control-plane/src/schemas.ts	opaqueBlobCompatibilityScopeSchema	const	local	141	upstreams/core/controlplane.opaqueBlobCompatibilityScopeSchema	
+upstreams/core/control-plane/src/schemas.ts	upstreamModelSchema	const	export	149	upstreams/core/controlplane.UpstreamModelSchema	
+upstreams/core/control-plane/src/schemas.ts	proxyFallbackListSchema	const	export	207	upstreams/core/controlplane.ProxyFallbackListSchema	
+upstreams/core/control-plane/src/schemas.ts	addressableFormSchema	const	local	212	upstreams/core/controlplane.addressableFormSchema	
+upstreams/core/control-plane/src/schemas.ts	modelPrefixSchema	const	export	214	upstreams/core/controlplane.ModelPrefixSchema	
+upstreams/core/control-plane/src/schemas.ts	upstreamHueSchema	const	export	223	upstreams/core/controlplane.UpstreamHueSchema	
+upstreams/core/control-plane/src/schemas.ts	upstreamBaseFields	const	export	225	upstreams/core/controlplane.UpstreamBaseFields	
+upstreams/core/control-plane/src/schemas.ts	upstreamRecordEnvelope	const	export	244	upstreams/core/controlplane.UpstreamRecordEnvelope	
+upstreams/core/control-plane/src/schemas.ts	recordOnlyBody	const	export	252	upstreams/core/controlplane.RecordOnlyBody	
+upstreams/core/control-plane/src/schemas.ts	oauthAuthorizeUrlBody	const	export	256	upstreams/core/controlplane.OAuthAuthorizeURLBody	

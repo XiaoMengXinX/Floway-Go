@@ -1,0 +1,8 @@
+[
+{"name":"[{\"$undefined\":true}]","symbol":"chatgptPlanSupportsImages","args":[{"$undefined":true}],"result":true},
+{"name":"[\"\"]","symbol":"chatgptPlanSupportsImages","args":[""],"result":true},
+{"name":"[\"free\"]","symbol":"chatgptPlanSupportsImages","args":["free"],"result":false},
+{"name":"[\" FREE \"]","symbol":"chatgptPlanSupportsImages","args":[" FREE "],"result":false},
+{"name":"[\"plus\"]","symbol":"chatgptPlanSupportsImages","args":["plus"],"result":true},
+{"name":"[\"free_workspace\"]","symbol":"chatgptPlanSupportsImages","args":["free_workspace"],"result":true}
+]

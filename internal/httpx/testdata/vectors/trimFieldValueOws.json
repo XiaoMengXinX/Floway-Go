@@ -1,0 +1,8 @@
+[
+{"name":"both","symbol":"trimFieldValueOws","args":[" \t a b\t "],"result":"a b"},
+{"name":"only ws","symbol":"trimFieldValueOws","args":[" \t "],"result":""},
+{"name":"empty","symbol":"trimFieldValueOws","args":[""],"result":""},
+{"name":"nbsp kept","symbol":"trimFieldValueOws","args":[" x "],"result":" x "},
+{"name":"inner kept","symbol":"trimFieldValueOws","args":["a  b"],"result":"a  b"},
+{"name":"vt kept","symbol":"trimFieldValueOws","args":["\u000bx"],"result":"\u000bx"}
+]

@@ -1,0 +1,16 @@
+[
+{"name":"\"1.2.3.4\"","symbol":"isIpV4","args":["1.2.3.4"],"result":true},
+{"name":"\"255.255.255.255\"","symbol":"isIpV4","args":["255.255.255.255"],"result":true},
+{"name":"\"0.0.0.0\"","symbol":"isIpV4","args":["0.0.0.0"],"result":true},
+{"name":"\"256.1.1.1\"","symbol":"isIpV4","args":["256.1.1.1"],"result":false},
+{"name":"\"01.2.3.4\"","symbol":"isIpV4","args":["01.2.3.4"],"result":false},
+{"name":"\"1.2.3\"","symbol":"isIpV4","args":["1.2.3"],"result":false},
+{"name":"\"1.2.3.4.5\"","symbol":"isIpV4","args":["1.2.3.4.5"],"result":false},
+{"name":"\"1.2.3.4 \"","symbol":"isIpV4","args":["1.2.3.4 "],"result":false},
+{"name":"\"\"","symbol":"isIpV4","args":[""],"result":false},
+{"name":"\"1..3.4\"","symbol":"isIpV4","args":["1..3.4"],"result":false},
+{"name":"\"1.2.3.1000\"","symbol":"isIpV4","args":["1.2.3.1000"],"result":false},
+{"name":"\"１.2.3.4\"","symbol":"isIpV4","args":["１.2.3.4"],"result":false},
+{"name":"\"+1.2.3.4\"","symbol":"isIpV4","args":["+1.2.3.4"],"result":false},
+{"name":"\"1.2.3.a\"","symbol":"isIpV4","args":["1.2.3.a"],"result":false}
+]

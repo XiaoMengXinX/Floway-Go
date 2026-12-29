@@ -1,0 +1,10 @@
+[
+{"name":"#1","symbol":"entryMatchesColo","args":[{"id":"a"},"HKG"],"result":true},
+{"name":"#2","symbol":"entryMatchesColo","args":[{"id":"a"},null],"result":true},
+{"name":"#3","symbol":"entryMatchesColo","args":[{"id":"a","colos":["HKG","NRT"]},"NRT"],"result":true},
+{"name":"#4","symbol":"entryMatchesColo","args":[{"id":"a","colos":["HKG"]},"LAX"],"result":false},
+{"name":"#5","symbol":"entryMatchesColo","args":[{"id":"a","colos":["HKG"]},null],"result":false},
+{"name":"#6","symbol":"entryMatchesColo","args":[{"id":"a","colos":["HKG"]},"hkg"],"result":false},
+{"name":"#7","symbol":"entryMatchesColo","args":[{"id":"a","colos":[]},"HKG"],"result":false},
+{"name":"#8","symbol":"entryMatchesColo","args":[{"id":"a","colos":[""]},""],"result":true}
+]

@@ -1,0 +1,6 @@
+[
+{"name":"[\"premium_interactions\"]","symbol":"isCopilotCreditQuota","args":["premium_interactions"],"result":true},
+{"name":"[\"chat\"]","symbol":"isCopilotCreditQuota","args":["chat"],"result":false},
+{"name":"[\"\"]","symbol":"isCopilotCreditQuota","args":[""],"result":false},
+{"name":"[\"Premium_interactions\"]","symbol":"isCopilotCreditQuota","args":["Premium_interactions"],"result":false}
+]

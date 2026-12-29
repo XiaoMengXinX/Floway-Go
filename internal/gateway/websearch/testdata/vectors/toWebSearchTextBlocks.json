@@ -1,0 +1,10 @@
+[
+  {"name":"undefined","symbol":"toWebSearchTextBlocks","args":[{"$undefined":true}],"result":[]},
+  {"name":"null","symbol":"toWebSearchTextBlocks","args":[null],"result":[]},
+  {"name":"5","symbol":"toWebSearchTextBlocks","args":[5],"result":[]},
+  {"name":"\"\"","symbol":"toWebSearchTextBlocks","args":[""],"result":[]},
+  {"name":"\"  \"","symbol":"toWebSearchTextBlocks","args":["  "],"result":[]},
+  {"name":"\" a \"","symbol":"toWebSearchTextBlocks","args":[" a "],"result":[{"type":"text","text":"a"}]},
+  {"name":"\"b\"","symbol":"toWebSearchTextBlocks","args":["b"],"result":[{"type":"text","text":"b"}]},
+  {"name":"\"﻿x \"","symbol":"toWebSearchTextBlocks","args":["﻿x "],"result":[{"type":"text","text":"x"}]}
+]

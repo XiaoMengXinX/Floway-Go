@@ -1,0 +1,7 @@
+[
+  {"name":"match","symbol":"verifyGeminiGenerateContentTurnDigest","args":[{"$json":"[{\"role\":\"model\",\"parts\":[{\"text\":\"Hi\"}]}]"},{"$bytes":"V28KlxDrgx4="},4],"result":true},
+  {"name":"split matches","symbol":"verifyGeminiGenerateContentTurnDigest","args":[{"$json":"[{\"role\":\"model\",\"parts\":[{\"text\":\"H\"},{\"text\":\"i\"}]}]"},{"$bytes":"V28KlxDrgx4="},2],"result":true},
+  {"name":"unsupported version","symbol":"verifyGeminiGenerateContentTurnDigest","args":[{"$json":"[{\"role\":\"model\",\"parts\":[{\"text\":\"Hi\"}]}]"},{"$bytes":"V28KlxDrgx4="},0],"result":false},
+  {"name":"changed","symbol":"verifyGeminiGenerateContentTurnDigest","args":[{"$json":"[{\"role\":\"model\",\"parts\":[{\"text\":\"Ho\"}]}]"},{"$bytes":"V28KlxDrgx4="},4],"result":false},
+  {"name":"lazy","symbol":"verifyGeminiGenerateContentTurnDigest","args":[[{"role":"model","parts":[{"text":{"$lazyText":[{"$json":"{\"kind\":\"blob\",\"blob\":{\"fileKey\":\"b1\",\"encoding\":\"utf8\",\"rawByteLength\":1,\"textByteLength\":1,\"jsonEscapedByteLength\":1,\"sha256\":\"0000000000000000000000000000000000000000000000000000000000000000\"}}"}]}}]}],{"$bytes":"V28KlxDrgx4="},4],"error":{"name":"TypeError","message":"Turn contains spilled LazyText; unspill before verifying turn digest"}}
+]

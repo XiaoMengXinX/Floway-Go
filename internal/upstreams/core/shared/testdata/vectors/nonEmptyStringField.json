@@ -1,0 +1,16 @@
+[
+{"name":"[{\"$undefined\":true},\"thing.id\"]","symbol":"nonEmptyStringField","args":[{"$undefined":true},"thing.id"],"error":{"name":"Error","message":"Malformed thing.id: must be a non-empty string"}},
+{"name":"[null,\"thing.id\"]","symbol":"nonEmptyStringField","args":[null,"thing.id"],"error":{"name":"Error","message":"Malformed thing.id: must be a non-empty string"}},
+{"name":"[true,\"thing.id\"]","symbol":"nonEmptyStringField","args":[true,"thing.id"],"error":{"name":"Error","message":"Malformed thing.id: must be a non-empty string"}},
+{"name":"[0,\"thing.id\"]","symbol":"nonEmptyStringField","args":[0,"thing.id"],"error":{"name":"Error","message":"Malformed thing.id: must be a non-empty string"}},
+{"name":"[1.5,\"thing.id\"]","symbol":"nonEmptyStringField","args":[1.5,"thing.id"],"error":{"name":"Error","message":"Malformed thing.id: must be a non-empty string"}},
+{"name":"[{\"$number\":\"NaN\"},\"thing.id\"]","symbol":"nonEmptyStringField","args":[{"$number":"NaN"},"thing.id"],"error":{"name":"Error","message":"Malformed thing.id: must be a non-empty string"}},
+{"name":"[\"\",\"thing.id\"]","symbol":"nonEmptyStringField","args":["","thing.id"],"error":{"name":"Error","message":"Malformed thing.id: must be a non-empty string"}},
+{"name":"[\"x\",\"thing.id\"]","symbol":"nonEmptyStringField","args":["x","thing.id"],"result":"x"},
+{"name":"[[],\"thing.id\"]","symbol":"nonEmptyStringField","args":[[],"thing.id"],"error":{"name":"Error","message":"Malformed thing.id: must be a non-empty string"}},
+{"name":"[{},\"thing.id\"]","symbol":"nonEmptyStringField","args":[{},"thing.id"],"error":{"name":"Error","message":"Malformed thing.id: must be a non-empty string"}},
+{"name":"[[1],\"thing.id\"]","symbol":"nonEmptyStringField","args":[[1],"thing.id"],"error":{"name":"Error","message":"Malformed thing.id: must be a non-empty string"}},
+{"name":"[{\"a\":1},\"thing.id\"]","symbol":"nonEmptyStringField","args":[{"a":1},"thing.id"],"error":{"name":"Error","message":"Malformed thing.id: must be a non-empty string"}},
+{"name":"[\" a \",\"thing.id\"]","symbol":"nonEmptyStringField","args":[" a ","thing.id"],"result":" a "},
+{"name":"[\"  \",\"thing.id\"]","symbol":"nonEmptyStringField","args":["  ","thing.id"],"error":{"name":"Error","message":"Malformed thing.id: must be a non-empty string"}}
+]

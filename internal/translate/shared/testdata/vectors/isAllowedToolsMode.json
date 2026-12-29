@@ -1,0 +1,7 @@
+[
+  {"name":"auto","symbol":"isAllowedToolsMode","args":["auto"],"result":true},
+  {"name":"required","symbol":"isAllowedToolsMode","args":["required"],"result":true},
+  {"name":"none","symbol":"isAllowedToolsMode","args":["none"],"result":false},
+  {"name":"","symbol":"isAllowedToolsMode","args":[""],"result":false},
+  {"name":"AUTO","symbol":"isAllowedToolsMode","args":["AUTO"],"result":false}
+]

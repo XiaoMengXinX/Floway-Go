@@ -1,0 +1,6 @@
+[
+{"name":"[\"sess-1\"]","symbol":"deriveSessionInteractionId","args":["sess-1"],"result":"abe633f3-a47a-4758-974e-abe9160daf36"},
+{"name":"[\"sess-alone\"]","symbol":"deriveSessionInteractionId","args":["sess-alone"],"result":"19be0c9e-9a65-43eb-be80-efb2770d4510"},
+{"name":"[\"\"]","symbol":"deriveSessionInteractionId","args":[""],"result":"e3b0c442-98fc-4c14-9afb-f4c8996fb924"},
+{"name":"[{\"$utf16\":[20013,55296]}]","symbol":"deriveSessionInteractionId","args":[{"$utf16":[20013,55296]}],"result":"efd7f7e8-f9b8-441e-9471-b4545c50a473"}
+]

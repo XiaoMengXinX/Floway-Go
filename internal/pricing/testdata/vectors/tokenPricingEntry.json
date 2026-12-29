@@ -1,0 +1,16 @@
+[
+{"name":"simple","symbol":"tokenPricingEntry","args":[{"input_tokens":"2.5","output_tokens":"15"}],"result":{"rates":{"input_tokens":"0.0000025","output_tokens":"0.000015"}}},
+{"name":"order and exponent","symbol":"tokenPricingEntry","args":[{"output_tokens":"1e1","input_tokens":"0.30"}],"result":{"rates":{"output_tokens":"0.00001","input_tokens":"0.0000003"}}},
+{"name":"unknown","symbol":"tokenPricingEntry","args":[{"bogus":"5"}],"error":{"name":"Error","message":"price vector must contain at least one rate"}},
+{"name":"negative","symbol":"tokenPricingEntry","args":[{"input_tokens":"-1"}],"error":{"name":"RangeError","message":"price vector.input_tokens must be non-negative: \"-0.000001\""}},
+{"name":"zero","symbol":"tokenPricingEntry","args":[{"input_tokens":"0"}],"result":{"rates":{"input_tokens":"0"}}},
+{"name":"empty","symbol":"tokenPricingEntry","args":[{}],"error":{"name":"Error","message":"price vector must contain at least one rate"}},
+{"name":"bad","symbol":"tokenPricingEntry","args":[{"input_tokens":"x"}],"error":{"name":"TypeError","message":"decimal dividend must be a decimal string: \"x\""}},
+{"name":"long","symbol":"tokenPricingEntry","args":[{"input_tokens":{"$concat":["0.",{"$repeat":["0",93]},"15"]}}],"result":{"rates":{"input_tokens":"0.0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002"}}},
+{"name":"longDown","symbol":"tokenPricingEntry","args":[{"input_tokens":{"$concat":["0.",{"$repeat":["0",93]},"14"]}}],"result":{"rates":{"input_tokens":"0.0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001"}}},
+{"name":"selector empty","symbol":"tokenPricingEntry","args":[{"input_tokens":"2.5","output_tokens":"15"},{}],"result":{"rates":{"input_tokens":"0.0000025","output_tokens":"0.000015"}}},
+{"name":"selector tier","symbol":"tokenPricingEntry","args":[{"input_tokens":"2.5","output_tokens":"15"},{"serviceTier":"priority"}],"result":{"selector":{"serviceTier":"priority"},"rates":{"input_tokens":"0.0000025","output_tokens":"0.000015"}}},
+{"name":"selector default tier is accepted here","symbol":"tokenPricingEntry","args":[{"input_tokens":"2.5","output_tokens":"15"},{"serviceTier":"default"}],"result":{"selector":{"serviceTier":"default"},"rates":{"input_tokens":"0.0000025","output_tokens":"0.000015"}}},
+{"name":"selector threshold","symbol":"tokenPricingEntry","args":[{"input_tokens":"2.5","output_tokens":"15"},{"inputTokens":{"value":5,"operator":"gte"}}],"result":{"selector":{"inputTokens":{"operator":"gte","value":5}},"rates":{"input_tokens":"0.0000025","output_tokens":"0.000015"}}},
+{"name":"selector bad","symbol":"tokenPricingEntry","args":[{"input_tokens":"2.5","output_tokens":"15"},{"serviceTier":""}],"error":{"name":"RangeError","message":"pricing selector serviceTier must be a non-empty string"}}
+]

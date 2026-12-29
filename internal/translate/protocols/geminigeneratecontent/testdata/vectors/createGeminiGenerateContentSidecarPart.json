@@ -1,0 +1,3 @@
+[
+  {"name":"data","symbol":"createGeminiGenerateContentSidecarPart","args":["abc"],"result":{"$json":"{\"thoughtSignature\":\"abc\"}"}}
+]

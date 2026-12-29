@@ -1,0 +1,9 @@
+ts_file	ts_symbol	kind	visibility	line	go_symbol	note
+upstreams/custom/shared/src/defaults.ts	CUSTOM_DEFAULT_OPTIONS	const	export	3	upstreams/custom/shared.DefaultOptions	
+upstreams/custom/shared/src/ingress-header-rules.ts	HTTP_FIELD_NAME_PATTERN	const	local	4	upstreams/custom/shared.fieldName	
+upstreams/custom/shared/src/ingress-header-rules.ts	ANTHROPIC_MESSAGES_OWNED_HEADER_NAMES	const	local	7	upstreams/custom/shared.anthropicBeta	
+upstreams/custom/shared/src/ingress-header-rules.ts	TRANSPORT_OWNED_HEADER_NAMES	const	local	22	upstreams/custom/shared.transportNames	
+upstreams/custom/shared/src/ingress-header-rules.ts	TRANSPORT_OWNED_HEADER_PREFIXES	const	local	56	upstreams/custom/shared.transportPrefixes	
+upstreams/custom/shared/src/ingress-header-rules.ts	customIngressHeaderNameIssue	function	export	62	upstreams/custom/shared.IngressHeaderNameIssue	
+upstreams/custom/shared/src/ingress-header-rules.ts	isCustomIngressHeaderValue	function	export	76	upstreams/custom/shared.IsIngressHeaderValue	
+upstreams/custom/shared/src/retention.ts	CUSTOM_OPENAI_RESPONSES_RETENTION_MAX_SECONDS	const	export	1	upstreams/custom/shared.OpenAIResponsesRetentionMaxSeconds	

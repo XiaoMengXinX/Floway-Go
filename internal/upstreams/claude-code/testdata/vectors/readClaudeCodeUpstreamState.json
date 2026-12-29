@@ -1,0 +1,4 @@
+[
+{"name":"returns the same object","symbol":"readClaudeCodeUpstreamState","args":[],"result":true},
+{"name":"null","symbol":"readClaudeCodeUpstreamState","args":[null],"error":{"name":"TypeError","message":"ClaudeCodeUpstreamState must be a plain object"}}
+]

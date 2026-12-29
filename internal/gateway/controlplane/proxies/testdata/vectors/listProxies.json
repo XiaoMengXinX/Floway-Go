@@ -1,0 +1,4 @@
+[
+{"name":"all","symbol":"listProxies","steps":[{"method":"GET","path":"/api/proxies","as":"admin","response":{"status":200,"headers":[["access-control-allow-origin","*"],["content-type","application/json"]],"body":"[{\"id\":\"px_a\",\"name\":\"Proxy A\",\"url\":\"http://198.51.100.20:3128\",\"created_at\":\"2026-01-01T00:00:00.000Z\",\"updated_at\":\"2026-01-01T00:00:00.000Z\",\"dial_timeout_seconds\":null},{\"id\":\"px_b\",\"name\":\"Proxy B\",\"url\":\"socks5://user:pass@198.51.100.10:1080\",\"created_at\":\"2026-01-02T00:00:00.000Z\",\"updated_at\":\"2026-01-02T00:00:00.000Z\",\"dial_timeout_seconds\":5}]"}}]},
+{"name":"none","symbol":"listProxies","sql":["DELETE FROM proxies"],"steps":[{"method":"GET","path":"/api/proxies","as":"admin","response":{"status":200,"headers":[["access-control-allow-origin","*"],["content-type","application/json"]],"body":"[]"}}]}
+]

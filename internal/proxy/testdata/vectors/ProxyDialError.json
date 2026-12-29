@@ -1,0 +1,7 @@
+[
+{"name":"config","symbol":"ProxyDialError","args":["boom","config"],"result":{"name":"ProxyDialError","message":"boom","stage":"config","cause":{"name":"Error","message":"why"},"transportFailure":false,"failoverEligible":false}},
+{"name":"tcp-connect","symbol":"ProxyDialError","args":["boom","tcp-connect"],"result":{"name":"ProxyDialError","message":"boom","stage":"tcp-connect","cause":{"name":"Error","message":"why"},"transportFailure":true,"failoverEligible":true}},
+{"name":"outer-tls","symbol":"ProxyDialError","args":["boom","outer-tls"],"result":{"name":"ProxyDialError","message":"boom","stage":"outer-tls","cause":{"name":"Error","message":"why"},"transportFailure":true,"failoverEligible":true}},
+{"name":"proxy-handshake","symbol":"ProxyDialError","args":["boom","proxy-handshake"],"result":{"name":"ProxyDialError","message":"boom","stage":"proxy-handshake","cause":{"name":"Error","message":"why"},"transportFailure":true,"failoverEligible":true}},
+{"name":"inner-tls","symbol":"ProxyDialError","args":["boom","inner-tls"],"result":{"name":"ProxyDialError","message":"boom","stage":"inner-tls","cause":{"name":"Error","message":"why"},"transportFailure":true,"failoverEligible":true}}
+]

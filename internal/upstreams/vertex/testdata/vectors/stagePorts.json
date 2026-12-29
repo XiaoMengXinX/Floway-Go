@@ -1,0 +1,3 @@
+[
+{"name":"vertexAuthenticateRequestStage","symbol":"vertexAuthenticateRequestStage","args":[],"result":{"kind":"step","name":"vertex:authenticate-request","request":{"needs":[["upstream","required"],["outbound.http.headers","required"]],"provides":[["outbound.http.headers","required"]],"consumes":[]},"response":{"needs":[["response","required"]],"provides":[],"consumes":[]},"shortCircuit":[["response","required"]]}}
+]

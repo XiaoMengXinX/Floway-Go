@@ -1,0 +1,10 @@
+[
+  {"name":"error","symbol":"isGeminiGenerateContentErrorEvent","args":[{"$json":"{\"error\":{\"code\":503,\"message\":\"overloaded\",\"status\":\"UNAVAILABLE\"}}"}],"result":true},
+  {"name":"empty object","symbol":"isGeminiGenerateContentErrorEvent","args":[{"$json":"{\"error\":{}}"}],"result":true},
+  {"name":"null","symbol":"isGeminiGenerateContentErrorEvent","args":[{"$json":"{\"error\":null}"}],"result":false},
+  {"name":"string","symbol":"isGeminiGenerateContentErrorEvent","args":[{"$json":"{\"error\":\"x\"}"}],"result":false},
+  {"name":"array","symbol":"isGeminiGenerateContentErrorEvent","args":[{"$json":"{\"error\":[]}"}],"result":false},
+  {"name":"raw number","symbol":"isGeminiGenerateContentErrorEvent","args":[{"$json":"{\"error\":1.0}"}],"result":false},
+  {"name":"missing","symbol":"isGeminiGenerateContentErrorEvent","args":[{}],"result":false},
+  {"name":"undefined","symbol":"isGeminiGenerateContentErrorEvent","args":[{"error":{"$undefined":true}}],"result":false}
+]

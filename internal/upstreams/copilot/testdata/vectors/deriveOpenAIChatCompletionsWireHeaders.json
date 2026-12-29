@@ -1,0 +1,9 @@
+[
+{"name":"[[]]","symbol":"deriveOpenAIChatCompletionsWireHeaders","args":[[]],"result":[["x-initiator","user"]]},
+{"name":"[[{\"role\":\"user\",\"content\":\"a\"}]]","symbol":"deriveOpenAIChatCompletionsWireHeaders","args":[[{"role":"user","content":"a"}]],"result":[["x-initiator","user"]]},
+{"name":"[[{\"role\":\"assistant\",\"content\":\"a\"}]]","symbol":"deriveOpenAIChatCompletionsWireHeaders","args":[[{"role":"assistant","content":"a"}]],"result":[["x-initiator","agent"]]},
+{"name":"[[{\"role\":\"tool\",\"content\":\"x\"}]]","symbol":"deriveOpenAIChatCompletionsWireHeaders","args":[[{"role":"tool","content":"x"}]],"result":[["x-initiator","agent"]]},
+{"name":"[[{\"role\":\"system\",\"content\":\"x\"}]]","symbol":"deriveOpenAIChatCompletionsWireHeaders","args":[[{"role":"system","content":"x"}]],"result":[["x-initiator","user"]]},
+{"name":"[[{\"role\":\"user\",\"content\":[{\"type\":\"image_url\",\"image_url\":{\"url\":\"https://x\"}}]},{\"role\":\"assistant\",\"con...","symbol":"deriveOpenAIChatCompletionsWireHeaders","args":[[{"role":"user","content":[{"type":"image_url","image_url":{"url":"https://x"}}]},{"role":"assistant","content":"b"}]],"result":[["x-initiator","agent"],["copilot-vision-request","true"]]},
+{"name":"[[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}]]","symbol":"deriveOpenAIChatCompletionsWireHeaders","args":[[{"role":"user","content":[{"type":"text","text":"a"}]}]],"result":[["x-initiator","user"]]}
+]

@@ -1,0 +1,3 @@
+[
+{"name":"[[[\"Connection\",\"0\"],[\"Content-Encoding\",\"1\"],[\"content-length\",\"2\"],[\"Content-Type\",\"3\"],[\"keep-...","symbol":"handshakeHeadersForFirstTurn","args":[[["Connection","0"],["Content-Encoding","1"],["content-length","2"],["Content-Type","3"],["keep-alive","4"],["Sec-WebSocket-Accept","5"],["sec-websocket-extensions","6"],["sec-websocket-protocol","7"],["transfer-encoding","8"],["UPGRADE","9"],["sec-websocket-version","10"],["X-A","11"],["x-a","12"],["set-cookie","13"],["date","14"]]],"result":[["sec-websocket-version","10"],["X-A","11"],["x-a","12"],["set-cookie","13"],["date","14"]]}
+]

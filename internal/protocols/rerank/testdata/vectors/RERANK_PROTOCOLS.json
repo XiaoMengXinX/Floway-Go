@@ -1,0 +1,3 @@
+[
+  {"name":"value","symbol":"RERANK_PROTOCOLS","args":[],"result":["cohere-v1","cohere-v2","jina-v1","voyage-v1","dashscope-compatible","dashscope-native"]}
+]

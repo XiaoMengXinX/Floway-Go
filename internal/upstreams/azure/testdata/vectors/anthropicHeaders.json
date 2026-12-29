@@ -1,0 +1,3 @@
+[
+{"name":"[{\"endpoint\":\"https://r.openai.azure.com\",\"apiKey\":\"test-key\"}]","symbol":"anthropicHeaders","args":[{"endpoint":"https://r.openai.azure.com","apiKey":"test-key"}],"result":[["x-api-key",{"$secret":"test-key"}],["anthropic-version","2023-06-01"],["content-type","application/json"]]}
+]

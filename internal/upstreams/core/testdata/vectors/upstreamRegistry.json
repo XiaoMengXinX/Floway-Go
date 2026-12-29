@@ -1,0 +1,4 @@
+[
+{"name":"[\"get\",\"zz\"]","symbol":"upstreamRegistry","args":["get","zz"],"error":{"name":"Error","message":"Upstream \"zz\" is not registered in upstreamRegistry"}},
+{"name":"duplicate register","symbol":"upstreamRegistry","args":["register","k"],"error":{"name":"Error","message":"Upstream \"k\" is already registered in upstreamRegistry"}}
+]

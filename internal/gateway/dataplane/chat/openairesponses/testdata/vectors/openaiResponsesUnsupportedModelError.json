@@ -1,0 +1,4 @@
+[
+{"name":"[\"m 1\"]","symbol":"openaiResponsesUnsupportedModelError","args":["m 1"],"result":{"ok":false,"error":{"kind":"protocol","head":{"status":400,"headers":[]},"error":{"error":{"message":"Model m 1 does not support the /responses endpoint.","type":"invalid_request_error"}}}}},
+{"name":"[\"\"]","symbol":"openaiResponsesUnsupportedModelError","args":[""],"result":{"ok":false,"error":{"kind":"protocol","head":{"status":400,"headers":[]},"error":{"error":{"message":"Model  does not support the /responses endpoint.","type":"invalid_request_error"}}}}}
+]

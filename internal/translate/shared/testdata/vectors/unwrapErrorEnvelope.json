@@ -1,0 +1,10 @@
+[
+  {"name":"nested","symbol":"unwrapErrorEnvelope","args":[{"$json":"{\"error\":{\"message\":\"x\"},\"type\":\"error\",\"request_id\":\"r\"}"},{"$json":"[\"type\"]"}],"result":{"$json":"{\"source\":{\"message\":\"x\"},\"envelopeDetails\":[{\"request_id\":\"r\"}]}"}},
+  {"name":"nested default","symbol":"unwrapErrorEnvelope","args":[{"$json":"{\"error\":{\"message\":\"x\"},\"type\":\"error\"}"}],"result":{"$json":"{\"source\":{\"message\":\"x\"},\"envelopeDetails\":[{\"type\":\"error\"}]}"}},
+  {"name":"nested container","symbol":"unwrapErrorEnvelope","args":[{"$json":"{\"error\":{},\"provider_specific_fields\":{\"a\":1},\"b\":2}"}],"result":{"$json":"{\"source\":{},\"envelopeDetails\":[{\"a\":1},{\"b\":2}]}"}},
+  {"name":"nested only","symbol":"unwrapErrorEnvelope","args":[{"$json":"{\"error\":{\"a\":1}}"}],"result":{"$json":"{\"source\":{\"a\":1},\"envelopeDetails\":[]}"}},
+  {"name":"string error","symbol":"unwrapErrorEnvelope","args":[{"$json":"{\"error\":\"x\",\"message\":\"y\"}"}],"result":{"$json":"{\"source\":{\"error\":\"x\",\"message\":\"y\"},\"envelopeDetails\":[]}"}},
+  {"name":"flat transport","symbol":"unwrapErrorEnvelope","args":[{"$json":"{\"type\":\"error\",\"message\":\"y\"}"},{"$json":"[\"type\"]"}],"result":{"$json":"{\"source\":{\"message\":\"y\"},\"envelopeDetails\":[]}"}},
+  {"name":"flat","symbol":"unwrapErrorEnvelope","args":[{"$json":"{\"message\":\"y\"}"}],"result":{"$json":"{\"source\":{\"message\":\"y\"},\"envelopeDetails\":[]}"}},
+  {"name":"array error","symbol":"unwrapErrorEnvelope","args":[{"$json":"{\"error\":[]}"},{"$json":"[\"error\"]"}],"result":{"$json":"{\"source\":{},\"envelopeDetails\":[]}"}}
+]

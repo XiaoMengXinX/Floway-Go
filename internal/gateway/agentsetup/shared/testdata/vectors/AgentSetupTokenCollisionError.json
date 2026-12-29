@@ -1,0 +1,3 @@
+[
+{"name":"construct","symbol":"AgentSetupTokenCollisionError","args":[],"result":{"name":"AgentSetupTokenCollisionError","message":"Agent Setup token collided with an existing lease"}}
+]

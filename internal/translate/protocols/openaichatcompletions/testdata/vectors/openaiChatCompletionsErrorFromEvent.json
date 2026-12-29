@@ -1,0 +1,21 @@
+[
+  {"name":"openai envelope","symbol":"openaiChatCompletionsErrorFromEvent","args":[{"error":{"message":"m","type":"t","code":"c","param":null}}],"result":{"message":"m","type":"t","code":"c","param":null}},
+  {"name":"envelope with outer fields","symbol":"openaiChatCompletionsErrorFromEvent","args":[{"error":{"message":"m"},"request_id":"r"}],"result":{"message":"m","provider_specific_fields":{"request_id":"r"}}},
+  {"name":"flat","symbol":"openaiChatCompletionsErrorFromEvent","args":[{"message":"m","type":"x","code":5}],"result":{"message":"m","type":"x","code":5}},
+  {"name":"responses flat error","symbol":"openaiChatCompletionsErrorFromEvent","args":[{"type":"error","sequence_number":1,"message":"m","code":null}],"result":{"type":"error","sequence_number":1,"message":"m","code":null}},
+  {"name":"nested error with transport type","symbol":"openaiChatCompletionsErrorFromEvent","args":[{"type":"error","error":{"message":"m","type":"t"},"request_id":"r"}],"result":{"message":"m","type":"t","provider_specific_fields":{"type":"error","request_id":"r"}}},
+  {"name":"other type keeps sequence_number","symbol":"openaiChatCompletionsErrorFromEvent","args":[{"type":"other","sequence_number":1,"message":"m"}],"result":{"type":"other","sequence_number":1,"message":"m"}},
+  {"name":"msg alias","symbol":"openaiChatCompletionsErrorFromEvent","args":[{"error":{"msg":"m"}}],"result":{"message":"m"}},
+  {"name":"msg beside message","symbol":"openaiChatCompletionsErrorFromEvent","args":[{"error":{"message":"m","msg":"n"}}],"result":{"message":"m","msg":"n"}},
+  {"name":"no message","symbol":"openaiChatCompletionsErrorFromEvent","args":[{"error":{"code":"c"}}],"result":{"message":"","code":"c"}},
+  {"name":"error string","symbol":"openaiChatCompletionsErrorFromEvent","args":[{"error":"nope"}],"result":{"message":"","provider_specific_fields":{"error":"nope"}}},
+  {"name":"error string with message","symbol":"openaiChatCompletionsErrorFromEvent","args":[{"error":"nope","message":"m"}],"result":{"error":"nope","message":"m"}},
+  {"name":"array","symbol":"openaiChatCompletionsErrorFromEvent","args":[[]],"result":{"message":""}},
+  {"name":"null","symbol":"openaiChatCompletionsErrorFromEvent","args":[null],"result":{"message":""}},
+  {"name":"string","symbol":"openaiChatCompletionsErrorFromEvent","args":["text"],"result":{"message":"text"}},
+  {"name":"undefined","symbol":"openaiChatCompletionsErrorFromEvent","args":[{"$undefined":true}],"result":{"message":""}},
+  {"name":"empty","symbol":"openaiChatCompletionsErrorFromEvent","args":[{}],"result":{"message":""}},
+  {"name":"numeric message","symbol":"openaiChatCompletionsErrorFromEvent","args":[{"error":{"message":5}}],"result":{"message":"","provider_specific_fields":{"message":5}}},
+  {"name":"empty string","symbol":"openaiChatCompletionsErrorFromEvent","args":[""],"result":{"message":""}},
+  {"name":"number","symbol":"openaiChatCompletionsErrorFromEvent","args":[5],"result":{"message":""}}
+]

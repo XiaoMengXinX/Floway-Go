@@ -1,0 +1,94 @@
+package sqldb
+
+import (
+	"context"
+	"database/sql/driver"
+	"io"
+	"unicode/utf8"
+
+	"modernc.org/libc"
+	sqlite3 "modernc.org/sqlite/lib"
+
+	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
+	"github.com/XiaoMengXinX/Floway-Go/internal/proxy/shared"
+)
+
+const maxSafeInteger = 1<<53 - 1
+
+type rows struct {
+	*stmt
+	ctx         context.Context
+	stop        func()
+	first, more bool
+}
+
+func (s *stmt) QueryContext(ctx context.Context, args []driver.NamedValue) (driver.Rows, error) {
+	if err := s.bind(args); err != nil {
+		return nil, err
+	}
+	r := &rows{stmt: s, ctx: ctx, stop: s.interruptOnCancel(ctx)}
+	more, err := s.step(ctx)
+	if err != nil {
+		r.Close()
+		return nil, err
+	}
+	r.first, r.more = true, more
+	return r, nil
+}
+
+func (r *rows) Columns() []string {
+	names := make([]string, sqlite3.Xsqlite3_column_count(r.tls, r.handle))
+	for i := range names {
+		names[i] = libc.GoString(sqlite3.Xsqlite3_column_name(r.tls, r.handle, int32(i)))
+	}
+	return names
+}
+
+func (r *rows) Close() error {
+	r.stop()
+	return r.reset()
+}
+
+func (r *rows) Next(cells []driver.Value) error {
+	if !r.first && r.more {
+		more, err := r.step(r.ctx)
+		if err != nil {
+			return err
+		}
+		r.more = more
+	}
+	r.first = false
+	if !r.more {
+		return io.EOF
+	}
+	for i := range cells {
+		col := int32(i)
+		switch sqlite3.Xsqlite3_column_type(r.tls, r.handle, col) {
+		case sqlite3.SQLITE_INTEGER:
+			v := sqlite3.Xsqlite3_column_int64(r.tls, r.handle, col)
+			if v > maxSafeInteger || v < -maxSafeInteger {
+				return jsonx.RangeErrorf("Value is too large to be represented as a JavaScript number: %d", v)
+			}
+			cells[i] = v
+		case sqlite3.SQLITE_FLOAT:
+			cells[i] = sqlite3.Xsqlite3_column_double(r.tls, r.handle, col)
+		case sqlite3.SQLITE_NULL:
+			cells[i] = nil
+		case sqlite3.SQLITE_BLOB:
+			p := sqlite3.Xsqlite3_column_blob(r.tls, r.handle, col)
+			n := int(sqlite3.Xsqlite3_column_bytes(r.tls, r.handle, col))
+			data := make([]byte, n)
+			copy(data, libc.GoBytes(p, n))
+			cells[i] = data
+		case sqlite3.SQLITE_TEXT:
+			p := sqlite3.Xsqlite3_column_text(r.tls, r.handle, col)
+			data := libc.GoBytes(p, int(sqlite3.Xsqlite3_column_bytes(r.tls, r.handle, col)))
+			if utf8.Valid(data) {
+				cells[i] = string(data)
+			} else {
+				cells[i] = shared.DecodeUTF8Lossy(data)
+			}
+		}
+	}
+	return nil
+}

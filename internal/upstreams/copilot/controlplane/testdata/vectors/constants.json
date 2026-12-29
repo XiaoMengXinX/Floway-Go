@@ -1,0 +1,3 @@
+[
+{"name":"copilotControlPlaneRegistration","symbol":"copilotControlPlaneRegistration","args":[],"result":{"kind":"copilot","keys":["kind","runtime","createBodyFields","normalizeConfig","normalizeImportConfig","mergeConfigPatch","validateCreateState","serializeRedacted","serializeFull","serializeBlueprint","createRoutes"],"createBodyFields":["config","state"]}}
+]

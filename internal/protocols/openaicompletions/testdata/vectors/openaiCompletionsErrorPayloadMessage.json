@@ -1,0 +1,15 @@
+[
+  {"name":"null","symbol":"openaiCompletionsErrorPayloadMessage","args":[null],"result":null},
+  {"name":"array","symbol":"openaiCompletionsErrorPayloadMessage","args":[[]],"result":null},
+  {"name":"empty","symbol":"openaiCompletionsErrorPayloadMessage","args":[{}],"result":null},
+  {"name":"string error","symbol":"openaiCompletionsErrorPayloadMessage","args":[{"error":"x"}],"result":"x"},
+  {"name":"empty string error","symbol":"openaiCompletionsErrorPayloadMessage","args":[{"error":""}],"result":null},
+  {"name":"null error","symbol":"openaiCompletionsErrorPayloadMessage","args":[{"error":null}],"result":null},
+  {"name":"error object","symbol":"openaiCompletionsErrorPayloadMessage","args":[{"error":{"message":"m","type":"t"}}],"result":"t: m"},
+  {"name":"error object empty type","symbol":"openaiCompletionsErrorPayloadMessage","args":[{"error":{"message":"m","type":""}}],"result":"m"},
+  {"name":"error without message","symbol":"openaiCompletionsErrorPayloadMessage","args":[{"error":{"type":"t","code":{"$rawNumber":"1.0"}}}],"result":"t: {\"type\":\"t\",\"code\":1.0}"},
+  {"name":"error array","symbol":"openaiCompletionsErrorPayloadMessage","args":[{"error":[]}],"result":null},
+  {"name":"numeric error","symbol":"openaiCompletionsErrorPayloadMessage","args":[{"error":5}],"result":null},
+  {"name":"empty message","symbol":"openaiCompletionsErrorPayloadMessage","args":[{"error":{"message":""}}],"result":""},
+  {"name":"with choices","symbol":"openaiCompletionsErrorPayloadMessage","args":[{"choices":[],"error":"x"}],"result":"x"}
+]

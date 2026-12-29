@@ -1,0 +1,6 @@
+[
+{"name":"alice","symbol":"getClientSettings","steps":[{"path":"/api/client-settings","as":"alice","response":{"status":200,"headers":[["access-control-allow-origin","*"],["content-type","application/json"]],"body":"{\"global\":{\"randomizeUpstreams\":true},\"user\":{\"streamItemSerialization\":\"always\"}}"}}]},
+{"name":"bob","symbol":"getClientSettings","steps":[{"path":"/api/client-settings","as":"bob","response":{"status":200,"headers":[["access-control-allow-origin","*"],["content-type","application/json"]],"body":"{\"global\":{\"randomizeUpstreams\":true},\"user\":{}}"}}]},
+{"name":"key:alice","symbol":"getClientSettings","steps":[{"path":"/api/client-settings","as":"key:alice","response":{"status":200,"headers":[["access-control-allow-origin","*"],["content-type","application/json"]],"body":"{\"global\":{\"randomizeUpstreams\":true},\"user\":{\"streamItemSerialization\":\"always\"}}"}}]},
+{"name":"admin-key","symbol":"getClientSettings","steps":[{"path":"/api/client-settings","as":"admin-key","response":{"status":200,"headers":[["access-control-allow-origin","*"],["content-type","application/json"]],"body":"{\"global\":{\"randomizeUpstreams\":true},\"user\":{}}"}}]}
+]

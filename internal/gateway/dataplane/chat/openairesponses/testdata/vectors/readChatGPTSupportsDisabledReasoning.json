@@ -1,0 +1,8 @@
+[
+{"name":"[\"custom\",{\"supportsDisabledReasoning\":true}]","symbol":"readChatGPTSupportsDisabledReasoning","args":["custom",{"supportsDisabledReasoning":true}],"result":{"$undefined":true}},
+{"name":"[\"chatgpt\",null]","symbol":"readChatGPTSupportsDisabledReasoning","args":["chatgpt",null],"result":{"$undefined":true}},
+{"name":"[\"chatgpt\",5]","symbol":"readChatGPTSupportsDisabledReasoning","args":["chatgpt",5],"result":{"$undefined":true}},
+{"name":"[\"chatgpt\",{}]","symbol":"readChatGPTSupportsDisabledReasoning","args":["chatgpt",{}],"result":{"$undefined":true}},
+{"name":"[\"chatgpt\",{\"supportsDisabledReasoning\":false}]","symbol":"readChatGPTSupportsDisabledReasoning","args":["chatgpt",{"supportsDisabledReasoning":false}],"result":false},
+{"name":"[\"chatgpt\",{\"supportsDisabledReasoning\":null}]","symbol":"readChatGPTSupportsDisabledReasoning","args":["chatgpt",{"supportsDisabledReasoning":null}],"error":{"name":"TypeError","message":"Invalid supportsDisabledReasoning flag"}}
+]

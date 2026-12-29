@@ -1,0 +1,12 @@
+[
+{"name":"getEnvOptional before init","symbol":"getEnvOptional","args":[],"error":{"name":"Error","message":"Env not initialized — call initEnv() first"}},
+{"name":"getExternalResourceFetcher before init","symbol":"getExternalResourceFetcher","args":[],"error":{"name":"Error","message":"External resource fetcher not initialized — call initExternalResourceFetcher() first"}},
+{"name":"getFetch before init","symbol":"getFetch","args":[],"error":{"name":"Error","message":"Fetch not initialized — call initFetch() first"}},
+{"name":"getWebSocketFetch before init","symbol":"getWebSocketFetch","args":[],"error":{"name":"Error","message":"Fetch not initialized — call initFetch() first"}},
+{"name":"getHttpContentDecoders before init","symbol":"getHttpContentDecoders","args":[],"error":{"name":"Error","message":"Fetch not initialized — call initFetch() first"}},
+{"name":"getFileStore before init","symbol":"getFileStore","args":[],"error":{"name":"Error","message":"FileStore not initialized - call initFileStore() first"}},
+{"name":"getImageCacheStore before init","symbol":"getImageCacheStore","args":[],"error":{"name":"Error","message":"ImageCacheStore not initialized - call initImageCacheStore() first"}},
+{"name":"getRuntimeKind before init","symbol":"getRuntimeKind","args":[],"error":{"name":"Error","message":"Runtime kind not initialized — call initRuntimeKind() first"}},
+{"name":"getSocketDial before init","symbol":"getSocketDial","args":[],"error":{"name":"Error","message":"SocketDial not initialized"}},
+{"name":"timingSafeEqual before init","symbol":"timingSafeEqual","args":[],"error":{"name":"Error","message":"TimingSafeEqual not initialized — call initTimingSafeEqual() first"}}
+]

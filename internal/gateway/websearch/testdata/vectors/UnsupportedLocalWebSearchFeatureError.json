@@ -1,0 +1,3 @@
+[
+  {"name":"construct","symbol":"UnsupportedLocalWebSearchFeatureError","args":["commands.click"],"error":{"name":"UnsupportedLocalWebSearchFeatureError","message":"The configured web search backend does not implement OpenAI search feature `commands.click`."}}
+]

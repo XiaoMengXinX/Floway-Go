@@ -1,0 +1,13 @@
+[
+{"name":"[[],{}]","symbol":"normalizeCopilotAnthropicBeta","args":[[],{}],"result":[]},
+{"name":"[[\"advanced-tool-use-2025-11-20\",\"x\",\"interleaved-thinking-2025-05-14\",\"advanced-tool-use-2025-11-20\"],{}]","symbol":"normalizeCopilotAnthropicBeta","args":[["advanced-tool-use-2025-11-20","x","interleaved-thinking-2025-05-14","advanced-tool-use-2025-11-20"],{}],"result":["advanced-tool-use-2025-11-20","interleaved-thinking-2025-05-14"]},
+{"name":"[[],{\"thinking\":{\"type\":\"enabled\",\"budget_tokens\":5}}]","symbol":"normalizeCopilotAnthropicBeta","args":[[],{"thinking":{"type":"enabled","budget_tokens":5}}],"result":["interleaved-thinking-2025-05-14"]},
+{"name":"[[\"x\"],{\"thinking\":{\"type\":\"enabled\",\"budget_tokens\":5}}]","symbol":"normalizeCopilotAnthropicBeta","args":[["x"],{"thinking":{"type":"enabled","budget_tokens":5}}],"result":[]},
+{"name":"[[\"\"],{\"thinking\":{\"type\":\"enabled\",\"budget_tokens\":5}}]","symbol":"normalizeCopilotAnthropicBeta","args":[[""],{"thinking":{"type":"enabled","budget_tokens":5}}],"result":[]},
+{"name":"[[],{\"thinking\":{\"type\":\"enabled\",\"budget_tokens\":0}}]","symbol":"normalizeCopilotAnthropicBeta","args":[[],{"thinking":{"type":"enabled","budget_tokens":0}}],"result":[]},
+{"name":"[[],{\"thinking\":{\"type\":\"adaptive\"}}]","symbol":"normalizeCopilotAnthropicBeta","args":[[],{"thinking":{"type":"adaptive"}}],"result":[]},
+{"name":"[[],{\"thinking\":{\"type\":\"enabled\",\"budget_tokens\":5},\"context_management\":{}}]","symbol":"normalizeCopilotAnthropicBeta","args":[[],{"thinking":{"type":"enabled","budget_tokens":5},"context_management":{}}],"result":["interleaved-thinking-2025-05-14","context-management-2025-06-27"]},
+{"name":"[[\"context-management-2025-06-27\"],{\"context_management\":{}}]","symbol":"normalizeCopilotAnthropicBeta","args":[["context-management-2025-06-27"],{"context_management":{}}],"result":["context-management-2025-06-27"]},
+{"name":"[[\"x\"],{\"context_management\":null}]","symbol":"normalizeCopilotAnthropicBeta","args":[["x"],{"context_management":null}],"result":["context-management-2025-06-27"]},
+{"name":"[[\"interleaved-thinking-2025-05-14 \"],{}]","symbol":"normalizeCopilotAnthropicBeta","args":[["interleaved-thinking-2025-05-14 "],{}],"result":[]}
+]

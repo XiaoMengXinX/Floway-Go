@@ -1,0 +1,10 @@
+[
+{"name":"shape","symbol":"isReplayableBody","args":["object with numeric contentLength and function open"],"result":true},
+{"name":"no open","symbol":"isReplayableBody","args":["object without open"],"result":false},
+{"name":"string length","symbol":"isReplayableBody","args":["string contentLength"],"result":false},
+{"name":"NaN length","symbol":"isReplayableBody","args":["NaN contentLength"],"result":true},
+{"name":"null","symbol":"isReplayableBody","args":["null"],"result":false},
+{"name":"undefined","symbol":"isReplayableBody","args":["undefined"],"result":false},
+{"name":"bytes","symbol":"isReplayableBody","args":["Uint8Array"],"result":false},
+{"name":"string","symbol":"isReplayableBody","args":["string"],"result":false}
+]

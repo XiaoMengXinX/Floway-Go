@@ -1,0 +1,5 @@
+[
+  {"name":"drops delivery fields","symbol":"buildOpenAIResponsesWebSocketBody","args":[{"stream":true,"stream_options":{},"background":false,"input":[],"store":false,"generate":false},"m"],"result":{"type":"response.create","input":[],"store":false,"generate":false,"model":"m"}},
+  {"name":"type is first but overridden by payload type","symbol":"buildOpenAIResponsesWebSocketBody","args":[{"input":[],"type":"x"},"m"],"result":{"type":"x","input":[],"model":"m"}},
+  {"name":"model keeps position when present","symbol":"buildOpenAIResponsesWebSocketBody","args":[{"model":"old","input":[]},"m"],"result":{"type":"response.create","model":"m","input":[]}}
+]

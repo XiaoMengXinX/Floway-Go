@@ -1,0 +1,6 @@
+[
+{"name":"both","symbol":"concat","args":[{"$bytes":"YWI="},{"$bytes":"Y2Q="}],"result":{"$bytes":"YWJjZA=="}},
+{"name":"empty left","symbol":"concat","args":[{"$bytes":""},{"$bytes":"Y2Q="}],"result":{"$bytes":"Y2Q="}},
+{"name":"empty right","symbol":"concat","args":[{"$bytes":"YWI="},{"$bytes":""}],"result":{"$bytes":"YWI="}},
+{"name":"both empty","symbol":"concat","args":[{"$bytes":""},{"$bytes":""}],"result":{"$bytes":""}}
+]

@@ -1,0 +1,9 @@
+[
+  {"name":"defaults","symbol":"openaiErrorBody","args":["bad"],"result":{"$json":"{\"error\":{\"message\":\"bad\",\"type\":\"invalid_request_error\"}}"}},
+  {"name":"type","symbol":"openaiErrorBody","args":["bad","server_error"],"result":{"$json":"{\"error\":{\"message\":\"bad\",\"type\":\"server_error\"}}"}},
+  {"name":"undefined type uses default","symbol":"openaiErrorBody","args":["bad",{"$undefined":true},{"$json":"{\"param\":\"model\"}"}],"result":{"$json":"{\"error\":{\"message\":\"bad\",\"type\":\"invalid_request_error\",\"param\":\"model\"}}"}},
+  {"name":"param and code","symbol":"openaiErrorBody","args":["bad","t",{"$json":"{\"code\":\"c\",\"param\":\"p\"}"}],"result":{"$json":"{\"error\":{\"message\":\"bad\",\"type\":\"t\",\"param\":\"p\",\"code\":\"c\"}}"}},
+  {"name":"null code kept","symbol":"openaiErrorBody","args":["bad","t",{"$json":"{\"code\":null}"}],"result":{"$json":"{\"error\":{\"message\":\"bad\",\"type\":\"t\",\"code\":null}}"}},
+  {"name":"undefined members omitted","symbol":"openaiErrorBody","args":["bad","t",{"code":{"$undefined":true},"param":{"$undefined":true}}],"result":{"$json":"{\"error\":{\"message\":\"bad\",\"type\":\"t\"}}"}},
+  {"name":"empty strings kept","symbol":"openaiErrorBody","args":["","",{"$json":"{\"param\":\"\",\"code\":\"\"}"}],"result":{"$json":"{\"error\":{\"message\":\"\",\"type\":\"\",\"param\":\"\",\"code\":\"\"}}"}}
+]

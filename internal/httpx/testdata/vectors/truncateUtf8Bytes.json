@@ -1,0 +1,12 @@
+[
+{"name":"fits","symbol":"truncateUtf8Bytes","args":["abc",3],"result":{"$bytes":"YWJj"}},
+{"name":"cut ascii","symbol":"truncateUtf8Bytes","args":["abcd",3],"result":{"$bytes":"YWJj"}},
+{"name":"cut inside 4-byte","symbol":"truncateUtf8Bytes","args":["a🚀",4],"result":{"$bytes":"YQ=="}},
+{"name":"cut inside 3-byte","symbol":"truncateUtf8Bytes","args":["中中",5],"result":{"$bytes":"5Lit"}},
+{"name":"cut on boundary","symbol":"truncateUtf8Bytes","args":["中中",3],"result":{"$bytes":"5Lit"}},
+{"name":"zero","symbol":"truncateUtf8Bytes","args":["中",0],"result":{"$bytes":""}},
+{"name":"first cp too long","symbol":"truncateUtf8Bytes","args":["🚀",3],"result":{"$bytes":""}},
+{"name":"100 emoji to 123","symbol":"truncateUtf8Bytes","args":["💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩💩",123],"result":{"$bytes":"8J+SqfCfkqnwn5Kp8J+SqfCfkqnwn5Kp8J+SqfCfkqnwn5Kp8J+SqfCfkqnwn5Kp8J+SqfCfkqnwn5Kp8J+SqfCfkqnwn5Kp8J+SqfCfkqnwn5Kp8J+SqfCfkqnwn5Kp8J+SqfCfkqnwn5Kp8J+SqfCfkqnwn5Kp"}},
+{"name":"lone surrogate replaced","symbol":"truncateUtf8Bytes","args":[{"$utf16":[55296,55296]},4],"result":{"$bytes":"77+9"}},
+{"name":"ascii then 2-byte","symbol":"truncateUtf8Bytes","args":["aé",2],"result":{"$bytes":"YQ=="}}
+]

@@ -1,0 +1,7 @@
+[
+  {"name":"string reason","symbol":"abortedProtocolStreamError","args":[{"$signal":{"aborted":true,"reason":"why"}}],"result":{"$json":"{\"kind\":\"aborted\",\"reason\":\"why\"}"}},
+  {"name":"error reason","symbol":"abortedProtocolStreamError","args":[{"$signal":{"aborted":true,"reason":{"$error":{"name":"Error","message":"gone"}}}}],"result":{"kind":"aborted","reason":{"$error":{"name":"Error","message":"gone"}}}},
+  {"name":"null reason","symbol":"abortedProtocolStreamError","args":[{"$signal":{"aborted":true,"reason":null}}],"result":{"$json":"{\"kind\":\"aborted\",\"reason\":null}"}},
+  {"name":"default reason","symbol":"abortedProtocolStreamError","args":[{"$signal":{"aborted":true,"reason":{"$error":{"name":"AbortError","message":"This operation was aborted"}}}}],"result":{"kind":"aborted","reason":{"$error":{"name":"AbortError","message":"This operation was aborted"}}}},
+  {"name":"not aborted has no reason","symbol":"abortedProtocolStreamError","args":[{"$signal":{"aborted":false}}],"result":{"$json":"{\"kind\":\"aborted\"}"}}
+]

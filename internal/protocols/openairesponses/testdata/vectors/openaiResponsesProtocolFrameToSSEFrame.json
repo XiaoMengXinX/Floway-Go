@@ -1,0 +1,5 @@
+[
+  {"name":"done","symbol":"openaiResponsesProtocolFrameToSSEFrame","args":[{"type":"done"}],"result":{"type":"sse","data":"[DONE]"}},
+  {"name":"event","symbol":"openaiResponsesProtocolFrameToSSEFrame","args":[{"type":"event","event":{"type":"response.completed","response":{"id":"resp_1","object":"response","model":"m","status":"completed","output":[],"error":null,"incomplete_details":null,"usage":{"input_tokens":1,"output_tokens":{"$rawNumber":"2.0"}}},"sequence_number":{"$rawNumber":"1.0"}}}],"result":{"type":"sse","event":"response.completed","data":"{\"type\":\"response.completed\",\"response\":{\"id\":\"resp_1\",\"object\":\"response\",\"model\":\"m\",\"status\":\"completed\",\"output\":[],\"error\":null,\"incomplete_details\":null,\"usage\":{\"input_tokens\":1,\"output_tokens\":2.0}},\"sequence_number\":1.0}"}},
+  {"name":"no type","symbol":"openaiResponsesProtocolFrameToSSEFrame","args":[{"type":"event","event":{"a":1}}],"result":{"type":"sse","data":"{\"a\":1}"}}
+]

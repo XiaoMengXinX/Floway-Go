@@ -1,0 +1,3 @@
+[
+{"name":"azureControlPlaneRegistration","symbol":"azureControlPlaneRegistration","args":[],"result":{"kind":"azure","keys":["kind","runtime","createBodyFields","normalizeConfig","validateManualModels","serializeRedacted","serializeFull","serializeBlueprint"],"createBodyFields":["config","manual_models"]}}
+]

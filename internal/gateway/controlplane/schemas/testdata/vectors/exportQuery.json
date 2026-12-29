@@ -1,0 +1,5 @@
+[
+{"name":"{}","symbol":"exportQuery","args":[{}],"result":{"success":true,"data":{}}},
+{"name":"{\"include_performance\":\"1\"}","symbol":"exportQuery","args":[{"include_performance":"1"}],"result":{"success":true,"data":{"include_performance":"1"}}},
+{"name":"{\"include_performance\":[\"1\",\"1\"]}","symbol":"exportQuery","args":[{"include_performance":["1","1"]}],"result":{"success":false,"issues":[{"expected":"string","code":"invalid_type","path":["include_performance"],"message":"Invalid input: expected string, received array"}]}}
+]

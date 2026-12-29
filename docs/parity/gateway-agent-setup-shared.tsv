@@ -1,0 +1,13 @@
+ts_file	ts_symbol	kind	visibility	line	go_symbol	note
+gateway/agent-setup/shared/src/configuration.ts	opaqueOptionalString	const	local	14	gateway/agentsetup/shared.opaqueOptionalString	
+gateway/agent-setup/shared/src/configuration.ts	resolveAgentSetupProvider	function	export	19	gateway/agentsetup/shared.ResolveAgentSetupProvider	
+gateway/agent-setup/shared/src/configuration.ts	agentSetupProviderSchema	const	export	21	gateway/agentsetup/shared.AgentSetupProviderSchema	
+gateway/agent-setup/shared/src/configuration.ts	retrySchema	const	local	23	gateway/agentsetup/shared.retrySchema	
+gateway/agent-setup/shared/src/configuration.ts	agentSetupConfigurationSchema	const	export	25	gateway/agentsetup/shared.AgentSetupConfigurationSchema	
+gateway/agent-setup/shared/src/configuration.ts	defaultAgentSetupConfiguration	function	export	71	gateway/agentsetup/shared.DefaultAgentSetupConfiguration	
+gateway/agent-setup/shared/src/extension-endpoint.ts	InvalidAgentSetupEndpointError	class	export	1	gateway/agentsetup/shared.InvalidAgentSetupEndpointError	
+gateway/agent-setup/shared/src/extension-endpoint.ts	normalizeAgentSetupEndpoint	function	export	3	gateway/agentsetup/shared.NormalizeAgentSetupEndpoint	
+gateway/agent-setup/shared/src/pi-thinking.ts	piThinkingLevels	const	export	6	gateway/agentsetup/shared.PiThinkingLevels	
+gateway/agent-setup/shared/src/pi-thinking.ts	piThinkingLevelMap	function	export	11	gateway/agentsetup/shared.PiThinkingLevelMap,gateway/agentsetup/shared.PiThinkingUnsupported	
+gateway/agent-setup/shared/src/repository.ts	AgentSetupTokenCollisionError	class	export	46	gateway/agentsetup/shared.AgentSetupTokenCollisionError	
+gateway/agent-setup/shared/src/repository.ts	AgentSetupTokenCollisionError.constructor	constructor	export	47	gateway/agentsetup/shared.AgentSetupTokenCollisionError	

@@ -1,0 +1,6 @@
+[
+{"name":"[\"\"]","symbol":"resolveAgentSetupProvider","args":[""],"result":"floway"},
+{"name":"[\"x\"]","symbol":"resolveAgentSetupProvider","args":["x"],"result":"x"},
+{"name":"[\" \"]","symbol":"resolveAgentSetupProvider","args":[" "],"result":" "},
+{"name":"[\"floway\"]","symbol":"resolveAgentSetupProvider","args":["floway"],"result":"floway"}
+]

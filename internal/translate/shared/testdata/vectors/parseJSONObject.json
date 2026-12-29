@@ -1,0 +1,21 @@
+[
+  {"name":"\"{}\"","symbol":"parseJSONObject","args":["{}"],"result":{"$json":"{}"}},
+  {"name":"\"{\\\"a\\\":1.0,\\\"1\\\":2,\\\"0\\\":3}\"","symbol":"parseJSONObject","args":["{\"a\":1.0,\"1\":2,\"0\":3}"],"result":{"$json":"{\"0\":3,\"1\":2,\"a\":1.0}"}},
+  {"name":"\"[]\"","symbol":"parseJSONObject","args":["[]"],"error":{"name":"TypeError","message":"Tool arguments require a JSON object"}},
+  {"name":"\"null\"","symbol":"parseJSONObject","args":["null"],"error":{"name":"TypeError","message":"Tool arguments require a JSON object"}},
+  {"name":"\"1\"","symbol":"parseJSONObject","args":["1"],"error":{"name":"TypeError","message":"Tool arguments require a JSON object"}},
+  {"name":"\"\"","symbol":"parseJSONObject","args":[""],"error":{"name":"SyntaxError","message":"Unexpected end of JSON input"}},
+  {"name":"\"{\"","symbol":"parseJSONObject","args":["{"],"error":{"name":"SyntaxError","message":"Expected property name or '}' in JSON at position 1 (line 1 column 2)"}},
+  {"name":"\"{\\\"a\\\":}\"","symbol":"parseJSONObject","args":["{\"a\":}"],"error":{"name":"SyntaxError","message":"Unexpected token '}', \"{\"a\":}\" is not valid JSON"}},
+  {"name":"\"{\\\"a\\\":1\"","symbol":"parseJSONObject","args":["{\"a\":1"],"error":{"name":"SyntaxError","message":"Expected ',' or '}' after property value in JSON at position 6 (line 1 column 7)"}},
+  {"name":"\"{\\\"a\\\" 1}\"","symbol":"parseJSONObject","args":["{\"a\" 1}"],"error":{"name":"SyntaxError","message":"Expected ':' after property name in JSON at position 5 (line 1 column 6)"}},
+  {"name":"\"not json\"","symbol":"parseJSONObject","args":["not json"],"error":{"name":"SyntaxError","message":"Unexpected token 'o', \"not json\" is not valid JSON"}},
+  {"name":"\"{a:1}\"","symbol":"parseJSONObject","args":["{a:1}"],"error":{"name":"SyntaxError","message":"Expected property name or '}' in JSON at position 1 (line 1 column 2)"}},
+  {"name":"\"{\\\"a\\\":1,}\"","symbol":"parseJSONObject","args":["{\"a\":1,}"],"error":{"name":"SyntaxError","message":"Expected double-quoted property name in JSON at position 7 (line 1 column 8)"}},
+  {"name":"\"{\\\"a\\\":\\\"x\"","symbol":"parseJSONObject","args":["{\"a\":\"x"],"error":{"name":"SyntaxError","message":"Unterminated string in JSON at position 7 (line 1 column 8)"}},
+  {"name":"\"{\\\"a\\\":tru}\"","symbol":"parseJSONObject","args":["{\"a\":tru}"],"error":{"name":"SyntaxError","message":"Unexpected token '}', \"{\"a\":tru}\" is not valid JSON"}},
+  {"name":"\"\\\"s\\\"\"","symbol":"parseJSONObject","args":["\"s\""],"error":{"name":"TypeError","message":"Tool arguments require a JSON object"}},
+  {"name":"\"{\\\"a\\\":1}}\"","symbol":"parseJSONObject","args":["{\"a\":1}}"],"error":{"name":"SyntaxError","message":"Unexpected non-whitespace character after JSON at position 7 (line 1 column 8)"}},
+  {"name":"\"{\\\"a\\\":\\\"\\n\\\"}\"","symbol":"parseJSONObject","args":["{\"a\":\"\n\"}"],"error":{"name":"SyntaxError","message":"Bad control character in string literal in JSON at position 6 (line 1 column 7)"}},
+  {"name":"\"{\\\"a\\\":\\\\u}\"","symbol":"parseJSONObject","args":["{\"a\":\\u}"],"error":{"name":"SyntaxError","message":"Unexpected token '\\', \"{\"a\":\\u}\" is not valid JSON"}}
+]

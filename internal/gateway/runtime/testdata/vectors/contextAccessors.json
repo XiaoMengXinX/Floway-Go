@@ -1,0 +1,16 @@
+[
+{"name":"apiKeyFromContext unset","symbol":"apiKeyFromContext","args":[{}],"error":{"name":"Error","message":"apiKeyFromContext: no API key on this request; this route must be reached via API-key auth"}},
+{"name":"apiKeyFromContext set","symbol":"apiKeyFromContext","args":[{"apiKey":{"id":"k","upstreamIds":["b","a"]},"user":{"id":2},"sessionId":"s","authMethod":"api-key","clientSettings":{"a":1}}],"result":{"id":"k","upstreamIds":["b","a"]}},
+{"name":"userFromContext unset","symbol":"userFromContext","args":[{}],"error":{"name":"Error","message":"userFromContext: no authenticated user on this request"}},
+{"name":"userFromContext set","symbol":"userFromContext","args":[{"apiKey":{"id":"k","upstreamIds":["b","a"]},"user":{"id":2},"sessionId":"s","authMethod":"api-key","clientSettings":{"a":1}}],"result":{"id":2}},
+{"name":"sessionIdFromContext unset","symbol":"sessionIdFromContext","args":[{}],"result":{"$undefined":true}},
+{"name":"sessionIdFromContext set","symbol":"sessionIdFromContext","args":[{"apiKey":{"id":"k","upstreamIds":["b","a"]},"user":{"id":2},"sessionId":"s","authMethod":"api-key","clientSettings":{"a":1}}],"result":"s"},
+{"name":"authMethodFromContext unset","symbol":"authMethodFromContext","args":[{}],"error":{"name":"Error","message":"authMethodFromContext: no authentication method on this request"}},
+{"name":"authMethodFromContext set","symbol":"authMethodFromContext","args":[{"apiKey":{"id":"k","upstreamIds":["b","a"]},"user":{"id":2},"sessionId":"s","authMethod":"api-key","clientSettings":{"a":1}}],"result":"api-key"},
+{"name":"clientSettingsFromContext unset","symbol":"clientSettingsFromContext","args":[{}],"error":{"name":"Error","message":"clientSettingsFromContext: no client settings on this request; this route must be reached via API-key auth"}},
+{"name":"clientSettingsFromContext set","symbol":"clientSettingsFromContext","args":[{"apiKey":{"id":"k","upstreamIds":["b","a"]},"user":{"id":2},"sessionId":"s","authMethod":"api-key","clientSettings":{"a":1}}],"result":{"a":1}},
+{"name":"effectiveUpstreamIdsFromContext unset","symbol":"effectiveUpstreamIdsFromContext","args":[{}],"result":null},
+{"name":"effectiveUpstreamIdsFromContext set","symbol":"effectiveUpstreamIdsFromContext","args":[{"apiKey":{"id":"k","upstreamIds":["b","a"]},"user":{"id":2},"sessionId":"s","authMethod":"api-key","clientSettings":{"a":1}}],"result":["b","a"]},
+{"name":"unrestricted key","symbol":"effectiveUpstreamIdsFromContext","args":[{"apiKey":{"id":"k","upstreamIds":null}}],"result":null},
+{"name":"empty list stays empty","symbol":"effectiveUpstreamIdsFromContext","args":[{"apiKey":{"id":"k","upstreamIds":[]}}],"result":[]}
+]

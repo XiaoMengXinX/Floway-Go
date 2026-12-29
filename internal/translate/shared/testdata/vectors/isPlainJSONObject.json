@@ -1,0 +1,8 @@
+[
+  {"name":"{}","symbol":"isPlainJSONObject","args":[{"$json":"{}"}],"result":true},
+  {"name":"[]","symbol":"isPlainJSONObject","args":[{"$json":"[]"}],"result":false},
+  {"name":"null","symbol":"isPlainJSONObject","args":[null],"result":false},
+  {"name":"\"x\"","symbol":"isPlainJSONObject","args":["x"],"result":false},
+  {"name":"1.0","symbol":"isPlainJSONObject","args":[{"$rawNumber":"1.0"}],"result":false},
+  {"name":"{\"$lazyText\":[{\"kind\":\"blob\",\"blob\":{\"fileKey\":\"blob-0\",\"encoding\":\"base64-binary\",\"rawByteLength\":3,\"textByteLength\":4,\"jsonEscapedByteLength\":4,\"sha256\":\"039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81\"}}]}","symbol":"isPlainJSONObject","args":[{"$lazyText":[{"kind":"blob","blob":{"fileKey":"blob-0","encoding":"base64-binary","rawByteLength":3,"textByteLength":4,"jsonEscapedByteLength":4,"sha256":"039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81"}}]}],"result":false}
+]

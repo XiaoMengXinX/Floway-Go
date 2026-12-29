@@ -1,0 +1,18 @@
+[
+  {"name":"completed","symbol":"isOpenAIResponsesTerminalEvent","args":[{"type":"response.completed","response":{"id":"resp_1","object":"response","model":"m","status":"completed","output":[],"error":null,"incomplete_details":null,"usage":{"input_tokens":1,"output_tokens":{"$rawNumber":"2.0"}}}}],"result":true},
+  {"name":"incomplete","symbol":"isOpenAIResponsesTerminalEvent","args":[{"type":"response.incomplete"}],"result":true},
+  {"name":"failed","symbol":"isOpenAIResponsesTerminalEvent","args":[{"type":"response.failed"}],"result":true},
+  {"name":"queued","symbol":"isOpenAIResponsesTerminalEvent","args":[{"type":"response.queued","response":{"id":"resp_1","object":"response","model":"m","status":"completed","output":[],"error":null,"incomplete_details":null,"usage":{"input_tokens":1,"output_tokens":{"$rawNumber":"2.0"}}}}],"result":false},
+  {"name":"created","symbol":"isOpenAIResponsesTerminalEvent","args":[{"type":"response.created","response":{"id":"resp_1","object":"response","model":"m","status":"completed","output":[],"error":null,"incomplete_details":null,"usage":{"input_tokens":1,"output_tokens":{"$rawNumber":"2.0"}}}}],"result":false},
+  {"name":"error flat","symbol":"isOpenAIResponsesTerminalEvent","args":[{"type":"error","message":"m"}],"result":false},
+  {"name":"error nested","symbol":"isOpenAIResponsesTerminalEvent","args":[{"type":"error","error":{"message":"m"}}],"result":false},
+  {"name":"error without message","symbol":"isOpenAIResponsesTerminalEvent","args":[{"type":"error"}],"result":false},
+  {"name":"error null nested","symbol":"isOpenAIResponsesTerminalEvent","args":[{"type":"error","error":null}],"result":false},
+  {"name":"error numeric message with nested","symbol":"isOpenAIResponsesTerminalEvent","args":[{"type":"error","message":1,"error":{"message":"m"}}],"result":false},
+  {"name":"error empty message","symbol":"isOpenAIResponsesTerminalEvent","args":[{"type":"error","message":""}],"result":false},
+  {"name":"delta","symbol":"isOpenAIResponsesTerminalEvent","args":[{"type":"response.output_text.delta","delta":"x"}],"result":false},
+  {"name":"empty type","symbol":"isOpenAIResponsesTerminalEvent","args":[{"type":""}],"result":false},
+  {"name":"numeric type","symbol":"isOpenAIResponsesTerminalEvent","args":[{"type":1}],"result":false},
+  {"name":"empty","symbol":"isOpenAIResponsesTerminalEvent","args":[{}],"result":false},
+  {"name":"response null","symbol":"isOpenAIResponsesTerminalEvent","args":[{"type":"x","response":null}],"result":false}
+]

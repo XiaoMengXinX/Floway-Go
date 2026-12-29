@@ -1,0 +1,10 @@
+[
+{"name":"config {\"$undefined\":true}","symbol":"createBodyFields","args":["config",{"$undefined":true}],"result":{"success":true,"data":{"$undefined":true}}},
+{"name":"state {\"$undefined\":true}","symbol":"createBodyFields","args":["state",{"$undefined":true}],"result":{"success":true,"data":{"$undefined":true}}},
+{"name":"config null","symbol":"createBodyFields","args":["config",null],"result":{"success":true,"data":null}},
+{"name":"state null","symbol":"createBodyFields","args":["state",null],"result":{"success":true,"data":null}},
+{"name":"config {}","symbol":"createBodyFields","args":["config",{}],"result":{"success":true,"data":{}}},
+{"name":"state {}","symbol":"createBodyFields","args":["state",{}],"result":{"success":true,"data":{}}},
+{"name":"config 5","symbol":"createBodyFields","args":["config",5],"result":{"success":true,"data":5}},
+{"name":"state 5","symbol":"createBodyFields","args":["state",5],"result":{"success":true,"data":5}}
+]

@@ -1,0 +1,10 @@
+[
+{"name":"[{\"input\":[]}]","symbol":"computeOpenAIResponsesRequestPropsHash","args":[{"input":[]}],"result":"v3:fda1dfd809905c85257524ab537ca7e00abe3606e4786d09d9806a4dac0e810a"},
+{"name":"[{\"input\":[{\"type\":\"message\",\"role\":\"user\",\"content\":\"x\"}],\"previous_response_id\":\"p\",\"stream\":tr...","symbol":"computeOpenAIResponsesRequestPropsHash","args":[{"input":[{"type":"message","role":"user","content":"x"}],"previous_response_id":"p","stream":true,"stream_options":{},"background":true,"generate":true,"client_metadata":1,"access_programs":1,"request_country":1}],"result":"v3:fda1dfd809905c85257524ab537ca7e00abe3606e4786d09d9806a4dac0e810a"},
+{"name":"[{\"input\":[],\"instructions\":\"a\"}]","symbol":"computeOpenAIResponsesRequestPropsHash","args":[{"input":[],"instructions":"a"}],"result":"v3:7b5a9ba0cc835a64606b488f2e1b67125a6fb5ad348de3634b7828a4353b987b"},
+{"name":"[{\"input\":[],\"tools\":[{\"b\":1,\"a\":2}],\"store\":false}]","symbol":"computeOpenAIResponsesRequestPropsHash","args":[{"input":[],"tools":[{"b":1,"a":2}],"store":false}],"result":"v3:7bc97a5952d1e22342cc54f6cee44d2da91c22ab1de6022306aef3730a71c499"},
+{"name":"[{\"store\":false,\"tools\":[{\"a\":2,\"b\":1}],\"input\":[]}]","symbol":"computeOpenAIResponsesRequestPropsHash","args":[{"store":false,"tools":[{"a":2,"b":1}],"input":[]}],"result":"v3:7bc97a5952d1e22342cc54f6cee44d2da91c22ab1de6022306aef3730a71c499"},
+{"name":"[{\"input\":[],\"temperature\":{\"$rawNumber\":\"1.0\"}}]","symbol":"computeOpenAIResponsesRequestPropsHash","args":[{"input":[],"temperature":{"$rawNumber":"1.0"}}],"result":"v3:eb1e2dea2af5fce92faeff48364e85470ec02eef56144f38909373bf2fc205c2"},
+{"name":"[{\"input\":[],\"temperature\":1}]","symbol":"computeOpenAIResponsesRequestPropsHash","args":[{"input":[],"temperature":1}],"result":"v3:8ef9ca937cee6e489633e127ec8066f032612a9508244ce32a21cf84251179eb"},
+{"name":"[{\"input\":[],\"x\":null}]","symbol":"computeOpenAIResponsesRequestPropsHash","args":[{"input":[],"x":null}],"result":"v3:8aba6ef6af9d47290733cb8afb8bf1f17ed7b4222663848e42310ba642890ecd"}
+]

@@ -1,0 +1,4 @@
+[
+{"name":"with text","symbol":"WebSocketUpgradeRejectedError","args":[{"status":403,"statusText":"Forbidden","headers":[["A","b"]],"body":{"$bytes":"eA=="}}],"result":{"name":"WebSocketUpgradeRejectedError","message":"WebSocket upgrade rejected with HTTP 403 Forbidden","status":403,"statusText":"Forbidden","headers":[["A","b"]],"body":{"$bytes":"eA=="}}},
+{"name":"empty text","symbol":"WebSocketUpgradeRejectedError","args":[{"status":429,"statusText":"","headers":[["A","b"]],"body":{"$bytes":"eA=="}}],"result":{"name":"WebSocketUpgradeRejectedError","message":"WebSocket upgrade rejected with HTTP 429","status":429,"statusText":"","headers":[["A","b"]],"body":{"$bytes":"eA=="}}}
+]

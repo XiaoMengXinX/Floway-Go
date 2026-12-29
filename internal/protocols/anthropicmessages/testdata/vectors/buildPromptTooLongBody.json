@@ -1,0 +1,3 @@
+[
+  {"name":"bytes","symbol":"buildPromptTooLongBody","args":[],"result":{"$bytes":"eyJ0eXBlIjoiZXJyb3IiLCJlcnJvciI6eyJ0eXBlIjoiaW52YWxpZF9yZXF1ZXN0X2Vycm9yIiwibWVzc2FnZSI6InByb21wdCBpcyB0b28gbG9uZzogeW91ciBwcm9tcHQgaXMgdG9vIGxvbmcuIFBsZWFzZSByZWR1Y2UgdGhlIG51bWJlciBvZiBtZXNzYWdlcyBvciB1c2UgYSBtb2RlbCB3aXRoIGEgbGFyZ2VyIGNvbnRleHQgd2luZG93LiJ9fQ=="}}
+]

@@ -1,0 +1,12 @@
+[
+{"name":"{\"$undefined\":true} lite=false","symbol":"injectChatGPTDefaultInstructions","args":[{"input":[]},false],"result":{"input":[],"instructions":"You're a helpful assistant."}},
+{"name":"{\"$undefined\":true} lite=true","symbol":"injectChatGPTDefaultInstructions","args":[{"input":[]},true],"result":{"input":[]}},
+{"name":"null lite=false","symbol":"injectChatGPTDefaultInstructions","args":[{"input":[],"instructions":null},false],"result":{"input":[],"instructions":"You're a helpful assistant."}},
+{"name":"null lite=true","symbol":"injectChatGPTDefaultInstructions","args":[{"input":[],"instructions":null},true],"result":{"input":[],"instructions":null}},
+{"name":"\"\" lite=false","symbol":"injectChatGPTDefaultInstructions","args":[{"input":[],"instructions":""},false],"result":{"input":[],"instructions":"You're a helpful assistant."}},
+{"name":"\"\" lite=true","symbol":"injectChatGPTDefaultInstructions","args":[{"input":[],"instructions":""},true],"result":{"input":[],"instructions":""}},
+{"name":"\"x\" lite=false","symbol":"injectChatGPTDefaultInstructions","args":[{"input":[],"instructions":"x"},false],"result":{"input":[],"instructions":"x"}},
+{"name":"\"x\" lite=true","symbol":"injectChatGPTDefaultInstructions","args":[{"input":[],"instructions":"x"},true],"result":{"input":[],"instructions":"x"}},
+{"name":"\" \" lite=false","symbol":"injectChatGPTDefaultInstructions","args":[{"input":[],"instructions":" "},false],"result":{"input":[],"instructions":" "}},
+{"name":"\" \" lite=true","symbol":"injectChatGPTDefaultInstructions","args":[{"input":[],"instructions":" "},true],"result":{"input":[],"instructions":" "}}
+]

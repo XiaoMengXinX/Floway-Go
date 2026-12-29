@@ -1,0 +1,9 @@
+[
+{"name":"empty","symbol":"headersToPlainEntries","args":[[]],"result":[]},
+{"name":"single","symbol":"headersToPlainEntries","args":[[["Content-Type","text/plain"]]],"result":[["Content-Type","text/plain"]]},
+{"name":"dup","symbol":"headersToPlainEntries","args":[[["X-A","1"],["b","2"],["x-a","3"],["X-a","4"]]],"result":[["X-A","1"],["b","2"],["x-a","3"],["X-a","4"]]},
+{"name":"withSecret","symbol":"headersToPlainEntries","args":[[["Authorization",{"$secret":"Bearer t"}],["x-a","1"],["X-Api-Key",{"$secret":"k"}]]],"error":{"name":"TypeError","message":"Header \"Authorization\" holds a Secret value and cannot be read as plain text"}},
+{"name":"emptyVal","symbol":"headersToPlainEntries","args":[[["x-empty",""],["","noname"]]],"result":[["x-empty",""],["","noname"]]},
+{"name":"secretSecond","symbol":"headersToPlainEntries","args":[[["x-a","plain"],["X-A",{"$secret":"hidden"}]]],"error":{"name":"TypeError","message":"Header \"X-A\" holds a Secret value and cannot be read as plain text"}},
+{"name":"unicode","symbol":"headersToPlainEntries","args":[[["X-K","kelvin"],["É","accent"]]],"result":[["X-K","kelvin"],["É","accent"]]}
+]

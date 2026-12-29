@@ -1,0 +1,12 @@
+[
+{"name":"length undefined","symbol":"nodeFetch","args":[{"$undefined":true}],"opened":0,"result":{"url":"https://host.test/","headers":[["content-length","42"]],"hasSignal":false,"hasBody":false,"method":"PUT"}},
+{"name":"length null","symbol":"nodeFetch","args":[null],"opened":0,"result":{"url":"https://host.test/","headers":[["content-length","42"]],"hasSignal":false,"hasBody":true,"method":"PUT"}},
+{"name":"length 0","symbol":"nodeFetch","args":[0],"opened":1,"result":{"url":"https://host.test/","headers":[["content-length","0"]],"duplex":"half","hasSignal":false,"hasBody":true,"method":"PUT"}},
+{"name":"length -1","symbol":"nodeFetch","args":[-1],"opened":0,"error":{"name":"RangeError","message":"Replayable body content length must be a non-negative safe integer"}},
+{"name":"length 3.25","symbol":"nodeFetch","args":[3.25],"opened":0,"error":{"name":"RangeError","message":"Replayable body content length must be a non-negative safe integer"}},
+{"name":"length NaN","symbol":"nodeFetch","args":[{"$number":"NaN"}],"opened":0,"error":{"name":"RangeError","message":"Replayable body content length must be a non-negative safe integer"}},
+{"name":"length Infinity","symbol":"nodeFetch","args":[{"$number":"Infinity"}],"opened":0,"error":{"name":"RangeError","message":"Replayable body content length must be a non-negative safe integer"}},
+{"name":"length 9007199254740991","symbol":"nodeFetch","args":[9007199254740991],"opened":1,"result":{"url":"https://host.test/","headers":[["content-length","9007199254740991"]],"duplex":"half","hasSignal":false,"hasBody":true,"method":"PUT"}},
+{"name":"length 9007199254740992","symbol":"nodeFetch","args":[9007199254740992],"opened":0,"error":{"name":"RangeError","message":"Replayable body content length must be a non-negative safe integer"}},
+{"name":"length 5","symbol":"nodeFetch","args":[5],"opened":1,"error":{"name":"Error","message":"open"}}
+]

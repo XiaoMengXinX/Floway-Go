@@ -1,0 +1,4 @@
+[
+  {"name":"undefined","symbol":"normalizeDomainList","args":[{"$undefined":true}],"result":[]},
+  {"name":"mixed keeps duplicates","symbol":"normalizeDomainList","args":[["A.com","x","a.com ","b.org"]],"result":["a.com","a.com","b.org"]}
+]

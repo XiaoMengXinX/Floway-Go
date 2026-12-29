@@ -1,0 +1,11 @@
+[
+{"name":"[{\"ok\":true,\"value\":1}]","symbol":"isUnauthorizedOperationResponse","args":[{"ok":true,"value":1}],"result":false},
+{"name":"[{\"ok\":false,\"error\":{\"kind\":\"protocol\",\"head\":{\"status\":401,\"headers\":[]}}}]","symbol":"isUnauthorizedOperationResponse","args":[{"ok":false,"error":{"kind":"protocol","head":{"status":401,"headers":[]}}}],"result":true},
+{"name":"[{\"ok\":false,\"error\":{\"kind\":\"raw\",\"head\":{\"status\":401,\"headers\":[]}}}]","symbol":"isUnauthorizedOperationResponse","args":[{"ok":false,"error":{"kind":"raw","head":{"status":401,"headers":[]}}}],"result":true},
+{"name":"[{\"ok\":false,\"error\":{\"kind\":\"transport\",\"head\":{\"status\":401,\"headers\":[]}}}]","symbol":"isUnauthorizedOperationResponse","args":[{"ok":false,"error":{"kind":"transport","head":{"status":401,"headers":[]}}}],"result":false},
+{"name":"[{\"ok\":false,\"error\":{\"kind\":\"protocol\",\"head\":{\"status\":403,\"headers\":[]}}}]","symbol":"isUnauthorizedOperationResponse","args":[{"ok":false,"error":{"kind":"protocol","head":{"status":403,"headers":[]}}}],"result":false},
+{"name":"[{\"ok\":false,\"error\":{\"kind\":\"raw\",\"head\":{\"status\":403,\"headers\":[]}}}]","symbol":"isUnauthorizedOperationResponse","args":[{"ok":false,"error":{"kind":"raw","head":{"status":403,"headers":[]}}}],"result":false},
+{"name":"[{\"ok\":false,\"error\":{\"kind\":\"transport\",\"head\":{\"status\":403,\"headers\":[]}}}]","symbol":"isUnauthorizedOperationResponse","args":[{"ok":false,"error":{"kind":"transport","head":{"status":403,"headers":[]}}}],"result":false},
+{"name":"[{\"ok\":false,\"error\":{\"kind\":\"transport\"}}]","symbol":"isUnauthorizedOperationResponse","args":[{"ok":false,"error":{"kind":"transport"}}],"result":false},
+{"name":"[{\"ok\":false,\"error\":{\"kind\":\"aborted\"}}]","symbol":"isUnauthorizedOperationResponse","args":[{"ok":false,"error":{"kind":"aborted"}}],"result":false}
+]

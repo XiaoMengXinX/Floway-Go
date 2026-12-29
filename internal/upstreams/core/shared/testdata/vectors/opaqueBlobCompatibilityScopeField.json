@@ -1,0 +1,21 @@
+[
+{"name":"[{\"$undefined\":true},\"s\"]","symbol":"opaqueBlobCompatibilityScopeField","args":[{"$undefined":true},"s"],"result":{"$undefined":true}},
+{"name":"[null,\"s\"]","symbol":"opaqueBlobCompatibilityScopeField","args":[null,"s"],"error":{"name":"Error","message":"Malformed s: must be an object"}},
+{"name":"[true,\"s\"]","symbol":"opaqueBlobCompatibilityScopeField","args":[true,"s"],"error":{"name":"Error","message":"Malformed s: must be an object"}},
+{"name":"[0,\"s\"]","symbol":"opaqueBlobCompatibilityScopeField","args":[0,"s"],"error":{"name":"Error","message":"Malformed s: must be an object"}},
+{"name":"[1.5,\"s\"]","symbol":"opaqueBlobCompatibilityScopeField","args":[1.5,"s"],"error":{"name":"Error","message":"Malformed s: must be an object"}},
+{"name":"[{\"$number\":\"NaN\"},\"s\"]","symbol":"opaqueBlobCompatibilityScopeField","args":[{"$number":"NaN"},"s"],"error":{"name":"Error","message":"Malformed s: must be an object"}},
+{"name":"[\"\",\"s\"]","symbol":"opaqueBlobCompatibilityScopeField","args":["","s"],"error":{"name":"Error","message":"Malformed s: must be an object"}},
+{"name":"[\"x\",\"s\"]","symbol":"opaqueBlobCompatibilityScopeField","args":["x","s"],"error":{"name":"Error","message":"Malformed s: must be an object"}},
+{"name":"[[],\"s\"]","symbol":"opaqueBlobCompatibilityScopeField","args":[[],"s"],"error":{"name":"Error","message":"Malformed s: must be an object"}},
+{"name":"[{},\"s\"]","symbol":"opaqueBlobCompatibilityScopeField","args":[{},"s"],"error":{"name":"Error","message":"Malformed s.bindToUpstream: must be a boolean"}},
+{"name":"[[1],\"s\"]","symbol":"opaqueBlobCompatibilityScopeField","args":[[1],"s"],"error":{"name":"Error","message":"Malformed s: must be an object"}},
+{"name":"[{\"a\":1},\"s\"]","symbol":"opaqueBlobCompatibilityScopeField","args":[{"a":1},"s"],"error":{"name":"Error","message":"Malformed s: unknown fields: a"}},
+{"name":"[{\"bindToUpstream\":true},\"s\"]","symbol":"opaqueBlobCompatibilityScopeField","args":[{"bindToUpstream":true},"s"],"result":{"bindToUpstream":true}},
+{"name":"[{\"bindToUpstream\":false,\"key\":\" k \"},\"s\"]","symbol":"opaqueBlobCompatibilityScopeField","args":[{"bindToUpstream":false,"key":" k "},"s"],"result":{"bindToUpstream":false,"key":" k "}},
+{"name":"[{\"bindToUpstream\":true,\"key\":\"\"},\"s\"]","symbol":"opaqueBlobCompatibilityScopeField","args":[{"bindToUpstream":true,"key":""},"s"],"error":{"name":"Error","message":"Malformed s.key: must be a non-empty string"}},
+{"name":"[{\"bindToUpstream\":true,\"key\":null},\"s\"]","symbol":"opaqueBlobCompatibilityScopeField","args":[{"bindToUpstream":true,"key":null},"s"],"error":{"name":"Error","message":"Malformed s.key: must be a non-empty string"}},
+{"name":"[{\"bindToUpstream\":true,\"key\":{\"$undefined\":true}},\"s\"]","symbol":"opaqueBlobCompatibilityScopeField","args":[{"bindToUpstream":true,"key":{"$undefined":true}},"s"],"result":{"bindToUpstream":true}},
+{"name":"[{\"bindToUpstream\":1,\"z\":1,\"y\":2},\"s\"]","symbol":"opaqueBlobCompatibilityScopeField","args":[{"bindToUpstream":1,"z":1,"y":2},"s"],"error":{"name":"Error","message":"Malformed s: unknown fields: z, y"}},
+{"name":"[{\"bindToUpstream\":\"true\"},\"s\"]","symbol":"opaqueBlobCompatibilityScopeField","args":[{"bindToUpstream":"true"},"s"],"error":{"name":"Error","message":"Malformed s.bindToUpstream: must be a boolean"}}
+]

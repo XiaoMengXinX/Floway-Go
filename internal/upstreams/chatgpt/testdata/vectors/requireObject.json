@@ -1,0 +1,14 @@
+[
+{"name":"[{\"$undefined\":true},\"W\"]","symbol":"requireObject","args":[{"$undefined":true},"W"],"error":{"name":"TypeError","message":"W must be a JSON object"}},
+{"name":"[null,\"W\"]","symbol":"requireObject","args":[null,"W"],"error":{"name":"TypeError","message":"W must be a JSON object"}},
+{"name":"[true,\"W\"]","symbol":"requireObject","args":[true,"W"],"error":{"name":"TypeError","message":"W must be a JSON object"}},
+{"name":"[0,\"W\"]","symbol":"requireObject","args":[0,"W"],"error":{"name":"TypeError","message":"W must be a JSON object"}},
+{"name":"[1.5,\"W\"]","symbol":"requireObject","args":[1.5,"W"],"error":{"name":"TypeError","message":"W must be a JSON object"}},
+{"name":"[{\"$number\":\"NaN\"},\"W\"]","symbol":"requireObject","args":[{"$number":"NaN"},"W"],"error":{"name":"TypeError","message":"W must be a JSON object"}},
+{"name":"[\"\",\"W\"]","symbol":"requireObject","args":["","W"],"error":{"name":"TypeError","message":"W must be a JSON object"}},
+{"name":"[\"x\",\"W\"]","symbol":"requireObject","args":["x","W"],"error":{"name":"TypeError","message":"W must be a JSON object"}},
+{"name":"[[],\"W\"]","symbol":"requireObject","args":[[],"W"],"error":{"name":"TypeError","message":"W must be a JSON object"}},
+{"name":"[{},\"W\"]","symbol":"requireObject","args":[{},"W"],"result":{}},
+{"name":"[[1],\"W\"]","symbol":"requireObject","args":[[1],"W"],"error":{"name":"TypeError","message":"W must be a JSON object"}},
+{"name":"[{\"a\":1},\"W\"]","symbol":"requireObject","args":[{"a":1},"W"],"result":{"a":1}}
+]

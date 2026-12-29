@@ -1,0 +1,122 @@
+ts_file	ts_symbol	kind	visibility	line	go_symbol	note
+platforms/node/entry.ts	platform	const	local	34	server.nodePlatform	
+platforms/node/entry.ts	port	const	local	35	server.readListenOptions	
+platforms/node/entry.ts	scheduledRuntimeLocation	const	local	36	server.readListenOptions	
+platforms/node/entry.ts	hostname	const	local	37	server.readListenOptions	
+platforms/node/entry.ts	repo	const	local	51	server.Run	
+platforms/node/entry.ts	runtimeBindings	const	local	54	server.Run	
+platforms/node/entry.ts	pluginCacheDir	const	local	65	server.Run	
+platforms/node/entry.ts	cleanupPluginCache	function	local	66	server.cleanupPluginCache	
+platforms/node/entry.ts	{ app, pluginManager }	const	local	78	server.Run	
+platforms/node/entry.ts	fetch	const	local	81	server.Run	
+platforms/node/entry.ts	scheduleBackground	function	local	83	server.scheduleBackground	
+platforms/node/entry.ts	server	const	local	88	server.Run	
+platforms/node/src/bootstrap.ts	bootstrapNodePlatform	function	export	28	server.bootstrapNodePlatform	
+platforms/node/src/event-target-channel-broker.ts	EventTargetChannelBroker	class	export	6	server.EventTargetChannelBroker	
+platforms/node/src/event-target-channel-broker.ts	EventTargetChannelBroker.constructor	constructor	export	9	server.NewEventTargetChannelBroker	
+platforms/node/src/event-target-channel-broker.ts	EventTargetChannelBroker.targetFor	method	export	11	server.EventTargetChannelBroker.targetFor	
+platforms/node/src/event-target-channel-broker.ts	EventTargetChannelBroker.publish	method	export	20	server.EventTargetChannelBroker.Publish	
+platforms/node/src/event-target-channel-broker.ts	EventTargetChannelBroker.closeChannel	method	export	24	server.EventTargetChannelBroker.CloseChannel	
+platforms/node/src/event-target-channel-broker.ts	EventTargetChannelBroker.subscribe	method	export	31	server.EventTargetChannelBroker.Subscribe	
+platforms/node/src/event-target-channel-broker.ts	closedStream	function	local	37	server.EventTargetChannelBroker.Subscribe	
+platforms/node/src/event-target-channel-broker.ts	streamFromTarget	function	local	46	server.subscription.iterate	
+platforms/node/src/external-resource-fetcher.ts	blockedAddresses	const	local	9	server.blockedAddresses	
+platforms/node/src/external-resource-fetcher.ts	blockedIpv4Subnets	const	local	17	server.blockedAddresses	
+platforms/node/src/external-resource-fetcher.ts	blockedIpv6Subnets	const	local	35	server.blockedAddresses	
+platforms/node/src/external-resource-fetcher.ts	isPublicIpAddress	function	export	53	server.IsPublicIPAddress	
+platforms/node/src/external-resource-fetcher.ts	resolveAll	function	local	71	server.resolveAll	
+platforms/node/src/external-resource-fetcher.ts	nonPublicTargetError	function	local	73	server.nonPublicTargetError	
+platforms/node/src/external-resource-fetcher.ts	createPublicAddressLookup	function	local	78	server.publicAddressLookup	
+platforms/node/src/external-resource-fetcher.ts	createNodeExternalResourceFetcher	function	export	98	server.NewExternalResourceFetcher	
+platforms/node/src/fetch.ts	nodeFetch	function	export	3	server.NodeFetch	
+platforms/node/src/fs-file-store.ts	READ_CHUNK_SIZE	const	local	7	server.readChunkSize	
+platforms/node/src/fs-file-store.ts	FsFileStore	class	export	23	server.FsFileStore	
+platforms/node/src/fs-file-store.ts	FsFileStore.constructor	constructor	export	26	server.NewFsFileStore	
+platforms/node/src/fs-file-store.ts	FsFileStore.put	method	export	34	server.FsFileStore.Put	
+platforms/node/src/fs-file-store.ts	FsFileStore.putStream	method	export	40	server.FsFileStore.PutStream	
+platforms/node/src/fs-file-store.ts	FsFileStore.get	method	export	90	server.FsFileStore.Get	
+platforms/node/src/fs-file-store.ts	FsFileStore.getStream	method	export	99	server.FsFileStore.GetStream	
+platforms/node/src/fs-file-store.ts	FsFileStore.deleteKeys	method	export	158	server.FsFileStore.DeleteKeys	
+platforms/node/src/fs-file-store.ts	FsFileStore.pathFor	method	export	166	server.FsFileStore.pathFor	
+platforms/node/src/http-content-decoders.ts	nodeHttpContentDecoders	const	export	8	server.NodeHTTPContentDecoders	
+platforms/node/src/http-content-encoders.ts	brotliCompressAsync	const	local	6	server.compressBrotli	
+platforms/node/src/http-content-encoders.ts	zstdCompressAsync	const	local	7	server.compressZstd	
+platforms/node/src/http-content-encoders.ts	BROTLI_DYNAMIC_QUALITY	const	local	12	server.brotliDynamicQuality	
+platforms/node/src/http-content-encoders.ts	toUint8Array	function	local	14		Go byte slices retain the backing buffer, offset and length.
+platforms/node/src/http-content-encoders.ts	nodeHttpContentEncoders	const	export	19	server.NodeHTTPContentEncoders	
+platforms/node/src/http-server.ts	shouldUpgradeNodeHttpRequest	function	local	22	server.shouldUpgradeNodeHTTPRequest	
+platforms/node/src/http-server.ts	upgradeNodeWebSocket	function	export	25	server.UpgradeNodeWebSocket	
+platforms/node/src/http-server.ts	createNodeHttpServer	function	export	41	server.NewHTTPServer,server.HTTPServer.ServeConn	
+platforms/node/src/migrate.ts	DEFAULT_MIGRATIONS_DIR	const	local	8	gateway/repo/migrations.Files	embedded in the binary
+platforms/node/src/migrate.ts	applyMigrations	function	export	25	gateway/repo/migrations.Apply	
+platforms/node/src/node-socket-streams.ts	socketToReadable	function	export	9	server.nodeSocket.Read,server.nodeSocket.CancelRead	
+platforms/node/src/node-socket-streams.ts	socketToWritable	function	export	22	server.nodeSocket.Write,server.nodeSocket.AbortWrite,httpx.ConnStream.CloseWrite	
+platforms/node/src/node-sqlite-database.ts	NodeSqlitePreparedStatement	class	local	11	gateway/repo/sqldb.stmt	
+platforms/node/src/node-sqlite-database.ts	NodeSqlitePreparedStatement.constructor	constructor	local	12	gateway/repo/sqldb.conn.PrepareContext	
+platforms/node/src/node-sqlite-database.ts	NodeSqlitePreparedStatement.bind	method	local	17	gateway/repo/sqldb.stmt.bind	Unbound slots are NULL, float64 binds REAL and int64 binds INTEGER
+platforms/node/src/node-sqlite-database.ts	NodeSqlitePreparedStatement.first	method	local	21	gateway/repo/sqldb.First	
+platforms/node/src/node-sqlite-database.ts	NodeSqlitePreparedStatement.all	method	local	26	gateway/repo/sqldb.All	
+platforms/node/src/node-sqlite-database.ts	NodeSqlitePreparedStatement.runSync	method	local	31	gateway/repo/sqldb.stmt.ExecContext	RowsAffected gives meta.changes
+platforms/node/src/node-sqlite-database.ts	NodeSqlitePreparedStatement.run	method	local	40	gateway/repo/sqldb.stmt.ExecContext	RowsAffected gives meta.changes
+platforms/node/src/node-sqlite-database.ts	NodeSqliteDatabase	class	local	45		database/sql.DB returned by sqldb.Open
+platforms/node/src/node-sqlite-database.ts	NodeSqliteDatabase.constructor	constructor	local	46		database/sql.DB returned by sqldb.Open
+platforms/node/src/node-sqlite-database.ts	NodeSqliteDatabase.prepare	method	local	48	gateway/repo/sqldb.conn.PrepareContext	SQLite statement boundary includes the complete trigger body
+platforms/node/src/node-sqlite-database.ts	NodeSqliteDatabase.batch	method	local	58		database/sql BeginTx, one ExecContext per statement, Commit or Rollback
+platforms/node/src/node-sqlite-database.ts	NodeSqliteDatabase.exec	method	local	82	gateway/repo/sqldb.conn.ExecContext	database/sql ExecContext executes the entire script
+platforms/node/src/node-sqlite-database.ts	createNodeSqliteDatabase	function	export	88	gateway/repo/sqldb.Open	
+platforms/node/src/plugin-sdk-assets.ts	nodePluginSdkDistDir	function	export	8	server.NodePluginSDKDistDir	
+platforms/node/src/plugin-sdk-assets.ts	createNodePluginSdkAssetStore	function	export	11	server.NewNodePluginSDKAssetStore,server.NodePluginSDKAssetStore.ReadAsset	
+platforms/node/src/plugin-server-loader.ts	SHA256_HEX_PATTERN	const	local	13	server.sha256HexPattern	
+platforms/node/src/plugin-server-loader.ts	fileExists	function	local	15	server.NodePluginServerLoader.fileExists	
+platforms/node/src/plugin-server-loader.ts	assertLoaderIdentifiers	function	local	25	server.assertLoaderIdentifiers	
+platforms/node/src/plugin-server-loader.ts	createNodePluginServerLoader	function	export	36	server.NewNodePluginServerLoader,server.NodePluginServerLoader.LoadServerModule,server.NodePluginServerLoader.EvictServerModule	
+platforms/node/src/scheduled-maintenance.ts	STARTUP_DELAY_MS	const	local	14	server.startupDelay	
+platforms/node/src/scheduled-maintenance.ts	MAINTENANCE_INTERVAL_MS	const	local	15	server.maintenanceInterval	
+platforms/node/src/scheduled-maintenance.ts	startScheduledMaintenance	function	export	17	server.StartScheduledMaintenance,server.startScheduledMaintenance	
+platforms/node/src/sharp-image-processor.ts	createSharpImageProcessor	function	export	11	server.NewImageProcessor,server.imageProcessor.CompressToWebP	
+platforms/node/src/socket-dial.ts	KEEPALIVE_INITIAL_DELAY_MS	const	local	11	server.keepAliveInitialDelay	
+platforms/node/src/socket-dial.ts	nodeSocketDial	const	export	16	server.NodeSocketDial	
+platforms/node/src/socket-dial.ts	nodeSocketDial.connect	method	export	17	server.socketDial.Connect	
+platforms/node/src/sqlite-image-cache-store.ts	SqliteImageCacheStore	class	export	3	server.SQLiteImageCacheStore	
+platforms/node/src/sqlite-image-cache-store.ts	SqliteImageCacheStore.constructor	constructor	export	4	server.NewSQLiteImageCacheStore	
+platforms/node/src/sqlite-image-cache-store.ts	SqliteImageCacheStore.get	method	export	6	server.SQLiteImageCacheStore.Get	
+platforms/node/src/sqlite-image-cache-store.ts	SqliteImageCacheStore.put	method	export	26	server.SQLiteImageCacheStore.Put	
+platforms/node/src/sqlite-image-cache-store.ts	SqliteImageCacheStore.sweepExpired	method	export	38	server.SQLiteImageCacheStore.SweepExpired	
+platforms/node/src/static-web.ts	STATIC_ASSET_CACHE_CONTROL	const	export	16	server.StaticAssetCacheControl	
+platforms/node/src/static-web.ts	MIN_COMPRESS_BYTES	const	local	19	server.minCompressBytes	
+platforms/node/src/static-web.ts	MAX_CACHEABLE_FILE_BYTES	const	local	20	server.maxCacheableFileBytes	
+platforms/node/src/static-web.ts	MAX_COMPRESSED_CACHE_BYTES	const	local	21	server.maxCompressedCacheBytes	
+platforms/node/src/static-web.ts	MAX_COMPRESSED_CACHE_ENTRIES	const	local	22	server.maxCompressedCacheEntries	
+platforms/node/src/static-web.ts	BROTLI_STATIC_QUALITY	const	local	27	server.brotliStaticQuality	
+platforms/node/src/static-web.ts	MAX_BROTLI_SIZE_HINT	const	local	28	server.maxBrotliSizeHint	
+platforms/node/src/static-web.ts	STATIC_CONTENT_ENCODINGS	const	local	30	server.staticContentEncodings	
+platforms/node/src/static-web.ts	brotliCompressAsync	const	local	33	server.compressBuffer,server.newStaticBrotliEncoder	
+platforms/node/src/static-web.ts	gzipAsync	const	local	34	server.compressBuffer,platform.GzipBytes	
+platforms/node/src/static-web.ts	BLOCKED_METADATA_FILES	const	local	40	server.blockedMetadataFiles	
+platforms/node/src/static-web.ts	STATIC_FILE_TYPES	const	local	47	server.staticFileTypes	
+platforms/node/src/static-web.ts	TEXT_PLAIN_FILE_TYPE	const	local	63	server.textPlainFileType	
+platforms/node/src/static-web.ts	OCTET_STREAM_FILE_TYPE	const	local	64	server.octetStreamFileType	
+platforms/node/src/static-web.ts	fileTypeFor	function	local	66	server.fileTypeFor	
+platforms/node/src/static-web.ts	defaultNodeWebDistDir	function	local	73	server.defaultNodeWebDistDir	
+platforms/node/src/static-web.ts	isStaticAssetPath	function	local	76	server.isStaticAssetPath	
+platforms/node/src/static-web.ts	isStaticAssetRelativePath	function	local	79	server.isStaticAssetRelativePath	
+platforms/node/src/static-web.ts	isBlockedMetadataPath	function	local	82	server.isBlockedMetadataPath	
+platforms/node/src/static-web.ts	negotiateStaticEncoding	function	local	85	server.negotiateStaticEncoding	
+platforms/node/src/static-web.ts	etagFor	function	local	93	server.etagFor	
+platforms/node/src/static-web.ts	etagMatches	function	local	98	server.etagMatches	
+platforms/node/src/static-web.ts	isNotModified	function	local	104	server.isNotModified	
+platforms/node/src/static-web.ts	brotliOptions	function	local	114	server.brotliOptions	
+platforms/node/src/static-web.ts	toCompactBytes	function	local	123	server.toCompactBytes	
+platforms/node/src/static-web.ts	compressBuffer	function	local	132	server.compressBuffer	
+platforms/node/src/static-web.ts	createCompressedFileStream	function	local	139	server.createCompressedFileStream	
+platforms/node/src/static-web.ts	CompressedAssetCache	class	local	152	server.compressedAssetCache	
+platforms/node/src/static-web.ts	CompressedAssetCache.get	method	local	157	server.compressedAssetCache.get	
+platforms/node/src/static-web.ts	CompressedAssetCache.set	method	local	166	server.compressedAssetCache.set	
+platforms/node/src/static-web.ts	CompressedAssetCache.getOrCompress	method	local	188	server.compressedAssetCache.getOrCompress	
+platforms/node/src/static-web.ts	responseFromFile	function	local	215	server.nodeFetchHandler.responseFromFile	
+platforms/node/src/static-web.ts	createNodeFetchHandler	function	export	276	server.NewNodeFetchHandler,server.nodeFetchHandler.fetch,server.nodeFetchHandler.ServeHTTP	
+platforms/node/src/static-web.ts	nodeWebDistDir	function	export	315	server.NodeWebDistDir	
+platforms/node/src/timing-safe-equal.ts	timingSafeEqual	function	export	5	server.TimingSafeEqual	
+platforms/node/src/tls-upgrade.ts	transportToDuplex	function	local	13	httpx.transportConn	
+platforms/node/src/tls-upgrade.ts	makeIdentityCheck	function	local	30	httpx.TLSOptions.config,httpx.hostIdentity.check	
+platforms/node/src/tls-upgrade.ts	startNodeTls	function	export	37	server.socketDial.StartTLS	

@@ -1,0 +1,8 @@
+[
+{"name":"[\"__proto__\"]","symbol":"isUnsafeObjectKey","args":["__proto__"],"result":true},
+{"name":"[\"constructor\"]","symbol":"isUnsafeObjectKey","args":["constructor"],"result":true},
+{"name":"[\"prototype\"]","symbol":"isUnsafeObjectKey","args":["prototype"],"result":true},
+{"name":"[\"toString\"]","symbol":"isUnsafeObjectKey","args":["toString"],"result":false},
+{"name":"[\"\"]","symbol":"isUnsafeObjectKey","args":[""],"result":false},
+{"name":"[\"a\"]","symbol":"isUnsafeObjectKey","args":["a"],"result":false}
+]

@@ -1,0 +1,4 @@
+[
+  {"name":"projector: version 1 gives {v:1,c}, others {c}","symbol":"createTurnDigestComputer","args":[{"$json":"{\"c\":\"x\",\"d\":1}"}],"result":{"$bytes":"4/336KTqxHk="}},
+  {"name":"lazy","symbol":"createTurnDigestComputer","args":[{"$json":"{\"c\":{\"$lazyText\":[{\"kind\":\"blob\",\"blob\":{\"fileKey\":\"blob-0\",\"encoding\":\"utf8\",\"rawByteLength\":210,\"textByteLength\":210,\"jsonEscapedByteLength\":210,\"sha256\":\"46d7dd412ed62cad3e9e35cfd082003b18e0f7f0f9eaff81544a377768443662\"}}]}}"}],"error":{"name":"TypeError","message":"Turn contains spilled LazyText; unspill before computing turn digest"}}
+]

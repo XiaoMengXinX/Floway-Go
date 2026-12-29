@@ -1,0 +1,4 @@
+[
+{"name":"[{\"projectId\":\"my-project\",\"location\":\"global\",\"credentials\":\"x\"},\"claude-x@20260101\"]","symbol":"vertexAnthropicMessagesUrl","args":[{"projectId":"my-project","location":"global","credentials":"x"},"claude-x@20260101"],"result":"https://aiplatform.googleapis.com/v1/projects/my-project/locations/global/publishers/anthropic/models/claude-x@20260101:streamRawPredict"},
+{"name":"[{\"projectId\":\"my-project\",\"location\":\"eu\",\"credentials\":\"x\"},\"a b%40/ü!'()*~:+@@\"]","symbol":"vertexAnthropicMessagesUrl","args":[{"projectId":"my-project","location":"eu","credentials":"x"},"a b%40/ü!'()*~:+@@"],"result":"https://aiplatform.eu.rep.googleapis.com/v1/projects/my-project/locations/eu/publishers/anthropic/models/a%20b%2540%2F%C3%BC!'()*~%3A%2B@@:streamRawPredict"}
+]

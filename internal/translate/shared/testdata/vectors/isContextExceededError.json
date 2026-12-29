@@ -1,0 +1,15 @@
+[
+  {"name":"null","symbol":"isContextExceededError","args":[null],"result":false},
+  {"name":"\"exceeds the context window of this model\"","symbol":"isContextExceededError","args":["exceeds the context window of this model"],"result":false},
+  {"name":"{}","symbol":"isContextExceededError","args":[{"$json":"{}"}],"result":false},
+  {"name":"{\"code\":\"context_length_exceeded\"}","symbol":"isContextExceededError","args":[{"$json":"{\"code\":\"context_length_exceeded\"}"}],"result":true},
+  {"name":"{\"code\":\"model_max_prompt_tokens_exceeded\"}","symbol":"isContextExceededError","args":[{"$json":"{\"code\":\"model_max_prompt_tokens_exceeded\"}"}],"result":true},
+  {"name":"{\"code\":\"x\",\"message\":\"Input exceeds the context window of this model.\"}","symbol":"isContextExceededError","args":[{"$json":"{\"code\":\"x\",\"message\":\"Input exceeds the context window of this model.\"}"}],"result":true},
+  {"name":"{\"message\":\"maximum context length is 5\"}","symbol":"isContextExceededError","args":[{"$json":"{\"message\":\"maximum context length is 5\"}"}],"result":true},
+  {"name":"{\"message\":\"Request body is too large for model context window\"}","symbol":"isContextExceededError","args":[{"$json":"{\"message\":\"Request body is too large for model context window\"}"}],"result":true},
+  {"name":"{\"message\":\"The input token count (5) exceeds the maximum number of tokens allowed (4).\"}","symbol":"isContextExceededError","args":[{"$json":"{\"message\":\"The input token count (5) exceeds the maximum number of tokens allowed (4).\"}"}],"result":true},
+  {"name":"{\"message\":\"input token count\"}","symbol":"isContextExceededError","args":[{"$json":"{\"message\":\"input token count\"}"}],"result":false},
+  {"name":"{\"message\":\"Maximum Context Length Is\"}","symbol":"isContextExceededError","args":[{"$json":"{\"message\":\"Maximum Context Length Is\"}"}],"result":false},
+  {"name":"{\"message\":1}","symbol":"isContextExceededError","args":[{"$json":"{\"message\":1}"}],"result":false},
+  {"name":"[\"a\"]","symbol":"isContextExceededError","args":[{"$json":"[\"a\"]"}],"result":false}
+]

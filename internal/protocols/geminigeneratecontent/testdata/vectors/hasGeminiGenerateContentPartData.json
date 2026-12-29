@@ -1,0 +1,22 @@
+[
+  {"name":"text","symbol":"hasGeminiGenerateContentPartData","args":[{"$json":"{\"text\":\"x\"}"}],"result":true},
+  {"name":"inlineData","symbol":"hasGeminiGenerateContentPartData","args":[{"$json":"{\"inlineData\":{}}"}],"result":true},
+  {"name":"functionCall","symbol":"hasGeminiGenerateContentPartData","args":[{"$json":"{\"functionCall\":{}}"}],"result":true},
+  {"name":"functionResponse","symbol":"hasGeminiGenerateContentPartData","args":[{"$json":"{\"functionResponse\":{}}"}],"result":true},
+  {"name":"fileData","symbol":"hasGeminiGenerateContentPartData","args":[{"$json":"{\"fileData\":{}}"}],"result":true},
+  {"name":"executableCode","symbol":"hasGeminiGenerateContentPartData","args":[{"$json":"{\"executableCode\":{}}"}],"result":true},
+  {"name":"codeExecutionResult","symbol":"hasGeminiGenerateContentPartData","args":[{"$json":"{\"codeExecutionResult\":{}}"}],"result":true},
+  {"name":"toolCall","symbol":"hasGeminiGenerateContentPartData","args":[{"$json":"{\"toolCall\":{}}"}],"result":true},
+  {"name":"toolResponse","symbol":"hasGeminiGenerateContentPartData","args":[{"$json":"{\"toolResponse\":{}}"}],"result":true},
+  {"name":"null text counts","symbol":"hasGeminiGenerateContentPartData","args":[{"$json":"{\"text\":null}"}],"result":true},
+  {"name":"empty text counts","symbol":"hasGeminiGenerateContentPartData","args":[{"$json":"{\"text\":\"\"}"}],"result":true},
+  {"name":"undefined text does not count","symbol":"hasGeminiGenerateContentPartData","args":[{"text":{"$undefined":true},"thoughtSignature":"s"}],"result":false},
+  {"name":"signature only","symbol":"hasGeminiGenerateContentPartData","args":[{"$json":"{\"thoughtSignature\":\"s\"}"}],"result":false},
+  {"name":"null signature","symbol":"hasGeminiGenerateContentPartData","args":[{"$json":"{\"thoughtSignature\":null}"}],"result":false},
+  {"name":"data with signature","symbol":"hasGeminiGenerateContentPartData","args":[{"$json":"{\"thoughtSignature\":\"s\",\"functionCall\":{}}"}],"result":true},
+  {"name":"conflict in table order","symbol":"hasGeminiGenerateContentPartData","args":[{"$json":"{\"toolCall\":{},\"fileData\":{},\"functionResponse\":{},\"text\":\"x\"}"}],"result":true},
+  {"name":"conflict wins over signature","symbol":"hasGeminiGenerateContentPartData","args":[{"$json":"{\"text\":\"x\",\"inlineData\":{},\"thoughtSignature\":\"s\"}"}],"result":true},
+  {"name":"empty","symbol":"hasGeminiGenerateContentPartData","args":[{}],"result":false},
+  {"name":"unknown keys","symbol":"hasGeminiGenerateContentPartData","args":[{"$json":"{\"7\":2,\"thought\":true,\"vendor\":1}"}],"result":false},
+  {"name":"undefined keys are listed","symbol":"hasGeminiGenerateContentPartData","args":[{"text":{"$undefined":true},"z":1}],"result":false}
+]

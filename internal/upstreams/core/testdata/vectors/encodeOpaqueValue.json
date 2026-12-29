@@ -1,0 +1,14 @@
+[
+{"name":"[{\"$bytes\":\"\"},\"raw\"]","symbol":"encodeOpaqueValue","args":[{"$bytes":""},"raw"],"result":""},
+{"name":"[{\"$bytes\":\"AP+AAQ==\"},\"raw\"]","symbol":"encodeOpaqueValue","args":[{"$bytes":"AP+AAQ=="},"raw"],"result":"ÿ老"},
+{"name":"[{\"$bytes\":\"AQ==\"},\"raw\"]","symbol":"encodeOpaqueValue","args":[{"$bytes":"AQ=="},"raw"],"error":{"name":"TypeError","message":"Raw opaque value has an odd byte length"}},
+{"name":"[{\"$bytes\":\"2AAAQQ==\"},\"raw\"]","symbol":"encodeOpaqueValue","args":[{"$bytes":"2AAAQQ=="},"raw"],"result":{"$utf16":[55296,65]}},
+{"name":"[{\"$bytes\":\"\"},\"base64\"]","symbol":"encodeOpaqueValue","args":[{"$bytes":""},"base64"],"result":""},
+{"name":"[{\"$bytes\":\"AP+AAQ==\"},\"base64\"]","symbol":"encodeOpaqueValue","args":[{"$bytes":"AP+AAQ=="},"base64"],"result":"AP+AAQ=="},
+{"name":"[{\"$bytes\":\"AQ==\"},\"base64\"]","symbol":"encodeOpaqueValue","args":[{"$bytes":"AQ=="},"base64"],"result":"AQ=="},
+{"name":"[{\"$bytes\":\"2AAAQQ==\"},\"base64\"]","symbol":"encodeOpaqueValue","args":[{"$bytes":"2AAAQQ=="},"base64"],"result":"2AAAQQ=="},
+{"name":"[{\"$bytes\":\"\"},\"base64url\"]","symbol":"encodeOpaqueValue","args":[{"$bytes":""},"base64url"],"result":""},
+{"name":"[{\"$bytes\":\"AP+AAQ==\"},\"base64url\"]","symbol":"encodeOpaqueValue","args":[{"$bytes":"AP+AAQ=="},"base64url"],"result":"AP-AAQ"},
+{"name":"[{\"$bytes\":\"AQ==\"},\"base64url\"]","symbol":"encodeOpaqueValue","args":[{"$bytes":"AQ=="},"base64url"],"result":"AQ"},
+{"name":"[{\"$bytes\":\"2AAAQQ==\"},\"base64url\"]","symbol":"encodeOpaqueValue","args":[{"$bytes":"2AAAQQ=="},"base64url"],"result":"2AAAQQ"}
+]

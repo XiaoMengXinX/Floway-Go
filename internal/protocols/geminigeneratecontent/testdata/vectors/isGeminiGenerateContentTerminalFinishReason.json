@@ -1,0 +1,10 @@
+[
+  {"name":"STOP","symbol":"isGeminiGenerateContentTerminalFinishReason","args":["STOP"],"result":true},
+  {"name":"unknown","symbol":"isGeminiGenerateContentTerminalFinishReason","args":["NEW_REASON"],"result":true},
+  {"name":"empty","symbol":"isGeminiGenerateContentTerminalFinishReason","args":[""],"result":false},
+  {"name":"unspecified","symbol":"isGeminiGenerateContentTerminalFinishReason","args":["FINISH_REASON_UNSPECIFIED"],"result":false},
+  {"name":"lower case","symbol":"isGeminiGenerateContentTerminalFinishReason","args":["finish_reason_unspecified"],"result":true},
+  {"name":"null","symbol":"isGeminiGenerateContentTerminalFinishReason","args":[null],"result":false},
+  {"name":"undefined","symbol":"isGeminiGenerateContentTerminalFinishReason","args":[{"$undefined":true}],"result":false},
+  {"name":"number","symbol":"isGeminiGenerateContentTerminalFinishReason","args":[1],"result":false}
+]

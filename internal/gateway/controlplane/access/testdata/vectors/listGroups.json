@@ -1,0 +1,4 @@
+[
+{"name":"all","symbol":"listGroups","steps":[{"method":"GET","path":"/api/groups","as":"admin","response":{"status":200,"headers":[["access-control-allow-origin","*"],["content-type","application/json"]],"body":"[{\"id\":1,\"name\":\"Team\",\"hue\":10,\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"deletedAt\":null,\"memberIds\":[2,3]},{\"id\":2,\"name\":\"Ops\",\"hue\":200,\"createdAt\":\"2026-01-02T00:00:00.000Z\",\"deletedAt\":null,\"memberIds\":[4]}]"}}]},
+{"name":"none","symbol":"listGroups","sql":["DELETE FROM group_members","DELETE FROM groups"],"steps":[{"method":"GET","path":"/api/groups","as":"admin","response":{"status":200,"headers":[["access-control-allow-origin","*"],["content-type","application/json"]],"body":"[]"}}]}
+]

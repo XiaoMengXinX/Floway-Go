@@ -1,0 +1,21 @@
+[
+{"name":"transport","symbol":"isFailoverTransportError","args":[{"type":"transport","cause":{"type":"error","message":"reset"}}],"result":true},
+{"name":"plain","symbol":"isFailoverTransportError","args":[{"type":"error","message":"x"}],"result":false},
+{"name":"body source","symbol":"isFailoverTransportError","args":[{"type":"bodySource","message":"b"}],"result":false},
+{"name":"transport wrapping body source","symbol":"isFailoverTransportError","args":[{"type":"transport","cause":{"type":"bodySource","message":"b"}}],"result":false},
+{"name":"error caused by transport is not failover","symbol":"isFailoverTransportError","args":[{"type":"error","message":"o","cause":{"type":"transport","cause":{"type":"error","message":"reset"}}}],"result":false},
+{"name":"aggregate all transport","symbol":"isFailoverTransportError","args":[{"type":"aggregate","errors":[{"type":"transport","cause":{"type":"error","message":"a"}},{"type":"transport","cause":{"type":"error","message":"b"}}]}],"result":true},
+{"name":"aggregate empty","symbol":"isFailoverTransportError","args":[{"type":"aggregate","errors":[]}],"result":false},
+{"name":"aggregate mixed","symbol":"isFailoverTransportError","args":[{"type":"aggregate","errors":[{"type":"transport","cause":{"type":"error","message":"reset"}},{"type":"error","message":"x"}]}],"result":false},
+{"name":"nested aggregate","symbol":"isFailoverTransportError","args":[{"type":"aggregate","errors":[{"type":"aggregate","errors":[{"type":"transport","cause":{"type":"error","message":"reset"}}]},{"type":"transport","cause":{"type":"error","message":"reset"}}]}],"result":true},
+{"name":"aggregate with body source","symbol":"isFailoverTransportError","args":[{"type":"aggregate","errors":[{"type":"transport","cause":{"type":"error","message":"reset"}},{"type":"transport","cause":{"type":"bodySource","message":"deep"}}]}],"result":false},
+{"name":"aggregate picks first body source","symbol":"isFailoverTransportError","args":[{"type":"aggregate","errors":[{"type":"error","message":"e","cause":{"type":"bodySource","message":"first"}},{"type":"bodySource","message":"second"}]}],"result":false},
+{"name":"aggregate cause searched before errors","symbol":"isFailoverTransportError","args":[{"type":"aggregate","errors":[{"type":"bodySource","message":"from errors"}],"cause":{"type":"bodySource","message":"from cause"}}],"result":false},
+{"name":"deep cause","symbol":"isFailoverTransportError","args":[{"type":"error","message":"1","cause":{"type":"error","message":"2","cause":{"type":"bodySource","message":"deep"}}}],"result":false},
+{"name":"outer body source wins","symbol":"isFailoverTransportError","args":[{"type":"bodySource","message":"outer","cause":{"type":"bodySource","message":"inner"}}],"result":false},
+{"name":"abort","symbol":"isFailoverTransportError","args":[{"type":"abort","message":"cancelled"}],"result":false},
+{"name":"protocol","symbol":"isFailoverTransportError","args":[{"type":"protocol","message":"p"}],"result":false},
+{"name":"plain object with cause is traversed","symbol":"isFailoverTransportError","args":[{"type":"object","cause":{"type":"bodySource","message":"in object"}}],"result":false},
+{"name":"string","symbol":"isFailoverTransportError","args":["network error"],"result":false},
+{"name":"null","symbol":"isFailoverTransportError","args":[null],"result":false}
+]

@@ -1,0 +1,13 @@
+[
+  {"name":"lower","symbol":"geminiGenerateContentWantsImageOutput","args":[{"$json":"{\"contents\":[],\"generationConfig\":{\"responseModalities\":[\"image\"]}}"}],"result":true},
+  {"name":"mixed","symbol":"geminiGenerateContentWantsImageOutput","args":[{"$json":"{\"contents\":[],\"generationConfig\":{\"responseModalities\":[\"TEXT\",\"IMAGE\"]}}"}],"result":true},
+  {"name":"text","symbol":"geminiGenerateContentWantsImageOutput","args":[{"$json":"{\"contents\":[],\"generationConfig\":{\"responseModalities\":[\"TEXT\"]}}"}],"result":false},
+  {"name":"padded","symbol":"geminiGenerateContentWantsImageOutput","args":[{"$json":"{\"contents\":[],\"generationConfig\":{\"responseModalities\":[\" IMAGE\"]}}"}],"result":false},
+  {"name":"dotless i uppercases to I","symbol":"geminiGenerateContentWantsImageOutput","args":[{"$json":"{\"contents\":[],\"generationConfig\":{\"responseModalities\":[\"ımage\"]}}"}],"result":true},
+  {"name":"non-string","symbol":"geminiGenerateContentWantsImageOutput","args":[{"$json":"{\"contents\":[],\"generationConfig\":{\"responseModalities\":[1,null,\"Image\"]}}"}],"result":true},
+  {"name":"empty","symbol":"geminiGenerateContentWantsImageOutput","args":[{"$json":"{\"contents\":[],\"generationConfig\":{\"responseModalities\":[]}}"}],"result":false},
+  {"name":"null","symbol":"geminiGenerateContentWantsImageOutput","args":[{"$json":"{\"contents\":[],\"generationConfig\":{\"responseModalities\":null}}"}],"result":false},
+  {"name":"no modalities","symbol":"geminiGenerateContentWantsImageOutput","args":[{"$json":"{\"generationConfig\":{}}"}],"result":false},
+  {"name":"null config","symbol":"geminiGenerateContentWantsImageOutput","args":[{"$json":"{\"generationConfig\":null}"}],"result":false},
+  {"name":"no config","symbol":"geminiGenerateContentWantsImageOutput","args":[{}],"result":false}
+]

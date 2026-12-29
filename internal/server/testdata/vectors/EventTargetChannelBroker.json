@@ -1,0 +1,11 @@
+[
+{"name":"publish without subscriber is dropped","symbol":"EventTargetChannelBroker","steps":["publish(c,1)","subscribe(c)","publish(c,2)"],"result":{"items":[2],"state":"open"}},
+{"name":"frames published before reading are buffered","symbol":"EventTargetChannelBroker","steps":["subscribe(c)","publish(c,1)","publish(c,2)","publish(d,3)"],"result":{"items":[1,2],"state":"open"}},
+{"name":"every subscriber gets every frame","symbol":"EventTargetChannelBroker","steps":["subscribe(c) twice","publish(c,1)"],"result":[{"items":[1],"state":"open"},{"items":[1],"state":"open"}]},
+{"name":"closeChannel delivers buffered frames, then ends","symbol":"EventTargetChannelBroker","steps":["subscribe(c)","publish(c,1)","closeChannel(c)","publish(c,2)"],"result":{"items":[1],"state":"closed"}},
+{"name":"subscribe after closeChannel works again","symbol":"EventTargetChannelBroker","steps":["closeChannel(c)","subscribe(c)","publish(c,1)"],"result":{"items":[1],"state":"open"}},
+{"name":"abort delivers buffered frames, then ends","symbol":"EventTargetChannelBroker","steps":["subscribe(c)","publish(c,1)","abort","publish(c,2)"],"result":{"items":[1],"state":"closed"}},
+{"name":"already aborted","symbol":"EventTargetChannelBroker","steps":["abort","subscribe(c)","publish(c,1)"],"result":{"items":[],"state":"closed"}},
+{"name":"decode error after buffered frames","symbol":"EventTargetChannelBroker","steps":["subscribe(c)","publish(c,1)","publish(c,\"bad\")","publish(c,2)"],"result":{"items":[1],"state":"error","error":{"name":"Error","message":"decode failed"}}},
+{"name":"decode error with nothing buffered","symbol":"EventTargetChannelBroker","steps":["subscribe(c)","publish(c,\"bad\")"],"result":{"items":[],"state":"error","error":{"name":"Error","message":"decode failed"}}}
+]

@@ -1,0 +1,4 @@
+[
+{"name":"fields","symbol":"PluginOperationError","args":["conflict","m",{"inUse":[]}],"result":{"name":"PluginOperationError","message":"m","code":"conflict","keys":["code","inUse","diagnostics","name"]}},
+{"name":"without options","symbol":"PluginOperationError","args":["not-found","m"],"result":{"name":"PluginOperationError","message":"m","code":"not-found","keys":["code","inUse","diagnostics","name"]}}
+]

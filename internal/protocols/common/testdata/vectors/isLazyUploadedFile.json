@@ -1,0 +1,5 @@
+[
+  {"name":"eager","symbol":"isLazyUploadedFile","args":[{"name":"a","mediaType":"image/png","bytes":{"$bytes":"AQI="}}],"result":false},
+  {"name":"lazy","symbol":"isLazyUploadedFile","args":[{"name":"a","mediaType":"image/png","lazyBase64":{"$lazyText":[{"$json":"{\"kind\":\"blob\",\"blob\":{\"fileKey\":\"img-blob\",\"encoding\":\"base64-binary\",\"rawByteLength\":3,\"textByteLength\":4,\"jsonEscapedByteLength\":4,\"sha256\":\"0000000000000000000000000000000000000000000000000000000000000000\"}}"}]},"byteLength":3}],"result":true},
+  {"name":"present but undefined counts","symbol":"isLazyUploadedFile","args":[{"name":"a","lazyBase64":{"$undefined":true}}],"result":true}
+]

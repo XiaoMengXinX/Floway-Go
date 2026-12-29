@@ -1,0 +1,7 @@
+[
+  {"name":"{}","symbol":"documentOpening","args":[{"$json":"{\"source\":{}}"}],"result":"<document>"},
+  {"name":"{\"title\":null,\"context\":null}","symbol":"documentOpening","args":[{"$json":"{\"source\":{},\"title\":null,\"context\":null}"}],"result":"<document>"},
+  {"name":"{\"title\":\"\",\"context\":\"\"}","symbol":"documentOpening","args":[{"$json":"{\"source\":{},\"title\":\"\",\"context\":\"\"}"}],"result":"<document>\n<title></title>\n<context></context>"},
+  {"name":"{\"title\":\"a<b>&\\\"c\\\"\",\"context\":\"x&amp;\"}","symbol":"documentOpening","args":[{"$json":"{\"source\":{},\"title\":\"a<b>&\\\"c\\\"\",\"context\":\"x&amp;\"}"}],"result":"<document>\n<title>a&lt;b&gt;&amp;\"c\"</title>\n<context>x&amp;amp;</context>"},
+  {"name":"{\"context\":\"only\"}","symbol":"documentOpening","args":[{"$json":"{\"source\":{},\"context\":\"only\"}"}],"result":"<document>\n<context>only</context>"}
+]

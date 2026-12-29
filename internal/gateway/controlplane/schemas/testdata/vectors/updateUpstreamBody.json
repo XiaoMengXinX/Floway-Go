@@ -1,0 +1,14 @@
+[
+{"name":"{}","symbol":"updateUpstreamBody","args":[{}],"result":{"success":true,"data":{}}},
+{"name":"{\"kind\":\"a_b\"}","symbol":"updateUpstreamBody","args":[{"kind":"a_b"}],"result":{"success":false,"issues":[{"origin":"string","code":"invalid_format","format":"regex","pattern":"/^[a-z0-9][a-z0-9-]*$/","path":["kind"],"message":"Invalid upstream kind"}]}},
+{"name":"{\"kind\":\"kimi-code\"}","symbol":"updateUpstreamBody","args":[{"kind":"kimi-code"}],"result":{"success":true,"data":{"kind":"kimi-code"}}},
+{"name":"{\"name\":\"\"}","symbol":"updateUpstreamBody","args":[{"name":""}],"result":{"success":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["name"],"message":"Too small: expected string to have >=1 characters"}]}},
+{"name":"{\"usage_refresh_interval_minutes\":1.5}","symbol":"updateUpstreamBody","args":[{"usage_refresh_interval_minutes":1.5}],"result":{"success":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["usage_refresh_interval_minutes"],"message":"Invalid input: expected int, received number"}]}},
+{"name":"{\"sort_order\":null}","symbol":"updateUpstreamBody","args":[{"sort_order":null}],"result":{"success":false,"issues":[{"expected":"never","code":"invalid_type","path":["sort_order"],"message":"Use the upstream reorder endpoint to change sort_order."}]}},
+{"name":"{\"sort_order\":{\"$undefined\":true}}","symbol":"updateUpstreamBody","args":[{"sort_order":{"$undefined":true}}],"result":{"success":false,"issues":[{"expected":"never","code":"invalid_type","path":["sort_order"],"message":"Use the upstream reorder endpoint to change sort_order."}]}},
+{"name":"{\"config\":{\"a\":null}}","symbol":"updateUpstreamBody","args":[{"config":{"a":null}}],"result":{"success":true,"data":{"config":{"a":null}}}},
+{"name":"{\"config\":\"x\"}","symbol":"updateUpstreamBody","args":[{"config":"x"}],"result":{"success":false,"issues":[{"expected":"record","code":"invalid_type","path":["config"],"message":"Invalid input: expected record, received string"}]}},
+{"name":"{\"state\":1,\"x\":1}","symbol":"updateUpstreamBody","args":[{"state":1,"x":1}],"result":{"success":true,"data":{}}},
+{"name":"{\"manual_models\":[{\"upstreamModelId\":\"a\",\"endpoints\":{}}]}","symbol":"updateUpstreamBody","args":[{"manual_models":[{"upstreamModelId":"a","endpoints":{}}]}],"result":{"success":true,"data":{"manual_models":[{"upstreamModelId":"a","endpoints":{}}]}}},
+{"name":"{\"model_prefix\":null,\"proxy_fallback_list\":[],\"disabled_public_model_ids\":[\" a \"],\"option_","symbol":"updateUpstreamBody","args":[{"model_prefix":null,"proxy_fallback_list":[],"disabled_public_model_ids":[" a "],"option_overrides":{},"hue":0}],"result":{"success":true,"data":{"option_overrides":{},"disabled_public_model_ids":["a"],"proxy_fallback_list":[],"model_prefix":null,"hue":0}}}
+]

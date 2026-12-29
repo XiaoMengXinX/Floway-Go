@@ -1,0 +1,17 @@
+[
+{"name":"write","symbol":"arguments_","args":[[]],"result":{"stdout":["Wrote <package>/src/script-assets.generated.ts"],"stderr":[],"write":{"path":"<package>/src/script-assets.generated.ts","byteLength":248470,"sha256":"4eac9d4af950b3af2096df38d03b3b527aea165735062dd4b6b623f481c2bd1f"}}},
+{"name":"exact","symbol":"arguments_","args":[["--check"]],"actual":"exact","result":{"stdout":["script-assets.generated.ts is up to date."],"stderr":[]}},
+{"name":"changed","symbol":"arguments_","args":[["--check"]],"actual":"changed","result":{"stdout":[],"stderr":["script-assets.generated.ts is out of date with the canonical installer fragments.","Run: pnpm --filter @floway-dev/gateway-agent-setup run generate-assets"],"exit":1}},
+{"name":"missing","symbol":"arguments_","args":[["--check"]],"actual":"ENOENT","result":{"stdout":[],"stderr":["script-assets.generated.ts is out of date with the canonical installer fragments.","Run: pnpm --filter @floway-dev/gateway-agent-setup run generate-assets"],"exit":1}},
+{"name":"unreadable","symbol":"arguments_","args":[["--check"]],"actual":"EACCES","result":{"stdout":[],"stderr":[],"error":{"name":"Error","code":"EACCES","message":"EACCES"}}},
+{"name":"bad flag","symbol":"arguments_","args":[["--help"]],"result":{"stdout":[],"stderr":[],"error":{"name":"Error","message":"generate-assets accepts only --check, received [\"--help\"]"}}},
+{"name":"extra flag","symbol":"arguments_","args":[["--check","--check"]],"result":{"stdout":[],"stderr":[],"error":{"name":"Error","message":"generate-assets accepts only --check, received [\"--check\",\"--check\"]"}}},
+{"name":"findBoundary [\"a🙂b🙂b\",\"b\",0,\"x\"]","symbol":"findBoundary","args":["a🙂b🙂b","b",0,"x"],"result":3},
+{"name":"findBoundary [\"a🙂b🙂b\",\"b\",4,\"x\"]","symbol":"findBoundary","args":["a🙂b🙂b","b",4,"x"],"result":6},
+{"name":"findBoundary [\"ab\",\"\\n\\\"\",1,\"x\"]","symbol":"findBoundary","args":["ab","\n\"",1,"x"],"error":{"name":"Error","message":"x does not contain boundary \"\\n\\\"\""}},
+{"name":"renderSection [{\"name\":\"UNKNOWN\"}]","symbol":"renderSection","args":[{"name":"UNKNOWN"}],"error":{"name":"Error","message":"source not loaded for UNKNOWN"}},
+{"name":"renderSection [{\"name\":\"SETUP_BASH_COMMON_MAIN\",\"start\":\"# --- run\",\"end\":\"# --- run\",\"append\":\"!\"}]","symbol":"renderSection","args":[{"name":"SETUP_BASH_COMMON_MAIN","start":"# --- run","end":"# --- run","append":"!"}],"result":"!"},
+{"name":"renderSection [{\"name\":\"SETUP_BASH_COMMON_MAIN\",\"start\":\"not-present\"}]","symbol":"renderSection","args":[{"name":"SETUP_BASH_COMMON_MAIN","start":"not-present"}],"error":{"name":"Error","message":"SETUP_BASH_COMMON_MAIN does not contain boundary \"not-present\""}},
+{"name":"typescriptString [\"'\\n\\t\\u0000\\\\\\\"中文🙂\"]","symbol":"typescriptString","args":["'\n\t\u0000\\\"中文🙂"],"result":"'\\'\\n\\t\\u0000\\\\\\\"中文🙂'"},
+{"name":"typescriptString [\"\"]","symbol":"typescriptString","args":[""],"result":"''"}
+]

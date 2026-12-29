@@ -1,0 +1,8 @@
+[
+  {"name":"message only","symbol":"openaiResponsesErrorEventOf","args":[{"message":"m"}],"result":{"type":"error","message":"m"}},
+  {"name":"full","symbol":"openaiResponsesErrorEventOf","args":[{"message":"m","type":"t","code":"c","param":"p","status":"S","provider_specific_fields":{"a":1,"status":"T"}}],"result":{"type":"error","message":"m","code":"c","param":"p","provider_specific_fields":{"a":1,"status":"T","type":"t","status_1":"S"}}},
+  {"name":"nulls","symbol":"openaiResponsesErrorEventOf","args":[{"message":"m","type":"t","code":null,"param":null}],"result":{"type":"error","message":"m","code":null,"param":null,"provider_specific_fields":{"type":"t"}}},
+  {"name":"represented value repeated in details","symbol":"openaiResponsesErrorEventOf","args":[{"message":"m","type":"t","provider_specific_fields":{"type":"t","message":"other"}}],"result":{"type":"error","message":"m","provider_specific_fields":{"type":"t","message":"other"}}},
+  {"name":"raw number kept","symbol":"openaiResponsesErrorEventOf","args":[{"message":"m","limit":{"$rawNumber":"1.0"}}],"result":{"type":"error","message":"m","provider_specific_fields":{"limit":{"$rawNumber":"1.0"}}}},
+  {"name":"empty provider fields","symbol":"openaiResponsesErrorEventOf","args":[{"message":"m","provider_specific_fields":{}}],"result":{"type":"error","message":"m","provider_specific_fields":{}}}
+]

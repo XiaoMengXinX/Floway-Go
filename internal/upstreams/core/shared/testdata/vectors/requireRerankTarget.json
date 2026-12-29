@@ -1,0 +1,4 @@
+[
+{"name":"[{\"id\":\"x\"}]","symbol":"requireRerankTarget","args":[{"id":"x"}],"error":{"name":"Error","message":"Model x has no rerank target"}},
+{"name":"[{\"id\":\"x\",\"rerankTarget\":{\"protocol\":\"jina-v1\",\"path\":\"/a\"}}]","symbol":"requireRerankTarget","args":[{"id":"x","rerankTarget":{"protocol":"jina-v1","path":"/a"}}],"result":{"protocol":"jina-v1","path":"/a"}}
+]

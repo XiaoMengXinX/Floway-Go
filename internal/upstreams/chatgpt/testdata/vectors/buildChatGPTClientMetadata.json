@@ -1,0 +1,3 @@
+[
+{"name":"value","symbol":"buildChatGPTClientMetadata","args":[{"installationId":"inst","sessionId":"sess","threadId":"thr","clientRequestId":"req","turnId":"turn","windowId":"thr:3"},"{}"],"result":{"x-codex-installation-id":"inst","session_id":"sess","thread_id":"thr","x-codex-window-id":"thr:3","turn_id":"turn","x-codex-turn-metadata":"{}"}}
+]

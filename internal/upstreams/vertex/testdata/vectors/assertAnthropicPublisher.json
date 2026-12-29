@@ -1,0 +1,17 @@
+[
+{"name":"[\"gemini-3-pro\"]","symbol":"assertAnthropicPublisher","args":["gemini-3-pro"],"result":"gemini-3-pro"},
+{"name":"[\"google/gemini\"]","symbol":"assertAnthropicPublisher","args":["google/gemini"],"error":{"name":"Error","message":"Vertex model google/gemini is published by google, not anthropic, so it has no Anthropic Messages surface"}},
+{"name":"[\"anthropic/claude-x@20260101\"]","symbol":"assertAnthropicPublisher","args":["anthropic/claude-x@20260101"],"result":"claude-x@20260101"},
+{"name":"[\"claude-x\"]","symbol":"assertAnthropicPublisher","args":["claude-x"],"result":"claude-x"},
+{"name":"[\"meta/llama\"]","symbol":"assertAnthropicPublisher","args":["meta/llama"],"error":{"name":"Error","message":"Vertex model meta/llama is published by meta, not anthropic, so it has no Anthropic Messages surface"}},
+{"name":"[\"\"]","symbol":"assertAnthropicPublisher","args":[""],"error":{"name":"Error","message":"Vertex model id  must be a bare model id or publisher/model"}},
+{"name":"[\"/\"]","symbol":"assertAnthropicPublisher","args":["/"],"error":{"name":"Error","message":"Vertex model id / must be a bare model id or publisher/model"}},
+{"name":"[\"a/\"]","symbol":"assertAnthropicPublisher","args":["a/"],"error":{"name":"Error","message":"Vertex model id a/ must be a bare model id or publisher/model"}},
+{"name":"[\"/b\"]","symbol":"assertAnthropicPublisher","args":["/b"],"error":{"name":"Error","message":"Vertex model id /b must be a bare model id or publisher/model"}},
+{"name":"[\" /b\"]","symbol":"assertAnthropicPublisher","args":[" /b"],"error":{"name":"Error","message":"Vertex model id  /b must be a bare model id or publisher/model"}},
+{"name":"[\"a/ \"]","symbol":"assertAnthropicPublisher","args":["a/ "],"error":{"name":"Error","message":"Vertex model id a/  must be a bare model id or publisher/model"}},
+{"name":"[\"a/b/c\"]","symbol":"assertAnthropicPublisher","args":["a/b/c"],"error":{"name":"Error","message":"Vertex model id a/b/c must be a bare model id or publisher/model"}},
+{"name":"[\" \"]","symbol":"assertAnthropicPublisher","args":[" "],"error":{"name":"Error","message":"Vertex model id   must be a bare model id or publisher/model"}},
+{"name":"[\"Anthropic/x\"]","symbol":"assertAnthropicPublisher","args":["Anthropic/x"],"error":{"name":"Error","message":"Vertex model Anthropic/x is published by Anthropic, not anthropic, so it has no Anthropic Messages surface"}},
+{"name":"[\" anthropic/x\"]","symbol":"assertAnthropicPublisher","args":[" anthropic/x"],"error":{"name":"Error","message":"Vertex model  anthropic/x is published by  anthropic, not anthropic, so it has no Anthropic Messages surface"}}
+]

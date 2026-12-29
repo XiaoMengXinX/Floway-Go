@@ -1,0 +1,13 @@
+[
+{"name":"plain Error","symbol":"toInternalDebugError","args":[],"result":{"type":"internal_error","name":"Error","message":"boom","stack":"<stack>"}},
+{"name":"TypeError with Cause chain","symbol":"toInternalDebugError","args":[],"result":{"type":"internal_error","name":"TypeError","message":"a","stack":"<stack>","cause":{"name":"RangeError","message":"b","stack":"<stack>","cause":{"name":"Error","message":"c","stack":"<stack>"}}}},
+{"name":"cause object","symbol":"toInternalDebugError","args":[],"result":{"type":"internal_error","name":"Error","message":"x","stack":"<stack>","cause":{"code":1,"nested":{"deep":true}}}},
+{"name":"cause string","symbol":"toInternalDebugError","args":[],"result":{"type":"internal_error","name":"Error","message":"x","stack":"<stack>","cause":"because"}},
+{"name":"cause null","symbol":"toInternalDebugError","args":[],"result":{"type":"internal_error","name":"Error","message":"x","stack":"<stack>","cause":null}},
+{"name":"string","symbol":"toInternalDebugError","args":[],"result":{"type":"internal_error","name":"Error","message":"oops","stack":"<stack>"}},
+{"name":"number","symbol":"toInternalDebugError","args":[],"result":{"type":"internal_error","name":"Error","message":"7","stack":"<stack>"}},
+{"name":"null","symbol":"toInternalDebugError","args":[],"result":{"type":"internal_error","name":"Error","message":"null","stack":"<stack>"}},
+{"name":"object","symbol":"toInternalDebugError","args":[],"result":{"type":"internal_error","name":"Error","message":"[object Object]","stack":"<stack>"}},
+{"name":"fields with stack","symbol":"internalDebugErrorFields","args":[],"result":{"name":"E","stack":"s1\ns2","cause":"c"}},
+{"name":"fields without stack","symbol":"internalDebugErrorFields","args":[],"result":{"name":"E","cause":{"$undefined":true}}}
+]

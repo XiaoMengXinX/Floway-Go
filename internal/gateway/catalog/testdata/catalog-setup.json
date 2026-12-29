@@ -1,0 +1,439 @@
+{
+ "now": 1780272000000,
+ "rows": [
+  [
+   "users",
+   [
+    {
+     "id": 2,
+     "username": "user2",
+     "is_admin": 0,
+     "created_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+     "id": 3,
+     "username": "user3",
+     "is_admin": 0,
+     "created_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+     "id": 4,
+     "username": "user4",
+     "is_admin": 0,
+     "created_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+     "id": 5,
+     "username": "user5",
+     "is_admin": 0,
+     "created_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+     "id": 6,
+     "username": "user6",
+     "is_admin": 0,
+     "created_at": "2026-01-01T00:00:00.000Z"
+    }
+   ]
+  ],
+  [
+   "groups",
+   [
+    {
+     "id": 9,
+     "name": "g",
+     "hue": 1,
+     "created_at": "2026-01-01T00:00:00.000Z"
+    }
+   ]
+  ],
+  [
+   "group_members",
+   [
+    {
+     "group_id": 9,
+     "user_id": 3,
+     "created_at": "2026-01-01T00:00:00.000Z"
+    }
+   ]
+  ],
+  [
+   "access_records",
+   [
+    {
+     "principal_type": "user",
+     "principal_id": 2,
+     "scope_json": "{\"kind\":\"upstreams\"}",
+     "scope_key": "upstreams",
+     "sort_order": 0,
+     "values_json": "{\"Model.Use\":true}",
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+     "principal_type": "group",
+     "principal_id": 9,
+     "scope_json": "{\"kind\":\"upstream\",\"upstreamId\":\"b\"}",
+     "scope_key": "[\"upstream\",\"b\"]",
+     "sort_order": 0,
+     "values_json": "{\"Model.Use\":true}",
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+     "principal_type": "user",
+     "principal_id": 4,
+     "scope_json": "{\"kind\":\"upstreams\"}",
+     "scope_key": "upstreams",
+     "sort_order": 0,
+     "values_json": "{\"Model.Use\":true}",
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+     "principal_type": "user",
+     "principal_id": 4,
+     "scope_json": "{\"kind\":\"upstream\",\"upstreamId\":\"a\"}",
+     "scope_key": "[\"upstream\",\"a\"]",
+     "sort_order": 0,
+     "values_json": "{\"Model.Use\":false}",
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+     "principal_type": "user",
+     "principal_id": 4,
+     "scope_json": "{\"kind\":\"upstreamModel\",\"upstreamId\":\"b\",\"model\":{\"kind\":\"exact\",\"value\":\"shared\"}}",
+     "scope_key": "[\"upstreamModel\",\"b\",\"exact\",\"shared\"]",
+     "sort_order": 0,
+     "values_json": "{\"Model.Use\":false}",
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+     "principal_type": "user",
+     "principal_id": 5,
+     "scope_json": "{\"kind\":\"upstreamModel\",\"upstreamId\":\"c\",\"model\":{\"kind\":\"regex\",\"value\":\"^p/\"}}",
+     "scope_key": "[\"upstreamModel\",\"c\",\"regex\",\"^p/\"]",
+     "sort_order": 0,
+     "values_json": "{\"Model.Use\":true}",
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-01T00:00:00.000Z"
+    }
+   ]
+  ],
+  [
+   "upstreams",
+   [
+    {
+     "id": "a",
+     "kind": "custom",
+     "name": "Up A",
+     "enabled": 1,
+     "sort_order": 1,
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-01T00:00:00.000Z",
+     "config_json": "{}",
+     "state_json": null,
+     "option_overrides": "{}",
+     "disabled_public_model_ids": "[]",
+     "proxy_fallback_list_json": "[{\"id\":\"direct_fetch\"}]",
+     "hue": 210,
+     "version": 7
+    },
+    {
+     "id": "b",
+     "kind": "custom",
+     "name": "Up B",
+     "enabled": 1,
+     "sort_order": 2,
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-01T00:00:00.000Z",
+     "config_json": "{}",
+     "state_json": null,
+     "option_overrides": "{}",
+     "disabled_public_model_ids": "[]",
+     "proxy_fallback_list_json": "[{\"id\":\"direct_fetch\"}]",
+     "hue": 210,
+     "version": 7
+    },
+    {
+     "id": "c",
+     "kind": "custom",
+     "name": "Up C",
+     "enabled": 1,
+     "sort_order": 3,
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-01T00:00:00.000Z",
+     "config_json": "{}",
+     "state_json": null,
+     "option_overrides": "{}",
+     "disabled_public_model_ids": "[]",
+     "proxy_fallback_list_json": "[{\"id\":\"direct_fetch\"}]",
+     "hue": 210,
+     "version": 7,
+     "model_prefix": "p/",
+     "model_prefix_addressable": "both",
+     "model_prefix_listed": "both"
+    },
+    {
+     "id": "off",
+     "kind": "custom",
+     "name": "Name off",
+     "enabled": 0,
+     "sort_order": 0,
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-01T00:00:00.000Z",
+     "config_json": "{}",
+     "state_json": null,
+     "option_overrides": "{}",
+     "disabled_public_model_ids": "[]",
+     "proxy_fallback_list_json": "[{\"id\":\"direct_fetch\"}]",
+     "hue": 210,
+     "version": 7
+    },
+    {
+     "id": "hid",
+     "kind": "custom",
+     "name": "Hid",
+     "enabled": 1,
+     "sort_order": 4,
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-01T00:00:00.000Z",
+     "config_json": "{}",
+     "state_json": null,
+     "option_overrides": "{}",
+     "disabled_public_model_ids": "[]",
+     "proxy_fallback_list_json": "[{\"id\":\"direct_fetch\"}]",
+     "hue": 210,
+     "version": 7,
+     "model_prefix": "h/",
+     "model_prefix_addressable": "both",
+     "model_prefix_listed": "prefixed"
+    }
+   ]
+  ],
+  [
+   "upstream_models",
+   [
+    {
+     "upstream_id": "a",
+     "model_id": "shared",
+     "upstream_model_id": "shared",
+     "kind": "generation",
+     "source": "auto",
+     "disabled": 0,
+     "model_json": "{\"id\":\"shared\",\"upstreamModelId\":\"shared\",\"limits\":{\"max_output_tokens\":10},\"kind\":\"generation\",\"endpoints\":{\"openaiChatCompletions\":{}},\"opaqueBlobCompatibilityScope\":{\"bindToUpstream\":true},\"options\":{},\"display_name\":\"Shared A\"}"
+    },
+    {
+     "upstream_id": "a",
+     "model_id": "only-a",
+     "upstream_model_id": "only-a",
+     "kind": "generation",
+     "source": "auto",
+     "disabled": 0,
+     "model_json": "{\"id\":\"only-a\",\"upstreamModelId\":\"only-a\",\"limits\":{},\"kind\":\"generation\",\"endpoints\":{\"openaiChatCompletions\":{}},\"opaqueBlobCompatibilityScope\":{\"bindToUpstream\":true},\"options\":{}}"
+    },
+    {
+     "upstream_id": "a",
+     "model_id": "hidden",
+     "upstream_model_id": "hidden",
+     "kind": "generation",
+     "source": "auto",
+     "disabled": 1,
+     "model_json": "{\"id\":\"hidden\",\"upstreamModelId\":\"hidden\",\"limits\":{},\"kind\":\"generation\",\"endpoints\":{\"openaiChatCompletions\":{}},\"opaqueBlobCompatibilityScope\":{\"bindToUpstream\":true},\"options\":{}}"
+    },
+    {
+     "upstream_id": "a",
+     "model_id": "emb",
+     "upstream_model_id": "emb",
+     "kind": "embedding",
+     "source": "auto",
+     "disabled": 0,
+     "model_json": "{\"id\":\"emb\",\"upstreamModelId\":\"emb\",\"limits\":{},\"kind\":\"embedding\",\"endpoints\":{\"openaiEmbeddings\":{}},\"opaqueBlobCompatibilityScope\":{\"bindToUpstream\":true},\"options\":{}}"
+    },
+    {
+     "upstream_id": "b",
+     "model_id": "shared",
+     "upstream_model_id": "shared",
+     "kind": "generation",
+     "source": "auto",
+     "disabled": 0,
+     "model_json": "{\"id\":\"shared\",\"upstreamModelId\":\"shared\",\"limits\":{\"max_output_tokens\":20},\"kind\":\"generation\",\"endpoints\":{\"anthropicMessages\":{}},\"opaqueBlobCompatibilityScope\":{\"bindToUpstream\":true},\"options\":{}}"
+    },
+    {
+     "upstream_id": "b",
+     "model_id": "p/dual",
+     "upstream_model_id": "p/dual",
+     "kind": "generation",
+     "source": "auto",
+     "disabled": 0,
+     "model_json": "{\"id\":\"p/dual\",\"upstreamModelId\":\"p/dual\",\"limits\":{},\"kind\":\"generation\",\"endpoints\":{\"openaiChatCompletions\":{}},\"opaqueBlobCompatibilityScope\":{\"bindToUpstream\":true},\"options\":{}}"
+    },
+    {
+     "upstream_id": "c",
+     "model_id": "shared",
+     "upstream_model_id": "shared",
+     "kind": "generation",
+     "source": "auto",
+     "disabled": 0,
+     "model_json": "{\"id\":\"shared\",\"upstreamModelId\":\"shared\",\"limits\":{},\"kind\":\"generation\",\"endpoints\":{\"openaiChatCompletions\":{}},\"opaqueBlobCompatibilityScope\":{\"bindToUpstream\":true},\"options\":{},\"display_name\":\"Shared C\"}"
+    },
+    {
+     "upstream_id": "c",
+     "model_id": "dual",
+     "upstream_model_id": "dual",
+     "kind": "generation",
+     "source": "auto",
+     "disabled": 0,
+     "model_json": "{\"id\":\"dual\",\"upstreamModelId\":\"dual\",\"limits\":{},\"kind\":\"generation\",\"endpoints\":{\"openaiChatCompletions\":{}},\"opaqueBlobCompatibilityScope\":{\"bindToUpstream\":true},\"options\":{}}"
+    },
+    {
+     "upstream_id": "c",
+     "model_id": "p/dual",
+     "upstream_model_id": "p/dual",
+     "kind": "generation",
+     "source": "auto",
+     "disabled": 0,
+     "model_json": "{\"id\":\"p/dual\",\"upstreamModelId\":\"p/dual\",\"limits\":{},\"kind\":\"generation\",\"endpoints\":{\"openaiChatCompletions\":{}},\"opaqueBlobCompatibilityScope\":{\"bindToUpstream\":true},\"options\":{}}"
+    },
+    {
+     "upstream_id": "off",
+     "model_id": "shared",
+     "upstream_model_id": "shared",
+     "kind": "generation",
+     "source": "auto",
+     "disabled": 0,
+     "model_json": "{\"id\":\"shared\",\"upstreamModelId\":\"shared\",\"limits\":{},\"kind\":\"generation\",\"endpoints\":{\"openaiChatCompletions\":{}},\"opaqueBlobCompatibilityScope\":{\"bindToUpstream\":true},\"options\":{}}"
+    },
+    {
+     "upstream_id": "hid",
+     "model_id": "deep",
+     "upstream_model_id": "deep",
+     "kind": "generation",
+     "source": "auto",
+     "disabled": 0,
+     "model_json": "{\"id\":\"deep\",\"upstreamModelId\":\"deep\",\"limits\":{\"max_output_tokens\":4},\"kind\":\"generation\",\"endpoints\":{\"openaiChatCompletions\":{}},\"opaqueBlobCompatibilityScope\":{\"bindToUpstream\":true},\"options\":{}}"
+    },
+    {
+     "upstream_id": "hid",
+     "model_id": "dual",
+     "upstream_model_id": "dual",
+     "kind": "generation",
+     "source": "auto",
+     "disabled": 0,
+     "model_json": "{\"id\":\"dual\",\"upstreamModelId\":\"dual\",\"limits\":{},\"kind\":\"generation\",\"endpoints\":{\"openaiChatCompletions\":{}},\"opaqueBlobCompatibilityScope\":{\"bindToUpstream\":true},\"options\":{}}"
+    }
+   ]
+  ],
+  [
+   "model_aliases",
+   [
+    {
+     "id": "fast",
+     "name": "fast",
+     "kind": "generation",
+     "selection": "first-available",
+     "display_name": null,
+     "visible_in_models_list": 1,
+     "targets": "[{\"target_model_id\":\"shared\",\"rules\":{}},{\"target_model_id\":\"deep\",\"rules\":{\"reasoning\":{\"effort\":\"low\"}}}]",
+     "announced_metadata_json": null,
+     "sort_order": 2,
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+     "id": "rand",
+     "name": "rand",
+     "kind": "generation",
+     "selection": "random",
+     "display_name": null,
+     "visible_in_models_list": 1,
+     "targets": "[{\"target_model_id\":\"shared\",\"rules\":{}},{\"target_model_id\":\"only-a\",\"rules\":{}},{\"target_model_id\":\"p/dual\",\"rules\":{}}]",
+     "announced_metadata_json": null,
+     "sort_order": 1,
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+     "id": "gone",
+     "name": "gone",
+     "kind": "generation",
+     "selection": "first-available",
+     "display_name": null,
+     "visible_in_models_list": 1,
+     "targets": "[{\"target_model_id\":\"nope\",\"rules\":{}}]",
+     "announced_metadata_json": null,
+     "sort_order": 0,
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+     "id": "quiet",
+     "name": "quiet",
+     "kind": "generation",
+     "selection": "first-available",
+     "display_name": null,
+     "visible_in_models_list": 0,
+     "targets": "[{\"target_model_id\":\"only-a\",\"rules\":{}}]",
+     "announced_metadata_json": null,
+     "sort_order": 0,
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+     "id": "embs",
+     "name": "embs",
+     "kind": "embedding",
+     "selection": "first-available",
+     "display_name": null,
+     "visible_in_models_list": 1,
+     "targets": "[{\"target_model_id\":\"emb\",\"rules\":{}},{\"target_model_id\":\"shared\",\"rules\":{}}]",
+     "announced_metadata_json": null,
+     "sort_order": 0,
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+     "id": "only-a",
+     "name": "only-a",
+     "kind": "generation",
+     "selection": "first-available",
+     "display_name": null,
+     "visible_in_models_list": 1,
+     "targets": "[{\"target_model_id\":\"shared\",\"rules\":{}}]",
+     "announced_metadata_json": null,
+     "sort_order": 9,
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+     "id": "dups",
+     "name": "dups",
+     "kind": "generation",
+     "selection": "first-available",
+     "display_name": null,
+     "visible_in_models_list": 1,
+     "targets": "[{\"target_model_id\":\"shared\",\"rules\":{}},{\"target_model_id\":\"shared\",\"rules\":{}},{\"target_model_id\":\"shared\",\"rules\":{\"reasoning\":{\"effort\":\"low\"}}},{\"target_model_id\":\"shared\",\"rules\":{\"reasoning\":{\"effort\":\"low\"}}}]",
+     "announced_metadata_json": null,
+     "sort_order": 0,
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+     "id": "empty",
+     "name": "empty",
+     "kind": "generation",
+     "selection": "first-available",
+     "display_name": null,
+     "visible_in_models_list": 1,
+     "targets": "[]",
+     "announced_metadata_json": null,
+     "sort_order": 0,
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-01T00:00:00.000Z"
+    }
+   ]
+  ]
+ ]
+}

@@ -1,0 +1,4 @@
+[
+{"name":"[{\"five_hour\":{\"utilization\":7,\"resets_at\":\"x\"},\"seven_day\":null,\"extra_usage\":{\"utilization\":nul...","symbol":"claudeCodeProbeMetrics","args":[{"five_hour":{"utilization":7,"resets_at":"x"},"seven_day":null,"extra_usage":{"utilization":null},"a":{"utilization":"5"},"b":5,"c":{"x":1},"d":{"utilization":0},"e":[1]}],"result":[{"name":"quota.utilization","labels":{"quota":"five_hour"},"value":7},{"name":"quota.utilization","labels":{"quota":"d"},"value":0}]},
+{"name":"[{}]","symbol":"claudeCodeProbeMetrics","args":[{}],"result":[]}
+]

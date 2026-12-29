@@ -1,0 +1,12 @@
+[
+{"name":"[{\"extra\":1,\"kind\":\"self\"}]","symbol":"canonicalAccessScope","args":[{"extra":1,"kind":"self"}],"result":{"kind":"self"}},
+{"name":"[{\"extra\":1,\"kind\":\"upstreams\"}]","symbol":"canonicalAccessScope","args":[{"extra":1,"kind":"upstreams"}],"result":{"kind":"upstreams"}},
+{"name":"[{\"extra\":1,\"kind\":\"upstream\",\"upstreamId\":\"up_a\"}]","symbol":"canonicalAccessScope","args":[{"extra":1,"kind":"upstream","upstreamId":"up_a"}],"result":{"kind":"upstream","upstreamId":"up_a"}},
+{"name":"[{\"extra\":1,\"kind\":\"upstream\",\"upstreamId\":\"q\\\" é\"}]","symbol":"canonicalAccessScope","args":[{"extra":1,"kind":"upstream","upstreamId":"q\" é"}],"result":{"kind":"upstream","upstreamId":"q\" é"}},
+{"name":"[{\"extra\":1,\"kind\":\"upstreamModel\",\"upstreamId\":\"up_a\",\"model\":{\"z\":1,\"kind\":\"exact\",\"value\":\"gpt...","symbol":"canonicalAccessScope","args":[{"extra":1,"kind":"upstreamModel","upstreamId":"up_a","model":{"z":1,"kind":"exact","value":"gpt-5"}}],"result":{"kind":"upstreamModel","upstreamId":"up_a","model":{"kind":"exact","value":"gpt-5"}}},
+{"name":"[{\"extra\":1,\"kind\":\"upstreamModel\",\"upstreamId\":\"up_a\",\"model\":{\"z\":1,\"kind\":\"regex\",\"value\":\"^gp...","symbol":"canonicalAccessScope","args":[{"extra":1,"kind":"upstreamModel","upstreamId":"up_a","model":{"z":1,"kind":"regex","value":"^gpt-\\d"}}],"result":{"kind":"upstreamModel","upstreamId":"up_a","model":{"kind":"regex","value":"^gpt-\\d"}}},
+{"name":"[{\"extra\":1,\"kind\":\"users\"}]","symbol":"canonicalAccessScope","args":[{"extra":1,"kind":"users"}],"result":{"kind":"users"}},
+{"name":"[{\"extra\":1,\"kind\":\"user\",\"userId\":9}]","symbol":"canonicalAccessScope","args":[{"extra":1,"kind":"user","userId":9}],"result":{"kind":"user","userId":9}},
+{"name":"[{\"extra\":1,\"kind\":\"groups\"}]","symbol":"canonicalAccessScope","args":[{"extra":1,"kind":"groups"}],"result":{"kind":"groups"}},
+{"name":"[{\"extra\":1,\"kind\":\"group\",\"groupId\":7}]","symbol":"canonicalAccessScope","args":[{"extra":1,"kind":"group","groupId":7}],"result":{"kind":"group","groupId":7}}
+]

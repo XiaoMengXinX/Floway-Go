@@ -1,0 +1,6 @@
+[
+  {"name":"error","symbol":"geminiGenerateContentProtocolFrameToSSEFrame","args":[{"$json":"{\"type\":\"event\",\"event\":{\"error\":{\"code\":503,\"message\":\"overloaded\",\"status\":\"UNAVAILABLE\"}}}"}],"result":{"$json":"{\"type\":\"sse-raw\",\"data\":\"{\\\"error\\\":{\\\"code\\\":503,\\\"message\\\":\\\"overloaded\\\",\\\"status\\\":\\\"UNAVAILABLE\\\"}}\"}"}},
+  {"name":"null error","symbol":"geminiGenerateContentProtocolFrameToSSEFrame","args":[{"$json":"{\"type\":\"event\",\"event\":{\"error\":null,\"candidates\":[]}}"}],"result":{"$json":"{\"type\":\"sse\",\"data\":\"{\\\"error\\\":null,\\\"candidates\\\":[]}\"}"}},
+  {"name":"chunk","symbol":"geminiGenerateContentProtocolFrameToSSEFrame","args":[{"$json":"{\"type\":\"event\",\"event\":{\"candidates\":[],\"n\":1.0}}"}],"result":{"$json":"{\"type\":\"sse\",\"data\":\"{\\\"candidates\\\":[],\\\"n\\\":1.0}\"}"}},
+  {"name":"done","symbol":"geminiGenerateContentProtocolFrameToSSEFrame","args":[{"$json":"{\"type\":\"done\"}"}],"result":null}
+]

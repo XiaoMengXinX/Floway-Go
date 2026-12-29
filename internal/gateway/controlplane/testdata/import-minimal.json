@@ -1,0 +1,40 @@
+{
+ "users": [
+  {
+   "id": 1,
+   "username": "u1",
+   "passwordHash": null,
+   "isAdmin": true,
+   "deletedAt": null,
+   "createdAt": "2026-01-01T00:00:00.000Z"
+  }
+ ],
+ "groups": [],
+ "accessRecords": [],
+ "apiKeys": [],
+ "upstreams": [],
+ "usage": [],
+ "searchUsage": [],
+ "upstreamMetrics": [],
+ "performanceIncluded": false,
+ "searchConfig": {
+  "backend": "disabled",
+  "tavily": {
+   "apiKey": ""
+  },
+  "microsoftWebIq": {
+   "apiKey": ""
+  },
+  "jina": {
+   "apiKey": ""
+  },
+  "passthroughOpenAiSearch": {
+   "enabled": false,
+   "upstreamId": "",
+   "model": ""
+  }
+ },
+ "siteSettings": {
+  "siteName": null
+ }
+}

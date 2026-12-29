@@ -1,0 +1,14 @@
+[
+{"name":"[{\"$undefined\":true},\"thing.id\"]","symbol":"optionalStringField","args":[{"$undefined":true},"thing.id"],"result":{"$undefined":true}},
+{"name":"[null,\"thing.id\"]","symbol":"optionalStringField","args":[null,"thing.id"],"error":{"name":"Error","message":"Malformed thing.id: must be a string"}},
+{"name":"[true,\"thing.id\"]","symbol":"optionalStringField","args":[true,"thing.id"],"error":{"name":"Error","message":"Malformed thing.id: must be a string"}},
+{"name":"[0,\"thing.id\"]","symbol":"optionalStringField","args":[0,"thing.id"],"error":{"name":"Error","message":"Malformed thing.id: must be a string"}},
+{"name":"[1.5,\"thing.id\"]","symbol":"optionalStringField","args":[1.5,"thing.id"],"error":{"name":"Error","message":"Malformed thing.id: must be a string"}},
+{"name":"[{\"$number\":\"NaN\"},\"thing.id\"]","symbol":"optionalStringField","args":[{"$number":"NaN"},"thing.id"],"error":{"name":"Error","message":"Malformed thing.id: must be a string"}},
+{"name":"[\"\",\"thing.id\"]","symbol":"optionalStringField","args":["","thing.id"],"result":""},
+{"name":"[\"x\",\"thing.id\"]","symbol":"optionalStringField","args":["x","thing.id"],"result":"x"},
+{"name":"[[],\"thing.id\"]","symbol":"optionalStringField","args":[[],"thing.id"],"error":{"name":"Error","message":"Malformed thing.id: must be a string"}},
+{"name":"[{},\"thing.id\"]","symbol":"optionalStringField","args":[{},"thing.id"],"error":{"name":"Error","message":"Malformed thing.id: must be a string"}},
+{"name":"[[1],\"thing.id\"]","symbol":"optionalStringField","args":[[1],"thing.id"],"error":{"name":"Error","message":"Malformed thing.id: must be a string"}},
+{"name":"[{\"a\":1},\"thing.id\"]","symbol":"optionalStringField","args":[{"a":1},"thing.id"],"error":{"name":"Error","message":"Malformed thing.id: must be a string"}}
+]

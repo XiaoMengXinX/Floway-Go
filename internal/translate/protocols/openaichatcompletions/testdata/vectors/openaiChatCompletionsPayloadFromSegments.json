@@ -1,0 +1,4 @@
+[
+  {"name":"restored between client turns","symbol":"openaiChatCompletionsPayloadFromSegments","args":[{"settings":{"stream":true}},[{"kind":"client","items":[{"type":"message","role":"user","content":[{"type":"text","text":"a"}]}]},{"kind":"restored","turn":{"role":"assistant","content":"A"},"sourceCallIds":[]},{"kind":"client","items":[{"type":"message","role":"user","content":[{"type":"text","text":"b"}]}]}]],"result":{"stream":true,"stream_options":{"include_usage":true,"continuous_usage_stats":true},"messages":[{"role":"user","content":"a"},{"role":"assistant","content":"A"},{"role":"user","content":"b"}]}},
+  {"name":"restored only","symbol":"openaiChatCompletionsPayloadFromSegments","args":[{"settings":{"stream":true}},[{"kind":"restored","turn":{"role":"assistant","content":"A"},"sourceCallIds":[]}]],"result":{"stream":true,"stream_options":{"include_usage":true,"continuous_usage_stats":true},"messages":[{"role":"assistant","content":"A"}]}}
+]

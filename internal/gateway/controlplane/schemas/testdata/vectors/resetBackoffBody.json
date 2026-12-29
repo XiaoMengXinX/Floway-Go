@@ -1,0 +1,6 @@
+[
+{"name":"{}","symbol":"resetBackoffBody","args":[{}],"result":{"success":true,"data":{}}},
+{"name":"{\"upstream_id\":\"\"}","symbol":"resetBackoffBody","args":[{"upstream_id":""}],"result":{"success":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["upstream_id"],"message":"Too small: expected string to have >=1 characters"}]}},
+{"name":"{\"upstream_id\":\"a\"}","symbol":"resetBackoffBody","args":[{"upstream_id":"a"}],"result":{"success":true,"data":{"upstream_id":"a"}}},
+{"name":"{\"upstream_id\":null}","symbol":"resetBackoffBody","args":[{"upstream_id":null}],"result":{"success":false,"issues":[{"expected":"string","code":"invalid_type","path":["upstream_id"],"message":"Invalid input: expected string, received null"}]}}
+]

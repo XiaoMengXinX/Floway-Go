@@ -1,0 +1,6 @@
+[
+{"name":"0 bytes","symbol":"randomBytes","args":[0],"result":{"$bytes":""},"random":[{"$bytes":""}]},
+{"name":"1 bytes","symbol":"randomBytes","args":[1],"result":{"$bytes":"Zw=="},"random":[{"$bytes":"Zw=="}]},
+{"name":"16 bytes","symbol":"randomBytes","args":[16],"result":{"$bytes":"Z4iuUdd9Lro2MEF40PWk4w=="},"random":[{"$bytes":"Z4iuUdd9Lro2MEF40PWk4w=="}]},
+{"name":"32 bytes","symbol":"randomBytes","args":[32],"result":{"$bytes":"Z4iuUdd9Lro2MEF40PWk45oJY1PbYU5FXhcQAepiFhM="},"random":[{"$bytes":"Z4iuUdd9Lro2MEF40PWk45oJY1PbYU5FXhcQAepiFhM="}]}
+]

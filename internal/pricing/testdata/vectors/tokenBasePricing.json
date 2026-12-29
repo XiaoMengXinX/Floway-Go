@@ -1,0 +1,11 @@
+[
+{"name":"simple","symbol":"tokenBasePricing","args":[{"input_tokens":"2.5","output_tokens":"15"}],"result":{"entries":[{"rates":{"input_tokens":"0.0000025","output_tokens":"0.000015"}}]}},
+{"name":"order and exponent","symbol":"tokenBasePricing","args":[{"output_tokens":"1e1","input_tokens":"0.30"}],"result":{"entries":[{"rates":{"output_tokens":"0.00001","input_tokens":"0.0000003"}}]}},
+{"name":"unknown","symbol":"tokenBasePricing","args":[{"bogus":"5"}],"error":{"name":"Error","message":"price vector must contain at least one rate"}},
+{"name":"negative","symbol":"tokenBasePricing","args":[{"input_tokens":"-1"}],"error":{"name":"RangeError","message":"price vector.input_tokens must be non-negative: \"-0.000001\""}},
+{"name":"zero","symbol":"tokenBasePricing","args":[{"input_tokens":"0"}],"result":{"entries":[{"rates":{"input_tokens":"0"}}]}},
+{"name":"empty","symbol":"tokenBasePricing","args":[{}],"error":{"name":"Error","message":"price vector must contain at least one rate"}},
+{"name":"bad","symbol":"tokenBasePricing","args":[{"input_tokens":"x"}],"error":{"name":"TypeError","message":"decimal dividend must be a decimal string: \"x\""}},
+{"name":"long","symbol":"tokenBasePricing","args":[{"input_tokens":{"$concat":["0.",{"$repeat":["0",93]},"15"]}}],"result":{"entries":[{"rates":{"input_tokens":"0.0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002"}}]}},
+{"name":"longDown","symbol":"tokenBasePricing","args":[{"input_tokens":{"$concat":["0.",{"$repeat":["0",93]},"14"]}}],"result":{"entries":[{"rates":{"input_tokens":"0.0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001"}}]}}
+]

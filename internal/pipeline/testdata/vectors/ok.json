@@ -1,0 +1,9 @@
+[
+{"name":"1","symbol":"ok","args":[1],"result":{"ok":true,"value":1}},
+{"name":"\"x\"","symbol":"ok","args":["x"],"result":{"ok":true,"value":"x"}},
+{"name":"null","symbol":"ok","args":[null],"result":{"ok":true,"value":null}},
+{"name":"{\"$undefined\":true}","symbol":"ok","args":[{"$undefined":true}],"result":{"ok":true,"value":{"$undefined":true}}},
+{"name":"{\"a\":1}","symbol":"ok","args":[{"a":1}],"result":{"ok":true,"value":{"a":1}}},
+{"name":"[]","symbol":"ok","args":[[]],"result":{"ok":true,"value":[]}},
+{"name":"false","symbol":"ok","args":[false],"result":{"ok":true,"value":false}}
+]

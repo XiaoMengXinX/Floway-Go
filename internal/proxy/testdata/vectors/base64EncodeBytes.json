@@ -1,0 +1,9 @@
+[
+{"name":"base64EncodeBytes #1","symbol":"base64EncodeBytes","args":[{"$bytes":""}],"result":""},
+{"name":"base64EncodeBytes #2","symbol":"base64EncodeBytes","args":[{"$bytes":"Zg=="}],"result":"Zg=="},
+{"name":"base64EncodeBytes #3","symbol":"base64EncodeBytes","args":[{"$bytes":"Zm8="}],"result":"Zm8="},
+{"name":"base64EncodeBytes #4","symbol":"base64EncodeBytes","args":[{"$bytes":"Zm9v"}],"result":"Zm9v"},
+{"name":"base64EncodeBytes #5","symbol":"base64EncodeBytes","args":[{"$bytes":"YWxhZGRpbjpvcGVuIHNlc2FtZQ=="}],"result":"YWxhZGRpbjpvcGVuIHNlc2FtZQ=="},
+{"name":"base64EncodeBytes #6","symbol":"base64EncodeBytes","args":[{"$bytes":"55So5oi3OuWvhueggQ=="}],"result":"55So5oi3OuWvhueggQ=="},
+{"name":"base64EncodeBytes #7","symbol":"base64EncodeBytes","args":[{"$bytes":"++++//8="}],"result":"++++//8="}
+]

@@ -1,0 +1,7 @@
+[
+  {"name":"done","symbol":"openaiCompletionsProtocolFrameToSSEFrame","args":[{"type":"done"}],"result":{"type":"sse","data":"[DONE]"}},
+  {"name":"event","symbol":"openaiCompletionsProtocolFrameToSSEFrame","args":[{"type":"event","event":{"id":"c1","object":"text_completion","created":{"$rawNumber":"1.0"},"model":"m","choices":[{"index":0,"text":"a","finish_reason":null}]}}],"result":{"type":"sse","data":"{\"id\":\"c1\",\"object\":\"text_completion\",\"created\":1.0,\"model\":\"m\",\"choices\":[{\"index\":0,\"text\":\"a\",\"finish_reason\":null}]}"}},
+  {"name":"error","symbol":"openaiCompletionsProtocolFrameToSSEFrame","args":[{"type":"event","event":{"error":"x"}}],"result":{"type":"sse","data":"{\"error\":\"x\"}"}},
+  {"name":"lone surrogate is escaped, separators are not","symbol":"openaiCompletionsProtocolFrameToSSEFrame","args":[{"type":"event","event":{"id":{"$utf16":[55357,8232,55357,56832,60,62,38]}}}],"result":{"type":"sse","data":"{\"id\":\"\\ud83d 😀<>&\"}"}},
+  {"name":"integer-like keys first","symbol":"openaiCompletionsProtocolFrameToSSEFrame","args":[{"type":"event","event":{"1":1,"2":1,"b":1}}],"result":{"type":"sse","data":"{\"1\":1,\"2\":1,\"b\":1}"}}
+]

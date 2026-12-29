@@ -1,0 +1,17 @@
+[
+  {"name":"full","symbol":"decodeAnthropicError","args":[{"$json":"{\"kind\":\"json\",\"value\":{\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"overloaded\",\"details\":{\"a\":1}},\"request_id\":\"req_1\"}}"}],"result":{"$json":"{\"error\":{\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"overloaded\",\"details\":{\"a\":1}},\"request_id\":\"req_1\"}}"}},
+  {"name":"empty strings","symbol":"decodeAnthropicError","args":[{"$json":"{\"kind\":\"json\",\"value\":{\"type\":\"error\",\"error\":{\"type\":\"\",\"message\":\"\"}}}"}],"result":{"$json":"{\"error\":{\"type\":\"error\",\"error\":{\"type\":\"\",\"message\":\"\"}}}"}},
+  {"name":"openai shape","symbol":"decodeAnthropicError","args":[{"$json":"{\"kind\":\"json\",\"value\":{\"error\":{\"type\":\"x\",\"message\":\"y\"}}}"}],"result":null},
+  {"name":"wrong type","symbol":"decodeAnthropicError","args":[{"$json":"{\"kind\":\"json\",\"value\":{\"type\":\"message\",\"error\":{\"type\":\"x\",\"message\":\"y\"}}}"}],"result":null},
+  {"name":"no error type","symbol":"decodeAnthropicError","args":[{"$json":"{\"kind\":\"json\",\"value\":{\"type\":\"error\",\"error\":{\"message\":\"y\"}}}"}],"result":null},
+  {"name":"no message","symbol":"decodeAnthropicError","args":[{"$json":"{\"kind\":\"json\",\"value\":{\"type\":\"error\",\"error\":{\"type\":\"api_error\"}}}"}],"result":null},
+  {"name":"null error","symbol":"decodeAnthropicError","args":[{"$json":"{\"kind\":\"json\",\"value\":{\"type\":\"error\",\"error\":null}}"}],"result":null},
+  {"name":"array error","symbol":"decodeAnthropicError","args":[{"$json":"{\"kind\":\"json\",\"value\":{\"type\":\"error\",\"error\":[]}}"}],"result":null},
+  {"name":"string error","symbol":"decodeAnthropicError","args":[{"$json":"{\"kind\":\"json\",\"value\":{\"type\":\"error\",\"error\":\"x\"}}"}],"result":null},
+  {"name":"array","symbol":"decodeAnthropicError","args":[{"$json":"{\"kind\":\"json\",\"value\":[{\"type\":\"error\",\"error\":{\"type\":\"x\",\"message\":\"y\"}}]}"}],"result":null},
+  {"name":"null","symbol":"decodeAnthropicError","args":[{"$json":"{\"kind\":\"json\",\"value\":null}"}],"result":null},
+  {"name":"string","symbol":"decodeAnthropicError","args":[{"$json":"{\"kind\":\"json\",\"value\":\"error\"}"}],"result":null},
+  {"name":"text","symbol":"decodeAnthropicError","args":[{"$json":"{\"kind\":\"text\",\"text\":\"bad gateway\"}"}],"result":null},
+  {"name":"bytes","symbol":"decodeAnthropicError","args":[{"kind":"bytes","bytes":{"$bytes":"/wA="}}],"result":null},
+  {"name":"none","symbol":"decodeAnthropicError","args":[{"$json":"{\"kind\":\"none\"}"}],"result":null}
+]

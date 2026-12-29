@@ -1,0 +1,4 @@
+[
+{"name":"[{\"id\":\"x\"}]","symbol":"requireDecisionTarget","args":[{"id":"x"}],"error":{"name":"Error","message":"Model x has no decision target"}},
+{"name":"[{\"id\":\"x\",\"decisionTarget\":{\"protocol\":\"openai-decisions\"}}]","symbol":"requireDecisionTarget","args":[{"id":"x","decisionTarget":{"protocol":"openai-decisions"}}],"result":{"protocol":"openai-decisions"}}
+]

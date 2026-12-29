@@ -1,0 +1,17 @@
+[
+{"name":"[\"claude-opus-4-8\"]","symbol":"defaultOptionsForCopilotModel","args":["claude-opus-4-8"],"result":{"inlineSystem":"rewrite-disallowed"}},
+{"name":"[\"claude-opus-4.8\"]","symbol":"defaultOptionsForCopilotModel","args":["claude-opus-4.8"],"result":{"inlineSystem":"rewrite-disallowed"}},
+{"name":"[\"claude-opus-4-7\"]","symbol":"defaultOptionsForCopilotModel","args":["claude-opus-4-7"],"result":{"inlineSystem":"rewrite-all"}},
+{"name":"[\"claude-opus-4-10\"]","symbol":"defaultOptionsForCopilotModel","args":["claude-opus-4-10"],"result":{"inlineSystem":"rewrite-disallowed"}},
+{"name":"[\"claude-sonnet-5\"]","symbol":"defaultOptionsForCopilotModel","args":["claude-sonnet-5"],"result":{"inlineSystem":"rewrite-disallowed"}},
+{"name":"[\"claude-sonnet-4\"]","symbol":"defaultOptionsForCopilotModel","args":["claude-sonnet-4"],"result":{"inlineSystem":"rewrite-all"}},
+{"name":"[\"claude-opus\"]","symbol":"defaultOptionsForCopilotModel","args":["claude-opus"],"result":{"inlineSystem":"rewrite-all"}},
+{"name":"[\"claude-new2-5\"]","symbol":"defaultOptionsForCopilotModel","args":["claude-new2-5"],"result":{"inlineSystem":"rewrite-all"}},
+{"name":"[\"claude-3-5-sonnet\"]","symbol":"defaultOptionsForCopilotModel","args":["claude-3-5-sonnet"],"result":{"inlineSystem":"rewrite-all"}},
+{"name":"[\"claude-opus-5-20250101\"]","symbol":"defaultOptionsForCopilotModel","args":["claude-opus-5-20250101"],"result":{"inlineSystem":"rewrite-disallowed"}},
+{"name":"[\"claude-opus-4-7-1m\"]","symbol":"defaultOptionsForCopilotModel","args":["claude-opus-4-7-1m"],"result":{"inlineSystem":"rewrite-all"}},
+{"name":"[\"claude-opus-5-fast\"]","symbol":"defaultOptionsForCopilotModel","args":["claude-opus-5-fast"],"result":{"inlineSystem":"rewrite-all"}},
+{"name":"[\"gpt-5\"]","symbol":"defaultOptionsForCopilotModel","args":["gpt-5"],"result":{}},
+{"name":"[\"claude\"]","symbol":"defaultOptionsForCopilotModel","args":["claude"],"result":{}},
+{"name":"[\"claude-opus-5\\n\"]","symbol":"defaultOptionsForCopilotModel","args":["claude-opus-5\n"],"result":{"inlineSystem":"rewrite-all"}}
+]

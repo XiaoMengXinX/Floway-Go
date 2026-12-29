@@ -1,0 +1,7 @@
+[
+{"name":"[{\"id\":\"m\",\"capabilities\":{\"$set\":[\"completion\"]}}]","symbol":"generationFromOllamaRaw","args":[{"id":"m","capabilities":{"$set":["completion"]}}],"result":{"$undefined":true}},
+{"name":"[{\"id\":\"m\",\"capabilities\":{\"$set\":[\"vision\"]}}]","symbol":"generationFromOllamaRaw","args":[{"id":"m","capabilities":{"$set":["vision"]}}],"result":{"modalities":{"input":["text","image"],"output":["text"]}}},
+{"name":"[{\"id\":\"m\",\"capabilities\":{\"$set\":[\"thinking\"]}}]","symbol":"generationFromOllamaRaw","args":[{"id":"m","capabilities":{"$set":["thinking"]}}],"result":{"reasoning":{"effort":{"supported":["low","medium","high"],"default":"medium"}}}},
+{"name":"[{\"id\":\"m\",\"capabilities\":{\"$set\":[\"thinking\",\"vision\",\"tools\"]}}]","symbol":"generationFromOllamaRaw","args":[{"id":"m","capabilities":{"$set":["thinking","vision","tools"]}}],"result":{"modalities":{"input":["text","image"],"output":["text"]},"reasoning":{"effort":{"supported":["low","medium","high"],"default":"medium"}}}},
+{"name":"[{\"id\":\"m\",\"capabilities\":{\"$set\":[\"Vision\"]}}]","symbol":"generationFromOllamaRaw","args":[{"id":"m","capabilities":{"$set":["Vision"]}}],"result":{"$undefined":true}}
+]

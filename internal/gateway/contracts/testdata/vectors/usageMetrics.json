@@ -1,0 +1,6 @@
+[
+{"name":"[{},null]","symbol":"usageMetrics","args":[{},null],"result":[]},
+{"name":"[{\"output_tokens\":\"5\",\"input_tokens\":\"10\",\"rerank_searches\":\"1\"},null]","symbol":"usageMetrics","args":[{"output_tokens":"5","input_tokens":"10","rerank_searches":"1"},null],"result":[{"metric":"input_tokens","quantity":"10","unitPrice":null},{"metric":"output_tokens","quantity":"5","unitPrice":null},{"metric":"rerank_searches","quantity":"1","unitPrice":null}]},
+{"name":"[{\"output_tokens\":\"5\",\"input_tokens\":\"10\",\"rerank_searches\":\"1\"},{\"input_tokens\":\"0.1\"}]","symbol":"usageMetrics","args":[{"output_tokens":"5","input_tokens":"10","rerank_searches":"1"},{"input_tokens":"0.1"}],"result":[{"metric":"input_tokens","quantity":"10","unitPrice":"0.1"},{"metric":"output_tokens","quantity":"5","unitPrice":null},{"metric":"rerank_searches","quantity":"1","unitPrice":null}]},
+{"name":"[{\"input_tokens\":{\"$undefined\":true}},null]","symbol":"usageMetrics","args":[{"input_tokens":{"$undefined":true}},null],"result":[]}
+]

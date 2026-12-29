@@ -1,0 +1,4 @@
+[
+{"name":"one proxy","symbol":"listProxyBackoffs","steps":[{"method":"GET","path":"/api/proxies/px_a/backoffs","as":"admin","response":{"status":200,"headers":[["access-control-allow-origin","*"],["content-type","application/json"]],"body":"[{\"proxy_id\":\"px_a\",\"upstream_id\":\"up_custom\",\"upstream\":{\"id\":\"up_custom\",\"name\":\"Custom\",\"kind\":\"custom\",\"hue\":210},\"fail_count\":2,\"expires_at\":1780272060,\"last_error\":\"refused\",\"last_error_at\":1780271995}]"}}]},
+{"name":"missing proxy","symbol":"listProxyBackoffs","steps":[{"method":"GET","path":"/api/proxies/zz/backoffs","as":"admin","response":{"status":200,"headers":[["access-control-allow-origin","*"],["content-type","application/json"]],"body":"[]"}}]}
+]

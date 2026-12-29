@@ -1,0 +1,12 @@
+[
+  {"name":"type \"message\"","symbol":"createRandomOpenAIResponsesItemId","args":["message",{"$random":"031425364758697a8b9cadbecfe0f102"}],"result":"msg_031425364758697a8b9cadbecfe0f102"},
+  {"name":"type \"reasoning\"","symbol":"createRandomOpenAIResponsesItemId","args":["reasoning",{"$random":"031425364758697a8b9cadbecfe0f102"}],"result":"rs_031425364758697a8b9cadbecfe0f102"},
+  {"name":"type \"web_search_call\"","symbol":"createRandomOpenAIResponsesItemId","args":["web_search_call",{"$random":"031425364758697a8b9cadbecfe0f102"}],"result":"ws_031425364758697a8b9cadbecfe0f102"},
+  {"name":"type \"function_call\"","symbol":"createRandomOpenAIResponsesItemId","args":["function_call",{"$random":"031425364758697a8b9cadbecfe0f102"}],"result":"fc_031425364758697a8b9cadbecfe0f102"},
+  {"name":"type \"custom_tool_call\"","symbol":"createRandomOpenAIResponsesItemId","args":["custom_tool_call",{"$random":"031425364758697a8b9cadbecfe0f102"}],"result":"ctc_031425364758697a8b9cadbecfe0f102"},
+  {"name":"type \"compaction\"","symbol":"createRandomOpenAIResponsesItemId","args":["compaction",{"$random":"031425364758697a8b9cadbecfe0f102"}],"result":"cmp_031425364758697a8b9cadbecfe0f102"},
+  {"name":"type \"image_generation_call\"","symbol":"createRandomOpenAIResponsesItemId","args":["image_generation_call",{"$random":"031425364758697a8b9cadbecfe0f102"}],"result":"ig_031425364758697a8b9cadbecfe0f102"},
+  {"name":"type \"unknown\"","symbol":"createRandomOpenAIResponsesItemId","args":["unknown",{"$random":"031425364758697a8b9cadbecfe0f102"}],"error":{"name":"TypeError","message":"Unknown generated OpenAI Responses item type: unknown"}},
+  {"name":"type \"toString\"","symbol":"createRandomOpenAIResponsesItemId","args":["toString",{"$random":"031425364758697a8b9cadbecfe0f102"}],"error":{"name":"TypeError","message":"Unknown generated OpenAI Responses item type: toString"}},
+  {"name":"type \"\"","symbol":"createRandomOpenAIResponsesItemId","args":["",{"$random":"031425364758697a8b9cadbecfe0f102"}],"error":{"name":"TypeError","message":"Unknown generated OpenAI Responses item type: "}}
+]

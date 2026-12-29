@@ -1,0 +1,6 @@
+[
+{"name":"equal","symbol":"timingSafeEqual","args":[{"$bytes":"YWJj"},{"$bytes":"YWJj"}],"result":true},
+{"name":"differs","symbol":"timingSafeEqual","args":[{"$bytes":"YWJj"},{"$bytes":"YWJk"}],"result":false},
+{"name":"length","symbol":"timingSafeEqual","args":[{"$bytes":"YQ=="},{"$bytes":"YWI="}],"result":false},
+{"name":"empty","symbol":"timingSafeEqual","args":[{"$bytes":""},{"$bytes":""}],"result":true}
+]

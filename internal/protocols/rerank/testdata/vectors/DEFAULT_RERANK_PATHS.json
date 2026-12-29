@@ -1,0 +1,3 @@
+[
+  {"name":"value","symbol":"DEFAULT_RERANK_PATHS","args":[],"result":{"cohere-v1":"/v1/rerank","cohere-v2":"/v2/rerank","jina-v1":"/v1/rerank","voyage-v1":"/v1/rerank","dashscope-compatible":"/compatible-api/v1/reranks","dashscope-native":"/api/v1/services/rerank/text-rerank/text-rerank"}}
+]

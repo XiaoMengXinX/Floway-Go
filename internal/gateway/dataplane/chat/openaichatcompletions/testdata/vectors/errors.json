@@ -1,0 +1,7 @@
+[
+{"name":"{\"message\":\"m\"}","symbol":"openaiChatCompletionsInputError","args":[{"message":"m"}],"result":{"ok":false,"error":{"kind":"protocol","head":{"status":400,"headers":[]},"error":{"error":{"message":"m","type":"invalid_request_error","param":"messages","code":null}}}}},
+{"name":"{\"message\":\"m\",\"param\":\"tools\"}","symbol":"openaiChatCompletionsInputError","args":[{"message":"m","param":"tools"}],"result":{"ok":false,"error":{"kind":"protocol","head":{"status":400,"headers":[]},"error":{"error":{"message":"m","type":"invalid_request_error","param":"tools","code":null}}}}},
+{"name":"openaiChatCompletionsMissingModelError","symbol":"openaiChatCompletionsMissingModelError","args":["x"],"result":{"ok":false,"error":{"kind":"protocol","head":{"status":404,"headers":[]},"error":{"error":{"message":"Model x is not available on any configured upstream.","type":"invalid_request_error"}}}}},
+{"name":"openaiChatCompletionsUnsupportedModelError","symbol":"openaiChatCompletionsUnsupportedModelError","args":["x"],"result":{"ok":false,"error":{"kind":"protocol","head":{"status":400,"headers":[]},"error":{"error":{"message":"Model x does not support the /chat/completions endpoint.","type":"invalid_request_error"}}}}},
+{"name":"openaiChatCompletionsRoutingUnavailableError","symbol":"openaiChatCompletionsRoutingUnavailableError","args":["x"],"result":{"ok":false,"error":{"kind":"protocol","head":{"status":400,"headers":[]},"error":{"error":{"message":"x","type":"invalid_request_error","param":"input","code":"responses_item_routing_unavailable"}}}}}
+]

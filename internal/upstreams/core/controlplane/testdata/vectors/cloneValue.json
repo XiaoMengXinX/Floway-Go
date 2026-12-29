@@ -1,0 +1,6 @@
+[
+{"name":"{\"a\":[1,{\"b\":null}],\"c\":{\"$undefined\":true}}","symbol":"cloneValue","args":[{"a":[1,{"b":null}],"c":{"$undefined":true}}],"result":{"a":[1,{"b":null}],"c":{"$undefined":true}}},
+{"name":"\"x\"","symbol":"cloneValue","args":["x"],"result":"x"},
+{"name":"null","symbol":"cloneValue","args":[null],"result":null},
+{"name":"{\"$undefined\":true}","symbol":"cloneValue","args":[{"$undefined":true}],"result":{"$undefined":true}}
+]

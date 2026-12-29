@@ -1,0 +1,17 @@
+[
+{"name":"[{\"$undefined\":true}]","symbol":"parseDisabledPublicModelIdsWire","args":[{"$undefined":true}],"result":[]},
+{"name":"[null]","symbol":"parseDisabledPublicModelIdsWire","args":[null],"error":{"name":"Error","message":"disabled_public_model_ids must be an array of strings"}},
+{"name":"[true]","symbol":"parseDisabledPublicModelIdsWire","args":[true],"error":{"name":"Error","message":"disabled_public_model_ids must be an array of strings"}},
+{"name":"[0]","symbol":"parseDisabledPublicModelIdsWire","args":[0],"error":{"name":"Error","message":"disabled_public_model_ids must be an array of strings"}},
+{"name":"[1.5]","symbol":"parseDisabledPublicModelIdsWire","args":[1.5],"error":{"name":"Error","message":"disabled_public_model_ids must be an array of strings"}},
+{"name":"[{\"$number\":\"NaN\"}]","symbol":"parseDisabledPublicModelIdsWire","args":[{"$number":"NaN"}],"error":{"name":"Error","message":"disabled_public_model_ids must be an array of strings"}},
+{"name":"[\"\"]","symbol":"parseDisabledPublicModelIdsWire","args":[""],"error":{"name":"Error","message":"disabled_public_model_ids must be an array of strings"}},
+{"name":"[\"x\"]","symbol":"parseDisabledPublicModelIdsWire","args":["x"],"error":{"name":"Error","message":"disabled_public_model_ids must be an array of strings"}},
+{"name":"[[]]","symbol":"parseDisabledPublicModelIdsWire","args":[[]],"result":[]},
+{"name":"[{}]","symbol":"parseDisabledPublicModelIdsWire","args":[{}],"error":{"name":"Error","message":"disabled_public_model_ids must be an array of strings"}},
+{"name":"[[1]]","symbol":"parseDisabledPublicModelIdsWire","args":[[1]],"error":{"name":"Error","message":"disabled_public_model_ids entries must be strings"}},
+{"name":"[{\"a\":1}]","symbol":"parseDisabledPublicModelIdsWire","args":[{"a":1}],"error":{"name":"Error","message":"disabled_public_model_ids must be an array of strings"}},
+{"name":"[[\"ok\",7]]","symbol":"parseDisabledPublicModelIdsWire","args":[["ok",7]],"error":{"name":"Error","message":"disabled_public_model_ids entries must be strings"}},
+{"name":"[[\"\",\" a \",\"a\"]]","symbol":"parseDisabledPublicModelIdsWire","args":[[""," a ","a"]],"result":["a"]},
+{"name":"[[\"a\",null]]","symbol":"parseDisabledPublicModelIdsWire","args":[["a",null]],"error":{"name":"Error","message":"disabled_public_model_ids entries must be strings"}}
+]

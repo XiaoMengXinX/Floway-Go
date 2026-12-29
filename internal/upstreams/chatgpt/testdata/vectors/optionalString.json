@@ -1,0 +1,15 @@
+[
+{"name":"[{\"$undefined\":true},\"W\"]","symbol":"optionalString","args":[{"$undefined":true},"W"],"result":null},
+{"name":"[null,\"W\"]","symbol":"optionalString","args":[null,"W"],"result":null},
+{"name":"[true,\"W\"]","symbol":"optionalString","args":[true,"W"],"error":{"name":"TypeError","message":"W must be a string when present"}},
+{"name":"[0,\"W\"]","symbol":"optionalString","args":[0,"W"],"error":{"name":"TypeError","message":"W must be a string when present"}},
+{"name":"[1.5,\"W\"]","symbol":"optionalString","args":[1.5,"W"],"error":{"name":"TypeError","message":"W must be a string when present"}},
+{"name":"[{\"$number\":\"NaN\"},\"W\"]","symbol":"optionalString","args":[{"$number":"NaN"},"W"],"error":{"name":"TypeError","message":"W must be a string when present"}},
+{"name":"[\"\",\"W\"]","symbol":"optionalString","args":["","W"],"result":null},
+{"name":"[\"x\",\"W\"]","symbol":"optionalString","args":["x","W"],"result":"x"},
+{"name":"[[],\"W\"]","symbol":"optionalString","args":[[],"W"],"error":{"name":"TypeError","message":"W must be a string when present"}},
+{"name":"[{},\"W\"]","symbol":"optionalString","args":[{},"W"],"error":{"name":"TypeError","message":"W must be a string when present"}},
+{"name":"[[1],\"W\"]","symbol":"optionalString","args":[[1],"W"],"error":{"name":"TypeError","message":"W must be a string when present"}},
+{"name":"[{\"a\":1},\"W\"]","symbol":"optionalString","args":[{"a":1},"W"],"error":{"name":"TypeError","message":"W must be a string when present"}},
+{"name":"[\" \",\"W\"]","symbol":"optionalString","args":[" ","W"],"result":" "}
+]

@@ -1,0 +1,3 @@
+[
+{"name":"value","symbol":"claudeCodeUpstreamRegistration","args":[],"result":{"kind":"claude-code","catalogMode":"remote","pipelines":["anthropicMessages"],"keys":["kind","defaultOptions","catalogMode","pipelines","getModels","runScheduledTask"]}}
+]

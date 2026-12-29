@@ -1,0 +1,26 @@
+[
+{"name":"string 0","symbol":"jsonEscapedStringUtf8ByteLength","args":[""],"result":0},
+{"name":"string 1","symbol":"jsonEscapedStringUtf8ByteLength","args":["plain ascii 123"],"result":15},
+{"name":"string 2","symbol":"jsonEscapedStringUtf8ByteLength","args":["\u0000\u0001\u0007\b\t\n\u000b\f\r\u000e\u001f \"\\/"],"result":52},
+{"name":"string 3","symbol":"jsonEscapedStringUtf8ByteLength","args":["߿ࠀ  ﻿￿"],"result":20},
+{"name":"string 4","symbol":"jsonEscapedStringUtf8ByteLength","args":["中文😀👨‍👩‍👧‍👦"],"result":35},
+{"name":"string 5","symbol":"jsonEscapedStringUtf8ByteLength","args":[{"$utf16":[55296]}],"result":6},
+{"name":"string 6","symbol":"jsonEscapedStringUtf8ByteLength","args":[{"$utf16":[56319]}],"result":6},
+{"name":"string 7","symbol":"jsonEscapedStringUtf8ByteLength","args":[{"$utf16":[56320]}],"result":6},
+{"name":"string 8","symbol":"jsonEscapedStringUtf8ByteLength","args":[{"$utf16":[57343]}],"result":6},
+{"name":"string 9","symbol":"jsonEscapedStringUtf8ByteLength","args":[{"$utf16":[97,55296,98,56320,99,55357,56832,100,55357]}],"result":26},
+{"name":"string 10","symbol":"jsonEscapedStringUtf8ByteLength","args":[{"$utf16":[55357,55357,56832]}],"result":10},
+{"name":"string 11","symbol":"jsonEscapedStringUtf8ByteLength","args":[{"$utf16":[56832,55357]}],"result":12},
+{"name":"string 12","symbol":"jsonEscapedStringUtf8ByteLength","args":[{"$utf16":[55296,55296]}],"result":12},
+{"name":"string 13","symbol":"jsonEscapedStringUtf8ByteLength","args":[{"$repeat":["q",32767]}],"result":32767},
+{"name":"string 14","symbol":"jsonEscapedStringUtf8ByteLength","args":[{"$repeat":["q",32768]}],"result":32768},
+{"name":"string 15","symbol":"jsonEscapedStringUtf8ByteLength","args":[{"$repeat":["q",32769]}],"result":32769},
+{"name":"string 16","symbol":"jsonEscapedStringUtf8ByteLength","args":[{"$concat":[{"$repeat":["q",32767]},"😀\n\"\\"]}],"result":32777},
+{"name":"string 17","symbol":"jsonEscapedStringUtf8ByteLength","args":[{"$concat":[{"$repeat":["q",32767]},{"$utf16":[55357]},"x"]}],"result":32774},
+{"name":"string 18","symbol":"jsonEscapedStringUtf8ByteLength","args":[{"$concat":[{"$repeat":["q",32767]},{"$utf16":[55357]},"\n",{"$repeat":["é",40000]}]}],"result":112775},
+{"name":"string 19","symbol":"jsonEscapedStringUtf8ByteLength","args":[{"$concat":[{"$repeat":["😀",40000]},"x"]}],"result":160001},
+{"name":"string 20","symbol":"jsonEscapedStringUtf8ByteLength","args":[{"$concat":["a",{"$repeat":["😀",40000]}]}],"result":160001},
+{"name":"string 21","symbol":"jsonEscapedStringUtf8ByteLength","args":[{"$repeat":["\n",32768]}],"result":65536},
+{"name":"string 22","symbol":"jsonEscapedStringUtf8ByteLength","args":[{"$repeat":["\u0001",70000]}],"result":420000},
+{"name":"string 23","symbol":"jsonEscapedStringUtf8ByteLength","args":[{"$concat":[{"$repeat":["中",65536]},{"$utf16":[56320]}]}],"result":196614}
+]

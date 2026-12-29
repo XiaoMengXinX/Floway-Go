@@ -1,0 +1,11 @@
+[
+  {"name":"error","symbol":"isGeminiGenerateContentTerminalEvent","args":[{"$json":"{\"error\":{\"code\":503,\"message\":\"overloaded\",\"status\":\"UNAVAILABLE\"}}"}],"result":true},
+  {"name":"null error","symbol":"isGeminiGenerateContentTerminalEvent","args":[{"$json":"{\"error\":null}"}],"result":false},
+  {"name":"blocked","symbol":"isGeminiGenerateContentTerminalEvent","args":[{"$json":"{\"promptFeedback\":{\"blockReason\":\"SAFETY\"}}"}],"result":true},
+  {"name":"blocked with null error","symbol":"isGeminiGenerateContentTerminalEvent","args":[{"$json":"{\"error\":null,\"promptFeedback\":{\"blockReason\":\"OTHER\"}}"}],"result":true},
+  {"name":"unblocked","symbol":"isGeminiGenerateContentTerminalEvent","args":[{"$json":"{\"promptFeedback\":{\"blockReason\":\"BLOCK_REASON_UNSPECIFIED\"}}"}],"result":false},
+  {"name":"no reason","symbol":"isGeminiGenerateContentTerminalEvent","args":[{"$json":"{\"promptFeedback\":{}}"}],"result":false},
+  {"name":"null feedback","symbol":"isGeminiGenerateContentTerminalEvent","args":[{"$json":"{\"promptFeedback\":null}"}],"result":false},
+  {"name":"finish is not terminal","symbol":"isGeminiGenerateContentTerminalEvent","args":[{"$json":"{\"candidates\":[{\"finishReason\":\"STOP\"}]}"}],"result":false},
+  {"name":"empty","symbol":"isGeminiGenerateContentTerminalEvent","args":[{}],"result":false}
+]

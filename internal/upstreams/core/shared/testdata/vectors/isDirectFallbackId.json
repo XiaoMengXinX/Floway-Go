@@ -1,0 +1,7 @@
+[
+{"name":"[\"direct_fetch\"]","symbol":"isDirectFallbackId","args":["direct_fetch"],"result":true},
+{"name":"[\"direct_connect\"]","symbol":"isDirectFallbackId","args":["direct_connect"],"result":true},
+{"name":"[\"proxy_1\"]","symbol":"isDirectFallbackId","args":["proxy_1"],"result":false},
+{"name":"[\"\"]","symbol":"isDirectFallbackId","args":[""],"result":false},
+{"name":"[\"DIRECT_FETCH\"]","symbol":"isDirectFallbackId","args":["DIRECT_FETCH"],"result":false}
+]

@@ -1,0 +1,9 @@
+[
+{"name":"[]","symbol":"addOAuthBeta","args":[[]],"result":[["anthropic-beta","oauth-2025-04-20"]]},
+{"name":"[[\"x\",\"1\"]]","symbol":"addOAuthBeta","args":[[["x","1"]]],"result":[["x","1"],["anthropic-beta","oauth-2025-04-20"]]},
+{"name":"[[\"anthropic-beta\",\"a,b\"],[\"x\",\"1\"]]","symbol":"addOAuthBeta","args":[[["anthropic-beta","a,b"],["x","1"]]],"result":[["anthropic-beta","oauth-2025-04-20,a,b"],["x","1"]]},
+{"name":"[[\"Anthropic-Beta\",\"a,oauth-2025-04-20\"]]","symbol":"addOAuthBeta","args":[[["Anthropic-Beta","a,oauth-2025-04-20"]]],"result":[["Anthropic-Beta","a,oauth-2025-04-20"]]},
+{"name":"[[\"anthropic-beta\",\"a, oauth-2025-04-20\"]]","symbol":"addOAuthBeta","args":[[["anthropic-beta","a, oauth-2025-04-20"]]],"result":[["anthropic-beta","oauth-2025-04-20,a, oauth-2025-04-20"]]},
+{"name":"[[\"anthropic-beta\",\"\"]]","symbol":"addOAuthBeta","args":[[["anthropic-beta",""]]],"result":[["anthropic-beta","oauth-2025-04-20,"]]},
+{"name":"[[\"anthropic-beta\",\"a\"],[\"x\",\"1\"],[\"anthropic-beta\",\"oauth-2025-04-20\"]]","symbol":"addOAuthBeta","args":[[["anthropic-beta","a"],["x","1"],["anthropic-beta","oauth-2025-04-20"]]],"result":[["anthropic-beta","oauth-2025-04-20,a"],["x","1"]]}
+]

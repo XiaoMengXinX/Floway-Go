@@ -1,0 +1,258 @@
+package host
+
+import (
+	"context"
+	"encoding/hex"
+	"fmt"
+	"math"
+	"reflect"
+	"runtime"
+	"strconv"
+	"sync"
+	"weak"
+
+	plugins "github.com/XiaoMengXinX/Floway-Go/internal/gateway/plugins/runtime"
+	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
+	"github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
+	"github.com/XiaoMengXinX/Floway-Go/internal/translate/rerank"
+	"github.com/XiaoMengXinX/Floway-Go/internal/translate/roundtrip"
+)
+
+// Keep JS identity outside the payload inspected by pipeline resource assertions.
+var retained sync.Map // weak.Pointer[T] -> *Reference
+
+func retain[T any](value *T, ref *Reference) {
+	key := weak.Make(value)
+	retained.Store(key, ref)
+	runtime.AddCleanup(value, func(key weak.Pointer[T]) { retained.Delete(key) }, key)
+}
+
+func retainedRef[T any](value *T) *Reference {
+	v, _ := retained.Load(weak.Make(value))
+	runtime.KeepAlive(value)
+	ref, _ := v.(*Reference)
+	return ref
+}
+
+func num(n int) jsonx.Number { return jsonx.Int(int64(n)) }
+func integer(v any) int      { n, _ := jsonx.ReadSafeInteger(v); return int(n) }
+func str(v any) string       { s, _ := v.(string); return s }
+func object(pairs ...any) *jsonx.Object {
+	o := jsonx.NewObject()
+	for i := 0; i < len(pairs); i += 2 {
+		o.Define(pairs[i].(string), pairs[i+1])
+	}
+	return o
+}
+
+type asyncCallback callback
+
+func (r *realm) bind(fn callback, async bool) any {
+	id := r.next()
+	r.funcs[id] = fn
+	return jsonx.NewArray("go", num(id), async)
+}
+
+func (r *realm) bindRef(fn callback) any {
+	id := r.next()
+	r.funcs[id] = fn
+	return jsonx.NewArray("go", num(id), false, "ref")
+}
+
+func (r *realm) encode(v any) any {
+	tag := jsonx.NewArray
+	if v == jsonx.Undefined {
+		return tag("u")
+	}
+	switch x := v.(type) {
+	case nil, string, bool:
+		return x
+	case []byte:
+		return tag("bytes", hex.EncodeToString(x))
+	case int:
+		return num(x)
+	case int64:
+		return jsonx.Int(x)
+	case float64:
+		return r.encode(jsonx.Float(x))
+	case jsonx.LazyText:
+		return tag("lazy", r.encode(fromLazy(x)))
+	case jsonx.Number:
+		if x.IsRaw() {
+			return tag("raw", x.String())
+		}
+		n := x.Float64()
+		if math.IsNaN(n) || math.IsInf(n, 0) || n == 0 && math.Signbit(n) {
+			return tag("n", strconv.FormatFloat(n, 'g', -1, 64))
+		}
+		return x
+	case *jsonx.Object:
+		if x == nil {
+			return nil
+		}
+		if ref := retainedRef(x); ref != nil && ref.realm == r {
+			return r.encode(ref)
+		}
+		a := tag("o")
+		for k, v := range x.All() {
+			a.Append(k, r.encode(v))
+		}
+		return a
+	case *jsonx.Array:
+		return r.encode(x.Items())
+	case []any:
+		a := tag("a")
+		for _, v := range x {
+			a.Append(r.encode(v))
+		}
+		return a
+	case []string:
+		a := tag("a")
+		for _, v := range x {
+			a.Append(v)
+		}
+		return a
+	case []*jsonx.Object:
+		a := tag("a")
+		for _, v := range x {
+			a.Append(r.encode(v))
+		}
+		return a
+	case *rerank.Request:
+		return r.encode(rerankRequestValue(x))
+	case goHandle:
+		id := r.next()
+		r.handles[id] = x
+		return tag("native", num(id), false)
+	case pipeline.Stage, *pipeline.Pipeline, *pipeline.Space, *pipeline.Compiled, *pipeline.Call, pipeline.Resource:
+		id := r.next()
+		r.handles[id] = v
+		return tag("native", num(id), pipeline.IsStream(x))
+	case pipeline.Secret[string]:
+		return tag("secret", pipeline.UnwrapSecret(x))
+	case *roundtrip.TaggedValue:
+		return tag("tagged", jsonx.Int(int64(x.Tag)), r.encode(x.Value))
+	case *Schema:
+		return r.encode(x.Reference)
+	case *Function:
+		return r.encode(x.Reference)
+	case *Reference:
+		return tag("ref", num(x.id))
+	case *Namespace:
+		if x.name != "" {
+			return tag("ns", x.name)
+		}
+		return tag("freeze", r.encode(x.exports))
+	case plugins.HostImport:
+		if r.imports == nil {
+			r.imports = make(map[reflect.Value]int)
+		}
+		key := reflect.ValueOf(x)
+		id, ok := r.imports[key]
+		if !ok {
+			id = r.next()
+			r.imports[key] = id
+			r.funcs[id] = func(_ context.Context, a []any) (any, error) {
+				module, err := x(a[0].(string))
+				if _, missing := err.(disallowedImport); missing {
+					return jsonx.Undefined, nil
+				}
+				return module, err
+			}
+		}
+		return tag("import", num(id))
+	case func(any):
+		return r.bind(func(_ context.Context, a []any) (any, error) { x(a[0]); return jsonx.Undefined, nil }, false)
+	case RegistrationCallback:
+		return r.bindRef(func(_ context.Context, a []any) (any, error) { x(a[0]); return jsonx.Undefined, nil })
+	case func(any) error:
+		return r.bind(func(_ context.Context, a []any) (any, error) { return jsonx.Undefined, x(a[0]) }, false)
+	case func(*jsonx.Object):
+		return r.bind(func(_ context.Context, a []any) (any, error) {
+			o, _ := a[0].(*jsonx.Object)
+			x(o)
+			return jsonx.Undefined, nil
+		}, false)
+	case fetchCallback:
+		return tag("fetch", r.bind(callback(x), true))
+	case callback:
+		return r.bind(x, false)
+	case asyncCallback:
+		return r.bind(callback(x), true)
+	case *pipeline.Thrown:
+		return r.encode(x.Value)
+	case error:
+		if e, ok := x.(*Exception); ok {
+			if ref := retainedRef(e); ref != nil && ref.realm == r {
+				return r.encode(ref)
+			}
+		}
+		name := "Error"
+		if e, ok := x.(interface{ ErrorName() string }); ok {
+			name = e.ErrorName()
+		}
+		return tag("error", name, x.Error())
+	default:
+		panic(fmt.Sprintf("unsupported plugin bridge value %T", v))
+	}
+}
+
+func (r *realm) decode(v any) any {
+	a, ok := v.(*jsonx.Array)
+	if !ok {
+		return v
+	}
+	switch a.At(0) {
+	case "u":
+		return jsonx.Undefined
+	case "lazy":
+		return toLazy(asArray(r.decode(a.At(1))))
+	case "raw":
+		n, _ := jsonx.RawNumber(str(a.At(1)))
+		return n
+	case "n":
+		f, _ := strconv.ParseFloat(str(a.At(1)), 64)
+		return jsonx.Float(f)
+	case "bytes":
+		b, _ := hex.DecodeString(str(a.At(1)))
+		return b
+	case "a":
+		out := jsonx.NewArray()
+		for _, item := range a.Items()[1:] {
+			out.Append(r.decode(item))
+		}
+		return out
+	case "o":
+		out := jsonx.NewObject()
+		if id := integer(a.At(1)); id != 0 {
+			retain(out, r.ref(id))
+		}
+		for i := 2; i < a.Len(); i += 2 {
+			out.Define(str(a.At(i)), r.decode(a.At(i+1)))
+		}
+		return out
+	case "native":
+		return r.handles[integer(a.At(1))]
+	case "secret":
+		return pipeline.NewSecret(str(a.At(1)))
+	case "tagged":
+		return &roundtrip.TaggedValue{Tag: uint64(integer(a.At(1))), Value: r.decode(a.At(2))}
+	case "ref":
+		return r.ref(integer(a.At(1)))
+	case "fn":
+		return &Function{r.ref(integer(a.At(1)))}
+	case "err":
+		e := &Exception{Name: str(a.At(2)), Message: str(a.At(3)), Stack: str(a.At(4))}
+		retain(e, r.ref(integer(a.At(1))))
+		for _, stream := range asArray(a.At(5)).Items() {
+			e.streams = append(e.streams, r.decode(stream))
+		}
+		if a.Len() > 6 {
+			e.Cause = asError(r.decode(a.At(6)))
+		}
+		return e
+	case "schema":
+		return &Schema{r.ref(integer(a.At(1))), a.At(2) == true}
+	}
+	panic("invalid plugin bridge tag")
+}

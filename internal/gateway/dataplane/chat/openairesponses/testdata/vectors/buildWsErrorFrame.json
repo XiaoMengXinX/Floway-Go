@@ -1,0 +1,5 @@
+[
+{"name":"[400,{\"a\":1}]","symbol":"buildWsErrorFrame","args":[400,{"a":1}],"result":{"type":"error","status":400,"error":{"a":1},"headers":{"$undefined":true}}},
+{"name":"[429,{},\"3\"]","symbol":"buildWsErrorFrame","args":[429,{},"3"],"result":{"type":"error","status":429,"error":{},"headers":{"retry-after":"3"}}},
+{"name":"[429,{},\"\"]","symbol":"buildWsErrorFrame","args":[429,{},""],"result":{"type":"error","status":429,"error":{},"headers":{"retry-after":""}}}
+]

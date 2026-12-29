@@ -1,0 +1,20 @@
+[
+  {"name":"-1","symbol":"reasoningEffortForBudget","args":[-1],"result":"none"},
+  {"name":"0","symbol":"reasoningEffortForBudget","args":[0],"result":"none"},
+  {"name":"0.5","symbol":"reasoningEffortForBudget","args":[0.5],"result":"low"},
+  {"name":"1","symbol":"reasoningEffortForBudget","args":[1],"result":"low"},
+  {"name":"2048","symbol":"reasoningEffortForBudget","args":[2048],"result":"low"},
+  {"name":"2048.5","symbol":"reasoningEffortForBudget","args":[2048.5],"result":"medium"},
+  {"name":"2049","symbol":"reasoningEffortForBudget","args":[2049],"result":"medium"},
+  {"name":"8192","symbol":"reasoningEffortForBudget","args":[8192],"result":"medium"},
+  {"name":"8193","symbol":"reasoningEffortForBudget","args":[8193],"result":"high"},
+  {"name":"{\"$number\":\"Infinity\"}","symbol":"reasoningEffortForBudget","args":[{"$number":"Infinity"}],"result":"high"},
+  {"name":"{\"$number\":\"NaN\"}","symbol":"reasoningEffortForBudget","args":[{"$number":"NaN"}],"error":{"name":"RangeError","message":"reasoning_budget must be a JSON number"}},
+  {"name":"2048.0","symbol":"reasoningEffortForBudget","args":[{"$rawNumber":"2048.0"}],"result":"low"},
+  {"name":"1e400","symbol":"reasoningEffortForBudget","args":[{"$rawNumber":"1e400"}],"result":"high"},
+  {"name":"-0","symbol":"reasoningEffortForBudget","args":[{"$rawNumber":"-0"}],"result":"none"},
+  {"name":"9007199254740993","symbol":"reasoningEffortForBudget","args":[{"$rawNumber":"9007199254740993"}],"result":"high"},
+  {"name":"\"5\"","symbol":"reasoningEffortForBudget","args":["5"],"error":{"name":"RangeError","message":"reasoning_budget must be a JSON number"}},
+  {"name":"null","symbol":"reasoningEffortForBudget","args":[null],"error":{"name":"RangeError","message":"reasoning_budget must be a JSON number"}},
+  {"name":"{\"$undefined\":true}","symbol":"reasoningEffortForBudget","args":[{"$undefined":true}],"error":{"name":"RangeError","message":"reasoning_budget must be a JSON number"}}
+]

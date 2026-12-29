@@ -1,0 +1,3 @@
+[
+{"name":"timers","symbol":"startScheduledMaintenance","runsBeforeAnyTimer":0,"timers":[{"timer":"setTimeout","delayMs":30000,"unref":true},{"timer":"setInterval","delayMs":60000,"unref":true}],"runs":3,"stderr":[["[scheduled-maintenance] sweep failed:","Error: fail"]]}
+]

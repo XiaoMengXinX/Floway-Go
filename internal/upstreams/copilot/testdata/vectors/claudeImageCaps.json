@@ -1,0 +1,17 @@
+[
+{"name":"[\"claude-opus-4.7\"]","symbol":"claudeImageCaps","args":["claude-opus-4.7"],"result":{"maxLongEdge":2576,"maxArea":3588000}},
+{"name":"[\"claude-opus-4-7\"]","symbol":"claudeImageCaps","args":["claude-opus-4-7"],"result":{"maxLongEdge":2576,"maxArea":3588000}},
+{"name":"[\"claude-opus-4.6\"]","symbol":"claudeImageCaps","args":["claude-opus-4.6"],"result":{"maxLongEdge":1568,"maxArea":1176000}},
+{"name":"[\"claude-opus-4.7-high\"]","symbol":"claudeImageCaps","args":["claude-opus-4.7-high"],"result":{"maxLongEdge":2576,"maxArea":3588000}},
+{"name":"[\"claude-opus-5\"]","symbol":"claudeImageCaps","args":["claude-opus-5"],"result":{"maxLongEdge":2576,"maxArea":3588000}},
+{"name":"[\"claude-opus-5-20260101\"]","symbol":"claudeImageCaps","args":["claude-opus-5-20260101"],"result":{"maxLongEdge":2576,"maxArea":3588000}},
+{"name":"[\"claude-sonnet-4-20250514\"]","symbol":"claudeImageCaps","args":["claude-sonnet-4-20250514"],"result":{"maxLongEdge":1568,"maxArea":1176000}},
+{"name":"[\"claude-haiku-4.10\"]","symbol":"claudeImageCaps","args":["claude-haiku-4.10"],"result":{"maxLongEdge":2576,"maxArea":3588000}},
+{"name":"[\"claude-opus-4.1234\"]","symbol":"claudeImageCaps","args":["claude-opus-4.1234"],"result":{"maxLongEdge":1568,"maxArea":1176000}},
+{"name":"[\"claude-3.5-sonnet\"]","symbol":"claudeImageCaps","args":["claude-3.5-sonnet"],"result":{"maxLongEdge":1568,"maxArea":1176000}},
+{"name":"[\"claude-x9-5\"]","symbol":"claudeImageCaps","args":["claude-x9-5"],"result":{"maxLongEdge":1568,"maxArea":1176000}},
+{"name":"[\"claude-opus-10\"]","symbol":"claudeImageCaps","args":["claude-opus-10"],"result":{"maxLongEdge":2576,"maxArea":3588000}},
+{"name":"[\"gpt-5\"]","symbol":"claudeImageCaps","args":["gpt-5"],"result":{"maxLongEdge":1568,"maxArea":1176000}},
+{"name":"[\"claude-opus-3-9\"]","symbol":"claudeImageCaps","args":["claude-opus-3-9"],"result":{"maxLongEdge":1568,"maxArea":1176000}},
+{"name":"[\"\"]","symbol":"claudeImageCaps","args":[""],"result":{"maxLongEdge":1568,"maxArea":1176000}}
+]

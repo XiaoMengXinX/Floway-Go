@@ -1,0 +1,3 @@
+[
+{"name":"format","symbol":"generateApiKeyToken","args":[],"pattern":"^sk-[A-Za-z0-9]{20}T3BlbkFJ[A-Za-z0-9]{20}$"}
+]

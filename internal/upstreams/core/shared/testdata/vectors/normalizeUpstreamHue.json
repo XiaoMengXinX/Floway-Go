@@ -1,0 +1,19 @@
+[
+{"name":"[0]","symbol":"normalizeUpstreamHue","args":[0],"result":0},
+{"name":"[1]","symbol":"normalizeUpstreamHue","args":[1],"result":1},
+{"name":"[359]","symbol":"normalizeUpstreamHue","args":[359],"result":359},
+{"name":"[360]","symbol":"normalizeUpstreamHue","args":[360],"error":{"name":"Error","message":"upstreamHue must be an integer in [0, 360), got 360"}},
+{"name":"[-1]","symbol":"normalizeUpstreamHue","args":[-1],"error":{"name":"Error","message":"upstreamHue must be an integer in [0, 360), got -1"}},
+{"name":"[12.5]","symbol":"normalizeUpstreamHue","args":[12.5],"error":{"name":"Error","message":"upstreamHue must be an integer in [0, 360), got 12.5"}},
+{"name":"[{\"$number\":\"-0\"}]","symbol":"normalizeUpstreamHue","args":[{"$number":"-0"}],"result":{"$number":"-0"}},
+{"name":"[1e+21]","symbol":"normalizeUpstreamHue","args":[1e+21],"error":{"name":"Error","message":"upstreamHue must be an integer in [0, 360), got 1e+21"}},
+{"name":"[1e-7]","symbol":"normalizeUpstreamHue","args":[1e-7],"error":{"name":"Error","message":"upstreamHue must be an integer in [0, 360), got 1e-7"}},
+{"name":"[{\"$number\":\"NaN\"}]","symbol":"normalizeUpstreamHue","args":[{"$number":"NaN"}],"error":{"name":"Error","message":"upstreamHue must be an integer in [0, 360), got NaN"}},
+{"name":"[{\"$number\":\"Infinity\"}]","symbol":"normalizeUpstreamHue","args":[{"$number":"Infinity"}],"error":{"name":"Error","message":"upstreamHue must be an integer in [0, 360), got Infinity"}},
+{"name":"[\"210\"]","symbol":"normalizeUpstreamHue","args":["210"],"error":{"name":"Error","message":"upstreamHue must be a number, got string"}},
+{"name":"[{\"$undefined\":true}]","symbol":"normalizeUpstreamHue","args":[{"$undefined":true}],"error":{"name":"Error","message":"upstreamHue must be a number, got undefined"}},
+{"name":"[null]","symbol":"normalizeUpstreamHue","args":[null],"error":{"name":"Error","message":"upstreamHue must be a number, got object"}},
+{"name":"[true]","symbol":"normalizeUpstreamHue","args":[true],"error":{"name":"Error","message":"upstreamHue must be a number, got boolean"}},
+{"name":"[[]]","symbol":"normalizeUpstreamHue","args":[[]],"error":{"name":"Error","message":"upstreamHue must be a number, got object"}},
+{"name":"[{}]","symbol":"normalizeUpstreamHue","args":[{}],"error":{"name":"Error","message":"upstreamHue must be a number, got object"}}
+]

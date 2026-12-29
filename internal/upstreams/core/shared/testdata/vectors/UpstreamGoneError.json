@@ -1,0 +1,3 @@
+[
+{"name":"construct","symbol":"UpstreamGoneError","args":["up_1"],"result":{"name":"UpstreamGoneError","message":"Upstream up_1 disappeared before its state could be written","upstreamId":"up_1"}}
+]

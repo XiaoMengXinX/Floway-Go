@@ -1,0 +1,16 @@
+[
+{"name":"empty / drop lower-cased names","symbol":"filterHeaders","args":[[],{"dropLower":["x-a","authorization"]}],"result":[]},
+{"name":"empty / keep secrets only","symbol":"filterHeaders","args":[[],{"keepSecrets":true}],"result":[]},
+{"name":"single / drop lower-cased names","symbol":"filterHeaders","args":[[["Content-Type","text/plain"]],{"dropLower":["x-a","authorization"]}],"result":[["Content-Type","text/plain"]]},
+{"name":"single / keep secrets only","symbol":"filterHeaders","args":[[["Content-Type","text/plain"]],{"keepSecrets":true}],"result":[]},
+{"name":"dup / drop lower-cased names","symbol":"filterHeaders","args":[[["X-A","1"],["b","2"],["x-a","3"],["X-a","4"]],{"dropLower":["x-a","authorization"]}],"result":[["b","2"]]},
+{"name":"dup / keep secrets only","symbol":"filterHeaders","args":[[["X-A","1"],["b","2"],["x-a","3"],["X-a","4"]],{"keepSecrets":true}],"result":[]},
+{"name":"withSecret / drop lower-cased names","symbol":"filterHeaders","args":[[["Authorization",{"$secret":"Bearer t"}],["x-a","1"],["X-Api-Key",{"$secret":"k"}]],{"dropLower":["x-a","authorization"]}],"result":[["X-Api-Key",{"$secret":"k"}]]},
+{"name":"withSecret / keep secrets only","symbol":"filterHeaders","args":[[["Authorization",{"$secret":"Bearer t"}],["x-a","1"],["X-Api-Key",{"$secret":"k"}]],{"keepSecrets":true}],"result":[["Authorization",{"$secret":"Bearer t"}],["X-Api-Key",{"$secret":"k"}]]},
+{"name":"emptyVal / drop lower-cased names","symbol":"filterHeaders","args":[[["x-empty",""],["","noname"]],{"dropLower":["x-a","authorization"]}],"result":[["x-empty",""],["","noname"]]},
+{"name":"emptyVal / keep secrets only","symbol":"filterHeaders","args":[[["x-empty",""],["","noname"]],{"keepSecrets":true}],"result":[]},
+{"name":"secretSecond / drop lower-cased names","symbol":"filterHeaders","args":[[["x-a","plain"],["X-A",{"$secret":"hidden"}]],{"dropLower":["x-a","authorization"]}],"result":[]},
+{"name":"secretSecond / keep secrets only","symbol":"filterHeaders","args":[[["x-a","plain"],["X-A",{"$secret":"hidden"}]],{"keepSecrets":true}],"result":[["X-A",{"$secret":"hidden"}]]},
+{"name":"unicode / drop lower-cased names","symbol":"filterHeaders","args":[[["X-K","kelvin"],["É","accent"]],{"dropLower":["x-a","authorization"]}],"result":[["X-K","kelvin"],["É","accent"]]},
+{"name":"unicode / keep secrets only","symbol":"filterHeaders","args":[[["X-K","kelvin"],["É","accent"]],{"keepSecrets":true}],"result":[]}
+]

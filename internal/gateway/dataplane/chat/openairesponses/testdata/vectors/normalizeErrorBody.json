@@ -1,0 +1,18 @@
+[
+{"name":"[null,400]","symbol":"normalizeErrorBody","args":[null,400],"result":{"type":"invalid_request_error","code":"invalid_request_error","message":"OpenAI Responses request failed with status 400."}},
+{"name":"[null,500]","symbol":"normalizeErrorBody","args":[null,500],"result":{"type":"server_error","code":"server_error","message":"OpenAI Responses request failed with status 500."}},
+{"name":"[{},400]","symbol":"normalizeErrorBody","args":[{},400],"result":{"type":"invalid_request_error","code":"invalid_request_error","message":"OpenAI Responses request failed with status 400."}},
+{"name":"[{},500]","symbol":"normalizeErrorBody","args":[{},500],"result":{"type":"server_error","code":"server_error","message":"OpenAI Responses request failed with status 500."}},
+{"name":"[{\"error\":null},400]","symbol":"normalizeErrorBody","args":[{"error":null},400],"result":{"error":null,"type":"invalid_request_error","code":"invalid_request_error","message":"OpenAI Responses request failed with status 400."}},
+{"name":"[{\"error\":null},500]","symbol":"normalizeErrorBody","args":[{"error":null},500],"result":{"error":null,"type":"server_error","code":"server_error","message":"OpenAI Responses request failed with status 500."}},
+{"name":"[{\"error\":\"x\",\"message\":\"m\"},400]","symbol":"normalizeErrorBody","args":[{"error":"x","message":"m"},400],"result":{"error":"x","message":"m","type":"invalid_request_error","code":"invalid_request_error"}},
+{"name":"[{\"error\":\"x\",\"message\":\"m\"},500]","symbol":"normalizeErrorBody","args":[{"error":"x","message":"m"},500],"result":{"error":"x","message":"m","type":"server_error","code":"server_error"}},
+{"name":"[{\"error\":{\"message\":\"m\",\"code\":null,\"type\":5,\"x\":1}},400]","symbol":"normalizeErrorBody","args":[{"error":{"message":"m","code":null,"type":5,"x":1}},400],"result":{"message":"m","code":"invalid_request_error","type":"invalid_request_error","x":1}},
+{"name":"[{\"error\":{\"message\":\"m\",\"code\":null,\"type\":5,\"x\":1}},500]","symbol":"normalizeErrorBody","args":[{"error":{"message":"m","code":null,"type":5,"x":1}},500],"result":{"message":"m","code":"server_error","type":"server_error","x":1}},
+{"name":"[{\"message\":\"m\",\"code\":\"c\",\"type\":\"t\"},400]","symbol":"normalizeErrorBody","args":[{"message":"m","code":"c","type":"t"},400],"result":{"message":"m","code":"c","type":"t"}},
+{"name":"[{\"message\":\"m\",\"code\":\"c\",\"type\":\"t\"},500]","symbol":"normalizeErrorBody","args":[{"message":"m","code":"c","type":"t"},500],"result":{"message":"m","code":"c","type":"t"}},
+{"name":"[[],400]","symbol":"normalizeErrorBody","args":[[],400],"result":{"type":"invalid_request_error","code":"invalid_request_error","message":"OpenAI Responses request failed with status 400."}},
+{"name":"[[],500]","symbol":"normalizeErrorBody","args":[[],500],"result":{"type":"server_error","code":"server_error","message":"OpenAI Responses request failed with status 500."}},
+{"name":"[\"x\",400]","symbol":"normalizeErrorBody","args":["x",400],"result":{"type":"invalid_request_error","code":"invalid_request_error","message":"OpenAI Responses request failed with status 400."}},
+{"name":"[\"x\",500]","symbol":"normalizeErrorBody","args":["x",500],"result":{"type":"server_error","code":"server_error","message":"OpenAI Responses request failed with status 500."}}
+]

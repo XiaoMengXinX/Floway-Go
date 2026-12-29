@@ -1,0 +1,10 @@
+[
+{"name":"[0,0]","symbol":"computeUpstreamResponsesExpiresAt","args":[0,0],"result":0},
+{"name":"[1000,1]","symbol":"computeUpstreamResponsesExpiresAt","args":[1000,1],"result":1900},
+{"name":"[1000,599]","symbol":"computeUpstreamResponsesExpiresAt","args":[1000,599],"result":540100},
+{"name":"[1000,600]","symbol":"computeUpstreamResponsesExpiresAt","args":[1000,600],"result":541000},
+{"name":"[1000,601]","symbol":"computeUpstreamResponsesExpiresAt","args":[1000,601],"result":542000},
+{"name":"[0,3600]","symbol":"computeUpstreamResponsesExpiresAt","args":[0,3600],"result":3540000},
+{"name":"[0,2592000]","symbol":"computeUpstreamResponsesExpiresAt","args":[0,2592000],"result":2591940000},
+{"name":"[0,0.0055]","symbol":"computeUpstreamResponsesExpiresAt","args":[0,0.0055],"result":5.5}
+]

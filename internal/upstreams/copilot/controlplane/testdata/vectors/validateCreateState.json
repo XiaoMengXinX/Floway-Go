@@ -1,0 +1,8 @@
+[
+{"name":"[{\"$undefined\":true}]","symbol":"validateCreateState","args":[{"$undefined":true}],"result":null},
+{"name":"[null]","symbol":"validateCreateState","args":[null],"result":null},
+{"name":"[{}]","symbol":"validateCreateState","args":[{}],"result":{}},
+{"name":"[{\"copilotToken\":{\"token\":\"tok-0\",\"expiresAt\":4102444800,\"baseUrl\":\"https://api.copilot.example\"}}]","symbol":"validateCreateState","args":[{"copilotToken":{"token":"tok-0","expiresAt":4102444800,"baseUrl":"https://api.copilot.example"}}],"result":{"copilotToken":{"token":"tok-0","expiresAt":4102444800,"baseUrl":"https://api.copilot.example"}}},
+{"name":"[{\"bogus\":1}]","symbol":"validateCreateState","args":[{"bogus":1}],"error":{"name":"TypeError","message":"CopilotUpstreamState has unexpected key 'bogus'"}},
+{"name":"[\"x\"]","symbol":"validateCreateState","args":["x"],"error":{"name":"TypeError","message":"CopilotUpstreamState must be a plain object"}}
+]

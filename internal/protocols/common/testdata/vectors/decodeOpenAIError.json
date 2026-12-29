@@ -1,0 +1,17 @@
+[
+  {"name":"full","symbol":"decodeOpenAIError","args":[{"$json":"{\"kind\":\"json\",\"value\":{\"error\":{\"message\":\"rate limit\",\"type\":\"rate_limit_error\",\"code\":\"rate_limit_exceeded\",\"param\":null},\"extra\":1}}"}],"result":{"$json":"{\"error\":{\"error\":{\"message\":\"rate limit\",\"type\":\"rate_limit_error\",\"code\":\"rate_limit_exceeded\",\"param\":null},\"extra\":1}}"}},
+  {"name":"message only","symbol":"decodeOpenAIError","args":[{"$json":"{\"kind\":\"json\",\"value\":{\"error\":{\"message\":\"\"}}}"}],"result":{"$json":"{\"error\":{\"error\":{\"message\":\"\"}}}"}},
+  {"name":"flat","symbol":"decodeOpenAIError","args":[{"$json":"{\"kind\":\"json\",\"value\":{\"type\":\"error\",\"message\":\"flat\"}}"}],"result":null},
+  {"name":"string error","symbol":"decodeOpenAIError","args":[{"$json":"{\"kind\":\"json\",\"value\":{\"error\":\"x\"}}"}],"result":null},
+  {"name":"null error","symbol":"decodeOpenAIError","args":[{"$json":"{\"kind\":\"json\",\"value\":{\"error\":null}}"}],"result":null},
+  {"name":"array error","symbol":"decodeOpenAIError","args":[{"$json":"{\"kind\":\"json\",\"value\":{\"error\":[]}}"}],"result":null},
+  {"name":"numeric message","symbol":"decodeOpenAIError","args":[{"$json":"{\"kind\":\"json\",\"value\":{\"error\":{\"message\":5}}}"}],"result":null},
+  {"name":"array body","symbol":"decodeOpenAIError","args":[{"$json":"{\"kind\":\"json\",\"value\":[{\"error\":{\"message\":\"x\"}}]}"}],"result":null},
+  {"name":"null","symbol":"decodeOpenAIError","args":[{"$json":"{\"kind\":\"json\",\"value\":null}"}],"result":null},
+  {"name":"string","symbol":"decodeOpenAIError","args":[{"$json":"{\"kind\":\"json\",\"value\":\"x\"}"}],"result":null},
+  {"name":"raw number","symbol":"decodeOpenAIError","args":[{"$json":"{\"kind\":\"json\",\"value\":1.0}"}],"result":null},
+  {"name":"number","symbol":"decodeOpenAIError","args":[{"$json":"{\"kind\":\"json\",\"value\":1}"}],"result":null},
+  {"name":"text","symbol":"decodeOpenAIError","args":[{"$json":"{\"kind\":\"text\",\"text\":\"{\\\"error\\\":{\\\"message\\\":\\\"x\\\"}}\"}"}],"result":null},
+  {"name":"bytes","symbol":"decodeOpenAIError","args":[{"kind":"bytes","bytes":{"$bytes":"/wA="}}],"result":null},
+  {"name":"none","symbol":"decodeOpenAIError","args":[{"$json":"{\"kind\":\"none\"}"}],"result":null}
+]

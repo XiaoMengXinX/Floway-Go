@@ -1,0 +1,4 @@
+[
+{"name":"kimiCodeUpstreamRegistration","symbol":"kimiCodeUpstreamRegistration","args":[],"result":{"kind":"kimi-code","catalogMode":"remote","pipelines":["openaiChatCompletions","openaiResponses","anthropicMessages","anthropicMessagesCountTokens"],"sameRemoteConnection":false,"projectManualModels":false,"runScheduledTask":true,"requiresNetworkForModels":false,"optionDefaultsForRecord":false}},
+{"name":"kimiCodeControlPlaneRegistration","symbol":"kimiCodeControlPlaneRegistration","args":[],"result":{"kind":"kimi-code","keys":["kind","runtime","createBodyFields","normalizeConfig","stateSurvivesConfigChange","serializeRedacted","serializeFull","serializeBlueprint","createRoutes"]}}
+]

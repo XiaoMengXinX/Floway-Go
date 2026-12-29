@@ -1,0 +1,18 @@
+[
+  {"name":"completed","symbol":"openaiResponsesResultFromStreamEvent","args":[{"type":"response.completed","response":{"id":"resp_1","object":"response","model":"m","status":"completed","output":[],"error":null,"incomplete_details":null,"usage":{"input_tokens":1,"output_tokens":{"$rawNumber":"2.0"}}}}],"result":{"id":"resp_1","object":"response","model":"m","status":"completed","output":[],"error":null,"incomplete_details":null,"usage":{"input_tokens":1,"output_tokens":{"$rawNumber":"2.0"}}}},
+  {"name":"incomplete","symbol":"openaiResponsesResultFromStreamEvent","args":[{"type":"response.incomplete"}],"result":null},
+  {"name":"failed","symbol":"openaiResponsesResultFromStreamEvent","args":[{"type":"response.failed"}],"result":null},
+  {"name":"queued","symbol":"openaiResponsesResultFromStreamEvent","args":[{"type":"response.queued","response":{"id":"resp_1","object":"response","model":"m","status":"completed","output":[],"error":null,"incomplete_details":null,"usage":{"input_tokens":1,"output_tokens":{"$rawNumber":"2.0"}}}}],"result":{"id":"resp_1","object":"response","model":"m","status":"completed","output":[],"error":null,"incomplete_details":null,"usage":{"input_tokens":1,"output_tokens":{"$rawNumber":"2.0"}}}},
+  {"name":"created","symbol":"openaiResponsesResultFromStreamEvent","args":[{"type":"response.created","response":{"id":"resp_1","object":"response","model":"m","status":"completed","output":[],"error":null,"incomplete_details":null,"usage":{"input_tokens":1,"output_tokens":{"$rawNumber":"2.0"}}}}],"result":{"id":"resp_1","object":"response","model":"m","status":"completed","output":[],"error":null,"incomplete_details":null,"usage":{"input_tokens":1,"output_tokens":{"$rawNumber":"2.0"}}}},
+  {"name":"error flat","symbol":"openaiResponsesResultFromStreamEvent","args":[{"type":"error","message":"m"}],"result":null},
+  {"name":"error nested","symbol":"openaiResponsesResultFromStreamEvent","args":[{"type":"error","error":{"message":"m"}}],"result":null},
+  {"name":"error without message","symbol":"openaiResponsesResultFromStreamEvent","args":[{"type":"error"}],"result":null},
+  {"name":"error null nested","symbol":"openaiResponsesResultFromStreamEvent","args":[{"type":"error","error":null}],"result":null},
+  {"name":"error numeric message with nested","symbol":"openaiResponsesResultFromStreamEvent","args":[{"type":"error","message":1,"error":{"message":"m"}}],"result":null},
+  {"name":"error empty message","symbol":"openaiResponsesResultFromStreamEvent","args":[{"type":"error","message":""}],"result":null},
+  {"name":"delta","symbol":"openaiResponsesResultFromStreamEvent","args":[{"type":"response.output_text.delta","delta":"x"}],"result":null},
+  {"name":"empty type","symbol":"openaiResponsesResultFromStreamEvent","args":[{"type":""}],"result":null},
+  {"name":"numeric type","symbol":"openaiResponsesResultFromStreamEvent","args":[{"type":1}],"result":null},
+  {"name":"empty","symbol":"openaiResponsesResultFromStreamEvent","args":[{}],"result":null},
+  {"name":"response null","symbol":"openaiResponsesResultFromStreamEvent","args":[{"type":"x","response":null}],"result":null}
+]

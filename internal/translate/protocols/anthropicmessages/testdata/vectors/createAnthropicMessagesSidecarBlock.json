@@ -1,0 +1,3 @@
+[
+  {"name":"data","symbol":"createAnthropicMessagesSidecarBlock","args":["abc"],"result":{"$json":"{\"type\":\"redacted_thinking\",\"data\":\"abc\"}"}}
+]

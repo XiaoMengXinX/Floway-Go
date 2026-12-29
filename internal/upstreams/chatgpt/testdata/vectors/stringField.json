@@ -1,0 +1,8 @@
+[
+{"name":"[null,\"a\"]","symbol":"stringField","args":[null,"a"],"result":null},
+{"name":"[{\"a\":\" x \"},\"a\"]","symbol":"stringField","args":[{"a":" x "},"a"],"result":"x"},
+{"name":"[{\"a\":\" \"},\"a\"]","symbol":"stringField","args":[{"a":" "},"a"],"result":null},
+{"name":"[{\"a\":5},\"a\"]","symbol":"stringField","args":[{"a":5},"a"],"result":null},
+{"name":"[{},\"a\"]","symbol":"stringField","args":[{},"a"],"result":null},
+{"name":"[{},\"toString\"]","symbol":"stringField","args":[{},"toString"],"result":null}
+]

@@ -1,0 +1,14 @@
+[
+{"name":"equal","symbol":"arePluginDiagnosticsEqual","args":[[{"side":"server","severity":"error","code":"LOAD_THROW","message":"m"}],[{"side":"server","severity":"error","code":"LOAD_THROW","message":"m"}]],"result":true},
+{"name":"undefined equals missing","symbol":"arePluginDiagnosticsEqual","args":[[{"side":"server","severity":"error","code":"LOAD_THROW","message":"m","detail":{"$undefined":true}}],[{"side":"server","severity":"error","code":"LOAD_THROW","message":"m"}]],"result":true},
+{"name":"length","symbol":"arePluginDiagnosticsEqual","args":[[{"side":"server","severity":"error","code":"LOAD_THROW","message":"m"}],[]],"result":false},
+{"name":"order","symbol":"arePluginDiagnosticsEqual","args":[[{"side":"server","severity":"error","code":"LOAD_THROW","message":"m"},{"side":"server","severity":"error","code":"X","message":"m"}],[{"side":"server","severity":"error","code":"X","message":"m"},{"side":"server","severity":"error","code":"LOAD_THROW","message":"m"}]],"result":false},
+{"name":"empty","symbol":"arePluginDiagnosticsEqual","args":[[],[]],"result":true},
+{"name":"differs in side","symbol":"arePluginDiagnosticsEqual","args":[[{"side":"server","severity":"error","code":"LOAD_THROW","message":"m"}],[{"side":"other","severity":"error","code":"LOAD_THROW","message":"m"}]],"result":false},
+{"name":"differs in severity","symbol":"arePluginDiagnosticsEqual","args":[[{"side":"server","severity":"error","code":"LOAD_THROW","message":"m"}],[{"side":"server","severity":"other","code":"LOAD_THROW","message":"m"}]],"result":false},
+{"name":"differs in code","symbol":"arePluginDiagnosticsEqual","args":[[{"side":"server","severity":"error","code":"LOAD_THROW","message":"m"}],[{"side":"server","severity":"error","code":"other","message":"m"}]],"result":false},
+{"name":"differs in message","symbol":"arePluginDiagnosticsEqual","args":[[{"side":"server","severity":"error","code":"LOAD_THROW","message":"m"}],[{"side":"server","severity":"error","code":"LOAD_THROW","message":"other"}]],"result":false},
+{"name":"differs in packageName","symbol":"arePluginDiagnosticsEqual","args":[[{"side":"server","severity":"error","code":"LOAD_THROW","message":"m"}],[{"side":"server","severity":"error","code":"LOAD_THROW","message":"m","packageName":"other"}]],"result":false},
+{"name":"differs in symbolName","symbol":"arePluginDiagnosticsEqual","args":[[{"side":"server","severity":"error","code":"LOAD_THROW","message":"m"}],[{"side":"server","severity":"error","code":"LOAD_THROW","message":"m","symbolName":"other"}]],"result":false},
+{"name":"differs in detail","symbol":"arePluginDiagnosticsEqual","args":[[{"side":"server","severity":"error","code":"LOAD_THROW","message":"m"}],[{"side":"server","severity":"error","code":"LOAD_THROW","message":"m","detail":"other"}]],"result":false}
+]

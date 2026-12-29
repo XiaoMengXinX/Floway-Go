@@ -1,0 +1,7 @@
+ts_file	ts_symbol	kind	visibility	line	go_symbol	note
+upstreams/copilot/control-plane/src/index.ts	copilotControlPlaneRegistration	const	export	46	upstreams/copilot/controlplane.Registration	
+upstreams/copilot/control-plane/src/routes.ts	copilotOAuthDeviceLoginStartBody	const	local	46	upstreams/core/controlplane.RecordOnlyBody	
+upstreams/copilot/control-plane/src/routes.ts	copilotOAuthDeviceLoginPollBody	const	local	48	upstreams/copilot/controlplane.pollBody	
+upstreams/copilot/control-plane/src/routes.ts	copilotQuotaBody	const	local	53	upstreams/core/controlplane.RecordOnlyBody	
+upstreams/copilot/control-plane/src/routes.ts	parseCopilotDraftConfig	function	local	55	upstreams/copilot/controlplane.parseDraftConfig	
+upstreams/copilot/control-plane/src/routes.ts	createCopilotControlPlaneRoutes	function	export	62	upstreams/copilot/controlplane.NewRoutes	

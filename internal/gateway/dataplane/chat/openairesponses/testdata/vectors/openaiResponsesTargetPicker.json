@@ -1,0 +1,8 @@
+[
+{"name":"[{}]","symbol":"openaiResponsesTargetPicker","args":[{}],"result":[false,{"name":"Error","message":"chatTargetPicker.pick called on a candidate the picker rejects — filter via canServe first"}]},
+{"name":"[{\"openaiResponses\":{},\"anthropicMessages\":{}}]","symbol":"openaiResponsesTargetPicker","args":[{"openaiResponses":{},"anthropicMessages":{}}],"result":[true,"openaiResponses"]},
+{"name":"[{\"openaiChatCompletions\":{},\"anthropicMessages\":{}}]","symbol":"openaiResponsesTargetPicker","args":[{"openaiChatCompletions":{},"anthropicMessages":{}}],"result":[true,"anthropicMessages"]},
+{"name":"[{\"geminiGenerateContent\":{},\"openaiChatCompletions\":{}}]","symbol":"openaiResponsesTargetPicker","args":[{"geminiGenerateContent":{},"openaiChatCompletions":{}}],"result":[true,"openaiChatCompletions"]},
+{"name":"[{\"geminiGenerateContent\":{}}]","symbol":"openaiResponsesTargetPicker","args":[{"geminiGenerateContent":{}}],"result":[true,"geminiGenerateContent"]},
+{"name":"[{\"openaiEmbeddings\":{}}]","symbol":"openaiResponsesTargetPicker","args":[{"openaiEmbeddings":{}}],"result":[false,{"name":"Error","message":"chatTargetPicker.pick called on a candidate the picker rejects — filter via canServe first"}]}
+]

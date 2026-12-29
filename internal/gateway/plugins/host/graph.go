@@ -1,0 +1,283 @@
+package host
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
+	p "github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
+	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/common"
+	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core"
+	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/shared"
+)
+
+func asObject(v any) *jsonx.Object { o, _ := v.(*jsonx.Object); return o }
+func asArray(v any) *jsonx.Array   { a, _ := v.(*jsonx.Array); return a }
+func spec(v any) p.Spec {
+	o := asObject(v)
+	if o == nil {
+		return nil
+	}
+	out := make(p.Spec, 0, o.Len())
+	for k, marker := range o.All() {
+		out = append(out, p.Slot{Key: k, Presence: p.Presence(integer(marker))})
+	}
+	return out
+}
+func edge(v any) p.Edge {
+	o := asObject(v)
+	out := p.Edge{Needs: spec(o.Field("needs")), Provides: spec(o.Field("provides"))}
+	for _, k := range asArray(o.Field("consumes")).All() {
+		out.Consumes = append(out.Consumes, p.NewKey[any](str(k)))
+	}
+	return out
+}
+
+func buildGraph(_ context.Context, args []any) (result any, err error) {
+	// Core stage constructors use MustStep for static definitions. Plugins
+	// supply these declarations dynamically, so expose validation as a throw.
+	defer func() {
+		if v := recover(); v != nil {
+			if e, ok := v.(error); ok {
+				err = e
+			} else {
+				panic(v)
+			}
+		}
+	}()
+	op := str(args[0])
+	o := asObject(args[1])
+	name := str(o.Field("name"))
+	request, response := o.Field("request"), o.Field("response")
+	short := spec(o.Field("shortCircuit"))
+	var services any
+	if s := o.Field("services"); s != jsonx.Undefined {
+		if s == true {
+			services = p.Service()
+		} else {
+			services = false
+		}
+	}
+	run := stageFunc{o.Field("execute")}
+	switch op {
+	case "space":
+		return p.DefineSpace(), nil
+	case "compile":
+		graph, _ := args[1].(*p.Pipeline)
+		return p.Compile(graph)
+	case "compose":
+		def := p.PipelineDef{Name: name, Request: spec(request), Response: spec(response)}
+		for _, v := range asArray(o.Field("spaces")).All() {
+			space, _ := v.(*p.Space)
+			def.Spaces = append(def.Spaces, space)
+		}
+		for _, v := range asArray(o.Field("stages")).All() {
+			stage, _ := v.(p.Stage)
+			def.Stages = append(def.Stages, stage)
+		}
+		return p.Compose(def)
+	case "step":
+		return p.DefineStep(p.StepDef{Name: name, Services: services, Request: edge(request), Response: edge(response), ShortCircuit: short,
+			Execute: func(ctx context.Context, req p.Record, s *p.StepScope) (p.Record, error) {
+				return run.execute(ctx, req, &s.StageScope, s.Next, nil)
+			}})
+	case "terminal":
+		return p.DefineTerminal(p.TerminalDef{Name: name, Services: services, Request: spec(request), Response: spec(response),
+			Execute: func(ctx context.Context, req p.Record, s *p.StageScope) (p.Record, error) {
+				return run.execute(ctx, req, s, nil, nil)
+			}})
+	case "branch":
+		def := p.BranchDef{Name: name, Services: services, Request: spec(request), ShortCircuit: short,
+			Execute: func(ctx context.Context, req p.Record, s *p.BranchScope) (p.Record, error) {
+				return run.execute(ctx, req, &s.StageScope, nil, s)
+			}}
+		if asObject(o.Field("to")) != nil && o.Field("dynamic") != true {
+			def.Edges = []p.BranchEdge{}
+		}
+		for k, v := range asObject(o.Field("to")).All() {
+			e := asObject(v)
+			b := p.BranchEdge{Name: k, Request: edge(e.Field("request")), Response: edge(e.Field("response"))}
+			if o.Field("dynamic") == true {
+				def.Dynamic = &b
+			} else {
+				def.Edges = append(def.Edges, b)
+			}
+		}
+		return p.DefineBranch(def)
+	case "bind":
+		b := args[1].(*p.Branch)
+		targets := p.Targets{}
+		for k, v := range asObject(args[2]).All() {
+			graph, _ := v.(*p.Pipeline)
+			targets = append(targets, p.BranchTarget{Key: k, Pipeline: graph})
+		}
+		return b.Bind(targets)
+	case "decode":
+		return core.NewDecodeProtocolResponseStage(core.ProtocolOp(str(o.Field("op"))), core.DecodeResponseOptions{Name: name}), nil
+	case "responses":
+		return core.NewDecodeOpenAIResponsesStage(core.DecodeOpenAIResponsesOptions{Name: name}), nil
+	case "build":
+		e := edge(o)
+		return core.NewBuildHTTPRequestStage(core.ProtocolOp(str(o.Field("op"))), core.BuildHTTPRequestOptions{Name: name, Needs: e.Needs, Consumes: e.Consumes, Build: func(input core.BuildInput) (core.HTTPRequest, error) {
+			data := object("upstream", snapshot(input.Upstream), "model", input.Model, "payload", input.Payload, "headers", headerArray(input.Headers))
+			if input.Action != "" {
+				data.Set("action", string(input.Action))
+			}
+			data.Assign(recordObject(input.Extra))
+			v, err := Call(context.Background(), o.Field("build"), jsonx.Undefined, data)
+			if err != nil {
+				return core.HTTPRequest{}, err
+			}
+			req := asObject(v)
+			body, _ := req.Object("body")
+			return core.HTTPRequest{URL: str(req.Field("url")), Method: str(req.Field("method")), Headers: headers(req.Field("headers")),
+				Body: common.HTTPRequestBody{Kind: common.BodyKind(str(body.Field("kind"))), Value: body.Field("value"), Text: str(body.Field("text"))}}, nil
+		}}), nil
+	case "filter":
+		f := o.Field("match")
+		return core.NewFilterInboundHeadersStage(name, func(key string) bool { return mustValue[bool](Call(context.Background(), f, jsonx.Undefined, key)) }), nil
+	}
+	return nil, fmt.Errorf("Unknown pipeline operation %q", op)
+}
+
+func snapshot(s *shared.UpstreamSnapshot) *jsonx.Object {
+	return object("id", s.ID, "kind", s.Kind, "version", s.Version, "config", s.Config, "proxyFallbackList", proxyList(s.ProxyFallbackList))
+}
+func headers(v any) p.Headers {
+	var out p.Headers
+	for _, pair := range asArray(v).All() {
+		a := asArray(pair)
+		k := str(a.At(0))
+		v := a.At(1)
+		if secret, ok := v.(p.Secret[string]); ok {
+			out = append(out, p.Hidden(k, secret))
+		} else {
+			out = append(out, p.Plain(k, str(v)))
+		}
+	}
+	return out
+}
+func headerArray(hs p.Headers) *jsonx.Array {
+	a := jsonx.NewArray()
+	for _, h := range hs {
+		var v any = h.Reveal()
+		if h.IsSecret() {
+			v = p.NewSecret(h.Reveal())
+		}
+		a.Append(jsonx.NewArray(h.Name, v))
+	}
+	return a
+}
+
+func graphBindings() *jsonx.Object {
+	ops, spaces := jsonx.NewObject(), jsonx.NewObject()
+	for _, op := range core.ProtocolOps {
+		ops.Set(string(op), object("slug", op.Slug()))
+		spaces.Set(string(op), op.Space())
+	}
+	return object("ops", ops, "spaces", spaces, "space", core.UpstreamSpace,
+		"send", core.SendHTTPStage, "read", core.ReadHTTPResponseStage, "beta", core.AttachAnthropicBetaHeaderStage, "create", callback(buildGraph))
+}
+
+const graphSource = `
+const graph=go.graph.create;
+const need=Symbol(),opt=Symbol(),svc=Symbol(),dynamicEdge=Symbol();
+function required(){return need}
+function optional(){return opt}
+function service(){return svc}
+function slots(o,pipeline=false){
+ if(o==null)return;
+ return Object.fromEntries(Object.entries(o).map(([k,v])=>[k,v===(pipeline?required:need)?1:v===(pipeline?optional:opt)?2:0]))
+}
+function edge(e){if(e)return {needs:slots(e.needs),provides:slots(e.provides),consumes:e.consumes}}
+// Crossing the bridge copies objects. Remember which request fields retained
+// their identity so the native pipeline can check open-set handoffs.
+async function runStage(execute,req,s){
+ if(!s.next&&!s.to){
+  const result=await execute(req,makeScope(s));
+  const body=result?.response?.value?.body;
+  if(streams.has(body))responseBodies.add(body);
+  return result
+ }
+ // A plugin can mutate an object without replacing it.
+ const objects=new WeakMap();
+ function remember(record,handles){
+  for(const [key,v] of Object.entries(record)){
+   if(v===null||typeof v!=="object")continue;
+   let fields=objects.get(v);
+   if(!fields)objects.set(v,fields=new Map());
+   fields.set(key,{snapshot:stringify(pack(v)),handle:handles?.[key]})
+  }
+ }
+ function original(k,v){
+  const field=objects.get(v)?.get(k);
+  if(field&&field.snapshot===stringify(pack(v)))return field
+ }
+ remember(req);
+ const wrap=fn=>r=>{
+  const call=fn(r,Object.keys(r).filter(k=>{const f=original(k,r[k]);return f&&!f.handle}));
+  const wait=call.wait;
+  call.wait=async()=>{
+   const [record,handles]=await wait();
+   remember(record,handles);
+   return record
+  };
+  return call
+ };
+ if(s.next)s.next=wrap(s.next);
+ if(s.to)for(const k of Object.keys(s.to))s.to[k]=wrap(s.to[k]);
+ const result=await execute(req,makeScope(s));
+ if(!result)return result;
+ const out={...result};
+ for(const k of Object.keys(out)){
+  out[k]=original(k,out[k])?.handle??out[k]
+ }
+ return out
+}
+function stage(d){
+ const execute=d.execute;
+ return {name:d.name,execute:(req,s)=>runStage(execute,req,s),shortCircuit:slots(d.shortCircuit),services:d.services===undefined?undefined:d.services===svc}
+}
+function defineStep(d){return graph("step",{...stage(d),request:edge(d.request),response:edge(d.response)})}
+function defineTerminal(d){return graph("terminal",{...stage(d),request:slots(d.request),response:slots(d.response)})}
+function defineBranch(d){
+ const dyn=d.to?.[dynamicEdge],edges=dyn?{all:dyn}:d.to;
+ const to=Object.fromEntries(Object.entries(edges??{}).map(([k,v])=>[k,{request:edge(v.request),response:edge(v.response)}]));
+ const b=graph("branch",{...stage(d),request:slots(d.request),to,dynamic:!!dyn});
+ b.to=targets=>graph("bind",b,Object.fromEntries(Object.entries(typeof targets==="function"?targets():targets).map(([k,t])=>[k,typeof t==="function"?t():t])));
+ return b
+}
+function compose(d){return graph("compose",{name:d.name,request:slots(d.request,true),response:slots(d.response,true),spaces:d.spaces,stages:d.stages})}
+function compile(p){return graph("compile",p)}
+const resultBrand=new WeakSet();
+function ok(value){const r={ok:true,value};resultBrand.add(r);return r}
+function err(error){const r={ok:false,error};resultBrand.add(r);return r}
+const secrets=new WeakMap();
+function secret(v){const o={};Object.defineProperties(o,{toString:{value:()=>"[REDACTED]"},toJSON:{value:()=>"[REDACTED]"}});secrets.set(o,v);return o}
+const isSecret=v=>secrets.has(v);
+const unwrapSecret=v=>isSecret(v)?secrets.get(v):v;
+function plain([k,v]){if(isSecret(v))throw new TypeError('Header "'+k+'" holds a Secret value and cannot be read as plain text');return v}
+const same=(a,b)=>a.toLowerCase()===b.toLowerCase();
+function setHeader(h,k,v){let added=false;const out=[];for(const p of h){if(!same(p[0],k))out.push(p);else if(!added){out.push([k,v]);added=true}}if(!added)out.push([k,v]);return out}
+const P=modules["@floway-dev/pipeline"];
+Object.assign(P,{required,optional,service,dynamic:e=>({[dynamicEdge]:e}),defineSpace:()=>graph("space",null),defineStep,defineTerminal,defineBranch,compose,compile,ok,err,secret,isSecret,unwrapSecret,
+ getHeader:(h,k)=>{const p=h.find(([n])=>same(n,k));if(p)return plain(p)},
+ getHeaders:(h,k)=>h.filter(([n])=>same(n,k)).map(plain),hasHeader:(h,k)=>h.some(([n])=>same(n,k)),
+ setHeader,deleteHeader:(h,k)=>h.filter(([n])=>!same(n,k)),filterHeaders:(h,f)=>h.filter(([k,v])=>f(k,v)),
+ headersFromWebHeaders:h=>[...[...h].filter(([k])=>k!=="set-cookie"),...h.getSetCookie().map(v=>["set-cookie",v])],headersToPlainEntries:h=>h.map(p=>[p[0],plain(p)])});
+const U=modules["@floway-dev/upstream"],US=modules["@floway-dev/upstream-shared"];
+const UPSTREAM_REQUEST={upstream:required,model:required,payload:required};
+Object.assign(U,{UPSTREAM_REQUEST,UPSTREAM_ANTHROPIC_REQUEST:{...UPSTREAM_REQUEST,anthropicBeta:required},
+ UPSTREAM_OPENAI_RESPONSES_REQUEST:{...UPSTREAM_REQUEST,action:required},OPERATION_RESPONSE:{response:required,"outbound.dialStartedAt":optional},
+ PROTOCOL_OPS:freeze(go.graph.ops),upstreamSpace:go.graph.space,protocolOpSpaces:go.graph.spaces,
+ sendHttpStage:go.graph.send,readHttpResponseStage:go.graph.read,attachAnthropicBetaHeaderStage:go.graph.beta,
+ createBuildHttpRequestStage:function createBuildHttpRequestStage(op,d){return graph("build",{op,...d,needs:slots(d.needs)})},
+ createDecodeProtocolResponseStage:(op,d)=>graph("decode",{op,...d}),
+ createDecodeOpenAIResponsesStage:d=>graph("responses",d??{}),
+ createFilterInboundHeadersStage:d=>graph("filter",{name:d.name,match:k=>d.allow.some(x=>typeof x==="string"?same(k,x):x.test(k))}),
+ operationOk:(head,body)=>ok({head,body}),protocolError:(status,error,headers=[])=>err({kind:"protocol",head:{status,headers},error}),
+ rawError:(head,body)=>err({kind:"raw",head,body}),transportError:(error,head)=>err({kind:"transport",error,...head?{head}:{}}),
+ abortedError:(signal,fallbackReason)=>err({kind:"aborted",reason:signal?.reason??fallbackReason}),
+ isUnauthorizedOperationResponse:r=>!r.ok&&["raw","protocol"].includes(r.error.kind)&&r.error.head.status===401
+});
+`

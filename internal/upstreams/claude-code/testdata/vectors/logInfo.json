@@ -1,0 +1,4 @@
+[
+{"name":"{\"$undefined\":true}","symbol":"logInfo","args":["ev",{"$undefined":true}],"result":{"$undefined":true},"log":[["log","info","ev"]]},
+{"name":"{\"a\":\"x\",\"b\":\"a b\",\"c\":\"\",\"d\":\"a\\\"b\",\"e\":\"k=v\",\"f\":null,\"g\":{\"$undefined\":true},\"h\":1.5,\"i\":true,\"j\":\"é\",\"k...","symbol":"logInfo","args":["ev",{"a":"x","b":"a b","c":"","d":"a\"b","e":"k=v","f":null,"g":{"$undefined":true},"h":1.5,"i":true,"j":"é","k":"a\nb","l":" ","m":"a\\b"}],"result":{"$undefined":true},"log":[["log","info","ev a=x b=\"a b\" c=\"\" d=\"a\\\"b\" e=\"k=v\" f=null g=null h=1.5 i=true j=é k=\"a\\nb\" l=\" \" m=a\\b"]]}
+]

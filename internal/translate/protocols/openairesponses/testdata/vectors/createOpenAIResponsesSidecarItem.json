@@ -1,0 +1,3 @@
+[
+  {"name":"data","symbol":"createOpenAIResponsesSidecarItem","args":["rs_1","D"],"result":{"type":"reasoning","id":"rs_1","summary":[],"encrypted_content":"D"}}
+]

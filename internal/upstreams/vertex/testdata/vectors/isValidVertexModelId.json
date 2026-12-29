@@ -1,0 +1,17 @@
+[
+{"name":"[\"gemini-3-pro\"]","symbol":"isValidVertexModelId","args":["gemini-3-pro"],"result":true},
+{"name":"[\"google/gemini\"]","symbol":"isValidVertexModelId","args":["google/gemini"],"result":true},
+{"name":"[\"anthropic/claude-x@20260101\"]","symbol":"isValidVertexModelId","args":["anthropic/claude-x@20260101"],"result":true},
+{"name":"[\"claude-x\"]","symbol":"isValidVertexModelId","args":["claude-x"],"result":true},
+{"name":"[\"meta/llama\"]","symbol":"isValidVertexModelId","args":["meta/llama"],"result":true},
+{"name":"[\"\"]","symbol":"isValidVertexModelId","args":[""],"result":false},
+{"name":"[\"/\"]","symbol":"isValidVertexModelId","args":["/"],"result":false},
+{"name":"[\"a/\"]","symbol":"isValidVertexModelId","args":["a/"],"result":false},
+{"name":"[\"/b\"]","symbol":"isValidVertexModelId","args":["/b"],"result":false},
+{"name":"[\" /b\"]","symbol":"isValidVertexModelId","args":[" /b"],"result":false},
+{"name":"[\"a/ \"]","symbol":"isValidVertexModelId","args":["a/ "],"result":false},
+{"name":"[\"a/b/c\"]","symbol":"isValidVertexModelId","args":["a/b/c"],"result":false},
+{"name":"[\" \"]","symbol":"isValidVertexModelId","args":[" "],"result":false},
+{"name":"[\"Anthropic/x\"]","symbol":"isValidVertexModelId","args":["Anthropic/x"],"result":true},
+{"name":"[\" anthropic/x\"]","symbol":"isValidVertexModelId","args":[" anthropic/x"],"result":true}
+]

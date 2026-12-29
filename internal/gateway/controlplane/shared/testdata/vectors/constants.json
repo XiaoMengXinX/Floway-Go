@@ -1,0 +1,3 @@
+[
+{"name":"PASSWORD_HASH_SCHEME","symbol":"PASSWORD_HASH_SCHEME","args":[],"result":"pbkdf2-sha256"}
+]

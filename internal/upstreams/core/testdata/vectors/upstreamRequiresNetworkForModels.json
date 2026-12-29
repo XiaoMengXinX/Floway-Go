@@ -1,0 +1,7 @@
+[
+{"name":"[{\"catalogMode\":\"remote\"}]","symbol":"upstreamRequiresNetworkForModels","args":[{"catalogMode":"remote"}],"result":true},
+{"name":"[{\"catalogMode\":\"hybrid\"}]","symbol":"upstreamRequiresNetworkForModels","args":[{"catalogMode":"hybrid"}],"result":true},
+{"name":"[{\"catalogMode\":\"local-manual\"}]","symbol":"upstreamRequiresNetworkForModels","args":[{"catalogMode":"local-manual"}],"result":false},
+{"name":"[{\"catalogMode\":\"local-manual\",\"requires\":true}]","symbol":"upstreamRequiresNetworkForModels","args":[{"catalogMode":"local-manual","requires":true}],"result":true},
+{"name":"[{\"catalogMode\":\"remote\",\"requires\":false}]","symbol":"upstreamRequiresNetworkForModels","args":[{"catalogMode":"remote","requires":false}],"result":false}
+]

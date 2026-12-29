@@ -1,0 +1,9 @@
+[
+{"name":"zero total","symbol":"concatChunks","args":[[],0],"result":{"$bytes":""}},
+{"name":"zero total ignores chunks","symbol":"concatChunks","args":[[{"$bytes":"YWJj"}],0],"result":{"$bytes":""}},
+{"name":"single returned as is","symbol":"concatChunks","args":[[{"$bytes":"YWJj"}],3],"result":{"$bytes":"YWJj"}},
+{"name":"single ignores total","symbol":"concatChunks","args":[[{"$bytes":"YWJj"}],5],"result":{"$bytes":"YWJj"}},
+{"name":"multi","symbol":"concatChunks","args":[[{"$bytes":"YQ=="},{"$bytes":""},{"$bytes":"YmNk"}],4],"result":{"$bytes":"YWJjZA=="}},
+{"name":"total larger pads zero","symbol":"concatChunks","args":[[{"$bytes":"YQ=="},{"$bytes":"Yg=="}],4],"result":{"$bytes":"YWIAAA=="}},
+{"name":"total smaller throws","symbol":"concatChunks","args":[[{"$bytes":"YWI="},{"$bytes":"Y2Q="}],3],"error":{"name":"RangeError","message":"offset is out of bounds"}}
+]

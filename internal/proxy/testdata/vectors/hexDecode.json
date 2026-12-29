@@ -1,0 +1,11 @@
+[
+{"name":"hexDecode #1","symbol":"hexDecode","args":[""],"result":{"$bytes":""}},
+{"name":"hexDecode #2","symbol":"hexDecode","args":["00ff"],"result":{"$bytes":"AP8="}},
+{"name":"hexDecode #3","symbol":"hexDecode","args":["ABcd"],"result":{"$bytes":"q80="}},
+{"name":"hexDecode #4","symbol":"hexDecode","args":["abc"],"error":{"name":"SyntaxError","message":"Input string must contain hex characters in even length"}},
+{"name":"hexDecode #5","symbol":"hexDecode","args":["zz"],"error":{"name":"SyntaxError","message":"Input string must contain hex characters in even length"}},
+{"name":"hexDecode #6","symbol":"hexDecode","args":["0g"],"error":{"name":"SyntaxError","message":"Input string must contain hex characters in even length"}},
+{"name":"hexDecode #7","symbol":"hexDecode","args":[" 00"],"error":{"name":"SyntaxError","message":"Input string must contain hex characters in even length"}},
+{"name":"hexDecode #8","symbol":"hexDecode","args":["0x12"],"error":{"name":"SyntaxError","message":"Input string must contain hex characters in even length"}},
+{"name":"hexDecode #9","symbol":"hexDecode","args":["éé"],"error":{"name":"SyntaxError","message":"Input string must contain hex characters in even length"}}
+]

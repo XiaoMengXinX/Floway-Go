@@ -1,0 +1,6 @@
+[
+{"name":"extractEd25519RawPubKey #1","symbol":"extractEd25519RawPubKey","args":[{"$bytes":"MCowBQYDK2VwAyEA82zlvzkcqL9zT3s5Fxw1V+h6OoGPMUuWox0k4hi89sA="}],"result":{"$bytes":"82zlvzkcqL9zT3s5Fxw1V+h6OoGPMUuWox0k4hi89sA="}},
+{"name":"extractEd25519RawPubKey #2","symbol":"extractEd25519RawPubKey","args":[{"$bytes":"MCowBQYDLGVwAyEA82zlvzkcqL9zT3s5Fxw1V+h6OoGPMUuWox0k4hi89sA="}],"error":{"name":"Error","message":"Ed25519 SPKI prefix mismatch at byte 6"}},
+{"name":"extractEd25519RawPubKey #3","symbol":"extractEd25519RawPubKey","args":[{"$bytes":"KjAFBgMrZXADIQDzbOW/ORyov3NPezkXHDVX6Ho6gY8xS5ajHSTiGLz2wA=="}],"error":{"name":"Error","message":"Ed25519 SPKI must be 44 bytes, got 43"}},
+{"name":"extractEd25519RawPubKey #4","symbol":"extractEd25519RawPubKey","args":[{"$bytes":""}],"error":{"name":"Error","message":"Ed25519 SPKI must be 44 bytes, got 0"}}
+]

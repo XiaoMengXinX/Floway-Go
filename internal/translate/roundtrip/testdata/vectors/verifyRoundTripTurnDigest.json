@@ -1,0 +1,6 @@
+[
+  {"name":"ok","symbol":"verifyRoundTripTurnDigest","args":[{"$json":"{\"content\":[\"answer\"]}"},{"$bytes":"RJZDc/TzpBU="}],"result":true},
+  {"name":"short","symbol":"verifyRoundTripTurnDigest","args":[{"$json":"{\"content\":[\"answer\"]}"},{"$bytes":"RJZDc/TzpA=="}],"result":false},
+  {"name":"long","symbol":"verifyRoundTripTurnDigest","args":[{"$json":"{\"content\":[\"answer\"]}"},{"$bytes":"RJZDc/TzpBUA"}],"result":false},
+  {"name":"other","symbol":"verifyRoundTripTurnDigest","args":[{"$json":"{\"content\":[\"answer\"]}"},{"$bytes":"AAAAAAAAAAA="}],"result":false}
+]

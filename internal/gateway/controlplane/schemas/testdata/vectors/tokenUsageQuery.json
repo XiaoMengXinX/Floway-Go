@@ -1,0 +1,6 @@
+[
+{"name":"{}","symbol":"tokenUsageQuery","args":[{}],"result":{"success":false,"issues":[{"code":"invalid_value","values":["all-by-user","self-by-key"],"path":["view"],"message":"view must be 'all-by-user' or 'self-by-key'"}]}},
+{"name":"{\"view\":\"self-by-key\"}","symbol":"tokenUsageQuery","args":[{"view":"self-by-key"}],"result":{"success":true,"data":{"view":"self-by-key"}}},
+{"name":"{\"view\":\"all-by-user\",\"start\":[\"a\",\"b\"],\"x\":\"1\"}","symbol":"tokenUsageQuery","args":[{"view":"all-by-user","start":["a","b"],"x":"1"}],"result":{"success":false,"issues":[{"expected":"string","code":"invalid_type","path":["start"],"message":"Invalid input: expected string, received array"}]}},
+{"name":"{\"view\":\"x\",\"start\":\"a\",\"end\":\"b\",\"key_id\":\"k\",\"include_key_metadata\":\"1\",\"include_user_me","symbol":"tokenUsageQuery","args":[{"view":"x","start":"a","end":"b","key_id":"k","include_key_metadata":"1","include_user_metadata":"1"}],"result":{"success":false,"issues":[{"code":"invalid_value","values":["all-by-user","self-by-key"],"path":["view"],"message":"view must be 'all-by-user' or 'self-by-key'"}]}}
+]

@@ -1,0 +1,13 @@
+[
+  {"name":"only responses","symbol":"isGeminiFunctionResponseContent","args":[{"$json":"{\"role\":\"model\",\"parts\":[{\"functionResponse\":{\"name\":\"a\",\"response\":{\"ok\":true}}},{\"functionResponse\":{\"name\":\"b\",\"response\":{\"ok\":true}}}]}"}],"result":true},
+  {"name":"with signature part","symbol":"isGeminiFunctionResponseContent","args":[{"$json":"{\"role\":\"model\",\"parts\":[{\"thoughtSignature\":\"s\"},{\"functionResponse\":{\"name\":\"a\",\"response\":{\"ok\":true}}}]}"}],"result":true},
+  {"name":"only signature","symbol":"isGeminiFunctionResponseContent","args":[{"$json":"{\"role\":\"model\",\"parts\":[{\"thoughtSignature\":\"s\"}]}"}],"result":false},
+  {"name":"mixed","symbol":"isGeminiFunctionResponseContent","args":[{"$json":"{\"role\":\"model\",\"parts\":[{\"functionResponse\":{\"name\":\"a\",\"response\":{\"ok\":true}}},{\"text\":\"x\"}]}"}],"result":false},
+  {"name":"empty","symbol":"isGeminiFunctionResponseContent","args":[{"$json":"{\"role\":\"model\",\"parts\":[]}"}],"result":false},
+  {"name":"no parts","symbol":"isGeminiFunctionResponseContent","args":[{"$json":"{\"role\":\"model\"}"}],"result":false},
+  {"name":"text","symbol":"isGeminiFunctionResponseContent","args":[{"$json":"{\"role\":\"model\",\"parts\":[{\"text\":\"\"}]}"}],"result":false},
+  {"name":"conflicting part","symbol":"isGeminiFunctionResponseContent","args":[{"$json":"{\"role\":\"model\",\"parts\":[{\"text\":\"a\",\"functionCall\":{\"name\":\"x\"}}]}"}],"error":{"name":"Error","message":"Gemini generateContent part sets conflicting content fields: text, functionCall."}},
+  {"name":"unknown part","symbol":"isGeminiFunctionResponseContent","args":[{"$json":"{\"role\":\"model\",\"parts\":[{\"foo\":1,\"bar\":2}]}"}],"error":{"name":"Error","message":"Gemini generateContent part has no recognized content. Keys present: foo, bar."}},
+  {"name":"empty part","symbol":"isGeminiFunctionResponseContent","args":[{"$json":"{\"role\":\"model\",\"parts\":[{}]}"}],"error":{"name":"Error","message":"Gemini generateContent part has no recognized content. Keys present: (none)."}},
+  {"name":"unknown after text is not reached","symbol":"isGeminiFunctionResponseContent","args":[{"$json":"{\"role\":\"model\",\"parts\":[{\"text\":\"x\"},{}]}"}],"result":false}
+]

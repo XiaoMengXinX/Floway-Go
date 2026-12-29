@@ -1,0 +1,6 @@
+[
+  {"name":"no audio key","symbol":"toOpenAIChatCompletionsInputAssistantMessage","args":[{"role":"assistant","content":"a","refusal":null,"x":1}],"result":{"role":"assistant","content":"a","refusal":null,"x":1}},
+  {"name":"audio reduced to id and moved last","symbol":"toOpenAIChatCompletionsInputAssistantMessage","args":[{"role":"assistant","audio":{"id":"a1","data":"AAAA","expires_at":5,"transcript":"t"},"content":null,"refusal":null,"tool_calls":[{"id":"c","type":"function","function":{"name":"f","arguments":"{}"}}]}],"result":{"role":"assistant","content":null,"refusal":null,"tool_calls":[{"id":"c","type":"function","function":{"name":"f","arguments":"{}"}}],"audio":{"id":"a1"}}},
+  {"name":"audio null kept","symbol":"toOpenAIChatCompletionsInputAssistantMessage","args":[{"role":"assistant","audio":null,"content":"a"}],"result":{"role":"assistant","content":"a","audio":null}},
+  {"name":"audio without id","symbol":"toOpenAIChatCompletionsInputAssistantMessage","args":[{"role":"assistant","audio":{"data":"x"},"content":"a"}],"result":{"role":"assistant","content":"a","audio":{}}}
+]

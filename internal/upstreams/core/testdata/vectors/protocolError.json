@@ -1,0 +1,4 @@
+[
+{"name":"[400,{\"e\":1}]","symbol":"protocolError","args":[400,{"e":1}],"result":{"ok":false,"error":{"kind":"protocol","head":{"status":400,"headers":[]},"error":{"e":1}}}},
+{"name":"[401,\"x\",[[\"a\",\"b\"]]]","symbol":"protocolError","args":[401,"x",[["a","b"]]],"result":{"ok":false,"error":{"kind":"protocol","head":{"status":401,"headers":[["a","b"]]},"error":"x"}}}
+]

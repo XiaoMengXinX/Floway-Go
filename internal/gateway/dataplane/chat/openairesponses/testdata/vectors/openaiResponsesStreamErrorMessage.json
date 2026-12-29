@@ -1,0 +1,10 @@
+[
+{"name":"[{\"kind\":\"aborted\"}]","symbol":"openaiResponsesStreamErrorMessage","args":[{"kind":"aborted"}],"result":"OpenAI Responses stream aborted"},
+{"name":"[{\"kind\":\"aborted\",\"reason\":\"str\"}]","symbol":"openaiResponsesStreamErrorMessage","args":[{"kind":"aborted","reason":"str"}],"result":"OpenAI Responses stream aborted"},
+{"name":"[{\"kind\":\"aborted\",\"reason\":{\"$json\":\"{\\\"$e\\\":\\\"gone\\\"}\"}}]","symbol":"openaiResponsesStreamErrorMessage","args":[{"kind":"aborted","reason":{"$json":"{\"$e\":\"gone\"}"}}],"result":"gone"},
+{"name":"[{\"kind\":\"transport\",\"error\":{\"kind\":\"aborted\"}}]","symbol":"openaiResponsesStreamErrorMessage","args":[{"kind":"transport","error":{"kind":"aborted"}}],"result":"OpenAI Responses stream aborted"},
+{"name":"[{\"kind\":\"transport\",\"error\":{\"kind\":\"aborted\",\"reason\":{\"$json\":\"{\\\"$e\\\":\\\"gone\\\"}\"}}}]","symbol":"openaiResponsesStreamErrorMessage","args":[{"kind":"transport","error":{"kind":"aborted","reason":{"$json":"{\"$e\":\"gone\"}"}}}],"result":"gone"},
+{"name":"[{\"kind\":\"transport\",\"error\":{\"kind\":\"transport\",\"error\":{\"$json\":\"{\\\"$e\\\":\\\"reset\\\"}\"}}}]","symbol":"openaiResponsesStreamErrorMessage","args":[{"kind":"transport","error":{"kind":"transport","error":{"$json":"{\"$e\":\"reset\"}"}}}],"result":"reset"},
+{"name":"[{\"kind\":\"parse\",\"message\":\"p\"}]","symbol":"openaiResponsesStreamErrorMessage","args":[{"kind":"parse","message":"p"}],"result":"p"},
+{"name":"[{\"kind\":\"incomplete\",\"message\":\"i\"}]","symbol":"openaiResponsesStreamErrorMessage","args":[{"kind":"incomplete","message":"i"}],"result":"i"}
+]

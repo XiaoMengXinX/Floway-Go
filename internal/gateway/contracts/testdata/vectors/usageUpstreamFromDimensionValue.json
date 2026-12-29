@@ -1,0 +1,8 @@
+[
+{"name":"[\"none\"]","symbol":"usageUpstreamFromDimensionValue","args":["none"],"result":null},
+{"name":"[\"upstream:none\"]","symbol":"usageUpstreamFromDimensionValue","args":["upstream:none"],"result":"none"},
+{"name":"[\"upstream:\"]","symbol":"usageUpstreamFromDimensionValue","args":["upstream:"],"result":""},
+{"name":"[\"unknown\"]","symbol":"usageUpstreamFromDimensionValue","args":["unknown"],"error":{"name":"TypeError","message":"Invalid Usage upstream dimension value: unknown"}},
+{"name":"[\"\"]","symbol":"usageUpstreamFromDimensionValue","args":[""],"error":{"name":"TypeError","message":"Invalid Usage upstream dimension value: "}},
+{"name":"[\"Upstream:x\"]","symbol":"usageUpstreamFromDimensionValue","args":["Upstream:x"],"error":{"name":"TypeError","message":"Invalid Usage upstream dimension value: Upstream:x"}}
+]

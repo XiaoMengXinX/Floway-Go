@@ -1,0 +1,22 @@
+[
+{"name":"size 0","symbol":"brotliOptions","args":[0],"result":{"params":{"1":5,"5":0}}},
+{"name":"size 1","symbol":"brotliOptions","args":[1],"result":{"params":{"1":5,"5":1}}},
+{"name":"size 4294967295","symbol":"brotliOptions","args":[4294967295],"result":{"params":{"1":5,"5":4294967295}}},
+{"name":"size 4294967296","symbol":"brotliOptions","args":[4294967296],"result":{"params":{"1":5}}},
+{"name":"etag -15.9 null","symbol":"etagFor","args":[1024,-15.9,null],"result":"W/\"400--f\""},
+{"name":"etag -15.9 br","symbol":"etagFor","args":[1024,-15.9,"br"],"result":"W/\"400--f-br\""},
+{"name":"etag -15.9 gzip","symbol":"etagFor","args":[1024,-15.9,"gzip"],"result":"W/\"400--f-gzip\""},
+{"name":"etag 0 null","symbol":"etagFor","args":[1024,0,null],"result":"W/\"400-0\""},
+{"name":"etag 0 br","symbol":"etagFor","args":[1024,0,"br"],"result":"W/\"400-0-br\""},
+{"name":"etag 0 gzip","symbol":"etagFor","args":[1024,0,"gzip"],"result":"W/\"400-0-gzip\""},
+{"name":"etag 1698888888123.8 null","symbol":"etagFor","args":[1024,1698888888123.8,null],"result":"W/\"400-18b8dab2f3b\""},
+{"name":"etag 1698888888123.8 br","symbol":"etagFor","args":[1024,1698888888123.8,"br"],"result":"W/\"400-18b8dab2f3b-br\""},
+{"name":"etag 1698888888123.8 gzip","symbol":"etagFor","args":[1024,1698888888123.8,"gzip"],"result":"W/\"400-18b8dab2f3b-gzip\""},
+{"name":"compact true","symbol":"toCompactBytes","sliced":true,"result":{"shared":false,"allocated":2,"value":{"$bytes":"AwM="}}},
+{"name":"compact false","symbol":"toCompactBytes","sliced":false,"result":{"shared":true,"allocated":8,"value":{"$bytes":"AwMDAwMDAwM="}}},
+{"name":"entry limit","symbol":"CompressedAssetCache","ops":[["fill",512],["get","0"],["set","x",1],["get","1"],["get","2"]],"result":[{"total":512,"count":512,"oldest":"0"},{"hit":1,"total":512,"count":512,"oldest":"1"},{"total":512,"count":512,"oldest":"2"},{"hit":null,"total":512,"count":512,"oldest":"2"},{"hit":1,"total":512,"count":512,"oldest":"3"}]},
+{"name":"byte limit","symbol":"CompressedAssetCache","ops":[["set","a",33554431],["set","b",1],["get","a"],["set","x",1],["get","b"]],"result":[{"total":33554431,"count":1,"oldest":"a"},{"total":33554432,"count":2,"oldest":"a"},{"hit":33554431,"total":33554432,"count":2,"oldest":"b"},{"total":33554432,"count":2,"oldest":"a"},{"hit":null,"total":33554432,"count":2,"oldest":"a"}]},
+{"name":"overwrite","symbol":"CompressedAssetCache","ops":[["set","a",2],["set","b",3],["set","a",1],["set","a",33554433],["get","a"]],"result":[{"total":2,"count":1,"oldest":"a"},{"total":5,"count":2,"oldest":"a"},{"total":4,"count":2,"oldest":"b"},{"total":4,"count":2,"oldest":"b"},{"hit":1,"total":4,"count":2,"oldest":"b"}]},
+{"name":"concurrent false","symbol":"CompressedAssetCache.getOrCompress","firstFails":false,"result":{"reads":1,"pair":[{"result":{"$bytes":"H4sIAAAAAAAAE0sEAEO+t+gBAAAA"}},{"result":{"$bytes":"H4sIAAAAAAAAE0sEAEO+t+gBAAAA"}}],"retried":{"$bytes":"H4sIAAAAAAAAE0sEAEO+t+gBAAAA"},"shared":true}},
+{"name":"concurrent true","symbol":"CompressedAssetCache.getOrCompress","firstFails":true,"result":{"reads":2,"pair":[{"error":{"name":"Error","message":"read"}},{"error":{"name":"Error","message":"read"}}],"retried":{"$bytes":"H4sIAAAAAAAAE0sEAEO+t+gBAAAA"},"shared":false}}
+]

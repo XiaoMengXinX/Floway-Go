@@ -1,0 +1,11 @@
+[
+{"name":"string","symbol":"isLazyText","args":[""],"result":false},
+{"name":"lazy","symbol":"isLazyText","args":[{"$lazyText":[{"kind":"inline","text":"x"},{"kind":"blob","blob":{"fileKey":"u4","encoding":"utf8","rawByteLength":4,"textByteLength":4,"jsonEscapedByteLength":4,"sha256":"63c1dd951ffedf6f7fd968ad4efa39b8ed584f162f46e715114ee184f8de9201"}},{"kind":"inline","text":"y"}]}],"result":true},
+{"name":"object","symbol":"isLazyText","args":[{}],"result":false},
+{"name":"look-alike","symbol":"isLazyText","args":[{"chunks":[]}],"result":false},
+{"name":"nul","symbol":"isLazyText","args":[null],"result":false},
+{"name":"undef","symbol":"isLazyText","args":[{"$undefined":true}],"result":false},
+{"name":"number","symbol":"isLazyText","args":[1],"result":false},
+{"name":"array","symbol":"isLazyText","args":[[]],"result":false},
+{"name":"raw","symbol":"isLazyText","args":[{"$rawNumber":"1.0"}],"result":false}
+]

@@ -1,0 +1,4 @@
+[
+  {"name":"sparse state follows surviving items","symbol":"toOpenAIResponsesInputAssistantTurn","args":[[{"type":"computer_call_output","status":"failed","call_id":"c","output":{}},{"type":"function_call","call_id":"c","name":"f","arguments":"{}","parsed_arguments":{}},{"type":"web_search_call","id":"w"},{"type":"custom_tool_call","call_id":"k","name":"p","input":"x"}],[{"$hole":true},{"arguments":"S1"},{"$hole":true},{"input":"S3"}]],"result":{"turn":[{"type":"function_call","call_id":"c","name":"f","arguments":"{}"},{"type":"web_search_call","id":"w"},{"type":"custom_tool_call","call_id":"k","name":"p","input":"x"}],"state":[{"arguments":"S1"},{"$hole":true},{"input":"S3"}]}},
+  {"name":"empty","symbol":"toOpenAIResponsesInputAssistantTurn","args":[[],[]],"result":{"turn":[],"state":[]}}
+]

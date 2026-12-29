@@ -1,0 +1,15 @@
+[
+  {"name":"null","symbol":"isOpenAICompletionsErrorEvent","args":[null],"result":false},
+  {"name":"array","symbol":"isOpenAICompletionsErrorEvent","args":[[]],"result":false},
+  {"name":"empty","symbol":"isOpenAICompletionsErrorEvent","args":[{}],"result":false},
+  {"name":"string error","symbol":"isOpenAICompletionsErrorEvent","args":[{"error":"x"}],"result":true},
+  {"name":"empty string error","symbol":"isOpenAICompletionsErrorEvent","args":[{"error":""}],"result":false},
+  {"name":"null error","symbol":"isOpenAICompletionsErrorEvent","args":[{"error":null}],"result":false},
+  {"name":"error object","symbol":"isOpenAICompletionsErrorEvent","args":[{"error":{"message":"m","type":"t"}}],"result":true},
+  {"name":"error object empty type","symbol":"isOpenAICompletionsErrorEvent","args":[{"error":{"message":"m","type":""}}],"result":true},
+  {"name":"error without message","symbol":"isOpenAICompletionsErrorEvent","args":[{"error":{"type":"t","code":{"$rawNumber":"1.0"}}}],"result":true},
+  {"name":"error array","symbol":"isOpenAICompletionsErrorEvent","args":[{"error":[]}],"result":false},
+  {"name":"numeric error","symbol":"isOpenAICompletionsErrorEvent","args":[{"error":5}],"result":false},
+  {"name":"empty message","symbol":"isOpenAICompletionsErrorEvent","args":[{"error":{"message":""}}],"result":true},
+  {"name":"with choices","symbol":"isOpenAICompletionsErrorEvent","args":[{"choices":[],"error":"x"}],"result":true}
+]

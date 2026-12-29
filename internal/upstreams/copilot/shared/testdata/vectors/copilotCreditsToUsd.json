@@ -1,0 +1,7 @@
+[
+{"name":"[0]","symbol":"copilotCreditsToUsd","args":[0],"result":0},
+{"name":"[270]","symbol":"copilotCreditsToUsd","args":[270],"result":2.7},
+{"name":"[1]","symbol":"copilotCreditsToUsd","args":[1],"result":0.01},
+{"name":"[-5]","symbol":"copilotCreditsToUsd","args":[-5],"result":-0.05},
+{"name":"[0.1]","symbol":"copilotCreditsToUsd","args":[0.1],"result":0.001}
+]

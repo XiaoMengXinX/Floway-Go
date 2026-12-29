@@ -1,0 +1,7 @@
+[
+{"name":"[null]","symbol":"assertCopilotUpstreamState","args":[null],"error":{"name":"TypeError","message":"CopilotUpstreamState must be a plain object"}},
+{"name":"[{\"$undefined\":true}]","symbol":"assertCopilotUpstreamState","args":[{"$undefined":true}],"error":{"name":"TypeError","message":"CopilotUpstreamState must be a plain object"}},
+{"name":"[{}]","symbol":"assertCopilotUpstreamState","args":[{}],"result":true},
+{"name":"[[]]","symbol":"assertCopilotUpstreamState","args":[[]],"error":{"name":"TypeError","message":"CopilotUpstreamState must be a plain object"}},
+{"name":"[{\"copilotToken\":{\"token\":\"t\",\"expiresAt\":5,\"baseUrl\":\"https://api.copilot.example\"}}]","symbol":"assertCopilotUpstreamState","args":[{"copilotToken":{"token":"t","expiresAt":5,"baseUrl":"https://api.copilot.example"}}],"result":true}
+]

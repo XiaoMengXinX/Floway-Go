@@ -1,0 +1,4 @@
+ts_file	ts_symbol	kind	visibility	line	go_symbol	note
+upstreams/custom/control-plane/src/index.ts	customConfigSchema	const	local	40	upstreams/custom/controlplane.ConfigSchema	
+upstreams/custom/control-plane/src/index.ts	customManualModelsSchema	const	local	72	upstreams/custom/controlplane.ManualModelsSchema	
+upstreams/custom/control-plane/src/index.ts	customControlPlaneRegistration	const	export	74	upstreams/custom/controlplane.Registration	

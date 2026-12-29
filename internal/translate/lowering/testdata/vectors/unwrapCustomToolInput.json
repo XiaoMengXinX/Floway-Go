@@ -1,0 +1,14 @@
+[
+  {"name":"\"\"","symbol":"unwrapCustomToolInput","args":[""],"result":""},
+  {"name":"\"{not\"","symbol":"unwrapCustomToolInput","args":["{not"],"result":"{not"},
+  {"name":"\"{\\\"input\\\":\\\"x\\\"}\"","symbol":"unwrapCustomToolInput","args":["{\"input\":\"x\"}"],"result":"x"},
+  {"name":"\"{\\\"input\\\":\\\"x\\\",\\\"input\\\":\\\"y\\\"}\"","symbol":"unwrapCustomToolInput","args":["{\"input\":\"x\",\"input\":\"y\"}"],"result":"y"},
+  {"name":"\"{\\\"input\\\":1}\"","symbol":"unwrapCustomToolInput","args":["{\"input\":1}"],"result":"{\"input\":1}"},
+  {"name":"\"{\\\"other\\\":1}\"","symbol":"unwrapCustomToolInput","args":["{\"other\":1}"],"result":"{\"other\":1}"},
+  {"name":"\"[]\"","symbol":"unwrapCustomToolInput","args":["[]"],"result":"[]"},
+  {"name":"\"\\\"s\\\"\"","symbol":"unwrapCustomToolInput","args":["\"s\""],"result":"\"s\""},
+  {"name":"\"null\"","symbol":"unwrapCustomToolInput","args":["null"],"result":"null"},
+  {"name":"\"{\\\"input\\\":\\\"\\\\ud800\\\"}\"","symbol":"unwrapCustomToolInput","args":["{\"input\":\"\\ud800\"}"],"result":{"$utf16":[55296]}},
+  {"name":"\" {\\\"input\\\" : \\\"z\\\", \\\"k\\\":1} \"","symbol":"unwrapCustomToolInput","args":[" {\"input\" : \"z\", \"k\":1} "],"result":"z"},
+  {"name":"\"{\\\"input\\\":\\\"u\"","symbol":"unwrapCustomToolInput","args":["{\"input\":\"u"],"result":"{\"input\":\"u"}
+]

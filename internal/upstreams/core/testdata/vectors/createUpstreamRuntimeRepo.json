@@ -1,0 +1,10 @@
+[
+{"name":"[\"up\",\"n\",{\"a\":1},1,0]","symbol":"createUpstreamRuntimeRepo","args":["up","n",{"a":1},1,0],"result":[{"upstreamId":"up","name":"n","labels":{"a":1},"value":1,"timestamp":0}]},
+{"name":"[\"up\",\"n\",{\"a\":1},-1.5,5]","symbol":"createUpstreamRuntimeRepo","args":["up","n",{"a":1},-1.5,5],"result":[{"upstreamId":"up","name":"n","labels":{"a":1},"value":-1.5,"timestamp":5}]},
+{"name":"[\"up\",\"n\",{\"a\":1},0,-1]","symbol":"createUpstreamRuntimeRepo","args":["up","n",{"a":1},0,-1],"error":{"name":"TypeError","message":"Invalid upstream metric observation"}},
+{"name":"[\"up\",\"n\",{\"a\":1},0,0.5]","symbol":"createUpstreamRuntimeRepo","args":["up","n",{"a":1},0,0.5],"error":{"name":"TypeError","message":"Invalid upstream metric observation"}},
+{"name":"[\"up\",\"n\",{\"a\":1},0,9007199254740991]","symbol":"createUpstreamRuntimeRepo","args":["up","n",{"a":1},0,9007199254740991],"result":[{"upstreamId":"up","name":"n","labels":{"a":1},"value":0,"timestamp":9007199254740991}]},
+{"name":"[\"up\",\"n\",{\"a\":1},0,9007199254740992]","symbol":"createUpstreamRuntimeRepo","args":["up","n",{"a":1},0,9007199254740992],"error":{"name":"TypeError","message":"Invalid upstream metric observation"}},
+{"name":"NaN","symbol":"createUpstreamRuntimeRepo","args":["up","n",{},{"$number":"NaN"},0],"error":{"name":"TypeError","message":"Invalid upstream metric observation"}},
+{"name":"Infinity","symbol":"createUpstreamRuntimeRepo","args":["up","n",{},{"$number":"Infinity"},0],"error":{"name":"TypeError","message":"Invalid upstream metric observation"}}
+]

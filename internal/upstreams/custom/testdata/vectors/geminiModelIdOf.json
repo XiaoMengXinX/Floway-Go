@@ -1,0 +1,12 @@
+[
+{"name":"[\"gemini-3\"]","symbol":"geminiModelIdOf","args":["gemini-3"],"result":"gemini-3"},
+{"name":"[\"models/gemini-3\"]","symbol":"geminiModelIdOf","args":["models/gemini-3"],"result":"gemini-3"},
+{"name":"[\"models/models/x\"]","symbol":"geminiModelIdOf","args":["models/models/x"],"result":"models/x"},
+{"name":"[\"models/\"]","symbol":"geminiModelIdOf","args":["models/"],"error":{"name":"Error","message":"Invalid Gemini upstream model id: \"models/\""}},
+{"name":"[\"models/  \"]","symbol":"geminiModelIdOf","args":["models/  "],"error":{"name":"Error","message":"Invalid Gemini upstream model id: \"models/  \""}},
+{"name":"[\"\"]","symbol":"geminiModelIdOf","args":[""],"error":{"name":"Error","message":"Invalid Gemini upstream model id: \"\""}},
+{"name":"[\" \"]","symbol":"geminiModelIdOf","args":[" "],"error":{"name":"Error","message":"Invalid Gemini upstream model id: \" \""}},
+{"name":"[\"Models/x\"]","symbol":"geminiModelIdOf","args":["Models/x"],"result":"Models/x"},
+{"name":"[\"tuned/x\"]","symbol":"geminiModelIdOf","args":["tuned/x"],"result":"tuned/x"},
+{"name":"[\" models/x\"]","symbol":"geminiModelIdOf","args":[" models/x"],"result":" models/x"}
+]

@@ -1,0 +1,1 @@
+ALTER TABLE image_cache ADD COLUMN last_refreshed_at INTEGER NOT NULL DEFAULT 0;

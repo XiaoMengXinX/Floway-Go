@@ -1,0 +1,5 @@
+[
+  {"name":"\"\"","symbol":"wrapCustomToolInput","args":[""],"result":"{\"input\":\"\"}"},
+  {"name":"\"a\\n\\\"b\\\"\\\\\"","symbol":"wrapCustomToolInput","args":["a\n\"b\"\\"],"result":"{\"input\":\"a\\n\\\"b\\\"\\\\\"}"},
+  {"name":"\"中😀\\ud800 \\u0001\"","symbol":"wrapCustomToolInput","args":[{"$utf16":[20013,55357,56832,55296,8232,1]}],"result":"{\"input\":\"中😀\\ud800 \\u0001\"}"}
+]

@@ -1,0 +1,12 @@
+[
+{"name":"[\"\",\"id\"]","symbol":"wrapCopilotItemId","args":["","id"],"result":"eyJ2ZXJzaW9uIjoxLCJvcmlnaW4iOiJyYXciLCJpZCI6ImlkIn0AJg=="},
+{"name":"[\"opaque state\",\"rs_1\"]","symbol":"wrapCopilotItemId","args":["opaque state","rs_1"],"result":"AG8AcABhAHEAdQBlACAAcwB0AGEAdABleyJ2ZXJzaW9uIjoxLCJvcmlnaW4iOiJyYXciLCJpZCI6InJzXzEifQAo"},
+{"name":"[\"QUJD\",\"rs_1\"]","symbol":"wrapCopilotItemId","args":["QUJD","rs_1"],"result":"QUJDeyJ2ZXJzaW9uIjoxLCJvcmlnaW4iOiJiYXNlNjQiLCJpZCI6InJzXzEifQAr"},
+{"name":"[\"QUI=\",\"rs_1\"]","symbol":"wrapCopilotItemId","args":["QUI=","rs_1"],"result":"QUJ7InZlcnNpb24iOjEsIm9yaWdpbiI6ImJhc2U2NCIsImlkIjoicnNfMSJ9ACs="},
+{"name":"[\"-_-_\",\"rs_1\"]","symbol":"wrapCopilotItemId","args":["-_-_","rs_1"],"result":"-_-_eyJ2ZXJzaW9uIjoxLCJvcmlnaW4iOiJiYXNlNjR1cmwiLCJpZCI6InJzXzEifQAu"},
+{"name":"[{\"$utf16\":[97,55296,122]},\"rs_中\"]","symbol":"wrapCopilotItemId","args":[{"$utf16":[97,55296,122]},"rs_中"],"result":"AGHYAAB6eyJ2ZXJzaW9uIjoxLCJvcmlnaW4iOiJyYXciLCJpZCI6InJzX+S4rSJ9ACo="},
+{"name":"[\"x\",\"\"]","symbol":"wrapCopilotItemId","args":["x",""],"error":{"name":"TypeError","message":"Cannot carry an empty Copilot item id"}},
+{"name":"[\"AHh7InZlcnNpb24iOjEsIm9yaWdpbiI6InJhdyIsImlkIjoiaW5uZXIifQAp\",\"outer\"]","symbol":"wrapCopilotItemId","args":["AHh7InZlcnNpb24iOjEsIm9yaWdpbiI6InJhdyIsImlkIjoiaW5uZXIifQAp","outer"],"result":"AHh7InZlcnNpb24iOjEsIm9yaWdpbiI6InJhdyIsImlkIjoiaW5uZXIifQApeyJ2ZXJzaW9uIjoxLCJvcmlnaW4iOiJiYXNlNjQiLCJpZCI6Im91dGVyIn0ALA=="},
+{"name":"length for a 65496-character id","symbol":"wrapCopilotItemId","args":["x",65496],"result":87384},
+{"name":"length for a 65600-character id","symbol":"wrapCopilotItemId","args":["x",65600],"error":{"name":"RangeError","message":"Copilot item id metadata exceeds the 2-byte length marker"}}
+]

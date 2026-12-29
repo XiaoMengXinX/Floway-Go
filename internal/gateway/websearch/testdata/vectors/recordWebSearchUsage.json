@@ -1,0 +1,4 @@
+[
+  {"name":"default requests","symbol":"recordWebSearchUsage","args":[{"backend":"jina","keyId":"k","action":"search"}],"now":"2026-06-21T00:00:00.000Z","repo":{"get":[]},"result":{"$undefined":true},"repoCalls":[["webSearchUsage.record",{"backend":"jina","keyId":"k","action":"search","hour":"2026-06-21T00","requests":1}]]},
+  {"name":"zero requests","symbol":"recordWebSearchUsage","args":[{"backend":"jina","keyId":"k","action":"fetch_page","requests":0}],"now":"2026-06-21T00:00:00.000Z","repo":{"get":[]},"result":{"$undefined":true},"repoCalls":[["webSearchUsage.record",{"backend":"jina","keyId":"k","action":"fetch_page","hour":"2026-06-21T00","requests":0}]]}
+]

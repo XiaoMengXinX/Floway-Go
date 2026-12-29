@@ -1,0 +1,6 @@
+[
+{"name":"#1","symbol":"buildTrojanRequestHeader","args":["hello",{"host":"example.com","port":80}],"result":{"$bytes":"ZWEwOWFlOWNjNjc2OGM1MGZjZWU5MDNlZDA1NDU1NmU1YmZjODM0NzkwN2YxMjU5OGFhMjQxOTMNCgEDC2V4YW1wbGUuY29tAFANCg=="}},
+{"name":"#2","symbol":"buildTrojanRequestHeader","args":["",{"host":"1.2.3.4","port":443}],"result":{"$bytes":"ZDE0YTAyOGMyYTNhMmJjOTQ3NjEwMmJiMjg4MjM0YzQxNWEyYjAxZjgyOGVhNjJhYzViM2U0MmYNCgEBAQIDBAG7DQo="}},
+{"name":"#3","symbol":"buildTrojanRequestHeader","args":["密码",{"host":"::1","port":8443}],"result":{"$bytes":"MWIzOGU4YmE1NzZmNTNiYjA3MTI5N2E3OTk5MmJkOWRkMThlYTNhNzRjMGE3ZmIxY2Q3ZmE3MTANCgEEAAAAAAAAAAAAAAAAAAAAASD7DQo="}},
+{"name":"#4","symbol":"buildTrojanRequestHeader","args":["p",{"host":"h","port":0}],"error":{"name":"ProxyDialError","message":"Trojan: target port must be 1..65535, got 0","stage":"config"}}
+]

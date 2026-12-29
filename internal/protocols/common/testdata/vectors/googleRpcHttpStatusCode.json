@@ -1,0 +1,19 @@
+[
+  {"name":"400","symbol":"googleRpcHttpStatusCode","args":[400],"result":400},
+  {"name":"429","symbol":"googleRpcHttpStatusCode","args":[429],"result":429},
+  {"name":"599","symbol":"googleRpcHttpStatusCode","args":[599],"result":599},
+  {"name":"399","symbol":"googleRpcHttpStatusCode","args":[399],"result":500},
+  {"name":"600","symbol":"googleRpcHttpStatusCode","args":[600],"result":500},
+  {"name":"8","symbol":"googleRpcHttpStatusCode","args":[8],"result":500},
+  {"name":"0","symbol":"googleRpcHttpStatusCode","args":[0],"result":500},
+  {"name":"-400","symbol":"googleRpcHttpStatusCode","args":[-400],"result":500},
+  {"name":"429.5","symbol":"googleRpcHttpStatusCode","args":[429.5],"result":500},
+  {"name":"NaN","symbol":"googleRpcHttpStatusCode","args":[{"$number":"NaN"}],"result":500},
+  {"name":"raw 503.0","symbol":"googleRpcHttpStatusCode","args":[{"$rawNumber":"503.0"}],"result":503},
+  {"name":"raw 5.03e2","symbol":"googleRpcHttpStatusCode","args":[{"$rawNumber":"5.03e2"}],"result":503},
+  {"name":"raw 503.5","symbol":"googleRpcHttpStatusCode","args":[{"$rawNumber":"503.5"}],"result":500},
+  {"name":"raw 1e400","symbol":"googleRpcHttpStatusCode","args":[{"$rawNumber":"1e400"}],"result":500},
+  {"name":"string","symbol":"googleRpcHttpStatusCode","args":["429"],"result":500},
+  {"name":"null","symbol":"googleRpcHttpStatusCode","args":[null],"result":500},
+  {"name":"undefined","symbol":"googleRpcHttpStatusCode","args":[{"$undefined":true}],"result":500}
+]

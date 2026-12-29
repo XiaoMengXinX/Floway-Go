@@ -1,0 +1,14 @@
+[
+  {"name":"\"16:9\"","symbol":"parseAspectRatio","args":["16:9"],"result":{"width":16,"height":9}},
+  {"name":"\" 1.5:1 \"","symbol":"parseAspectRatio","args":[" 1.5:1 "],"result":{"width":1.5,"height":1}},
+  {"name":"\"0:1\"","symbol":"parseAspectRatio","args":["0:1"],"result":null},
+  {"name":"\"1:0.0\"","symbol":"parseAspectRatio","args":["1:0.0"],"result":null},
+  {"name":"\"1.:2\"","symbol":"parseAspectRatio","args":["1.:2"],"result":null},
+  {"name":"\".5:1\"","symbol":"parseAspectRatio","args":[".5:1"],"result":null},
+  {"name":"\"1:2:3\"","symbol":"parseAspectRatio","args":["1:2:3"],"result":null},
+  {"name":"\"1x2\"","symbol":"parseAspectRatio","args":["1x2"],"result":null},
+  {"name":"\"\"","symbol":"parseAspectRatio","args":[""],"result":null},
+  {"name":"\"21 :9\"","symbol":"parseAspectRatio","args":["21 :9"],"result":null},
+  {"name":"\"1e2:1\"","symbol":"parseAspectRatio","args":["1e2:1"],"result":null},
+  {"name":"\"007:1.50\"","symbol":"parseAspectRatio","args":["007:1.50"],"result":{"width":7,"height":1.5}}
+]

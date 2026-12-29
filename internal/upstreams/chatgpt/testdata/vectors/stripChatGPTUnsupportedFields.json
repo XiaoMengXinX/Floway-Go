@@ -1,0 +1,4 @@
+[
+{"name":"all","symbol":"stripChatGPTUnsupportedFields","args":[{"input":[{"type":"message","role":"user","content":"hi"}],"max_output_tokens":1,"temperature":1,"top_p":1,"frequency_penalty":1,"presence_penalty":1,"user":"u","metadata":{},"prompt_cache_retention":"24h","safety_identifier":"s","stream_options":{},"tools":[],"store":true,"service_tier":"flex","include":["x"]}],"result":{"input":[{"type":"message","role":"user","content":"hi"}],"tools":[],"store":true,"service_tier":"flex","include":["x"]}},
+{"name":"none","symbol":"stripChatGPTUnsupportedFields","args":[{"input":[]}],"result":{"input":[]}}
+]

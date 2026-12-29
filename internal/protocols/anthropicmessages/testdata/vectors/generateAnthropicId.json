@@ -1,0 +1,4 @@
+[
+  {"name":"msg","symbol":"generateAnthropicId","args":["msg"],"random":{"$bytes":"AAECDxB/gP7/CqvN"},"result":"msg_0001020f107f80feff0aabcd"},
+  {"name":"req","symbol":"generateAnthropicId","args":["req"],"random":{"$bytes":"AAAAAAAAAAAAAAAA"},"result":"req_000000000000000000000000"}
+]

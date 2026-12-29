@@ -1,0 +1,7 @@
+[
+{"name":"[{\"a\":1}]","symbol":"stripKnownSpeed","args":[{"a":1}],"result":{"body":{"a":1},"stampFast":false}},
+{"name":"[{\"speed\":\"fast\",\"a\":1}]","symbol":"stripKnownSpeed","args":[{"speed":"fast","a":1}],"result":{"body":{"a":1},"stampFast":true}},
+{"name":"[{\"speed\":\"standard\"}]","symbol":"stripKnownSpeed","args":[{"speed":"standard"}],"result":{"body":{},"stampFast":false}},
+{"name":"[{\"speed\":\"x\"}]","symbol":"stripKnownSpeed","args":[{"speed":"x"}],"result":{"body":{"speed":"x"},"stampFast":false}},
+{"name":"[{\"speed\":null}]","symbol":"stripKnownSpeed","args":[{"speed":null}],"result":{"body":{"speed":null},"stampFast":false}}
+]

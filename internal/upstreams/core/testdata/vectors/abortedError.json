@@ -1,0 +1,9 @@
+[
+{"name":"[null]","symbol":"abortedError","args":[null],"result":{"ok":false,"error":{"kind":"aborted"}}},
+{"name":"[null,\"fallback\"]","symbol":"abortedError","args":[null,"fallback"],"result":{"ok":false,"error":{"kind":"aborted","reason":"fallback"}}},
+{"name":"[{\"aborted\":false}]","symbol":"abortedError","args":[{"aborted":false}],"result":{"ok":false,"error":{"kind":"aborted"}}},
+{"name":"[{\"aborted\":false},\"fallback\"]","symbol":"abortedError","args":[{"aborted":false},"fallback"],"result":{"ok":false,"error":{"kind":"aborted","reason":"fallback"}}},
+{"name":"[{\"aborted\":true,\"reason\":\"r\"},\"fallback\"]","symbol":"abortedError","args":[{"aborted":true,"reason":"r"},"fallback"],"result":{"ok":false,"error":{"kind":"aborted","reason":"r"}}},
+{"name":"[{\"aborted\":true,\"reason\":null},\"fallback\"]","symbol":"abortedError","args":[{"aborted":true,"reason":null},"fallback"],"result":{"ok":false,"error":{"kind":"aborted","reason":null}}},
+{"name":"[{\"aborted\":true}]","symbol":"abortedError","args":[{"aborted":true}],"result":{"ok":false,"error":{"kind":"aborted","reason":{"$error":{"name":"AbortError","message":"This operation was aborted"}}}}}
+]

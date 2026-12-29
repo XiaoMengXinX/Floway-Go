@@ -1,0 +1,1 @@
+import{r as e}from"./rolldown-runtime-BLXQ4ufn.js";import{b as t}from"./fluent-dashboard-Bjn1UH8Q.js";import{t as n}from"./react-runtime-lHWccLu-.js";var r=e(n(),1),i=(e,n)=>(i,a)=>(0,r.jsx)(t,{...a,info:n,children:e});export{i as t};

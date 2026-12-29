@@ -1,0 +1,5 @@
+[
+{"name":"NaN","symbol":"nextSortOrder","args":[[{"sortOrder":1},{"sortOrder":{"$number":"NaN"}}]],"result":{"$number":"NaN"}},
+{"name":"Infinity","symbol":"nextSortOrder","args":[[{"sortOrder":1},{"sortOrder":{"$number":"Infinity"}}]],"result":{"$number":"Infinity"}},
+{"name":"-Infinity","symbol":"nextSortOrder","args":[[{"sortOrder":1},{"sortOrder":{"$number":"-Infinity"}}]],"result":2}
+]

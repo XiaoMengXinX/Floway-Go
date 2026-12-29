@@ -1,0 +1,3 @@
+[
+{"name":"ANCHORS","symbol":"ANCHORS","args":[],"result":{"ipify":{"host":"api.ipify.org","port":443,"path":"/"},"aws":{"host":"checkip.amazonaws.com","port":443,"path":"/"},"ident.me-v6":{"host":"6.ident.me","port":443,"path":"/"}}}
+]

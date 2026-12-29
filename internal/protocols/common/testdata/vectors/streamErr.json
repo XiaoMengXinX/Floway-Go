@@ -1,0 +1,4 @@
+[
+  {"name":"error","symbol":"streamErr","args":["x"],"result":{"$json":"{\"ok\":false,\"error\":\"x\"}"}},
+  {"name":"undefined","symbol":"streamErr","args":[{"$undefined":true}],"result":{"ok":false,"error":{"$undefined":true}}}
+]

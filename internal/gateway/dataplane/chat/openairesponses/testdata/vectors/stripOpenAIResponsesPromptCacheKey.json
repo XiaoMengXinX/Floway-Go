@@ -1,0 +1,8 @@
+[
+{"name":"[{\"input\":[]},{\"stripPromptCacheKey\":true}]","symbol":"stripOpenAIResponsesPromptCacheKey","args":[{"input":[]},{"stripPromptCacheKey":true}],"result":"unchanged"},
+{"name":"[{\"prompt_cache_key\":\"k\",\"input\":[]},{\"stripPromptCacheKey\":true}]","symbol":"stripOpenAIResponsesPromptCacheKey","args":[{"prompt_cache_key":"k","input":[]},{"stripPromptCacheKey":true}],"result":{"input":[]}},
+{"name":"[{\"prompt_cache_key\":null,\"input\":[]},{\"stripPromptCacheKey\":true}]","symbol":"stripOpenAIResponsesPromptCacheKey","args":[{"prompt_cache_key":null,"input":[]},{"stripPromptCacheKey":true}],"result":{"input":[]}},
+{"name":"[{\"input\":[]},{\"stripPromptCacheKey\":false}]","symbol":"stripOpenAIResponsesPromptCacheKey","args":[{"input":[]},{"stripPromptCacheKey":false}],"result":"unchanged"},
+{"name":"[{\"prompt_cache_key\":\"k\",\"input\":[]},{\"stripPromptCacheKey\":false}]","symbol":"stripOpenAIResponsesPromptCacheKey","args":[{"prompt_cache_key":"k","input":[]},{"stripPromptCacheKey":false}],"result":"unchanged"},
+{"name":"[{\"prompt_cache_key\":null,\"input\":[]},{\"stripPromptCacheKey\":false}]","symbol":"stripOpenAIResponsesPromptCacheKey","args":[{"prompt_cache_key":null,"input":[]},{"stripPromptCacheKey":false}],"result":"unchanged"}
+]

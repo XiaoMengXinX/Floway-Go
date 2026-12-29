@@ -1,0 +1,4 @@
+[
+{"name":"[\"m\"]","symbol":"WebSocketStaleConnectionError","args":["m"],"result":{"$error":{"name":"WebSocketStaleConnectionError","message":"m"}}},
+{"name":"[\"m\",\"c\"]","symbol":"WebSocketStaleConnectionError","args":["m","c"],"result":{"$error":{"name":"WebSocketStaleConnectionError","message":"m","cause":{"thrown":"c"}}}}
+]

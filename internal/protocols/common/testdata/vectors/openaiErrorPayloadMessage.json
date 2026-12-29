@@ -1,0 +1,20 @@
+[
+  {"name":"string error","symbol":"openaiErrorPayloadMessage","args":[{"$json":"{\"error\":\"boom\"}"}],"result":"boom"},
+  {"name":"empty string error","symbol":"openaiErrorPayloadMessage","args":[{"$json":"{\"error\":\"\"}"}],"result":null},
+  {"name":"typed","symbol":"openaiErrorPayloadMessage","args":[{"$json":"{\"error\":{\"type\":\"server_error\",\"message\":\"x\"}}"}],"result":"server_error: x"},
+  {"name":"untyped","symbol":"openaiErrorPayloadMessage","args":[{"$json":"{\"error\":{\"message\":\"x\"}}"}],"result":"x"},
+  {"name":"empty type","symbol":"openaiErrorPayloadMessage","args":[{"$json":"{\"error\":{\"type\":\"\",\"message\":\"x\"}}"}],"result":"x"},
+  {"name":"empty message kept","symbol":"openaiErrorPayloadMessage","args":[{"$json":"{\"error\":{\"type\":\"t\",\"message\":\"\"}}"}],"result":"t: "},
+  {"name":"no message serializes the error","symbol":"openaiErrorPayloadMessage","args":[{"$json":"{\"error\":{\"type\":\"t\",\"code\":500,\"n\":1.0,\"u\":\" <>&\"}}"}],"result":"t: {\"type\":\"t\",\"code\":500,\"n\":1.0,\"u\":\" <>&\"}"},
+  {"name":"non-string type","symbol":"openaiErrorPayloadMessage","args":[{"$json":"{\"error\":{\"type\":5,\"message\":\"x\"}}"}],"result":"x"},
+  {"name":"non-string message","symbol":"openaiErrorPayloadMessage","args":[{"$json":"{\"error\":{\"message\":{\"a\":1}}}"}],"result":"{\"message\":{\"a\":1}}"},
+  {"name":"empty object","symbol":"openaiErrorPayloadMessage","args":[{"$json":"{\"error\":{}}"}],"result":"{}"},
+  {"name":"null error","symbol":"openaiErrorPayloadMessage","args":[{"$json":"{\"error\":null}"}],"result":null},
+  {"name":"array error","symbol":"openaiErrorPayloadMessage","args":[{"$json":"{\"error\":[\"x\"]}"}],"result":null},
+  {"name":"missing","symbol":"openaiErrorPayloadMessage","args":[{}],"result":null},
+  {"name":"number error","symbol":"openaiErrorPayloadMessage","args":[{"$json":"{\"error\":5}"}],"result":null},
+  {"name":"raw number error","symbol":"openaiErrorPayloadMessage","args":[{"$json":"{\"error\":5.0}"}],"result":null},
+  {"name":"array payload","symbol":"openaiErrorPayloadMessage","args":[{"$json":"[{\"error\":\"x\"}]"}],"result":null},
+  {"name":"null","symbol":"openaiErrorPayloadMessage","args":[null],"result":null},
+  {"name":"string","symbol":"openaiErrorPayloadMessage","args":["x"],"result":null}
+]

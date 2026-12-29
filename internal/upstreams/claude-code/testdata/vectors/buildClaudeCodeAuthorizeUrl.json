@@ -1,0 +1,4 @@
+[
+{"name":"oauth","symbol":"buildClaudeCodeAuthorizeUrl","args":[{"state":"s t&","codeChallenge":"c-_~*","kind":"oauth"}],"result":"https://claude.ai/oauth/authorize?client_id=9d1c250a-e61b-44d9-88ed-5944d1962f5e&response_type=code&code=true&redirect_uri=https%3A%2F%2Fplatform.claude.com%2Foauth%2Fcode%2Fcallback&scope=org%3Acreate_api_key+user%3Aprofile+user%3Ainference&state=s+t%26&code_challenge=c-_%7E*&code_challenge_method=S256"},
+{"name":"setup-token","symbol":"buildClaudeCodeAuthorizeUrl","args":[{"state":"s t&","codeChallenge":"c-_~*","kind":"setup-token"}],"result":"https://claude.ai/oauth/authorize?client_id=9d1c250a-e61b-44d9-88ed-5944d1962f5e&response_type=code&code=true&redirect_uri=https%3A%2F%2Fplatform.claude.com%2Foauth%2Fcode%2Fcallback&scope=user%3Ainference&state=s+t%26&code_challenge=c-_%7E*&code_challenge_method=S256"}
+]

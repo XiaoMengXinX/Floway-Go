@@ -1,0 +1,184 @@
+{
+ "mtimeMs": 1790000000123,
+ "directories": [
+  "assets/dir"
+ ],
+ "files": {
+  "index.html": "<!doctype html><title>Floway</title><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad --><!-- pad -->",
+  "app.js": "console.log(1)",
+  "LICENSE": "MIT llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll",
+  "robots.txt": "User-agent: *",
+  "_headers": "x",
+  "_redirects": "x",
+  ".hidden": "dot",
+  "no-ext": {
+   "$repeat": [
+    "n",
+    2000
+   ]
+  },
+  "up.JS": {
+   "$repeat": [
+    "j",
+    1024
+   ]
+  },
+  "b1023.css": {
+   "$repeat": [
+    "c",
+    1023
+   ]
+  },
+  "b1024.css": {
+   "$repeat": [
+    "c",
+    1024
+   ]
+  },
+  "empty.txt": "",
+  "sp ace.txt": "space",
+  "ünï.txt": "uni",
+  "a%b.txt": "pct",
+  "sub/_headers": "sub",
+  "sub/index.html": "subindex",
+  "assets/t.css": {
+   "$repeat": [
+    "css ",
+    600
+   ]
+  },
+  "assets/t.html": {
+   "$repeat": [
+    "html ",
+    600
+   ]
+  },
+  "assets/t.ico": {
+   "$repeat": [
+    "ico ",
+    600
+   ]
+  },
+  "assets/t.js": {
+   "$repeat": [
+    "js ",
+    600
+   ]
+  },
+  "assets/t.json": {
+   "$repeat": [
+    "json ",
+    600
+   ]
+  },
+  "assets/t.map": {
+   "$repeat": [
+    "map ",
+    600
+   ]
+  },
+  "assets/t.png": {
+   "$repeat": [
+    "png ",
+    600
+   ]
+  },
+  "assets/t.svg": {
+   "$repeat": [
+    "svg ",
+    600
+   ]
+  },
+  "assets/t.ttf": {
+   "$repeat": [
+    "ttf ",
+    600
+   ]
+  },
+  "assets/t.txt": {
+   "$repeat": [
+    "txt ",
+    600
+   ]
+  },
+  "assets/t.webp": {
+   "$repeat": [
+    "webp ",
+    600
+   ]
+  },
+  "assets/t.woff": {
+   "$repeat": [
+    "woff ",
+    600
+   ]
+  },
+  "assets/t.woff2": {
+   "$repeat": [
+    "woff2 ",
+    600
+   ]
+  },
+  "assets/t.mjs": {
+   "$repeat": [
+    "mjs ",
+    600
+   ]
+  },
+  "assets/t.jpg": {
+   "$repeat": [
+    "jpg ",
+    600
+   ]
+  },
+  "assets/t.wasm": {
+   "$repeat": [
+    "wasm ",
+    600
+   ]
+  },
+  "assets/t.xml": {
+   "$repeat": [
+    "xml ",
+    600
+   ]
+  },
+  "assets/t.md": {
+   "$repeat": [
+    "md ",
+    600
+   ]
+  },
+  "assets/t.tgz": {
+   "$repeat": [
+    "tgz ",
+    600
+   ]
+  },
+  "assets/t.js.map": {
+   "$repeat": [
+    "js.map ",
+    600
+   ]
+  },
+  "assets/LICENSE": {
+   "$repeat": [
+    "x",
+    1024
+   ]
+  },
+  "assets/_headers": "ah",
+  "assets/large.js": {
+   "$repeat": [
+    "var x=1;\n",
+    600000
+   ]
+  },
+  "assets/exact.js": {
+   "$repeat": [
+    "a",
+    5242880
+   ]
+  }
+ }
+}

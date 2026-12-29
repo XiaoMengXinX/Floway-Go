@@ -1,0 +1,13 @@
+[
+  {"name":"undefined","symbol":"mimeToOutputFormat","args":[{"$undefined":true}],"result":{"$undefined":true}},
+  {"name":"\"\"","symbol":"mimeToOutputFormat","args":[""],"result":{"$undefined":true}},
+  {"name":"\"image/png\"","symbol":"mimeToOutputFormat","args":["image/png"],"result":"png"},
+  {"name":"\"IMAGE/X-PNG; a=b\"","symbol":"mimeToOutputFormat","args":["IMAGE/X-PNG; a=b"],"result":"png"},
+  {"name":"\"image/jpg\"","symbol":"mimeToOutputFormat","args":["image/jpg"],"result":"jpeg"},
+  {"name":"\"image/pjpeg\"","symbol":"mimeToOutputFormat","args":["image/pjpeg"],"result":"jpeg"},
+  {"name":"\"image/jpeg\"","symbol":"mimeToOutputFormat","args":["image/jpeg"],"result":"jpeg"},
+  {"name":"\"image/webp\"","symbol":"mimeToOutputFormat","args":["image/webp"],"result":"webp"},
+  {"name":"\"image/gif\"","symbol":"mimeToOutputFormat","args":["image/gif"],"result":{"$undefined":true}},
+  {"name":"\"png\"","symbol":"mimeToOutputFormat","args":["png"],"result":{"$undefined":true}},
+  {"name":"\" image/png \"","symbol":"mimeToOutputFormat","args":[" image/png "],"result":"png"}
+]

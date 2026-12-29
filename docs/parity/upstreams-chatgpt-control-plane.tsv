@@ -1,0 +1,15 @@
+ts_file	ts_symbol	kind	visibility	line	go_symbol	note
+upstreams/chatgpt/control-plane/src/index.ts	chatgptControlPlaneRegistration	const	export	68	upstreams/chatgpt/controlplane.Registration	
+upstreams/chatgpt/control-plane/src/routes.ts	chatgptOAuthAuthorizeUrlBody	const	local	51	upstreams/chatgpt/controlplane.authorizeBody	
+upstreams/chatgpt/control-plane/src/routes.ts	chatgptImportPreviewBody	const	local	55	upstreams/chatgpt/controlplane.previewBody	
+upstreams/chatgpt/control-plane/src/routes.ts	chatgptImportExchangeBody	const	export	59	upstreams/chatgpt/controlplane.ImportExchangeBody	
+upstreams/chatgpt/control-plane/src/routes.ts	chatgptOAuthRefreshBody	const	local	86	upstreams/chatgpt/controlplane.refreshBody	
+upstreams/chatgpt/control-plane/src/routes.ts	chatgptRateLimitResetCreditsBody	const	local	87	upstreams/chatgpt/controlplane.creditsBody	
+upstreams/chatgpt/control-plane/src/routes.ts	chatgptRateLimitResetConsumeBody	const	local	89	upstreams/chatgpt/controlplane.consumeBody	
+upstreams/chatgpt/control-plane/src/routes.ts	ChatGPTActionError	class	local	95	upstreams/chatgpt/controlplane.actionError	
+upstreams/chatgpt/control-plane/src/routes.ts	ChatGPTActionError.constructor	constructor	local	96	upstreams/chatgpt/controlplane.actionError.Error	
+upstreams/chatgpt/control-plane/src/routes.ts	ensureChatGPTControlPlaneAccessToken	function	local	102	upstreams/chatgpt/controlplane.ensureAccess	
+upstreams/chatgpt/control-plane/src/routes.ts	chatgptActionAccess	function	local	130	upstreams/chatgpt/controlplane.routes.actionAccess	
+upstreams/chatgpt/control-plane/src/routes.ts	withChatGPTResetAccess	function	local	169	upstreams/chatgpt/controlplane.access.withResetAccess	
+upstreams/chatgpt/control-plane/src/routes.ts	actionFailure	function	local	191	upstreams/chatgpt/controlplane.actionFailure	
+upstreams/chatgpt/control-plane/src/routes.ts	createChatGPTControlPlaneRoutes	function	export	196	upstreams/chatgpt/controlplane.NewRoutes	

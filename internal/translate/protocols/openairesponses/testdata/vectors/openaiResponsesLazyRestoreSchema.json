@@ -1,0 +1,3 @@
+[
+  {"name":"value","symbol":"openaiResponsesLazyRestoreSchema","args":[],"result":{"items":{"fields":{"content":{"text":true,"items":{"fields":{"text":true,"refusal":true}}},"summary":{"items":{"fields":{"text":true}}},"input":true}}}}
+]

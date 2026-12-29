@@ -1,0 +1,4 @@
+[
+{"name":"[{\"status\":200,\"headers\":[[\"Content-Type\",\"application/json\"],[\"x\",{\"$secret\":\"s\"}]]},{\"a\":1}]","symbol":"operationOk","args":[{"status":200,"headers":[["Content-Type","application/json"],["x",{"$secret":"s"}]]},{"a":1}],"result":{"ok":true,"value":{"head":{"status":200,"headers":[["Content-Type","application/json"],["x",{"$secret":"s"}]]},"body":{"a":1}}}},
+{"name":"[{\"status\":200,\"headers\":[[\"Content-Type\",\"application/json\"],[\"x\",{\"$secret\":\"s\"}]]},null]","symbol":"operationOk","args":[{"status":200,"headers":[["Content-Type","application/json"],["x",{"$secret":"s"}]]},null],"result":{"ok":true,"value":{"head":{"status":200,"headers":[["Content-Type","application/json"],["x",{"$secret":"s"}]]},"body":null}}}
+]

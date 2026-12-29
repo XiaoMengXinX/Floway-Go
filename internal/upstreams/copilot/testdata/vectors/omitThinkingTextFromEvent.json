@@ -1,0 +1,7 @@
+[
+{"name":"[{\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"thinking\",\"thinking\":\"a\",\"signature\":\"s\"}}]","symbol":"omitThinkingTextFromEvent","args":[{"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"a","signature":"s"}}],"result":{"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":"s"}}},
+{"name":"[{\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"a\"}}]","symbol":"omitThinkingTextFromEvent","args":[{"type":"content_block_start","index":0,"content_block":{"type":"text","text":"a"}}],"result":{"type":"content_block_start","index":0,"content_block":{"type":"text","text":"a"}}},
+{"name":"[{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"a\"}}]","symbol":"omitThinkingTextFromEvent","args":[{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"a"}}],"result":{"$undefined":true}},
+{"name":"[{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"signature_delta\",\"signature\":\"s\"}}]","symbol":"omitThinkingTextFromEvent","args":[{"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"s"}}],"result":{"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"s"}}},
+{"name":"[{\"type\":\"ping\"}]","symbol":"omitThinkingTextFromEvent","args":[{"type":"ping"}],"result":{"type":"ping"}}
+]

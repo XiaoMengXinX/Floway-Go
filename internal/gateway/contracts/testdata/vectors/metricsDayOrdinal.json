@@ -1,0 +1,16 @@
+[
+{"name":"[\"1970-01-01\"]","symbol":"metricsDayOrdinal","args":["1970-01-01"],"result":0},
+{"name":"[\"2026-05-05\"]","symbol":"metricsDayOrdinal","args":["2026-05-05"],"result":20578},
+{"name":"[\"1969-12-31\"]","symbol":"metricsDayOrdinal","args":["1969-12-31"],"result":-1},
+{"name":"[\"2024-02-29\"]","symbol":"metricsDayOrdinal","args":["2024-02-29"],"result":19782},
+{"name":"[\"2026-02-29\"]","symbol":"metricsDayOrdinal","args":["2026-02-29"],"result":20513},
+{"name":"[\"2026-02-30\"]","symbol":"metricsDayOrdinal","args":["2026-02-30"],"result":20514},
+{"name":"[\"2026-02-32\"]","symbol":"metricsDayOrdinal","args":["2026-02-32"],"result":{"$number":"NaN"}},
+{"name":"[\"2026-13-01\"]","symbol":"metricsDayOrdinal","args":["2026-13-01"],"result":{"$number":"NaN"}},
+{"name":"[\"\"]","symbol":"metricsDayOrdinal","args":[""],"result":{"$number":"NaN"}},
+{"name":"[\"x\"]","symbol":"metricsDayOrdinal","args":["x"],"result":{"$number":"NaN"}},
+{"name":"[\"0001-01-01\"]","symbol":"metricsDayOrdinal","args":["0001-01-01"],"result":-719162},
+{"name":"[\"10000-01-01\"]","symbol":"metricsDayOrdinal","args":["10000-01-01"],"result":{"$number":"NaN"}},
+{"name":"[\"+010000-01-01\"]","symbol":"metricsDayOrdinal","args":["+010000-01-01"],"result":2932897},
+{"name":"[\"2026-5-5\"]","symbol":"metricsDayOrdinal","args":["2026-5-5"],"result":{"$number":"NaN"}}
+]

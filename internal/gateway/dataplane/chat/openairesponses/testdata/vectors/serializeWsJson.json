@@ -1,0 +1,8 @@
+[
+{"name":"[{\"a\":1}]","symbol":"serializeWsJson","args":[{"a":1}],"result":"{\"a\":1}"},
+{"name":"[{\"a\":1},\"e\"]","symbol":"serializeWsJson","args":[{"a":1},"e"],"result":"{\"a\":1,\"event_id\":\"e\"}"},
+{"name":"[{\"event_id\":\"x\",\"a\":1},\"e\"]","symbol":"serializeWsJson","args":[{"event_id":"x","a":1},"e"],"result":"{\"event_id\":\"e\",\"a\":1}"},
+{"name":"[[1],\"e\"]","symbol":"serializeWsJson","args":[[1],"e"],"result":"[1]"},
+{"name":"[null,\"e\"]","symbol":"serializeWsJson","args":[null,"e"],"result":"null"},
+{"name":"[{\"a\":{\"$undefined\":true}},\"\"]","symbol":"serializeWsJson","args":[{"a":{"$undefined":true}},""],"result":"{\"event_id\":\"\"}"}
+]

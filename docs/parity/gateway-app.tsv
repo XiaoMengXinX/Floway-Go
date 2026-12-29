@@ -1,0 +1,24 @@
+ts_file	ts_symbol	kind	visibility	line	go_symbol	note
+gateway/app/src/app.ts	createApp	function	export	28	gateway/app.CreateApp	
+gateway/app/src/plugins/host-modules.ts	HOST_SERVER_MODULES	const	local	40	gateway/plugins/host.serverModules	
+gateway/app/src/plugins/host-modules.ts	HOST_SERVER_IMPORT	const	export	74	gateway/plugins/host.ServerImport	
+gateway/app/src/plugins/upstream-driver.ts	VALID_CATALOG_MODES	const	local	37	gateway/app.validCatalogModes	
+gateway/app/src/plugins/upstream-driver.ts	SMOKE_ROUTE_DEPS	const	local	43	gateway/app.smokeRouteDeps	
+gateway/app/src/plugins/upstream-driver.ts	SMOKE_ROUTE_DEPS.fullUpstreamActionError	method	local	44	gateway/plugins/host.RejectingFunction	
+gateway/app/src/plugins/upstream-driver.ts	SMOKE_ROUTE_DEPS.saveUpstream	method	local	45	gateway/plugins/host.RejectingFunction	
+gateway/app/src/plugins/upstream-driver.ts	isConstructibleCreateBodyFields	function	local	48	gateway/app.isConstructibleCreateBodyFields	
+gateway/app/src/plugins/upstream-driver.ts	isValidRegistrationShape	function	local	66	gateway/app.isValidRegistrationShape	
+gateway/app/src/plugins/upstream-driver.ts	validateBlueprintSmoke	function	local	90	gateway/app.validateBlueprintSmoke	
+gateway/app/src/plugins/upstream-driver.ts	validateUpstreamPipelines	function	local	118	gateway/app.staging.validateUpstreamPipelines	
+gateway/app/src/plugins/upstream-driver.ts	validateUpstreamRoutes	function	local	167	gateway/app.validateUpstreamRoutes	
+gateway/app/src/plugins/upstream-driver.ts	stageSingleRegistration	function	local	194	gateway/app.staging.stageSingleRegistration	
+gateway/app/src/plugins/upstream-driver.ts	stagePluginUpstreams	function	local	284	gateway/app.setupSession.stagePluginUpstreams	
+gateway/app/src/plugins/upstream-driver.ts	UpstreamPluginDriver	class	export	322	gateway/app.UpstreamPluginDriver	
+gateway/app/src/plugins/upstream-driver.ts	UpstreamPluginDriver.constructor	constructor	export	325	gateway/app.NewUpstreamPluginDriver	
+gateway/app/src/plugins/upstream-driver.ts	UpstreamPluginDriver.inspectUsage	method	export	327	gateway/app.UpstreamPluginDriver.InspectUsage	
+gateway/app/src/plugins/upstream-driver.ts	UpstreamPluginDriver.validateUpdate	method	export	369	gateway/app.UpstreamPluginDriver.ValidateUpdate	
+gateway/app/src/plugins/upstream-driver.ts	UpstreamPluginDriver.createSetupSession	method	export	387	gateway/app.UpstreamPluginDriver.CreateSetupSession	
+gateway/app/src/plugins/upstream-driver.ts	UpstreamPluginDriver.deactivate	method	export	425	gateway/app.UpstreamPluginDriver.Deactivate	
+gateway/app/src/plugins/upstream-driver.ts	UpstreamPluginDriver.commitChanges	method	export	431	gateway/app.UpstreamPluginDriver.CommitChanges	
+gateway/app/src/plugins/upstream-driver.ts	UpstreamPluginDriver.resolveMatchingPluginIds	method	export	435	gateway/app.UpstreamPluginDriver.ResolveMatchingPluginIDs	
+gateway/app/src/upstreams/index.ts	BUILTIN_UPSTREAM_REGISTRATIONS	const	export	16	gateway/app.BuiltinUpstreamRegistrations	

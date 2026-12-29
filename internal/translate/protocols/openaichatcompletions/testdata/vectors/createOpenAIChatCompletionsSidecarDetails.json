@@ -1,0 +1,3 @@
+[
+  {"name":"data","symbol":"createOpenAIChatCompletionsSidecarDetails","args":["D"],"result":[{"type":"reasoning.encrypted","data":"D","format":"unknown","index":1}]}
+]

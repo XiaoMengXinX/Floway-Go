@@ -1,0 +1,3 @@
+[
+  {"name":"value","symbol":"openaiChatCompletionsLazyRestoreSchema","args":[],"result":{"fields":{"content":{"text":true,"items":{"fields":{"text":true,"refusal":true}}},"refusal":true,"reasoning":true,"reasoning_text":true,"reasoning_content":true,"tool_calls":{"items":{"fields":{"custom":{"fields":{"input":true}}}}}}}}
+]

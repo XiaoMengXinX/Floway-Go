@@ -1,0 +1,9 @@
+[
+{"name":"[{\"$undefined\":true}]","symbol":"validateCustomManualModels","args":[{"$undefined":true}],"result":[]},
+{"name":"[null]","symbol":"validateCustomManualModels","args":[null],"result":[]},
+{"name":"[{}]","symbol":"validateCustomManualModels","args":[{}],"error":{"name":"Error","message":"Malformed custom upstream config: models must be an array"}},
+{"name":"[[]]","symbol":"validateCustomManualModels","args":[[]],"result":[]},
+{"name":"[[{\"upstreamModelId\":\"m\",\"kind\":\"generation\",\"endpoints\":{\"openaiChatCompletions\":{}}}]]","symbol":"validateCustomManualModels","args":[[{"upstreamModelId":"m","kind":"generation","endpoints":{"openaiChatCompletions":{}}}]],"result":[{"kind":"generation","endpoints":{"openaiChatCompletions":{}},"upstreamModelId":"m"}]},
+{"name":"[[{\"upstreamModelId\":\"m\",\"kind\":\"generation\",\"endpoints\":{}}]]","symbol":"validateCustomManualModels","args":[[{"upstreamModelId":"m","kind":"generation","endpoints":{}}]],"error":{"name":"Error","message":"Malformed custom models[0].endpoints: must declare at least one endpoint"}},
+{"name":"[[{\"upstreamModelId\":\"m\",\"kind\":\"generation\",\"endpoints\":{\"openaiChatCompletions\":{}}},{\"upstream...","symbol":"validateCustomManualModels","args":[[{"upstreamModelId":"m","kind":"generation","endpoints":{"openaiChatCompletions":{}}},{"upstreamModelId":"","kind":"generation","endpoints":{"openaiChatCompletions":{}}}]],"error":{"name":"Error","message":"Malformed custom models[1].upstreamModelId: must be a non-empty string"}}
+]

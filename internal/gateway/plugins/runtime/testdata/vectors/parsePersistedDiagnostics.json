@@ -1,0 +1,14 @@
+[
+{"name":"null","symbol":"parsePersistedDiagnostics","args":[null],"result":[]},
+{"name":"empty array","symbol":"parsePersistedDiagnostics","args":["[]"],"result":[]},
+{"name":"valid","symbol":"parsePersistedDiagnostics","args":["[{\"side\":\"server\",\"severity\":\"error\",\"code\":\"LOAD_THROW\",\"message\":\"m\"},{\"side\":\"web\",\"severity\":\"warning\",\"code\":\"LOAD_THROW\",\"message\":\"m\",\"packageName\":\"p\",\"symbolName\":\"s\",\"detail\":\"\"}]"],"result":[{"side":"server","severity":"error","code":"LOAD_THROW","message":"m"},{"side":"web","severity":"warning","code":"LOAD_THROW","message":"m","packageName":"p","symbolName":"s","detail":""}]},
+{"name":"unknown code is accepted","symbol":"parsePersistedDiagnostics","args":["[{\"side\":\"server\",\"severity\":\"error\",\"code\":\"FUTURE\",\"message\":\"m\"}]"],"result":[{"side":"server","severity":"error","code":"FUTURE","message":"m"}]},
+{"name":"extra keys are kept","symbol":"parsePersistedDiagnostics","args":["[{\"side\":\"server\",\"severity\":\"error\",\"code\":\"LOAD_THROW\",\"message\":\"m\",\"extra\":1}]"],"result":[{"side":"server","severity":"error","code":"LOAD_THROW","message":"m","extra":1}]},
+{"name":"object","symbol":"parsePersistedDiagnostics","args":["{}"],"error":{"name":"Error","message":"Stored plugin diagnostics JSON must be an array of valid PluginDiagnosticItem entries."}},
+{"name":"bad side","symbol":"parsePersistedDiagnostics","args":["[{\"side\":\"x\",\"severity\":\"error\",\"code\":\"LOAD_THROW\",\"message\":\"m\"}]"],"error":{"name":"Error","message":"Stored plugin diagnostics JSON must be an array of valid PluginDiagnosticItem entries."}},
+{"name":"bad severity","symbol":"parsePersistedDiagnostics","args":["[{\"side\":\"server\",\"severity\":\"info\",\"code\":\"LOAD_THROW\",\"message\":\"m\"}]"],"error":{"name":"Error","message":"Stored plugin diagnostics JSON must be an array of valid PluginDiagnosticItem entries."}},
+{"name":"null detail","symbol":"parsePersistedDiagnostics","args":["[{\"side\":\"server\",\"severity\":\"error\",\"code\":\"LOAD_THROW\",\"message\":\"m\",\"detail\":null}]"],"error":{"name":"Error","message":"Stored plugin diagnostics JSON must be an array of valid PluginDiagnosticItem entries."}},
+{"name":"null item","symbol":"parsePersistedDiagnostics","args":["[null]"],"error":{"name":"Error","message":"Stored plugin diagnostics JSON must be an array of valid PluginDiagnosticItem entries."}},
+{"name":"no message","symbol":"parsePersistedDiagnostics","args":["[{\"side\":\"web\",\"severity\":\"error\",\"code\":\"X\"}]"],"error":{"name":"Error","message":"Stored plugin diagnostics JSON must be an array of valid PluginDiagnosticItem entries."}},
+{"name":"not JSON","symbol":"parsePersistedDiagnostics","args":["x"],"error":{"name":"SyntaxError","message":"Unexpected token 'x', \"x\" is not valid JSON"}}
+]

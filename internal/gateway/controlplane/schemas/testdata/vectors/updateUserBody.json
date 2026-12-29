@@ -1,0 +1,7 @@
+[
+{"name":"{}","symbol":"updateUserBody","args":[{}],"result":{"success":true,"data":{}}},
+{"name":"{\"username\":\"a b\"}","symbol":"updateUserBody","args":[{"username":"a b"}],"result":{"success":false,"issues":[{"origin":"string","code":"invalid_format","format":"regex","pattern":"/^[a-zA-Z0-9_.\\-]{1,64}$/","path":["username"],"message":"username must be 1-64 chars of [A-Za-z0-9_.-]"}]}},
+{"name":"{\"password\":\"\"}","symbol":"updateUserBody","args":[{"password":""}],"result":{"success":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["password"],"message":"Too small: expected string to have >=1 characters"}]}},
+{"name":"{\"groupIds\":null}","symbol":"updateUserBody","args":[{"groupIds":null}],"result":{"success":false,"issues":[{"expected":"array","code":"invalid_type","path":["groupIds"],"message":"Invalid input: expected array, received null"}]}},
+{"name":"{\"username\":\"a\",\"password\":\"p\",\"isAdmin\":false,\"groupIds\":[3]}","symbol":"updateUserBody","args":[{"username":"a","password":"p","isAdmin":false,"groupIds":[3]}],"result":{"success":true,"data":{"username":"a","password":"p","isAdmin":false,"groupIds":[3]}}}
+]

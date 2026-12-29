@@ -1,0 +1,119 @@
+{
+ "now": 1780272000000,
+ "rows": [
+  [
+   "users",
+   [
+    {
+     "id": 2,
+     "username": "user2",
+     "is_admin": 0,
+     "created_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+     "id": 3,
+     "username": "user3",
+     "is_admin": 0,
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "deleted_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+     "id": 4,
+     "username": "user4",
+     "is_admin": 0,
+     "created_at": "2026-01-01T00:00:00.000Z"
+    }
+   ]
+  ],
+  [
+   "api_keys",
+   [
+    {
+     "id": "k2",
+     "user_id": 2,
+     "name": "Key k2",
+     "key": "raw-k2",
+     "enabled": 1,
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "server_secret": "015f7e6bc5aeaf483724089e9252cc13b50951a6b69412522765cff4d780306e",
+     "upstream_ids": "[\"up_b\",\"up_a\"]",
+     "dump_retention_seconds": 60
+    },
+    {
+     "id": "off",
+     "user_id": 2,
+     "name": "Key off",
+     "key": "raw-off",
+     "enabled": 0,
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "server_secret": "b4dc66dde806261bdda8607d8707aa727d308cd80272381a5583f63899918467"
+    },
+    {
+     "id": "orphan",
+     "user_id": 3,
+     "name": "Key orphan",
+     "key": "raw-orphan",
+     "enabled": 1,
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "server_secret": "88f6811ab5d8fc6d3177f9b7609ae0fcebfda187e5046b62d38bb539e88b74d7"
+    },
+    {
+     "id": "orphan-off",
+     "user_id": 3,
+     "name": "Key orphan-off",
+     "key": "raw-orphan-off",
+     "enabled": 0,
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "server_secret": "fe9b536dddcd81d8e61fab19395f0a680e7ca9906643148b4c67325840b7e7ff"
+    },
+    {
+     "id": "gone",
+     "user_id": 2,
+     "name": "Key gone",
+     "key": "raw-gone",
+     "enabled": 1,
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "server_secret": "283bb9deef02e6843abfb538efa1eca70801bd8a701c3f98191e123496339247",
+     "deleted_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+     "id": "free",
+     "user_id": 4,
+     "name": "Key free",
+     "key": "raw-free",
+     "enabled": 1,
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "server_secret": "ad95d5fa651ba86d8923fe1238d24a4f1988a752acfe426ac72ac7c04471bc17"
+    }
+   ]
+  ],
+  [
+   "sessions",
+   [
+    {
+     "id": "sess",
+     "user_id": 2,
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "last_seen_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+     "id": "sess-gone",
+     "user_id": 3,
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "last_seen_at": "2026-01-01T00:00:00.000Z"
+    }
+   ]
+  ],
+  [
+   "client_settings",
+   [
+    {
+     "scope": "key",
+     "scope_id": "k2",
+     "settings_json": "{\"openaiResponsesRetentionSeconds\":0}",
+     "updated_at": "2026-01-01T00:00:00.000Z"
+    }
+   ]
+  ]
+ ]
+}

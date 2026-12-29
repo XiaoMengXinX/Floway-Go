@@ -1,0 +1,22 @@
+[
+  {"name":"generation partial","symbol":"isOpenAIImagesCompletedEvent","args":[{"type":"image_generation.partial_image"}],"result":false},
+  {"name":"edit partial","symbol":"isOpenAIImagesCompletedEvent","args":[{"type":"image_edit.partial_image"}],"result":false},
+  {"name":"generation completed","symbol":"isOpenAIImagesCompletedEvent","args":[{"type":"image_generation.completed"}],"result":true},
+  {"name":"edit completed","symbol":"isOpenAIImagesCompletedEvent","args":[{"type":"image_edit.completed"}],"result":true},
+  {"name":"bare completed","symbol":"isOpenAIImagesCompletedEvent","args":[{"type":"completed"}],"result":false},
+  {"name":"dot completed","symbol":"isOpenAIImagesCompletedEvent","args":[{"type":".completed"}],"result":true},
+  {"name":"suffix only partial","symbol":"isOpenAIImagesCompletedEvent","args":[{"type":"partial_image"}],"result":false},
+  {"name":"type error","symbol":"isOpenAIImagesCompletedEvent","args":[{"type":"error"}],"result":false},
+  {"name":"type error with message","symbol":"isOpenAIImagesCompletedEvent","args":[{"type":"error","message":"m"}],"result":false},
+  {"name":"error object","symbol":"isOpenAIImagesCompletedEvent","args":[{"error":{"message":"m"}}],"result":false},
+  {"name":"error object without message","symbol":"isOpenAIImagesCompletedEvent","args":[{"error":{"code":1}}],"result":false},
+  {"name":"error string","symbol":"isOpenAIImagesCompletedEvent","args":[{"error":"m"}],"result":false},
+  {"name":"error empty string","symbol":"isOpenAIImagesCompletedEvent","args":[{"error":""}],"result":false},
+  {"name":"error null","symbol":"isOpenAIImagesCompletedEvent","args":[{"error":null}],"result":false},
+  {"name":"numeric type","symbol":"isOpenAIImagesCompletedEvent","args":[{"type":1}],"result":false},
+  {"name":"empty","symbol":"isOpenAIImagesCompletedEvent","args":[{}],"result":false},
+  {"name":"null","symbol":"isOpenAIImagesCompletedEvent","args":[null],"result":false},
+  {"name":"array","symbol":"isOpenAIImagesCompletedEvent","args":[[]],"result":false},
+  {"name":"string","symbol":"isOpenAIImagesCompletedEvent","args":["error"],"result":false},
+  {"name":"completed carrying error","symbol":"isOpenAIImagesCompletedEvent","args":[{"type":"image_generation.completed","error":{"message":"x"}}],"result":true}
+]

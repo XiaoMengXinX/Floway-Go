@@ -1,0 +1,4 @@
+ts_file	ts_symbol	kind	visibility	line	go_symbol	note
+upstreams/azure/control-plane/src/index.ts	azureConfigSchema	const	local	31	upstreams/azure/controlplane.ConfigSchema	
+upstreams/azure/control-plane/src/index.ts	azureManualModelsSchema	const	local	36	upstreams/azure/controlplane.ManualModelsSchema	
+upstreams/azure/control-plane/src/index.ts	azureControlPlaneRegistration	const	export	42	upstreams/azure/controlplane.Registration	

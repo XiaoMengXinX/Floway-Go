@@ -1,0 +1,1 @@
+import{Bn as e,K as t}from"./boot-runtime-D3v_S3zn.js";var n=()=>e(()=>t.api[`client-settings`].$get()),r=n=>e(()=>t.api[`client-settings`].global.$put({json:n})),i=n=>e(()=>t.api.users.me[`client-settings`].$put({json:n}));export{r as n,i as r,n as t};

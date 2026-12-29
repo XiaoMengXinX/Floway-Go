@@ -1,0 +1,4 @@
+[
+{"name":"code and rfc","symbol":"HttpProtocolError","args":["m","EOF",{"rfc":"RFC 1"}],"result":{"name":"HttpProtocolError","message":"m","code":"EOF","rfc":"RFC 1"}},
+{"name":"no options","symbol":"HttpProtocolError","args":["m","BAD_CL"],"result":{"name":"HttpProtocolError","message":"m","code":"BAD_CL"}}
+]

@@ -1,0 +1,14 @@
+[
+  {"name":"not json","symbol":"unwrapToolArguments","args":["not json"],"result":{"$json":"{\"json\":\"not json\",\"objectArgument\":false}"}},
+  {"name":"","symbol":"unwrapToolArguments","args":[""],"result":{"$json":"{\"json\":\"\",\"objectArgument\":false}"}},
+  {"name":"{}","symbol":"unwrapToolArguments","args":["{}"],"result":{"$json":"{\"json\":\"{}\",\"objectArgument\":false}"}},
+  {"name":"[]","symbol":"unwrapToolArguments","args":["[]"],"result":{"$json":"{\"json\":\"[]\",\"objectArgument\":false}"}},
+  {"name":"5","symbol":"unwrapToolArguments","args":["5"],"result":{"$json":"{\"json\":\"5\",\"objectArgument\":false}"}},
+  {"name":"{\"arguments\":null}","symbol":"unwrapToolArguments","args":["{\"arguments\":null}"],"result":{"$json":"{\"json\":\"null\",\"objectArgument\":false}"}},
+  {"name":"{\"arguments\":true}","symbol":"unwrapToolArguments","args":["{\"arguments\":true}"],"result":{"$json":"{\"json\":\"true\",\"objectArgument\":false}"}},
+  {"name":"{\"arguments\":{ \"b\": 1.0, \"a\":[1e400] }}","symbol":"unwrapToolArguments","args":["{\"arguments\":{ \"b\": 1.0, \"a\":[1e400] }}"],"result":{"$json":"{\"json\":\"{\\\"b\\\":1.0,\\\"a\\\":[1e400]}\",\"objectArgument\":true}"}},
+  {"name":"{\"arguments\":[1]}","symbol":"unwrapToolArguments","args":["{\"arguments\":[1]}"],"result":{"$json":"{\"json\":\"[1]\",\"objectArgument\":false}"}},
+  {"name":"{\"arguments\":\"x\"}","symbol":"unwrapToolArguments","args":["{\"arguments\":\"x\"}"],"result":{"$json":"{\"json\":\"\\\"x\\\"\",\"objectArgument\":false}"}},
+  {"name":"{\"other\":1,\"arguments\":{}}","symbol":"unwrapToolArguments","args":["{\"other\":1,\"arguments\":{}}"],"result":{"$json":"{\"json\":\"{}\",\"objectArgument\":true}"}},
+  {"name":"{\"arguments\":{}","symbol":"unwrapToolArguments","args":["{\"arguments\":{}"],"result":{"$json":"{\"json\":\"{\\\"arguments\\\":{}\",\"objectArgument\":false}"}}
+]

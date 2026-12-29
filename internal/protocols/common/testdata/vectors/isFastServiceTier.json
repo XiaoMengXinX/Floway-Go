@@ -1,0 +1,10 @@
+[
+  {"name":"priority","symbol":"isFastServiceTier","args":["priority"],"result":true},
+  {"name":"fast","symbol":"isFastServiceTier","args":["fast"],"result":true},
+  {"name":"default","symbol":"isFastServiceTier","args":["default"],"result":false},
+  {"name":"flex","symbol":"isFastServiceTier","args":["flex"],"result":false},
+  {"name":"case sensitive","symbol":"isFastServiceTier","args":["Priority"],"result":false},
+  {"name":"empty","symbol":"isFastServiceTier","args":[""],"result":false},
+  {"name":"null","symbol":"isFastServiceTier","args":[null],"result":false},
+  {"name":"undefined","symbol":"isFastServiceTier","args":[{"$undefined":true}],"result":false}
+]

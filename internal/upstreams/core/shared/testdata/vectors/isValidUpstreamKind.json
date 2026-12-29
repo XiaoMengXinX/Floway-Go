@@ -1,0 +1,10 @@
+[
+{"name":"[\"acme-ai-2\"]","symbol":"isValidUpstreamKind","args":["acme-ai-2"],"result":true},
+{"name":"[\"Bad_Kind\"]","symbol":"isValidUpstreamKind","args":["Bad_Kind"],"result":false},
+{"name":"[\"\"]","symbol":"isValidUpstreamKind","args":[""],"result":false},
+{"name":"[\"-a\"]","symbol":"isValidUpstreamKind","args":["-a"],"result":false},
+{"name":"[\"0\"]","symbol":"isValidUpstreamKind","args":["0"],"result":true},
+{"name":"[\"a-\"]","symbol":"isValidUpstreamKind","args":["a-"],"result":true},
+{"name":"[\"a\\n\"]","symbol":"isValidUpstreamKind","args":["a\n"],"result":false},
+{"name":"[\"é\"]","symbol":"isValidUpstreamKind","args":["é"],"result":false}
+]

@@ -1,0 +1,10 @@
+[
+  {"name":"low","symbol":"isSearchContextSize","args":["low"],"result":true},
+  {"name":"medium","symbol":"isSearchContextSize","args":["medium"],"result":true},
+  {"name":"high","symbol":"isSearchContextSize","args":["high"],"result":true},
+  {"name":"LOW","symbol":"isSearchContextSize","args":["LOW"],"result":false},
+  {"name":"undefined","symbol":"isSearchContextSize","args":[{"$undefined":true}],"result":false},
+  {"name":"null","symbol":"isSearchContextSize","args":[null],"result":false},
+  {"name":"1","symbol":"isSearchContextSize","args":[1],"result":false},
+  {"name":"short","symbol":"isSearchContextSize","args":["short"],"result":false}
+]

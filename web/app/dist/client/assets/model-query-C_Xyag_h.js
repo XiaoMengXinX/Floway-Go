@@ -1,0 +1,1 @@
+var e=(e,t)=>typeof e==`string`?e.toLocaleLowerCase().includes(t):e.label.toLocaleLowerCase().includes(t)||e.value.toLocaleLowerCase().includes(t),t=(t,n)=>{let r=n.trim().toLocaleLowerCase();return r?t.filter(t=>e(t,r)):t};export{t};

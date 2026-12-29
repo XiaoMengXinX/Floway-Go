@@ -1,0 +1,18 @@
+ts_file	ts_symbol	kind	visibility	line	go_symbol	note
+gateway/agent-setup/runtime/scripts/generate-assets.ts	HERE	const	local	9		GenerateAssets receives the package root directly. go:embed resolves runtime assets relative to the Go package.
+gateway/agent-setup/runtime/scripts/generate-assets.ts	PACKAGE_ROOT	const	local	10	gateway/agentsetup.GenerateAssets	
+gateway/agent-setup/runtime/scripts/generate-assets.ts	GENERATED_PATH	const	local	11	gateway/agentsetup.generatedFile,gateway/agentsetup.GenerateAssets	
+gateway/agent-setup/runtime/scripts/generate-assets.ts	scriptSources	const	local	28	gateway/agentsetup.scriptSources	
+gateway/agent-setup/runtime/scripts/generate-assets.ts	extraSections	const	local	78	gateway/agentsetup.extraSections	
+gateway/agent-setup/runtime/scripts/generate-assets.ts	allSections	const	local	85	gateway/agentsetup.allSections	
+gateway/agent-setup/runtime/scripts/generate-assets.ts	sourceFiles	const	local	89	gateway/agentsetup.sourceFiles	
+gateway/agent-setup/runtime/scripts/generate-assets.ts	sourceByName	const	local	96	gateway/agentsetup.sourceByName,gateway/agentsetup.loadFragments	
+gateway/agent-setup/runtime/scripts/generate-assets.ts	findBoundary	function	local	101	gateway/agentsetup.findBoundary	
+gateway/agent-setup/runtime/scripts/generate-assets.ts	renderSection	function	local	107	gateway/agentsetup.renderSection	
+gateway/agent-setup/runtime/scripts/generate-assets.ts	typescriptString	function	local	115	gateway/agentsetup.typescriptString	
+gateway/agent-setup/runtime/scripts/generate-assets.ts	sourceConstants	const	local	118	gateway/agentsetup.sourceConstants	
+gateway/agent-setup/runtime/scripts/generate-assets.ts	commonConstants	const	local	123	gateway/agentsetup.commonConstants	
+gateway/agent-setup/runtime/scripts/generate-assets.ts	sourceFragments	const	local	125	gateway/agentsetup.sourceFragments	
+gateway/agent-setup/runtime/scripts/generate-assets.ts	fileList	const	local	126	gateway/agentsetup.fileList	
+gateway/agent-setup/runtime/scripts/generate-assets.ts	expected	const	local	127	gateway/agentsetup.generatedAssets	
+gateway/agent-setup/runtime/scripts/generate-assets.ts	arguments_	const	local	143	gateway/agentsetup.GenerateAssets	

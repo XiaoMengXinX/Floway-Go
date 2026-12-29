@@ -1,0 +1,5 @@
+[
+{"name":"session","symbol":"authLogout","steps":[{"method":"POST","path":"/auth/logout","as":"alice","response":{"status":200,"headers":[["access-control-allow-origin","*"],["content-type","application/json"]],"body":"{\"ok\":true}"},"after":{"sessions":{"del":[["sess-alice"]]}}},{"path":"/auth/me","as":"alice","response":{"status":401,"headers":[["access-control-allow-origin","*"],["content-type","application/json"]],"body":"{\"error\":\"Invalid session\"}"}}]},
+{"name":"admin key","symbol":"authLogout","steps":[{"method":"POST","path":"/auth/logout","as":"admin-key","response":{"status":200,"headers":[["access-control-allow-origin","*"],["content-type","application/json"]],"body":"{\"ok\":true}"}}]},
+{"name":"API key","symbol":"authLogout","steps":[{"method":"POST","path":"/auth/logout","as":"key:alice","response":{"status":200,"headers":[["access-control-allow-origin","*"],["content-type","application/json"]],"body":"{\"ok\":true}"}}]}
+]

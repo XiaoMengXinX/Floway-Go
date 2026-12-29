@@ -1,0 +1,6 @@
+[
+  {"name":"low","symbol":"maxResultsForContextSize","args":["low"],"result":10},
+  {"name":"medium","symbol":"maxResultsForContextSize","args":["medium"],"result":20},
+  {"name":"high","symbol":"maxResultsForContextSize","args":["high"],"result":40},
+  {"name":"undefined","symbol":"maxResultsForContextSize","args":[{"$undefined":true}],"result":20}
+]

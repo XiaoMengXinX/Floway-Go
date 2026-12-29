@@ -1,0 +1,7 @@
+[
+  {"name":"ping","symbol":"anthropicMessagesProtocolFrameToSSEFrame","args":[{"$json":"{\"type\":\"event\",\"event\":{\"type\":\"ping\"}}"}],"result":{"$json":"{\"type\":\"sse\",\"event\":\"ping\",\"data\":\"{\\\"type\\\":\\\"ping\\\"}\"}"}},
+  {"name":"raw numbers and key order","symbol":"anthropicMessagesProtocolFrameToSSEFrame","args":[{"$json":"{\"type\":\"event\",\"event\":{\"1\":2,\"2\":1,\"type\":\"x\",\"n\":1.0,\"s\":\" \\ud800</\"}}"}],"result":{"$json":"{\"type\":\"sse\",\"event\":\"x\",\"data\":\"{\\\"1\\\":2,\\\"2\\\":1,\\\"type\\\":\\\"x\\\",\\\"n\\\":1.0,\\\"s\\\":\\\" \\\\ud800</\\\"}\"}"}},
+  {"name":"missing type","symbol":"anthropicMessagesProtocolFrameToSSEFrame","args":[{"$json":"{\"type\":\"event\",\"event\":{\"a\":1}}"}],"result":{"$json":"{\"type\":\"sse\",\"data\":\"{\\\"a\\\":1}\"}"}},
+  {"name":"undefined members dropped","symbol":"anthropicMessagesProtocolFrameToSSEFrame","args":[{"type":"event","event":{"type":"message_delta","usage":{"a":{"$undefined":true},"b":null}}}],"result":{"$json":"{\"type\":\"sse\",\"event\":\"message_delta\",\"data\":\"{\\\"type\\\":\\\"message_delta\\\",\\\"usage\\\":{\\\"b\\\":null}}\"}"}},
+  {"name":"done","symbol":"anthropicMessagesProtocolFrameToSSEFrame","args":[{"$json":"{\"type\":\"done\"}"}],"result":null}
+]

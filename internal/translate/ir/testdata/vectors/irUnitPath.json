@@ -1,0 +1,9 @@
+[
+  {"name":"choice 1","symbol":"irUnitPath","args":["choice",1],"result":{"$json":"[\"choices\",1]"}},
+  {"name":"item 1 2","symbol":"irUnitPath","args":["item",1,2],"result":{"$json":"[\"choices\",1,\"items\",2]"}},
+  {"name":"part 1 2 3","symbol":"irUnitPath","args":["part",1,2,3],"result":{"$json":"[\"choices\",1,\"items\",2,\"content\",3]"}},
+  {"name":"choice","symbol":"irUnitPath","args":["choice"],"error":{"name":"TypeError","message":"output IR choice paths take 1 indices, got 0"}},
+  {"name":"choice 1 2","symbol":"irUnitPath","args":["choice",1,2],"error":{"name":"TypeError","message":"output IR choice paths take 1 indices, got 2"}},
+  {"name":"item 1","symbol":"irUnitPath","args":["item",1],"error":{"name":"TypeError","message":"output IR item paths take 2 indices, got 1"}},
+  {"name":"part 1 2","symbol":"irUnitPath","args":["part",1,2],"error":{"name":"TypeError","message":"output IR part paths take 3 indices, got 2"}}
+]

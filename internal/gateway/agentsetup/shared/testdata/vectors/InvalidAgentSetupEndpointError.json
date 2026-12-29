@@ -1,0 +1,3 @@
+[
+{"name":"construct","symbol":"InvalidAgentSetupEndpointError","args":["m"],"result":{"name":"Error","message":"m"}}
+]

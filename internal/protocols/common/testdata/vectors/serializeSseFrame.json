@@ -1,0 +1,19 @@
+[
+  {"name":"named multi-line","symbol":"serializeSseFrame","args":[{"$json":"{\"type\":\"sse\",\"event\":\"message\",\"data\":\"first\\r\\nsecond\\r\\n\\nlast\"}"}],"result":"event: message\ndata: first\ndata: second\ndata: \ndata: last\n\n"},
+  {"name":"unnamed","symbol":"serializeSseFrame","args":[{"$json":"{\"type\":\"sse\",\"data\":\"{}\"}"}],"result":"data: {}\n\n"},
+  {"name":"empty event omitted","symbol":"serializeSseFrame","args":[{"$json":"{\"type\":\"sse\",\"event\":\"\",\"data\":\"x\"}"}],"result":"data: x\n\n"},
+  {"name":"empty data","symbol":"serializeSseFrame","args":[{"$json":"{\"type\":\"sse\",\"data\":\"\"}"}],"result":"data: \n\n"},
+  {"name":"trailing newline","symbol":"serializeSseFrame","args":[{"$json":"{\"type\":\"sse\",\"data\":\"a\\n\"}"}],"result":"data: a\ndata: \n\n"},
+  {"name":"bare cr","symbol":"serializeSseFrame","args":[{"$json":"{\"type\":\"sse\",\"data\":\"a\\rb\"}"}],"result":"data: a\ndata: b\n\n"},
+  {"name":"lf cr","symbol":"serializeSseFrame","args":[{"$json":"{\"type\":\"sse\",\"data\":\"a\\n\\rb\"}"}],"result":"data: a\ndata: \ndata: b\n\n"},
+  {"name":"separators untouched","symbol":"serializeSseFrame","args":[{"$json":"{\"type\":\"sse\",\"data\":\"a bc\"}"}],"result":"data: a bc\n\n"},
+  {"name":"leading space kept","symbol":"serializeSseFrame","args":[{"$json":"{\"type\":\"sse\",\"data\":\" a\"}"}],"result":"data:  a\n\n"},
+  {"name":"comment","symbol":"serializeSseFrame","args":[{"$json":"{\"type\":\"sse-comment\",\"comment\":\"keepalive\"}"}],"result":": keepalive\n\n"},
+  {"name":"comment empty","symbol":"serializeSseFrame","args":[{"$json":"{\"type\":\"sse-comment\",\"comment\":\"\"}"}],"result":": \n\n"},
+  {"name":"comment lines","symbol":"serializeSseFrame","args":[{"$json":"{\"type\":\"sse-comment\",\"comment\":\"a\\r\\nb\\rc\\nd\"}"}],"result":": a\n: b\n: c\n: d\n\n"},
+  {"name":"raw","symbol":"serializeSseFrame","args":[{"$json":"{\"type\":\"sse-raw\",\"data\":\"raw-body\"}"}],"result":"raw-body"},
+  {"name":"raw multi-line","symbol":"serializeSseFrame","args":[{"$json":"{\"type\":\"sse-raw\",\"data\":\"a\\nb\"}"}],"result":"a\nb"},
+  {"name":"raw empty","symbol":"serializeSseFrame","args":[{"$json":"{\"type\":\"sse-raw\",\"data\":\"\"}"}],"result":""},
+  {"name":"lf in event","symbol":"serializeSseFrame","args":[{"$json":"{\"type\":\"sse\",\"event\":\"bad\\nevent\",\"data\":\"{}\"}"}],"error":{"name":"Error","message":"SSE event name cannot contain CR or LF"}},
+  {"name":"cr in event","symbol":"serializeSseFrame","args":[{"$json":"{\"type\":\"sse\",\"event\":\"\\r\",\"data\":\"{}\"}"}],"error":{"name":"Error","message":"SSE event name cannot contain CR or LF"}}
+]

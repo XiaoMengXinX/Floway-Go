@@ -1,0 +1,1 @@
+import{r as e}from"./rolldown-runtime-BLXQ4ufn.js";import{I as t,n,t as r,z as i}from"./react-runtime-lHWccLu-.js";import{Et as a}from"./boot-runtime-D3v_S3zn.js";var o=e(i(),1),s=t(),c=e(r(),1);a(),(0,o.startTransition)(()=>{(0,s.hydrateRoot)(document,(0,c.jsx)(o.StrictMode,{children:(0,c.jsx)(n,{})}),{onRecoverableError(e){setTimeout(()=>{throw e})}})});

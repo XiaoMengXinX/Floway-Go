@@ -1,0 +1,11 @@
+[
+{"name":"\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"","symbol":"AGENT_SETUP_TOKEN_PREFIX_PATTERN","args":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],"result":false},
+{"name":"\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"","symbol":"AGENT_SETUP_TOKEN_PREFIX_PATTERN","args":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],"result":true},
+{"name":"\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaax\"","symbol":"AGENT_SETUP_TOKEN_PREFIX_PATTERN","args":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaax"],"result":true},
+{"name":"\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.%\"","symbol":"AGENT_SETUP_TOKEN_PREFIX_PATTERN","args":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.%"],"result":true},
+{"name":"\"A_-9A_-9A_-9A_-9A_-9A_-9A_-9A_-9A_-9A_-9abc\"","symbol":"AGENT_SETUP_TOKEN_PREFIX_PATTERN","args":["A_-9A_-9A_-9A_-9A_-9A_-9A_-9A_-9A_-9A_-9abc"],"result":true},
+{"name":"\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.\"","symbol":"AGENT_SETUP_TOKEN_PREFIX_PATTERN","args":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa."],"result":false},
+{"name":"\"+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"","symbol":"AGENT_SETUP_TOKEN_PREFIX_PATTERN","args":["+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],"result":false},
+{"name":"\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\\n\"","symbol":"AGENT_SETUP_TOKEN_PREFIX_PATTERN","args":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"],"result":false},
+{"name":"\"\"","symbol":"AGENT_SETUP_TOKEN_PREFIX_PATTERN","args":[""],"result":false}
+]

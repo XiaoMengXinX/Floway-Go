@@ -1,0 +1,452 @@
+package pipeline
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"iter"
+	"reflect"
+	"runtime"
+	"sync"
+)
+
+// Stream is a lazy sequence of [Result] items with a single consumer. An item
+// that failed stands for a broken transport, malformed data or an abort and is
+// the last one. The zero Stream is not valid.
+type Stream[T any] struct{ r *resource }
+
+func (s Stream[T]) handle() *resource { return s.r }
+
+// IsStream reports whether v is a Stream of any type.
+func IsStream(v any) bool {
+	r := resourceOf(v)
+	return r != nil && r.stream != nil
+}
+
+// AsStream returns v as a stream of T if it is a stream at all. The item type is
+// checked when items are read, which allows a stream produced by a plugin to be
+// consumed under the type that its protocol defines. An item of another type
+// fails the stream.
+func AsStream[T any](v any) (Stream[T], bool) {
+	if !IsStream(v) {
+		return Stream[T]{}, false
+	}
+	return Stream[T]{resourceOf(v)}, true
+}
+
+// StreamOptions configures [NewStream].
+type StreamOptions struct {
+	// MoveResources and MoveCalls pass from the creating scope to the scope of
+	// the producer. A call that has completed brings the streams of its response.
+	MoveResources []Resource
+	MoveCalls     []*Call
+	// OnDisposeUnopened is called instead of the producer if the stream is
+	// discarded before it was read, to release what the producer would have
+	// used. It may return work to be done in the background, whose error is
+	// reported there.
+	OnDisposeUnopened func() (background func() error)
+}
+
+// Producer generates the items of a stream. It starts with the first read and is
+// suspended inside yield until the next one. The end of the producer is the end
+// of the stream, and an error it returns fails the read. By then its scope must
+// not hold any calls or unread streams.
+//
+// yield must be called on the goroutine of the producer. If the producer breaks
+// the protocol, for instance by yielding again after a failed item, that yield
+// does not return. The stream closes its producer scope before Go runs the
+// producer's deferred functions.
+type Producer[T, S any] func(ctx context.Context, scope S, yield Yield[T]) error
+
+// Yield delivers one item.
+type Yield[T any] func(Result[T])
+
+func (y Yield[T]) Ok(value T) { y(Ok(value)) }
+
+// Err delivers a failure, after which the producer must end.
+func (y Yield[T]) Err(err error) { y(Err[T](err)) }
+
+// ProducerScope is implemented by scopes that can create streams. The producer
+// gets a scope of the same type; for the host, pass the address of its Scope.
+type ProducerScope[S any] interface {
+	Holder
+	child(*scopeState) S
+}
+
+func streamHolder(scope Holder) *scopeState {
+	if scope == nil || nilPointer(scope) {
+		return nil
+	}
+	return scope.holder()
+}
+
+// NewStream creates a stream owned by scope.
+func NewStream[T any, S ProducerScope[S]](scope S, options StreamOptions, produce Producer[T, S]) (Stream[T], error) {
+	r := new(resource)
+	stream := &streamState{r: r, onDisposeUnopened: options.OnDisposeUnopened, finished: make(chan struct{})}
+	stream.demand.L = &stream.mu
+	stream.produce = func() error {
+		if produce == nil {
+			return &TypeError{"factory is not a function"}
+		}
+		return produce(r.child.signal, scope.child(r.child), func(item Result[T]) {
+			stream.deliver(item.untyped())
+		})
+	}
+	r.stream = stream
+	r.hooks = resourceHooks{
+		open:    func() (any, error) { return stream, nil },
+		dispose: stream.dispose,
+	}
+	if err := r.create(streamHolder(scope), options.MoveResources, options.MoveCalls, nil); err != nil {
+		return Stream[T]{}, err
+	}
+	return Stream[T]{r}, nil
+}
+
+// Open gives scope, which must own the stream, a reader. An opened stream can
+// not be handed to another scope.
+func (s Stream[T]) Open(scope Holder) (*Reader[T], error) {
+	opened, err := openResource(scope.holder(), s.r)
+	if err != nil {
+		return nil, err
+	}
+	return &Reader[T]{opened.(*streamState)}, nil
+}
+
+// Reader reads an opened stream. Its methods may be called from any goroutine.
+type Reader[T any] struct{ stream *streamState }
+
+// Next reads one item. ok is false at the end of the stream. An error means that
+// the producer failed unexpectedly or that the reader was discarded.
+func (r *Reader[T]) Next() (item Result[T], ok bool, err error) { return r.Start().Wait() }
+
+// Start requests one item without waiting for it. Requests are served in order.
+func (r *Reader[T]) Start() *PendingRead[T] { return &PendingRead[T]{r.stream.request(checkItem[T])} }
+
+func checkItem[T any](value any) error {
+	if _, ok := cast[T](value); !ok {
+		return fmt.Errorf("stream item is %T, want %s", value, reflect.TypeFor[T]())
+	}
+	return nil
+}
+
+// All iterates over the remaining items. An error is yielded once, last. Leaving
+// the loop early affects the stream in no way: reading can go on, and the stream
+// still has to be discarded.
+func (r *Reader[T]) All() iter.Seq2[Result[T], error] {
+	return func(yield func(Result[T], error) bool) {
+		for {
+			item, ok, err := r.Next()
+			if err != nil {
+				yield(item, err)
+				return
+			}
+			if !ok || !yield(item, nil) {
+				return
+			}
+		}
+	}
+}
+
+// Discard ends reading. It does nothing if the stream has already ended, and so
+// can be deferred. Reads in progress are still served, and the producer then
+// continues in the background to its end; cancel the call behind the stream
+// first to keep that short.
+func (r *Reader[T]) Discard() error { return r.stream.r.discard() }
+
+// PendingRead is a requested item. It can be waited for repeatedly or abandoned.
+type PendingRead[T any] struct{ read *readRequest }
+
+// Done is closed when Wait will not block, for use in a select.
+func (p *PendingRead[T]) Done() <-chan struct{} { return p.read.done }
+
+// Wait returns what [Reader.Next] would.
+func (p *PendingRead[T]) Wait() (item Result[T], ok bool, err error) {
+	<-p.read.done
+	if p.read.err != nil || !p.read.ok {
+		return Result[T]{}, false, p.read.err
+	}
+	result := p.read.item
+	item.Err, item.carried = result.Err, result.carried
+	if item.OK() {
+		item.Value, _ = cast[T](result.Value) // passed checkItem
+	}
+	return item, true, nil
+}
+
+type readRequest struct {
+	// check rejects values that the reader cannot represent.
+	check func(value any) error
+
+	done chan struct{}
+	item Result[any]
+	ok   bool
+	err  error
+}
+
+func (r *readRequest) complete(item Result[any], ok bool, err error) {
+	r.item, r.ok, r.err = item, ok, err
+	close(r.done)
+}
+
+// streamState connects the producer goroutine with the readers. The goroutine
+// starts with the first request and runs only while there is a request to serve
+// or the stream is being drained.
+type streamState struct {
+	r                 *resource
+	produce           func() error
+	onDisposeUnopened func() func() error
+
+	mu           sync.Mutex
+	demand       sync.Cond // signals a new request or disposal
+	requests     []*readRequest
+	started      bool
+	disposed     bool
+	producerDone bool  // no more work to drain, even while cleanup is in progress
+	ended        bool  // final outcome available
+	failure      error // original cause for subsequent reads
+
+	finished    chan struct{} // closed when the producer has ended
+	undelivered error         // a failure that no reader received; valid once finished
+
+	yieldedErr bool // used by the producer only
+}
+
+func (s *streamState) request(check func(any) error) *readRequest {
+	read := &readRequest{check: check, done: make(chan struct{})}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch {
+	case s.disposed:
+		read.complete(Result[any]{}, false, errors.New("Cannot read from StreamReader: custody has ended"))
+	case s.ended && s.failure != nil:
+		read.complete(Result[any]{}, false, &streamPanickedError{s.failure})
+	case s.ended:
+		read.complete(Result[any]{}, false, nil)
+	default:
+		s.requests = append(s.requests, read)
+		if !s.started {
+			s.started = true
+			go guard(s.produce, s.end)
+		}
+		s.demand.Signal()
+	}
+	return read
+}
+
+// deliver serves the oldest request with item and suspends the producer until it
+// is needed again.
+func (s *streamState) deliver(item Result[any]) {
+	if s.yieldedErr {
+		s.stop(errors.New("Stream yielded a value after terminal Err"))
+	}
+	s.mu.Lock()
+	var read *readRequest // nil while draining
+	if len(s.requests) > 0 {
+		read = s.requests[0]
+	}
+	s.mu.Unlock()
+	if read != nil && item.Err == nil {
+		if err := read.check(item.Value); err != nil {
+			s.stop(err)
+		}
+	}
+	if item.Err != nil {
+		s.yieldedErr = true
+		s.r.settle()
+	}
+	if read != nil && s.r.child.host.assertions && len(findResources(item).found) > 0 {
+		s.stop(errors.New("Undeclared resource discovered inside value"))
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if read != nil {
+		if item.carried == nil {
+			item.carried = new(resultState)
+		}
+		read.complete(item, true, nil)
+		s.requests = s.requests[1:]
+	}
+	for len(s.requests) == 0 && !s.disposed {
+		s.demand.Wait()
+	}
+}
+
+// Settle custody before unwinding. A deferred reader.Discard must not
+// consume a WaitUntil refusal that belongs to the failing read.
+func (s *streamState) stop(err error) {
+	s.settleProducer(err)
+	runtime.Goexit()
+}
+
+func (s *streamState) settleProducer(err error) {
+	s.mu.Lock()
+	s.producerDone = true
+	s.mu.Unlock()
+	if err == nil {
+		err = s.r.finish()
+	}
+	s.failure = err
+	if err != nil {
+		if refused := s.r.fail(); refused != nil {
+			err = refused
+		}
+	}
+	s.undelivered = err
+}
+
+// end publishes the outcome once the producer's deferred functions have run.
+func (s *streamState) end(err error) {
+	if !s.producerDone {
+		s.settleProducer(err)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.ended = true
+	for i, read := range s.requests {
+		err := s.undelivered
+		if i > 0 && s.failure != nil {
+			err = &streamPanickedError{s.failure}
+		}
+		read.complete(Result[any]{}, false, err)
+		s.undelivered = nil
+	}
+	s.requests = nil
+	close(s.finished)
+}
+
+func (s *streamState) dispose() (background func() error, err error) {
+	s.mu.Lock()
+	s.disposed = true
+	if s.producerDone {
+		s.mu.Unlock()
+		return nil, nil
+	}
+	started := s.started
+	s.demand.Signal()
+	s.mu.Unlock()
+	if started {
+		return func() error {
+			<-s.finished
+			return s.undelivered
+		}, nil
+	}
+	if err := s.r.child.discardCustody(); err != nil {
+		return nil, err
+	}
+	if s.onDisposeUnopened == nil {
+		return nil, nil
+	}
+	return s.onDisposeUnopened(), nil
+}
+
+// streamPanickedError is returned by reads after the one that got the failure.
+type streamPanickedError struct{ cause error }
+
+func (e *streamPanickedError) Error() string { return "Stream has already panicked" }
+func (e *streamPanickedError) Unwrap() error { return e.cause }
+
+// Emitter receives the output of the function given to [TransformStream]. Items
+// become readable when the function returns. Every method panics with an error
+// if the output has ended before, which stops the function right there. Unless
+// it recovers, the stream fails with that error.
+type Emitter[T any] struct {
+	items []Result[T]
+	ended bool
+}
+
+// Emit adds an item to the output.
+func (e *Emitter[T]) Emit(value T) {
+	e.requireActive("emit")
+	e.items = append(e.items, Ok(value))
+}
+
+// Fail ends the output with a failed item.
+func (e *Emitter[T]) Fail(err error) {
+	e.requireActive("fail")
+	e.items = append(e.items, Err[T](err))
+	e.ended = true
+}
+
+// End ends the output.
+func (e *Emitter[T]) End() {
+	e.requireActive("end")
+	e.ended = true
+}
+
+func (e *Emitter[T]) requireActive(op string) {
+	if e.ended {
+		panic(fmt.Errorf("Cannot %s after stream transform has ended", op))
+	}
+}
+
+// TransformCallStream transforms the response stream of a fulfilled call.
+// If transform returns an error or panics, abort the call's I/O before
+// TransformStream discards the reader. The caller retains custody of the call.
+func TransformCallStream[T, U any](scope Holder, call *Call, source Stream[T], transform func(T, *Emitter[U]) error) (Stream[U], error) {
+	node := call.node
+	return TransformStream(scope, source, func(value T, out *Emitter[U]) error {
+		completed := false
+		defer func() {
+			if !completed {
+				node.cancel()
+			}
+		}()
+		err := transform(value, out)
+		completed = err == nil
+		return err
+	})
+}
+
+// TransformStream returns a stream that calls transform with every value of
+// source, which moves into it. transform may emit any number of items. A failed
+// item of source is passed on and ends the output. An error or a panic of
+// transform fails the stream, and the items emitted by that call are lost. Once
+// the output has ended, the rest of source is drained; if WaitUntil refuses
+// that, the read after the last item fails.
+func TransformStream[T, U any](scope Holder, source Stream[T], transform func(value T, out *Emitter[U]) error) (Stream[U], error) {
+	options := StreamOptions{MoveResources: []Resource{source}}
+	return NewStream(&Scope{streamHolder(scope)}, options, func(_ context.Context, scope *Scope, yield Yield[U]) (err error) {
+		reader, err := source.Open(scope)
+		if err != nil {
+			return err
+		}
+		defer func() {
+			if refused := reader.Discard(); refused != nil {
+				// Discard runs last and supersedes even a panic in transform.
+				recover()
+				err = refused
+			}
+		}()
+		var out Emitter[U]
+		for item, err := range reader.All() {
+			if err != nil {
+				return err
+			}
+			if item.Err != nil {
+				yield(Result[U]{Err: item.Err, carried: item.carried})
+				return nil
+			}
+			if transform == nil {
+				return &TypeError{"transform is not a function"}
+			}
+			if err := transform(item.Value, &out); err != nil {
+				return err
+			}
+			for i := 0; i < len(out.items); i++ {
+				emitted := out.items[i]
+				if emitted.OK() && sameValue(emitted.Value, item.Value) {
+					emitted.carried = item.carried
+				}
+				yield(emitted)
+			}
+			clear(out.items)
+			out.items = out.items[:0]
+			if out.ended {
+				return nil
+			}
+		}
+		return nil
+	})
+}

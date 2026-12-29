@@ -1,0 +1,3 @@
+[
+{"name":"[{\"message\":\"x\"}]","symbol":"openaiResponsesInputError","args":[{"message":"x"}],"result":{"ok":false,"error":{"kind":"protocol","head":{"status":400,"headers":[]},"error":{"error":{"message":"x","type":"invalid_request_error","param":"input","code":null}}}}}
+]

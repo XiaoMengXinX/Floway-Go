@@ -1,0 +1,12 @@
+[
+  {"name":"null","symbol":"parseAnthropicBetaHeader","args":[null],"result":[]},
+  {"name":"undefined","symbol":"parseAnthropicBetaHeader","args":[{"$undefined":true}],"result":[]},
+  {"name":"empty","symbol":"parseAnthropicBetaHeader","args":[""],"result":[]},
+  {"name":"one","symbol":"parseAnthropicBetaHeader","args":["a"],"result":{"$json":"[\"a\"]"}},
+  {"name":"many","symbol":"parseAnthropicBetaHeader","args":[" a, b ,,c\t, "],"result":{"$json":"[\"a\",\"b\",\"c\"]"}},
+  {"name":"duplicates kept","symbol":"parseAnthropicBetaHeader","args":["a,a"],"result":{"$json":"[\"a\",\"a\"]"}},
+  {"name":"only commas","symbol":"parseAnthropicBetaHeader","args":[",,"],"result":[]},
+  {"name":"spaces","symbol":"parseAnthropicBetaHeader","args":["  "],"result":[]},
+  {"name":"unicode whitespace","symbol":"parseAnthropicBetaHeader","args":[" a﻿,b"],"result":{"$json":"[\"a\",\"b\"]"}},
+  {"name":"inner space kept","symbol":"parseAnthropicBetaHeader","args":["a b,c;d"],"result":{"$json":"[\"a b\",\"c;d\"]"}}
+]

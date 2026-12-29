@@ -1,0 +1,3 @@
+[
+  {"name":"result per part","symbol":"collectTextPlacementIndex","args":[{"$json":"[{\"ch\":\"t\",\"text\":\"ab😀\"},{\"ch\":\"skip\"},{\"ch\":\"r\",\"text\":\"no\"},{\"ch\":\"t\",\"text\":\"cd\"},{\"ch\":\"t\",\"text\":\"\"}]"}],"result":{"$json":"[{\"$map\":[[\"text\",{\"enclosingText\":\"ab😀cd\",\"offset\":0}]]},null,{\"$map\":[[\"text\",{\"enclosingText\":\"no\",\"offset\":0}]]},{\"$map\":[[\"text\",{\"enclosingText\":\"ab😀cd\",\"offset\":4}]]},{\"$map\":[[\"text\",{\"enclosingText\":\"ab😀cd\",\"offset\":6}]]}]"}}
+]

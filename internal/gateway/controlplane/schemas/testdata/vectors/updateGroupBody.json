@@ -1,0 +1,8 @@
+[
+{"name":"{}","symbol":"updateGroupBody","args":[{}],"result":{"success":false,"issues":[{"code":"custom","path":[],"message":"Provide a name, hue, or memberIds to update."}]}},
+{"name":"{\"x\":1}","symbol":"updateGroupBody","args":[{"x":1}],"result":{"success":false,"issues":[{"code":"custom","path":[],"message":"Provide a name, hue, or memberIds to update."}]}},
+{"name":"{\"name\":\"\"}","symbol":"updateGroupBody","args":[{"name":""}],"result":{"success":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["name"],"message":"Too small: expected string to have >=1 characters"}]}},
+{"name":"{\"hue\":5}","symbol":"updateGroupBody","args":[{"hue":5}],"result":{"success":true,"data":{"hue":5}}},
+{"name":"{\"memberIds\":[]}","symbol":"updateGroupBody","args":[{"memberIds":[]}],"result":{"success":true,"data":{"memberIds":[]}}},
+{"name":"{\"name\":\" n \",\"hue\":400,\"memberIds\":[1,1]}","symbol":"updateGroupBody","args":[{"name":" n ","hue":400,"memberIds":[1,1]}],"result":{"success":false,"issues":[{"origin":"number","code":"too_big","maximum":359,"inclusive":true,"path":["hue"],"message":"Too big: expected number to be <=359"},{"code":"custom","path":["memberIds"],"message":"memberIds contains duplicates"}]}}
+]

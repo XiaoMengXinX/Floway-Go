@@ -1,0 +1,6 @@
+[
+{"name":"{}","symbol":"updateOwnPreferencesBody","args":[{}],"result":{"success":false,"issues":[{"code":"custom","path":[],"message":"Provide at least one preference"}]}},
+{"name":"{\"quotaDisplay\":\"used\",\"language\":null}","symbol":"updateOwnPreferencesBody","args":[{"quotaDisplay":"used","language":null}],"result":{"success":true,"data":{"quotaDisplay":"used","language":null}}},
+{"name":"{\"language\":\"de\",\"uiTextEditor\":1}","symbol":"updateOwnPreferencesBody","args":[{"language":"de","uiTextEditor":1}],"result":{"success":false,"issues":[{"code":"invalid_value","values":["en","zh-Hans"],"path":["language"],"message":"Invalid option: expected one of \"en\"|\"zh-Hans\""},{"expected":"boolean","code":"invalid_type","path":["uiTextEditor"],"message":"Invalid input: expected boolean, received number"}]}},
+{"name":"{\"x\":1}","symbol":"updateOwnPreferencesBody","args":[{"x":1}],"result":{"success":false,"issues":[{"code":"custom","path":[],"message":"Provide at least one preference"}]}}
+]

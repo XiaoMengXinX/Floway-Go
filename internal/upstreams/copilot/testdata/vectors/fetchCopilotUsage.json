@@ -1,0 +1,4 @@
+[
+{"name":"github.com","symbol":"fetchCopilotUsage","args":["github.com","test-github-token"],"exchanges":[{"response":{"status":200,"body":{}}}],"result":{"status":200},"trace":[["http",{"method":"GET","url":"https://api.github.com/copilot_internal/user","headers":[["authorization","token test-github-token"],["accept","application/json"],["user-agent","GitHubCopilotChat/0.52.0"],["x-github-api-version","2025-04-01"],["x-vscode-user-agent-library-version","electron-fetch"]]}]]},
+{"name":"octo.ghe.com","symbol":"fetchCopilotUsage","args":["octo.ghe.com","test-github-token"],"exchanges":[{"response":{"status":200,"body":{}}}],"result":{"status":200},"trace":[["http",{"method":"GET","url":"https://api.octo.ghe.com/copilot_internal/user","headers":[["authorization","token test-github-token"],["accept","application/json"],["user-agent","GitHubCopilotChat/0.52.0"],["x-github-api-version","2025-04-01"],["x-vscode-user-agent-library-version","electron-fetch"]]}]]}
+]

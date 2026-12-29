@@ -1,0 +1,15 @@
+[
+{"name":"[\"user_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_account__session_12345678...","symbol":"parseMetadataUserID","args":["user_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_account__session_12345678-1234-1234-1234-123456789abc"],"result":{"deviceId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","accountUuid":"","sessionId":"12345678-1234-1234-1234-123456789abc","isNewFormat":false}},
+{"name":"[\" user_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_account_12345678-1234-12...","symbol":"parseMetadataUserID","args":[" user_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_account_12345678-1234-1234-1234-123456789abc_session_12345678-1234-1234-1234-123456789abc\n"],"result":{"deviceId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","accountUuid":"12345678-1234-1234-1234-123456789abc","sessionId":"12345678-1234-1234-1234-123456789abc","isNewFormat":false}},
+{"name":"[\"user_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_account_xyz_session_12345...","symbol":"parseMetadataUserID","args":["user_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_account_xyz_session_12345678-1234-1234-1234-123456789abc"],"result":null},
+{"name":"[\"user_abc_account__session_12345678-1234-1234-1234-123456789abc\"]","symbol":"parseMetadataUserID","args":["user_abc_account__session_12345678-1234-1234-1234-123456789abc"],"result":null},
+{"name":"[\"{\\\"device_id\\\":\\\"d\\\",\\\"account_uuid\\\":\\\"a\\\",\\\"session_id\\\":\\\"s\\\"}\"]","symbol":"parseMetadataUserID","args":["{\"device_id\":\"d\",\"account_uuid\":\"a\",\"session_id\":\"s\"}"],"result":{"deviceId":"d","accountUuid":"a","sessionId":"s","isNewFormat":true}},
+{"name":"[\"{\\\"device_id\\\":\\\"d\\\",\\\"session_id\\\":\\\"s\\\"}\"]","symbol":"parseMetadataUserID","args":["{\"device_id\":\"d\",\"session_id\":\"s\"}"],"result":{"deviceId":"d","accountUuid":"","sessionId":"s","isNewFormat":true}},
+{"name":"[\"{\\\"device_id\\\":\\\"d\\\",\\\"account_uuid\\\":5,\\\"session_id\\\":\\\"s\\\"}\"]","symbol":"parseMetadataUserID","args":["{\"device_id\":\"d\",\"account_uuid\":5,\"session_id\":\"s\"}"],"result":{"deviceId":"d","accountUuid":"","sessionId":"s","isNewFormat":true}},
+{"name":"[\"{\\\"device_id\\\":\\\"\\\",\\\"session_id\\\":\\\"s\\\"}\"]","symbol":"parseMetadataUserID","args":["{\"device_id\":\"\",\"session_id\":\"s\"}"],"result":null},
+{"name":"[\"{\\\"device_id\\\":\\\"d\\\",\\\"session_id\\\":1}\"]","symbol":"parseMetadataUserID","args":["{\"device_id\":\"d\",\"session_id\":1}"],"result":null},
+{"name":"[\"{\"]","symbol":"parseMetadataUserID","args":["{"],"result":null},
+{"name":"[\"\"]","symbol":"parseMetadataUserID","args":[""],"result":null},
+{"name":"[\"  \"]","symbol":"parseMetadataUserID","args":["  "],"result":null},
+{"name":"[\"x\"]","symbol":"parseMetadataUserID","args":["x"],"result":null}
+]

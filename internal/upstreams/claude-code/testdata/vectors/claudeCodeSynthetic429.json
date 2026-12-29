@@ -1,0 +1,5 @@
+[
+{"name":"2027-01-15T08:00:01.500Z","symbol":"claudeCodeSynthetic429","args":["m","2027-01-15T08:00:01.500Z",1800000000000],"result":{"ok":false,"error":{"kind":"protocol","head":{"status":429,"headers":[["retry-after","2"]]},"error":{"type":"error","error":{"type":"rate_limit_error","message":"m"}}}}},
+{"name":"2027-01-15T07:00:00.000Z","symbol":"claudeCodeSynthetic429","args":["m","2027-01-15T07:00:00.000Z",1800000000000],"result":{"ok":false,"error":{"kind":"protocol","head":{"status":429,"headers":[["retry-after","0"]]},"error":{"type":"error","error":{"type":"rate_limit_error","message":"m"}}}}},
+{"name":"x","symbol":"claudeCodeSynthetic429","args":["m","x",1800000000000],"result":{"ok":false,"error":{"kind":"protocol","head":{"status":429,"headers":[["retry-after","NaN"]]},"error":{"type":"error","error":{"type":"rate_limit_error","message":"m"}}}}}
+]

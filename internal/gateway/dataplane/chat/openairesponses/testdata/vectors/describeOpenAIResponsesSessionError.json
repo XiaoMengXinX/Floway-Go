@@ -1,0 +1,4 @@
+[
+{"name":"[{\"kind\":\"previous_response_not_found\",\"previousResponseId\":\"r\"}]","symbol":"describeOpenAIResponsesSessionError","args":[{"kind":"previous_response_not_found","previousResponseId":"r"}],"result":{"status":400,"error":{"message":"Previous response with id 'r' not found.","type":"invalid_request_error","param":"previous_response_id","code":"previous_response_not_found"}}},
+{"name":"[{\"kind\":\"item_not_found\",\"itemId\":\"i\"}]","symbol":"describeOpenAIResponsesSessionError","args":[{"kind":"item_not_found","itemId":"i"}],"result":{"status":404,"error":{"message":"Item with id 'i' not found.","type":"invalid_request_error","param":"input","code":null}}}
+]

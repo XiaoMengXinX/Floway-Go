@@ -1,0 +1,3 @@
+[
+{"name":"value","symbol":"PRICING_AXES","args":[],"result":[{"id":"serviceTier","kind":"equality","label":"Service Tier","contextKey":"serviceTier"},{"id":"inputTokens","kind":"threshold","label":"Input Tokens","contextKey":"inputTokens"}]}
+]

@@ -1,0 +1,10 @@
+[
+{"name":"\"plain\"","symbol":"upstreamErrorMessage","args":["plain"],"result":"plain"},
+{"name":"5","symbol":"upstreamErrorMessage","args":[5],"result":"5"},
+{"name":"null","symbol":"upstreamErrorMessage","args":[null],"result":"null"},
+{"name":"{\"$undefined\":true}","symbol":"upstreamErrorMessage","args":[{"$undefined":true}],"result":"undefined"},
+{"name":"{\"a\":1}","symbol":"upstreamErrorMessage","args":[{"a":1}],"result":"[object Object]"},
+{"name":"[1,[2,null]]","symbol":"upstreamErrorMessage","args":[[1,[2,null]]],"result":"1,2,"},
+{"name":"Error boom","symbol":"upstreamErrorMessage","args":[{"$error":{"name":"Error","message":"boom"}}],"result":"boom"},
+{"name":"Error ","symbol":"upstreamErrorMessage","args":[{"$error":{"name":"TypeError","message":""}}],"result":""}
+]

@@ -1,0 +1,339 @@
+package core
+
+import (
+	"context"
+	"errors"
+	"io"
+	"iter"
+	"strings"
+
+	"github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
+	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/common"
+	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/shared"
+)
+
+// AttachAnthropicBetaHeaderStage replaces the anthropic-beta header by the
+// features of the request.
+var AttachAnthropicBetaHeaderStage = pipeline.MustStep(attachAnthropicBetaHeaderStageDef)
+
+var attachAnthropicBetaHeaderStageDef = pipeline.StepDef{
+	Name: "upstream:attach-anthropic-beta-header",
+	Request: pipeline.Edge{
+		Needs:    pipeline.Spec{AnthropicBeta.Required(), OutboundHTTPHeaders.Required()},
+		Provides: pipeline.Spec{OutboundHTTPHeaders.Required()},
+	},
+	Execute: func(_ context.Context, req pipeline.Record, scope *pipeline.StepScope) (pipeline.Record, error) {
+		headers := OutboundHTTPHeaders.Get(req)
+		if features := AnthropicBeta.Get(req); len(features) > 0 {
+			headers = headers.With(pipeline.Plain("anthropic-beta", strings.Join(features, ",")))
+		} else {
+			headers = headers.Without("anthropic-beta")
+		}
+		return scope.Next(req.With(OutboundHTTPHeaders.Of(headers))).Wait()
+	},
+}
+
+// BuildInput is what a request to an upstream is built from.
+type BuildInput struct {
+	Upstream *shared.UpstreamSnapshot
+	Model    shared.Model
+	Payload  any
+	Headers  pipeline.Headers // the outbound headers so far
+	Action   ResponsesAction  // OpenAI Responses only
+	// Extra holds the keys that the options declare as needed, as far as the
+	// request has them.
+	Extra pipeline.Record
+}
+
+// BuildHTTPRequestOptions customizes [NewBuildHTTPRequestStage].
+type BuildHTTPRequestOptions struct {
+	Name     string        // the default names the operation
+	NameSet  bool          // Keep an explicitly empty name.
+	Needs    pipeline.Spec // more keys for Build
+	Consumes pipeline.Keys // keys that later stages do not see
+	// Build returns the request. Its headers are sent as they are, apart from the
+	// content type that the body can imply.
+	Build func(BuildInput) (HTTPRequest, error)
+}
+
+// NewBuildHTTPRequestStage returns a stage that turns the payload of an operation
+// into an HTTP request.
+func NewBuildHTTPRequestStage(op ProtocolOp, options BuildHTTPRequestOptions) *pipeline.Step {
+	return pipeline.MustStep(buildHTTPDef(op, options))
+}
+
+func buildHTTPDef(op ProtocolOp, options BuildHTTPRequestOptions) pipeline.StepDef {
+	needs := UpstreamRequest.With(OutboundHTTPHeaders.Optional())
+	if op == OpenAIResponses {
+		needs = needs.With(Action.Required())
+	}
+	return pipeline.StepDef{
+		Name: stageName(options.Name, options.NameSet, op, "build-http-request"),
+		Request: pipeline.Edge{
+			Needs: needs.With(options.Needs...),
+			Provides: pipeline.Spec{
+				OutboundHTTPURL.Required(), OutboundHTTPMethod.Required(), OutboundHTTPHeaders.Required(), OutboundHTTPBody.Required(),
+			},
+			Consumes: options.Consumes,
+		},
+		Execute: func(_ context.Context, req pipeline.Record, scope *pipeline.StepScope) (pipeline.Record, error) {
+			input := BuildInput{
+				Upstream: Upstream.Get(req), Model: RequestModel.Get(req), Payload: Payload.Get(req), Extra: req.Project(options.Needs),
+			}
+			input.Headers, _ = OutboundHTTPHeaders.Lookup(req)
+			if op == OpenAIResponses {
+				input.Action = Action.Get(req)
+			}
+			built, err := options.Build(input)
+			if err != nil {
+				return pipeline.Record{}, err
+			}
+			return scope.Next(req.With(
+				OutboundHTTPURL.Of(built.URL), OutboundHTTPMethod.Of(built.Method),
+				OutboundHTTPHeaders.Of(built.Headers), OutboundHTTPBody.Of(built.Body),
+			).Without(options.Consumes...)).Wait()
+		},
+	}
+}
+
+func stageName(name string, set bool, op ProtocolOp, suffix string) string {
+	if set || name != "" {
+		return name
+	}
+	return "upstream:" + op.Slug() + ":" + suffix
+}
+
+// SendHTTPStage performs the exchange.
+var SendHTTPStage = pipeline.MustTerminal(sendHTTPStageDef)
+
+var sendHTTPStageDef = pipeline.TerminalDef{
+	Name: "upstream:send-http",
+	Request: pipeline.Spec{
+		OutboundHTTPURL.Required(), OutboundHTTPMethod.Required(), OutboundHTTPHeaders.Required(), OutboundHTTPBody.Required(),
+		Upstream.Required(),
+	},
+	Response: pipeline.Spec{OutboundHTTPRaw.Required(), DialStartedAt.Optional()},
+	Execute: func(ctx context.Context, req pipeline.Record, scope *pipeline.StageScope) (pipeline.Record, error) {
+		services := ServicesOf(scope)
+		upstream := Upstream.Get(req)
+		sent, err := SendHTTP(ctx, upstream.ID, HTTPRequest{
+			URL: OutboundHTTPURL.Get(req), Method: OutboundHTTPMethod.Get(req),
+			Headers: OutboundHTTPHeaders.Get(req), Body: OutboundHTTPBody.Get(req),
+		}, SendOptions{Fetcher: services.Fetcher(upstream), Capture: services.Capture, Store: services.FileStore})
+		if err != nil {
+			return pipeline.Record{}, err
+		}
+		var res pipeline.Record
+		if !sent.DialStartedAt.IsZero() {
+			res = res.With(DialStartedAt.Of(sent.DialStartedAt))
+		}
+		if sent.Failure != nil {
+			return res.With(OutboundHTTPRaw.Of(pipeline.Err[RawResponse](sent.Failure))), nil
+		}
+		raw := RawResponse{Head: sent.Head}
+		if sent.Body == nil {
+			sent.Recorder.Finish()
+		} else {
+			body, err := responseBodyStream(ctx, scope, sent.Body, sent.Recorder)
+			if err != nil {
+				return pipeline.Record{}, err
+			}
+			raw.Body = &body
+		}
+		return res.With(OutboundHTTPRaw.Of(pipeline.OkCarrying(raw))), nil
+	},
+}
+
+func responseBodyStream(ctx context.Context, scope *pipeline.StageScope, body io.ReadCloser, recorder CaptureRecorder) (pipeline.Stream[[]byte], error) {
+	return pipeline.NewStream(scope, pipeline.StreamOptions{
+		OnDisposeUnopened: func() func() error {
+			recorder.Cancel(abortCause(ctx))
+			return func() error { body.Close(); return nil }
+		},
+	}, func(ctx context.Context, producer *pipeline.StageScope, yield pipeline.Yield[[]byte]) error {
+		// Closing the body ends a Read in progress, possibly like the regular end.
+		closed := make(chan struct{})
+		stop := context.AfterFunc(ctx, func() {
+			body.Close()
+			close(closed)
+		})
+		defer func() {
+			if stop() {
+				body.Close()
+			} else {
+				<-closed
+			}
+		}()
+		aborted := func() {
+			failure := AbortedFailure(ctx, nil)
+			recorder.Cancel(failure.Cause)
+			yield.Err(failure)
+		}
+		if ctx.Err() != nil {
+			aborted()
+			return nil
+		}
+		var buffer chunkBuffer
+		for {
+			chunk, err := buffer.read(body)
+			switch {
+			case ctx.Err() != nil:
+				aborted()
+				return nil
+			case len(chunk) > 0:
+				recorder.RecordChunk(chunk)
+				yield.Ok(chunk)
+				// A consumer can release its call after accepting the final chunk.
+				// The transport has already reached EOF in that case.
+				if ctx.Err() != nil && (err != io.EOF || producer.HostAborted()) {
+					aborted()
+					return nil
+				}
+			}
+			switch {
+			case err == io.EOF:
+				recorder.Finish()
+				return nil
+			case err != nil && ctx.Err() == nil:
+				recorder.Fail(err)
+				yield.Err(&TransportFailure{Kind: FailureTransport, Cause: thrownAsError(err)})
+				return nil
+			}
+		}
+	})
+}
+
+// chunkBuffer provides the memory for chunks that their receivers may keep. Small
+// chunks share a block.
+type chunkBuffer struct{ free []byte }
+
+const (
+	chunkBlockBytes = 32768
+	chunkMinBytes   = 4096
+)
+
+func (b *chunkBuffer) read(source io.Reader) ([]byte, error) {
+	if len(b.free) < chunkMinBytes {
+		b.free = make([]byte, chunkBlockBytes)
+	}
+	n, err := source.Read(b.free)
+	chunk := b.free[:n:n]
+	b.free = b.free[n:]
+	return chunk, err
+}
+
+// ReadHTTPResponseStage reads the body of a response, except that a successful
+// event stream is passed on as a stream of its events.
+var ReadHTTPResponseStage = pipeline.MustStep(readHTTPResponseStageDef)
+
+var readHTTPResponseStageDef = pipeline.StepDef{
+	Name: "upstream:read-http-response",
+	Response: pipeline.Edge{
+		Needs:    pipeline.Spec{OutboundHTTPRaw.Required()},
+		Provides: pipeline.Spec{OutboundHTTPFramed.Required()},
+		Consumes: pipeline.Keys{OutboundHTTPRaw},
+	},
+	Execute: func(_ context.Context, req pipeline.Record, scope *pipeline.StepScope) (pipeline.Record, error) {
+		res, err := scope.Next(req).Wait()
+		if err != nil {
+			return pipeline.Record{}, err
+		}
+		raw := OutboundHTTPRaw.Get(res)
+		res = res.Without(OutboundHTTPRaw)
+		if raw.Err != nil {
+			return res.With(OutboundHTTPFramed.Of(pipeline.Err[FramedResponse](raw.Err))), nil
+		}
+		framed, err := frameResponse(&scope.StageScope, raw.Value)
+		if err != nil {
+			return pipeline.Record{}, err
+		}
+		return res.With(OutboundHTTPFramed.Of(pipeline.OkCarrying(framed))), nil
+	},
+}
+
+func discardReader[T any](reader *pipeline.Reader[T], result *error) {
+	if err := reader.Discard(); err != nil {
+		*result = err
+	}
+}
+
+func frameResponse(scope *pipeline.StageScope, raw RawResponse) (framed FramedResponse, err error) {
+	framed = FramedResponse{Head: raw.Head, Body: common.BufferedHTTPBody{Kind: common.BodyNone}}
+	if raw.Body == nil {
+		return framed, nil
+	}
+	contentType, _, err := raw.Head.Headers.Get("content-type")
+	if err != nil {
+		return framed, err
+	}
+	if raw.Head.successful() && common.IsEventStreamMediaType(contentType) {
+		events, err := eventStream(scope, *raw.Body)
+		framed.Events = &events
+		return framed, err
+	}
+	reader, err := raw.Body.Open(scope)
+	if err != nil {
+		return framed, err
+	}
+	defer discardReader(reader, &err)
+	var data []byte
+	for item, err := range reader.All() {
+		if err != nil {
+			return framed, err
+		}
+		if item.Err != nil {
+			errors.As(item.Err, &framed.Failure)
+			return framed, nil
+		}
+		if data == nil {
+			data = item.Value
+		} else {
+			data = append(data, item.Value...)
+		}
+	}
+	framed.Body = ParseBufferedBody(data, contentType)
+	return framed, nil
+}
+
+func eventStream(scope *pipeline.StageScope, body pipeline.Stream[[]byte]) (pipeline.Stream[common.SSEFrame], error) {
+	return pipeline.NewStream(scope, pipeline.StreamOptions{MoveResources: []pipeline.Resource{body}},
+		func(_ context.Context, scope *pipeline.StageScope, yield pipeline.Yield[common.SSEFrame]) (err error) {
+			reader, err := body.Open(scope)
+			if err != nil {
+				return err
+			}
+			defer discardReader(reader, &err)
+			for frame, err := range common.DecodeSSEFrames(itemValues(reader)) {
+				var failed *itemFailure
+				switch {
+				case errors.As(err, &failed):
+					yield.Err(failed.err)
+					return nil
+				case err != nil:
+					return err
+				}
+				yield.Ok(frame)
+			}
+			return nil
+		})
+}
+
+// itemFailure is the error of a failed item, as opposed to one of the reader.
+type itemFailure struct{ err error }
+
+func (e *itemFailure) Error() string { return e.err.Error() }
+
+// itemValues iterates over the values of a stream. The error of a failed item is
+// wrapped in an [*itemFailure].
+func itemValues[T any](reader *pipeline.Reader[T]) iter.Seq2[T, error] {
+	return func(yield func(T, error) bool) {
+		for item, err := range reader.All() {
+			if item.Err != nil {
+				err = &itemFailure{item.Err}
+			}
+			if !yield(item.Value, err) || err != nil {
+				return
+			}
+		}
+	}
+}

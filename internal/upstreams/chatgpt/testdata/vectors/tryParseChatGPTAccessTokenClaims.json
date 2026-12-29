@@ -1,0 +1,21 @@
+[
+{"name":"full","symbol":"tryParseChatGPTAccessTokenClaims","args":["e30.eyJlbWFpbCI6InRvcEB4IiwiaHR0cHM6Ly9hcGkub3BlbmFpLmNvbS9wcm9maWxlIjp7ImVtYWlsIjoicHJvZkB4In0sImh0dHBzOi8vYXBpLm9wZW5haS5jb20vYXV0aCI6eyJjaGF0Z3B0X2FjY291bnRfaWQiOiJhY2MiLCJjaGF0Z3B0X3VzZXJfaWQiOiJ1c3IiLCJjaGF0Z3B0X3BsYW5fdHlwZSI6InBsdXMifSwiZXhwIjoxOTAwMDAwMDAwfQ.sig"],"result":{"email":"prof@x","chatgptAccountId":"acc","chatgptUserId":"usr","planType":"plus","expiresAt":1900000000000}},
+{"name":"top-level email","symbol":"tryParseChatGPTAccessTokenClaims","args":["e30.eyJlbWFpbCI6InRvcEB4In0.sig"],"result":{"email":"top@x","chatgptAccountId":null,"chatgptUserId":null,"planType":null,"expiresAt":null}},
+{"name":"empty","symbol":"tryParseChatGPTAccessTokenClaims","args":["e30.e30.sig"],"result":{"email":null,"chatgptAccountId":null,"chatgptUserId":null,"planType":null,"expiresAt":null}},
+{"name":"empty strings","symbol":"tryParseChatGPTAccessTokenClaims","args":["e30.eyJlbWFpbCI6IiIsImh0dHBzOi8vYXBpLm9wZW5haS5jb20vcHJvZmlsZSI6eyJlbWFpbCI6IiJ9LCJodHRwczovL2FwaS5vcGVuYWkuY29tL2F1dGgiOnsiY2hhdGdwdF9hY2NvdW50X2lkIjoiIiwiY2hhdGdwdF91c2VyX2lkIjo1fX0.sig"],"result":{"email":null,"chatgptAccountId":null,"chatgptUserId":null,"planType":null,"expiresAt":null}},
+{"name":"auth not object","symbol":"tryParseChatGPTAccessTokenClaims","args":["e30.eyJodHRwczovL2FwaS5vcGVuYWkuY29tL2F1dGgiOiJ4IiwiaHR0cHM6Ly9hcGkub3BlbmFpLmNvbS9wcm9maWxlIjpbXX0.sig"],"result":{"email":null,"chatgptAccountId":null,"chatgptUserId":null,"planType":null,"expiresAt":null}},
+{"name":"exp string","symbol":"tryParseChatGPTAccessTokenClaims","args":["e30.eyJleHAiOiI1In0.sig"],"result":{"email":null,"chatgptAccountId":null,"chatgptUserId":null,"planType":null,"expiresAt":null}},
+{"name":"exp zero","symbol":"tryParseChatGPTAccessTokenClaims","args":["e30.eyJleHAiOjB9.sig"],"result":{"email":null,"chatgptAccountId":null,"chatgptUserId":null,"planType":null,"expiresAt":null}},
+{"name":"exp fraction","symbol":"tryParseChatGPTAccessTokenClaims","args":["e30.eyJleHAiOjEuNX0.sig"],"result":{"email":null,"chatgptAccountId":null,"chatgptUserId":null,"planType":null,"expiresAt":1500}},
+{"name":"two segments","symbol":"tryParseChatGPTAccessTokenClaims","args":["a.b"],"result":null},
+{"name":"four segments","symbol":"tryParseChatGPTAccessTokenClaims","args":["a.b.c.d"],"result":null},
+{"name":"opaque","symbol":"tryParseChatGPTAccessTokenClaims","args":["at_1"],"result":null},
+{"name":"not json","symbol":"tryParseChatGPTAccessTokenClaims","args":["e30.bm9wZQ.sig"],"result":null},
+{"name":"array","symbol":"tryParseChatGPTAccessTokenClaims","args":["e30.W10.sig"],"result":null},
+{"name":"null","symbol":"tryParseChatGPTAccessTokenClaims","args":["e30.bnVsbA.sig"],"result":null},
+{"name":"padded","symbol":"tryParseChatGPTAccessTokenClaims","args":["x.eyJhIjoxfQ=.y"],"result":null},
+{"name":"standard alphabet","symbol":"tryParseChatGPTAccessTokenClaims","args":["x.e30+.y"],"result":null},
+{"name":"empty payload","symbol":"tryParseChatGPTAccessTokenClaims","args":["x..y"],"result":null},
+{"name":"bom payload","symbol":"tryParseChatGPTAccessTokenClaims","args":["e30.77u_eyJlbWFpbCI6ImIifQ.sig"],"result":{"email":"b","chatgptAccountId":null,"chatgptUserId":null,"planType":null,"expiresAt":null}},
+{"name":"bad utf8","symbol":"tryParseChatGPTAccessTokenClaims","args":["x.eyL_IjoxfQ.y"],"result":{"email":null,"chatgptAccountId":null,"chatgptUserId":null,"planType":null,"expiresAt":null}}
+]

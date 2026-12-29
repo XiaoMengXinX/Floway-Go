@@ -1,0 +1,9 @@
+[
+{"name":" vs ","symbol":"timingSafeEqual","args":[{"$bytes":""},{"$bytes":""}],"result":true},
+{"name":"00 vs 00","symbol":"timingSafeEqual","args":[{"$bytes":"AA=="},{"$bytes":"AA=="}],"result":true},
+{"name":"00 vs 01","symbol":"timingSafeEqual","args":[{"$bytes":"AA=="},{"$bytes":"AQ=="}],"result":false},
+{"name":"ff00 vs ff00","symbol":"timingSafeEqual","args":[{"$bytes":"/wA="},{"$bytes":"/wA="}],"result":true},
+{"name":"01 vs 0100","symbol":"timingSafeEqual","args":[{"$bytes":"AQ=="},{"$bytes":"AQA="}],"error":{"name":"RangeError","code":"ERR_CRYPTO_TIMING_SAFE_EQUAL_LENGTH","message":"Input buffers must have the same byte length"}},
+{"name":"0001 vs 0100","symbol":"timingSafeEqual","args":[{"$bytes":"AAE="},{"$bytes":"AQA="}],"result":false},
+{"name":"12 vs ","symbol":"timingSafeEqual","args":[{"$bytes":"Eg=="},{"$bytes":""}],"error":{"name":"RangeError","code":"ERR_CRYPTO_TIMING_SAFE_EQUAL_LENGTH","message":"Input buffers must have the same byte length"}}
+]

@@ -1,0 +1,3 @@
+[
+{"name":"value","symbol":"chatgptImageUpstreamModel","args":[{"a":1}],"result":{"id":"gpt-image-2","upstreamModelId":"gpt-image-2","display_name":"GPT-Image-2","owned_by":"openai","kind":"generation","limits":{},"generation":{"modalities":{"input":["text","image"],"output":["image"]}},"endpoints":{"openaiImagesGenerations":{},"openaiImagesEdits":{}},"options":{"a":1},"opaqueBlobCompatibilityScope":{"bindToUpstream":true,"key":"openai"},"pricing":{"entries":[{"rates":{"input_tokens":"0.000005","input_cache_read_tokens":"0.00000125","input_image_tokens":"0.000008","output_image_tokens":"0.00003"}}]}}}
+]

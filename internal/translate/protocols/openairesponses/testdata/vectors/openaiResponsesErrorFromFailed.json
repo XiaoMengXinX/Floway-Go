@@ -1,0 +1,19 @@
+[
+  {"name":"openai envelope","symbol":"openaiResponsesErrorFromFailed","args":[{"error":{"message":"m","type":"t","code":"c","param":null}}],"result":{"message":"m","type":"t","code":"c","param":null}},
+  {"name":"envelope with outer fields","symbol":"openaiResponsesErrorFromFailed","args":[{"error":{"message":"m"},"request_id":"r"}],"result":{"message":"m","provider_specific_fields":{"request_id":"r"}}},
+  {"name":"flat","symbol":"openaiResponsesErrorFromFailed","args":[{"message":"m","type":"x","code":5}],"result":{"message":"m","type":"x","code":5}},
+  {"name":"responses flat error","symbol":"openaiResponsesErrorFromFailed","args":[{"type":"error","sequence_number":1,"message":"m","code":null}],"result":{"type":"error","sequence_number":1,"message":"m","code":null}},
+  {"name":"nested error with transport type","symbol":"openaiResponsesErrorFromFailed","args":[{"type":"error","error":{"message":"m","type":"t"},"request_id":"r"}],"result":{"message":"m","type":"t","provider_specific_fields":{"type":"error","request_id":"r"}}},
+  {"name":"other type keeps sequence_number","symbol":"openaiResponsesErrorFromFailed","args":[{"type":"other","sequence_number":1,"message":"m"}],"result":{"type":"other","sequence_number":1,"message":"m"}},
+  {"name":"msg alias","symbol":"openaiResponsesErrorFromFailed","args":[{"error":{"msg":"m"}}],"result":{"message":"m"}},
+  {"name":"msg beside message","symbol":"openaiResponsesErrorFromFailed","args":[{"error":{"message":"m","msg":"n"}}],"result":{"message":"m","msg":"n"}},
+  {"name":"no message","symbol":"openaiResponsesErrorFromFailed","args":[{"error":{"code":"c"}}],"result":{"message":"","code":"c"}},
+  {"name":"error string","symbol":"openaiResponsesErrorFromFailed","args":[{"error":"nope"}],"result":{"message":"","provider_specific_fields":{"error":"nope"}}},
+  {"name":"error string with message","symbol":"openaiResponsesErrorFromFailed","args":[{"error":"nope","message":"m"}],"result":{"error":"nope","message":"m"}},
+  {"name":"array","symbol":"openaiResponsesErrorFromFailed","args":[[]],"result":{"message":""}},
+  {"name":"null","symbol":"openaiResponsesErrorFromFailed","args":[null],"result":{"message":""}},
+  {"name":"string","symbol":"openaiResponsesErrorFromFailed","args":["text"],"result":{"message":""}},
+  {"name":"undefined","symbol":"openaiResponsesErrorFromFailed","args":[{"$undefined":true}],"result":{"message":""}},
+  {"name":"empty","symbol":"openaiResponsesErrorFromFailed","args":[{}],"result":{"message":""}},
+  {"name":"numeric message","symbol":"openaiResponsesErrorFromFailed","args":[{"error":{"message":5}}],"result":{"message":"","provider_specific_fields":{"message":5}}}
+]

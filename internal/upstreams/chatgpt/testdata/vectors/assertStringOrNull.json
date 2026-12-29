@@ -1,0 +1,15 @@
+[
+{"name":"[{\"$undefined\":true},\"W\"]","symbol":"assertStringOrNull","args":[{"$undefined":true},"W"],"error":{"name":"TypeError","message":"W must be a non-empty string or null"}},
+{"name":"[null,\"W\"]","symbol":"assertStringOrNull","args":[null,"W"],"result":{"$undefined":true}},
+{"name":"[true,\"W\"]","symbol":"assertStringOrNull","args":[true,"W"],"error":{"name":"TypeError","message":"W must be a non-empty string or null"}},
+{"name":"[0,\"W\"]","symbol":"assertStringOrNull","args":[0,"W"],"error":{"name":"TypeError","message":"W must be a non-empty string or null"}},
+{"name":"[1.5,\"W\"]","symbol":"assertStringOrNull","args":[1.5,"W"],"error":{"name":"TypeError","message":"W must be a non-empty string or null"}},
+{"name":"[{\"$number\":\"NaN\"},\"W\"]","symbol":"assertStringOrNull","args":[{"$number":"NaN"},"W"],"error":{"name":"TypeError","message":"W must be a non-empty string or null"}},
+{"name":"[\"\",\"W\"]","symbol":"assertStringOrNull","args":["","W"],"error":{"name":"TypeError","message":"W must be a non-empty string or null"}},
+{"name":"[\"x\",\"W\"]","symbol":"assertStringOrNull","args":["x","W"],"result":{"$undefined":true}},
+{"name":"[[],\"W\"]","symbol":"assertStringOrNull","args":[[],"W"],"error":{"name":"TypeError","message":"W must be a non-empty string or null"}},
+{"name":"[{},\"W\"]","symbol":"assertStringOrNull","args":[{},"W"],"error":{"name":"TypeError","message":"W must be a non-empty string or null"}},
+{"name":"[[1],\"W\"]","symbol":"assertStringOrNull","args":[[1],"W"],"error":{"name":"TypeError","message":"W must be a non-empty string or null"}},
+{"name":"[{\"a\":1},\"W\"]","symbol":"assertStringOrNull","args":[{"a":1},"W"],"error":{"name":"TypeError","message":"W must be a non-empty string or null"}},
+{"name":"[\" \",\"W\"]","symbol":"assertStringOrNull","args":[" ","W"],"result":{"$undefined":true}}
+]

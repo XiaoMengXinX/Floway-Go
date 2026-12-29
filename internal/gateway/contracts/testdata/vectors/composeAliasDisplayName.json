@@ -1,0 +1,14 @@
+[
+{"name":"[\"vendor/m\",{}]","symbol":"composeAliasDisplayName","args":["vendor/m",{}],"result":"vendor/m"},
+{"name":"[\"vendor/m\",{\"reasoning\":{}}]","symbol":"composeAliasDisplayName","args":["vendor/m",{"reasoning":{}}],"result":"vendor/m"},
+{"name":"[\"vendor/m\",{\"reasoning\":{\"effort\":\"high\"}}]","symbol":"composeAliasDisplayName","args":["vendor/m",{"reasoning":{"effort":"high"}}],"result":"vendor/m (high effort)"},
+{"name":"[\"vendor/m\",{\"reasoning\":{\"effort\":\"\"}}]","symbol":"composeAliasDisplayName","args":["vendor/m",{"reasoning":{"effort":""}}],"result":"vendor/m ( effort)"},
+{"name":"[\"vendor/m\",{\"reasoning\":{\"budget_tokens\":1024}}]","symbol":"composeAliasDisplayName","args":["vendor/m",{"reasoning":{"budget_tokens":1024}}],"result":"vendor/m (1024tok budget)"},
+{"name":"[\"vendor/m\",{\"reasoning\":{\"budget_tokens\":0}}]","symbol":"composeAliasDisplayName","args":["vendor/m",{"reasoning":{"budget_tokens":0}}],"result":"vendor/m (0tok budget)"},
+{"name":"[\"vendor/m\",{\"reasoning\":{\"adaptive\":true}}]","symbol":"composeAliasDisplayName","args":["vendor/m",{"reasoning":{"adaptive":true}}],"result":"vendor/m (adaptive)"},
+{"name":"[\"vendor/m\",{\"reasoning\":{\"adaptive\":false}}]","symbol":"composeAliasDisplayName","args":["vendor/m",{"reasoning":{"adaptive":false}}],"result":"vendor/m (non-adaptive)"},
+{"name":"[\"vendor/m\",{\"reasoning\":{\"summary\":\"auto\"}}]","symbol":"composeAliasDisplayName","args":["vendor/m",{"reasoning":{"summary":"auto"}}],"result":"vendor/m (summary: auto)"},
+{"name":"[\"vendor/m\",{\"verbosity\":\"low\"}]","symbol":"composeAliasDisplayName","args":["vendor/m",{"verbosity":"low"}],"result":"vendor/m (low verbosity)"},
+{"name":"[\"vendor/m\",{\"serviceTier\":\"fast\"}]","symbol":"composeAliasDisplayName","args":["vendor/m",{"serviceTier":"fast"}],"result":"vendor/m (fast tier)"},
+{"name":"[\"vendor/m\",{\"serviceTier\":\"flex\",\"verbosity\":\"low\",\"reasoning\":{\"summary\":\"none\",\"adaptive\":fals...","symbol":"composeAliasDisplayName","args":["vendor/m",{"serviceTier":"flex","verbosity":"low","reasoning":{"summary":"none","adaptive":false,"budget_tokens":5,"effort":"x"}}],"result":"vendor/m (x effort, 5tok budget, non-adaptive, summary: none, low verbosity, flex tier)"}
+]

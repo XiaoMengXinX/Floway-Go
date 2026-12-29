@@ -1,0 +1,3 @@
+[
+{"name":"idempotent","symbol":"deleteAlias","steps":[{"method":"DELETE","path":"/api/aliases/al_fast","as":"admin","response":{"status":204,"headers":[["access-control-allow-origin","*"]]},"after":{"model_aliases":{"del":[["al_fast"]]}}},{"method":"DELETE","path":"/api/aliases/al_fast","as":"admin","response":{"status":204,"headers":[["access-control-allow-origin","*"]]}}]}
+]

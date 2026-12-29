@@ -1,0 +1,11 @@
+[
+{"name":"simple","symbol":"perMillionTokenRates","args":[{"input_tokens":"2.5","output_tokens":"15"}],"result":{"input_tokens":"0.0000025","output_tokens":"0.000015"}},
+{"name":"order and exponent","symbol":"perMillionTokenRates","args":[{"output_tokens":"1e1","input_tokens":"0.30"}],"result":{"output_tokens":"0.00001","input_tokens":"0.0000003"}},
+{"name":"unknown","symbol":"perMillionTokenRates","args":[{"bogus":"5"}],"result":{"bogus":"0.000005"}},
+{"name":"negative","symbol":"perMillionTokenRates","args":[{"input_tokens":"-1"}],"result":{"input_tokens":"-0.000001"}},
+{"name":"zero","symbol":"perMillionTokenRates","args":[{"input_tokens":"0"}],"result":{"input_tokens":"0"}},
+{"name":"empty","symbol":"perMillionTokenRates","args":[{}],"result":{}},
+{"name":"bad","symbol":"perMillionTokenRates","args":[{"input_tokens":"x"}],"error":{"name":"TypeError","message":"decimal dividend must be a decimal string: \"x\""}},
+{"name":"long","symbol":"perMillionTokenRates","args":[{"input_tokens":{"$concat":["0.",{"$repeat":["0",93]},"15"]}}],"result":{"input_tokens":"0.0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002"}},
+{"name":"longDown","symbol":"perMillionTokenRates","args":[{"input_tokens":{"$concat":["0.",{"$repeat":["0",93]},"14"]}}],"result":{"input_tokens":"0.0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001"}}
+]

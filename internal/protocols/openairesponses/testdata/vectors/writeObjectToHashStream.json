@@ -1,0 +1,5 @@
+[
+  {"name":"plain","symbol":"writeObjectToHashStream","args":[{"b":1,"a":"x"}],"result":"060400000000000000016104000000000000000178040000000000000001620300000000000000013107"},
+  {"name":"keys excluded by the keepKey callback","symbol":"writeObjectToHashStream","args":[{"b":1,"a":"x","c":null},{"$omitKeys":["a"]}],"result":"060400000000000000016203000000000000000131040000000000000001630007"},
+  {"name":"value writer callback replaces every value with its key","symbol":"writeObjectToHashStream","args":[{"b":1,"a":{"$undefined":true},"c":2},{"$omitKeys":[],"$writeKeyAsValue":true}],"result":"060400000000000000016204000000000000000162040000000000000001630400000000000000016307"}
+]

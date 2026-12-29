@@ -1,0 +1,8 @@
+[
+{"name":"\"m\"","symbol":"createHostImport","args":["m"],"result":["x","f"]},
+{"name":"\"x\"","symbol":"createHostImport","args":["x"],"error":{"name":"Error","message":"Disallowed host module import: \"x\""}},
+{"name":"\"\"","symbol":"createHostImport","args":[""],"error":{"name":"Error","message":"Disallowed host module import: \"\""}},
+{"name":"\"toString\"","symbol":"createHostImport","args":["toString"],"error":{"name":"Error","message":"Disallowed host module import: \"toString\""}},
+{"name":"\"__proto__\"","symbol":"createHostImport","args":["__proto__"],"error":{"name":"Error","message":"Disallowed host module import: \"__proto__\""}},
+{"name":"\"M\"","symbol":"createHostImport","args":["M"],"error":{"name":"Error","message":"Disallowed host module import: \"M\""}}
+]

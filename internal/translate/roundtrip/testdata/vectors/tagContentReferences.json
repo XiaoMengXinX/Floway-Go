@@ -1,0 +1,4 @@
+[
+  {"name":"refs","symbol":"tagContentReferences","args":[{"$json":"{\"a\":{\"$contentRef\":{\"kind\":\"text\",\"parts\":[0,[1,2,3]]}},\"b\":[{\"$contentRef\":{\"kind\":\"json\",\"parts\":[]}}],\"c\":{\"kind\":\"text\",\"parts\":[0]},\"r\":1.0,\"by\":{\"$bytes\":\"AAA=\"}}"}],"result":{"$json":"{\"a\":{\"$tagged\":[65536,[0,[1,2,3]]]},\"b\":[{\"$tagged\":[65537,[]]}],\"c\":{\"kind\":\"text\",\"parts\":[0]},\"r\":1.0,\"by\":{\"$bytes\":\"AAA=\"}}"}},
+  {"name":"root","symbol":"tagContentReferences","args":[{"$json":"{\"$contentRef\":{\"kind\":\"text\",\"parts\":[1]}}"}],"result":{"$json":"{\"$tagged\":[65536,[1]]}"}}
+]

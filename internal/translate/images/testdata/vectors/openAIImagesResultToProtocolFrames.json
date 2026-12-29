@@ -1,0 +1,9 @@
+[
+  {"name":"no data","symbol":"openAIImagesResultToProtocolFrames","args":[{"created":1},"generate"],"result":null},
+  {"name":"data object","symbol":"openAIImagesResultToProtocolFrames","args":[{"created":1,"data":{}},"generate"],"result":null},
+  {"name":"only urls","symbol":"openAIImagesResultToProtocolFrames","args":[{"created":1,"data":[{"url":"x"},{"b64_json":""},{"b64_json":5}]},"generate"],"result":null},
+  {"name":"two","symbol":"openAIImagesResultToProtocolFrames","args":[{"created":{"$rawNumber":"1.0"},"data":[{"b64_json":"A","revised_prompt":"r"},{"url":"u"},{"b64_json":"B"}],"background":"opaque","output_format":"png","size":"1x1","quality":"low","usage":{"input_tokens":1},"extra":1},"edit"],"result":[{"type":"event","event":{"type":"image_edit.completed","b64_json":"A","created_at":{"$rawNumber":"1.0"},"background":"opaque","output_format":"png","size":"1x1","quality":"low"}},{"type":"event","event":{"type":"image_edit.completed","b64_json":"B","created_at":{"$rawNumber":"1.0"},"background":"opaque","output_format":"png","size":"1x1","quality":"low","usage":{"input_tokens":1}}},{"type":"done"}]},
+  {"name":"one no created","symbol":"openAIImagesResultToProtocolFrames","args":[{"data":[{"b64_json":"A"}]},"generate"],"result":[{"type":"event","event":{"type":"image_generation.completed","b64_json":"A"}},{"type":"done"}]},
+  {"name":"null fields","symbol":"openAIImagesResultToProtocolFrames","args":[{"created":1,"data":[{"b64_json":"A"}],"size":null,"usage":null},"generate"],"result":[{"type":"event","event":{"type":"image_generation.completed","b64_json":"A","created_at":1,"size":null,"usage":null}},{"type":"done"}]},
+  {"name":"null item","symbol":"openAIImagesResultToProtocolFrames","args":[{"created":1,"data":[null]},"generate"],"error":{"name":"TypeError","message":"Cannot read properties of null (reading 'b64_json')"}}
+]

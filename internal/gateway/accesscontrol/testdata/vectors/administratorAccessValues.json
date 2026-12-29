@@ -1,0 +1,12 @@
+[
+{"name":"[{\"kind\":\"self\"}]","symbol":"administratorAccessValues","args":[{"kind":"self"}],"result":{"Permission.View":true}},
+{"name":"[{\"kind\":\"upstreams\"}]","symbol":"administratorAccessValues","args":[{"kind":"upstreams"}],"result":{"Model.Use":true,"Upstream.View":true,"Upstream.Edit":"full"}},
+{"name":"[{\"kind\":\"upstream\",\"upstreamId\":\"up_a\"}]","symbol":"administratorAccessValues","args":[{"kind":"upstream","upstreamId":"up_a"}],"result":{"Model.Use":true,"Upstream.View":true,"Upstream.Edit":"full"}},
+{"name":"[{\"kind\":\"upstream\",\"upstreamId\":\"q\\\" é\"}]","symbol":"administratorAccessValues","args":[{"kind":"upstream","upstreamId":"q\" é"}],"result":{"Model.Use":true,"Upstream.View":true,"Upstream.Edit":"full"}},
+{"name":"[{\"kind\":\"upstreamModel\",\"upstreamId\":\"up_a\",\"model\":{\"kind\":\"exact\",\"value\":\"gpt-5\"}}]","symbol":"administratorAccessValues","args":[{"kind":"upstreamModel","upstreamId":"up_a","model":{"kind":"exact","value":"gpt-5"}}],"result":{"Model.Use":true}},
+{"name":"[{\"kind\":\"upstreamModel\",\"upstreamId\":\"up_a\",\"model\":{\"kind\":\"regex\",\"value\":\"^gpt-\\\\d\"}}]","symbol":"administratorAccessValues","args":[{"kind":"upstreamModel","upstreamId":"up_a","model":{"kind":"regex","value":"^gpt-\\d"}}],"result":{"Model.Use":true}},
+{"name":"[{\"kind\":\"users\"}]","symbol":"administratorAccessValues","args":[{"kind":"users"}],"result":{"User.ViewStats":true,"Permission.View":true}},
+{"name":"[{\"kind\":\"user\",\"userId\":9}]","symbol":"administratorAccessValues","args":[{"kind":"user","userId":9}],"result":{"User.ViewStats":true,"Permission.View":true}},
+{"name":"[{\"kind\":\"groups\"}]","symbol":"administratorAccessValues","args":[{"kind":"groups"}],"result":{"Permission.View":true}},
+{"name":"[{\"kind\":\"group\",\"groupId\":7}]","symbol":"administratorAccessValues","args":[{"kind":"group","groupId":7}],"result":{"User.ViewStats":true,"Permission.View":true}}
+]

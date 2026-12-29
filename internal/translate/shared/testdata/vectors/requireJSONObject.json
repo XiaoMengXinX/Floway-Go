@@ -1,0 +1,8 @@
+[
+  {"name":"{}","symbol":"requireJSONObject","args":[{"$json":"{}"}],"result":{"$json":"{}"}},
+  {"name":"[]","symbol":"requireJSONObject","args":[{"$json":"[]"}],"error":{"name":"TypeError","message":"Expected a JSON object"}},
+  {"name":"null","symbol":"requireJSONObject","args":[null],"error":{"name":"TypeError","message":"Expected a JSON object"}},
+  {"name":"\"x\"","symbol":"requireJSONObject","args":["x"],"error":{"name":"TypeError","message":"Expected a JSON object"}},
+  {"name":"1.0","symbol":"requireJSONObject","args":[{"$rawNumber":"1.0"}],"error":{"name":"TypeError","message":"Expected a JSON object"}},
+  {"name":"{\"$lazyText\":[{\"kind\":\"blob\",\"blob\":{\"fileKey\":\"blob-0\",\"encoding\":\"base64-binary\",\"rawByteLength\":3,\"textByteLength\":4,\"jsonEscapedByteLength\":4,\"sha256\":\"039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81\"}}]}","symbol":"requireJSONObject","args":[{"$lazyText":[{"kind":"blob","blob":{"fileKey":"blob-0","encoding":"base64-binary","rawByteLength":3,"textByteLength":4,"jsonEscapedByteLength":4,"sha256":"039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81"}}]}],"error":{"name":"TypeError","message":"Expected a JSON object"}}
+]

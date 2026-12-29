@@ -1,0 +1,10 @@
+[
+{"name":"\"1.0.0\"","symbol":"formatPluginArchiveFilename","args":["a","1.0.0"],"result":"a-1.0.0.flwplg"},
+{"name":"\"1.0.0-beta+build 5\"","symbol":"formatPluginArchiveFilename","args":["a.b","1.0.0-beta+build 5"],"result":"a.b-1.0.0-beta_build_5.flwplg"},
+{"name":"\"../../x\"","symbol":"formatPluginArchiveFilename","args":["a","../../x"],"result":"a-.._.._x.flwplg"},
+{"name":"\"版本1\"","symbol":"formatPluginArchiveFilename","args":["a","版本1"],"result":"a-_1.flwplg"},
+{"name":"\"///\"","symbol":"formatPluginArchiveFilename","args":["a","///"],"result":"a-_.flwplg"},
+{"name":"\"1😀2\"","symbol":"formatPluginArchiveFilename","args":["a","1😀2"],"result":"a-1_2.flwplg"},
+{"name":"\" \"","symbol":"formatPluginArchiveFilename","args":["a"," "],"result":"a-_.flwplg"},
+{"name":"\"v_1..2\"","symbol":"formatPluginArchiveFilename","args":["a","v_1..2"],"result":"a-v_1..2.flwplg"}
+]

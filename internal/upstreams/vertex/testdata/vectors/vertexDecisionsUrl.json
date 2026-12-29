@@ -1,0 +1,7 @@
+[
+{"name":"[{\"projectId\":\"my-project\",\"location\":\"global\",\"credentials\":\"x\"}]","symbol":"vertexDecisionsUrl","args":[{"projectId":"my-project","location":"global","credentials":"x"}],"result":"https://aiplatform.googleapis.com/v1beta1/projects/my-project/locations/global/decisions"},
+{"name":"[{\"projectId\":\"my-project\",\"location\":\"us\",\"credentials\":\"x\"}]","symbol":"vertexDecisionsUrl","args":[{"projectId":"my-project","location":"us","credentials":"x"}],"result":"https://aiplatform.us.rep.googleapis.com/v1beta1/projects/my-project/locations/us/decisions"},
+{"name":"[{\"projectId\":\"my-project\",\"location\":\"eu\",\"credentials\":\"x\"}]","symbol":"vertexDecisionsUrl","args":[{"projectId":"my-project","location":"eu","credentials":"x"}],"result":"https://aiplatform.eu.rep.googleapis.com/v1beta1/projects/my-project/locations/eu/decisions"},
+{"name":"[{\"projectId\":\"my-project\",\"location\":\"us-east5\",\"credentials\":\"x\"}]","symbol":"vertexDecisionsUrl","args":[{"projectId":"my-project","location":"us-east5","credentials":"x"}],"result":"https://us-east5-aiplatform.googleapis.com/v1beta1/projects/my-project/locations/us-east5/decisions"},
+{"name":"[{\"projectId\":\"example.com:my-project\",\"location\":\"global\",\"credentials\":\"x\"}]","symbol":"vertexDecisionsUrl","args":[{"projectId":"example.com:my-project","location":"global","credentials":"x"}],"result":"https://aiplatform.googleapis.com/v1beta1/projects/example.com:my-project/locations/global/decisions"}
+]

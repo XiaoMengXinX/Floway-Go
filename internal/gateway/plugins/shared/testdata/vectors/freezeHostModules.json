@@ -1,0 +1,3 @@
+[
+{"name":"copies and freezes both levels","symbol":"freezeHostModules","args":[],"result":{"outerFrozen":true,"moduleFrozen":true,"sameModule":false,"sameValue":true,"sourceFrozen":false,"sameOnEachImport":true}}
+]

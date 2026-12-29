@@ -1,0 +1,4 @@
+[
+  {"name":"value","symbol":"streamOk","args":[1],"result":{"$json":"{\"ok\":true,\"value\":1}"}},
+  {"name":"undefined","symbol":"streamOk","args":[{"$undefined":true}],"result":{"ok":true,"value":{"$undefined":true}}}
+]

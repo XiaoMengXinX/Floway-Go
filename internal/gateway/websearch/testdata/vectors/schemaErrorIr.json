@@ -1,0 +1,3 @@
+[
+  {"name":"basic","symbol":"schemaErrorIr","args":["label","title","snip"],"result":{"action":{"type":"search","query":"label","queries":["label"]},"results":[{"type":"text_result","url":"","title":"title","snippet":"snip"}]}}
+]

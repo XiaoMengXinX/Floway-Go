@@ -1,0 +1,5 @@
+[
+{"name":"[{\"id\":\"u\",\"kind\":\"kimi-code\",\"version\":1,\"config\":{\"region\":\"china\",\"apiKey\":\"sk-test\"},\"proxyFa...","symbol":"parseKimiCodeConfigFromSnapshot","args":[{"id":"u","kind":"kimi-code","version":1,"config":{"region":"china","apiKey":"sk-test"},"proxyFallbackList":[]}],"result":{"region":"china","apiKey":"sk-test"}},
+{"name":"[{\"id\":\"u\",\"kind\":\"custom\",\"version\":1,\"config\":{\"region\":\"china\",\"apiKey\":\"sk-test\"},\"proxyFallb...","symbol":"parseKimiCodeConfigFromSnapshot","args":[{"id":"u","kind":"custom","version":1,"config":{"region":"china","apiKey":"sk-test"},"proxyFallbackList":[]}],"error":{"name":"TypeError","message":"Expected kimi-code upstream record, got custom"}},
+{"name":"[{\"id\":\"u\",\"kind\":\"kimi-code\",\"version\":1,\"config\":null,\"proxyFallbackList\":[]}]","symbol":"parseKimiCodeConfigFromSnapshot","args":[{"id":"u","kind":"kimi-code","version":1,"config":null,"proxyFallbackList":[]}],"error":{"name":"TypeError","message":"Malformed kimi-code upstream config must be an object"}}
+]

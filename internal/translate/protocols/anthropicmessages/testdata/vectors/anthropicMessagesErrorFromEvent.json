@@ -1,0 +1,22 @@
+[
+  {"name":"standard","symbol":"anthropicMessagesErrorFromEvent","args":[{"$json":"{\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"busy\"}}"}],"result":{"$json":"{\"type\":\"overloaded_error\",\"message\":\"busy\"}"}},
+  {"name":"request id outside","symbol":"anthropicMessagesErrorFromEvent","args":[{"$json":"{\"type\":\"error\",\"error\":{\"type\":\"api_error\",\"message\":\"m\"},\"request_id\":\"req_1\"}"}],"result":{"$json":"{\"message\":\"m\",\"type\":\"api_error\",\"provider_specific_fields\":{\"request_id\":\"req_1\"}}"}},
+  {"name":"extra fields inside","symbol":"anthropicMessagesErrorFromEvent","args":[{"$json":"{\"type\":\"error\",\"error\":{\"type\":\"api_error\",\"message\":\"m\",\"details\":{\"a\":1},\"code\":\"c\",\"param\":null}}"}],"result":{"$json":"{\"type\":\"api_error\",\"message\":\"m\",\"details\":{\"a\":1},\"code\":\"c\",\"param\":null}"}},
+  {"name":"flat with type error","symbol":"anthropicMessagesErrorFromEvent","args":[{"$json":"{\"type\":\"error\",\"message\":\"flat\",\"extra\":1}"}],"result":{"$json":"{\"message\":\"flat\",\"extra\":1}"}},
+  {"name":"flat other type","symbol":"anthropicMessagesErrorFromEvent","args":[{"$json":"{\"type\":\"api_error\",\"message\":\"flat\"}"}],"result":{"$json":"{\"type\":\"api_error\",\"message\":\"flat\"}"}},
+  {"name":"openai envelope","symbol":"anthropicMessagesErrorFromEvent","args":[{"$json":"{\"error\":{\"message\":\"m\",\"type\":\"t\",\"code\":null}}"}],"result":{"$json":"{\"message\":\"m\",\"type\":\"t\",\"code\":null}"}},
+  {"name":"msg alias","symbol":"anthropicMessagesErrorFromEvent","args":[{"$json":"{\"error\":{\"msg\":\"alias\",\"type\":\"t\"}}"}],"result":{"$json":"{\"type\":\"t\",\"message\":\"alias\"}"}},
+  {"name":"message beats msg","symbol":"anthropicMessagesErrorFromEvent","args":[{"$json":"{\"error\":{\"message\":\"m\",\"msg\":\"alias\"}}"}],"result":{"$json":"{\"message\":\"m\",\"msg\":\"alias\"}"}},
+  {"name":"non string message uses msg","symbol":"anthropicMessagesErrorFromEvent","args":[{"$json":"{\"error\":{\"message\":5,\"msg\":\"alias\"}}"}],"result":{"$json":"{\"message\":\"alias\"}"}},
+  {"name":"no message","symbol":"anthropicMessagesErrorFromEvent","args":[{"$json":"{\"type\":\"error\",\"error\":{\"type\":\"api_error\"}}"}],"result":{"$json":"{\"message\":\"\",\"type\":\"api_error\"}"}},
+  {"name":"empty message","symbol":"anthropicMessagesErrorFromEvent","args":[{"$json":"{\"type\":\"error\",\"error\":{\"type\":\"api_error\",\"message\":\"\"}}"}],"result":{"$json":"{\"type\":\"api_error\",\"message\":\"\"}"}},
+  {"name":"string error","symbol":"anthropicMessagesErrorFromEvent","args":[{"$json":"{\"type\":\"error\",\"error\":\"boom\"}"}],"result":{"$json":"{\"message\":\"\",\"provider_specific_fields\":{\"error\":\"boom\"}}"}},
+  {"name":"empty object","symbol":"anthropicMessagesErrorFromEvent","args":[{}],"result":{"$json":"{\"message\":\"\"}"}},
+  {"name":"numeric code","symbol":"anthropicMessagesErrorFromEvent","args":[{"$json":"{\"error\":{\"message\":\"m\",\"code\":5,\"type\":7}}"}],"result":{"$json":"{\"message\":\"m\",\"code\":5,\"type\":7}"}},
+  {"name":"raw number","symbol":"anthropicMessagesErrorFromEvent","args":[{"$json":"{\"error\":{\"message\":\"m\",\"retry\":1.0}}"}],"result":{"$json":"{\"message\":\"m\",\"retry\":1.0}"}},
+  {"name":"provider fields collide","symbol":"anthropicMessagesErrorFromEvent","args":[{"$json":"{\"type\":\"error\",\"error\":{\"message\":\"m\",\"provider_specific_fields\":{\"a\":1},\"a\":2},\"a\":3,\"a_1\":4}"}],"result":{"$json":"{\"message\":\"m\",\"provider_specific_fields\":{\"a\":1,\"a_1\":4,\"a_2\":2,\"a_3\":3}}"}},
+  {"name":"array","symbol":"anthropicMessagesErrorFromEvent","args":[{"$json":"[{\"error\":{\"message\":\"m\"}}]"}],"result":{"$json":"{\"message\":\"\"}"}},
+  {"name":"null","symbol":"anthropicMessagesErrorFromEvent","args":[null],"result":{"$json":"{\"message\":\"\"}"}},
+  {"name":"string","symbol":"anthropicMessagesErrorFromEvent","args":["x"],"result":{"$json":"{\"message\":\"\"}"}},
+  {"name":"undefined","symbol":"anthropicMessagesErrorFromEvent","args":[{"$undefined":true}],"result":{"$json":"{\"message\":\"\"}"}}
+]

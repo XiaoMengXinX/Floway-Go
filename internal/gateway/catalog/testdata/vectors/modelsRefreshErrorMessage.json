@@ -1,0 +1,15 @@
+[
+{"name":"plain","symbol":"modelsRefreshErrorMessage","args":["x"],"result":"x"},
+{"name":"value","symbol":"modelsRefreshErrorMessage","args":[{"value":5}],"result":"5"},
+{"name":"undefined value","symbol":"modelsRefreshErrorMessage","args":[{}],"result":"undefined"},
+{"name":"unavailable without details","symbol":"modelsRefreshErrorMessage","args":[{"unavailable":{}}],"result":"Upstream model listing failed"},
+{"name":"cause","symbol":"modelsRefreshErrorMessage","args":[{"unavailable":{"cause":"c"}}],"result":"c"},
+{"name":"non-error cause","symbol":"modelsRefreshErrorMessage","args":[{"unavailable":{"cause":{"value":"v"}}}],"result":"v"},
+{"name":"response","symbol":"modelsRefreshErrorMessage","args":[{"unavailable":{"response":{"status":500,"headers":[["b","2"],["a","1"]],"body":" text "}}}],"result":"HTTP 500: text\n\na: 1\nb: 2"},
+{"name":"empty response","symbol":"modelsRefreshErrorMessage","args":[{"unavailable":{"response":{"status":500,"headers":[],"body":" "}}}],"result":"HTTP 500"},
+{"name":"empty body with headers","symbol":"modelsRefreshErrorMessage","args":[{"unavailable":{"response":{"status":429,"headers":[["retry-after","1"]],"body":""}}}],"result":"HTTP 429\n\nretry-after: 1"},
+{"name":"json response","symbol":"modelsRefreshErrorMessage","args":[{"unavailable":{"response":{"status":400,"headers":[],"body":"{\"a\":1}"}}}],"result":"HTTP 400: {\n  \"a\": 1\n}"},
+{"name":"response wins over cause","symbol":"modelsRefreshErrorMessage","args":[{"unavailable":{"response":{"status":400,"headers":[],"body":"r"},"cause":"c"}}],"result":"HTTP 400: r"},
+{"name":"configuration error","symbol":"isModelsRefreshConfigurationError","args":["InvalidProxyConfigurationError"],"result":true},
+{"name":"other error","symbol":"isModelsRefreshConfigurationError","args":["Error"],"result":false}
+]

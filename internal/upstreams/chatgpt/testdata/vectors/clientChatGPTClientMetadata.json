@@ -1,0 +1,7 @@
+[
+{"name":"[null]","symbol":"clientChatGPTClientMetadata","args":[null],"result":{}},
+{"name":"[{}]","symbol":"clientChatGPTClientMetadata","args":[{}],"result":{}},
+{"name":"[{\"client_metadata\":{\"a\":1}}]","symbol":"clientChatGPTClientMetadata","args":[{"client_metadata":{"a":1}}],"result":{"a":1}},
+{"name":"[{\"client_metadata\":[]}]","symbol":"clientChatGPTClientMetadata","args":[{"client_metadata":[]}],"result":{}},
+{"name":"[{\"client_metadata\":\"x\"}]","symbol":"clientChatGPTClientMetadata","args":[{"client_metadata":"x"}],"result":{}}
+]

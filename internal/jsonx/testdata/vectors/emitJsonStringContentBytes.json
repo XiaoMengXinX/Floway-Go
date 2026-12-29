@@ -1,0 +1,26 @@
+[
+{"name":"string 0","symbol":"emitJsonStringContentBytes","args":[""],"result":{"chunkLengths":[],"$bytes":""}},
+{"name":"string 1","symbol":"emitJsonStringContentBytes","args":["plain ascii 123"],"result":{"chunkLengths":[15],"$bytes":"cGxhaW4gYXNjaWkgMTIz"}},
+{"name":"string 2","symbol":"emitJsonStringContentBytes","args":["\u0000\u0001\u0007\b\t\n\u000b\f\r\u000e\u001f \"\\/"],"result":{"chunkLengths":[52],"$bytes":"XHUwMDAwXHUwMDAxXHUwMDA3XGJcdFxuXHUwMDBiXGZcclx1MDAwZVx1MDAxZiBcIlxcLw=="}},
+{"name":"string 3","symbol":"emitJsonStringContentBytes","args":["߿ࠀ  ﻿￿"],"result":{"chunkLengths":[20],"$bytes":"f8KA37/goIDigKjigKnvu7/vv78="}},
+{"name":"string 4","symbol":"emitJsonStringContentBytes","args":["中文😀👨‍👩‍👧‍👦"],"result":{"chunkLengths":[35],"$bytes":"5Lit5paH8J+YgPCfkajigI3wn5Gp4oCN8J+Rp+KAjfCfkaY="}},
+{"name":"string 5","symbol":"emitJsonStringContentBytes","args":[{"$utf16":[55296]}],"result":{"chunkLengths":[6],"$bytes":"XHVkODAw"}},
+{"name":"string 6","symbol":"emitJsonStringContentBytes","args":[{"$utf16":[56319]}],"result":{"chunkLengths":[6],"$bytes":"XHVkYmZm"}},
+{"name":"string 7","symbol":"emitJsonStringContentBytes","args":[{"$utf16":[56320]}],"result":{"chunkLengths":[6],"$bytes":"XHVkYzAw"}},
+{"name":"string 8","symbol":"emitJsonStringContentBytes","args":[{"$utf16":[57343]}],"result":{"chunkLengths":[6],"$bytes":"XHVkZmZm"}},
+{"name":"string 9","symbol":"emitJsonStringContentBytes","args":[{"$utf16":[97,55296,98,56320,99,55357,56832,100,55357]}],"result":{"chunkLengths":[26],"$bytes":"YVx1ZDgwMGJcdWRjMDBj8J+YgGRcdWQ4M2Q="}},
+{"name":"string 10","symbol":"emitJsonStringContentBytes","args":[{"$utf16":[55357,55357,56832]}],"result":{"chunkLengths":[10],"$bytes":"XHVkODNk8J+YgA=="}},
+{"name":"string 11","symbol":"emitJsonStringContentBytes","args":[{"$utf16":[56832,55357]}],"result":{"chunkLengths":[12],"$bytes":"XHVkZTAwXHVkODNk"}},
+{"name":"string 12","symbol":"emitJsonStringContentBytes","args":[{"$utf16":[55296,55296]}],"result":{"chunkLengths":[12],"$bytes":"XHVkODAwXHVkODAw"}},
+{"name":"string 13","symbol":"emitJsonStringContentBytes","args":[{"$repeat":["q",32767]}],"result":{"chunkLengths":[32767],"$sha256":"34fb562cf3b38ba57561c0e4db406d0b36039413e9db7685436b79f6b7c49242","byteLength":32767}},
+{"name":"string 14","symbol":"emitJsonStringContentBytes","args":[{"$repeat":["q",32768]}],"result":{"chunkLengths":[32768],"$sha256":"ba8541efd040900dd27bde57f4e8eaee4c52782ba2be6570107ac4d1622a9d18","byteLength":32768}},
+{"name":"string 15","symbol":"emitJsonStringContentBytes","args":[{"$repeat":["q",32769]}],"result":{"chunkLengths":[32768,1],"$sha256":"ad3dd65c716f967527f0c9a1db3e6dc97be59e547e91b7ba9235ccdbdbf74294","byteLength":32769}},
+{"name":"string 16","symbol":"emitJsonStringContentBytes","args":[{"$concat":[{"$repeat":["q",32767]},"😀\n\"\\"]}],"result":{"chunkLengths":[32771,6],"$sha256":"040fc45d1d4d9f3c1df4d04d409b687493695d4d28936eee1db008ff724a2e43","byteLength":32777}},
+{"name":"string 17","symbol":"emitJsonStringContentBytes","args":[{"$concat":[{"$repeat":["q",32767]},{"$utf16":[55357]},"x"]}],"result":{"chunkLengths":[32773,1],"$sha256":"e1794a886a4a6bed7e227ebcc52fa6fd529b79658ff27b307558bca9cbe00654","byteLength":32774}},
+{"name":"string 18","symbol":"emitJsonStringContentBytes","args":[{"$concat":[{"$repeat":["q",32767]},{"$utf16":[55357]},"\n",{"$repeat":["é",40000]}]}],"result":{"chunkLengths":[32773,65536,14466],"$sha256":"caa46463995bba9981114174f4667b728e8267854afdf48655e7162c93493b84","byteLength":112775}},
+{"name":"string 19","symbol":"emitJsonStringContentBytes","args":[{"$concat":[{"$repeat":["😀",40000]},"x"]}],"result":{"chunkLengths":[65536,65536,28929],"$sha256":"96f675af33322dd8d9d06db882f8d76c88e886aa234ec6d507c4e1f6ef6dc3bb","byteLength":160001}},
+{"name":"string 20","symbol":"emitJsonStringContentBytes","args":[{"$concat":["a",{"$repeat":["😀",40000]}]}],"result":{"chunkLengths":[65537,65536,28928],"$sha256":"23d720a2b5ffde35c322abf6f3a6ce19451d62428eebc8aae9064a98d1884d62","byteLength":160001}},
+{"name":"string 21","symbol":"emitJsonStringContentBytes","args":[{"$repeat":["\n",32768]}],"result":{"chunkLengths":[65536],"$sha256":"337a62c15ab83d16fffbbe4943a82ee0b0fc5926a77cf610866a3113b8a0ef05","byteLength":65536}},
+{"name":"string 22","symbol":"emitJsonStringContentBytes","args":[{"$repeat":["\u0001",70000]}],"result":{"chunkLengths":[196608,196608,26784],"$sha256":"7a4c9315749589cb176fba8b52524901a4ca0a8a74db5eea16dae3e76d408e5b","byteLength":420000}},
+{"name":"string 23","symbol":"emitJsonStringContentBytes","args":[{"$concat":[{"$repeat":["中",65536]},{"$utf16":[56320]}]}],"result":{"chunkLengths":[98304,98304,6],"$sha256":"fe69065c80d3401ae9de8fe9bcbcc1d4eb15fa46aae0ef18936b87a29becadb5","byteLength":196614}}
+]

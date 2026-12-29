@@ -1,0 +1,19 @@
+[
+  {"name":"openai envelope","symbol":"readOpenAIChatCompletionsErrorBody","args":[{"error":{"message":"m","type":"t","code":"c","param":null}}],"result":{"message":"m","type":"t","code":"c","param":null}},
+  {"name":"envelope with outer fields","symbol":"readOpenAIChatCompletionsErrorBody","args":[{"error":{"message":"m"},"request_id":"r"}],"result":{"message":"m","provider_specific_fields":{"request_id":"r"}}},
+  {"name":"flat","symbol":"readOpenAIChatCompletionsErrorBody","args":[{"message":"m","type":"x","code":5}],"result":{"message":"m","type":"x","provider_specific_fields":{"code":5}}},
+  {"name":"responses flat error","symbol":"readOpenAIChatCompletionsErrorBody","args":[{"type":"error","sequence_number":1,"message":"m","code":null}],"result":{"message":"m","type":"error","code":null,"provider_specific_fields":{"sequence_number":1}}},
+  {"name":"nested error with transport type","symbol":"readOpenAIChatCompletionsErrorBody","args":[{"type":"error","error":{"message":"m","type":"t"},"request_id":"r"}],"result":{"message":"m","type":"t","provider_specific_fields":{"type":"error","request_id":"r"}}},
+  {"name":"other type keeps sequence_number","symbol":"readOpenAIChatCompletionsErrorBody","args":[{"type":"other","sequence_number":1,"message":"m"}],"result":{"message":"m","type":"other","provider_specific_fields":{"sequence_number":1}}},
+  {"name":"msg alias","symbol":"readOpenAIChatCompletionsErrorBody","args":[{"error":{"msg":"m"}}],"result":{"message":"m"}},
+  {"name":"msg beside message","symbol":"readOpenAIChatCompletionsErrorBody","args":[{"error":{"message":"m","msg":"n"}}],"result":{"message":"m","provider_specific_fields":{"msg":"n"}}},
+  {"name":"no message","symbol":"readOpenAIChatCompletionsErrorBody","args":[{"error":{"code":"c"}}],"result":{"$undefined":true}},
+  {"name":"error string","symbol":"readOpenAIChatCompletionsErrorBody","args":[{"error":"nope"}],"result":{"$undefined":true}},
+  {"name":"error string with message","symbol":"readOpenAIChatCompletionsErrorBody","args":[{"error":"nope","message":"m"}],"result":{"message":"m","provider_specific_fields":{"error":"nope"}}},
+  {"name":"array","symbol":"readOpenAIChatCompletionsErrorBody","args":[[]],"result":{"$undefined":true}},
+  {"name":"null","symbol":"readOpenAIChatCompletionsErrorBody","args":[null],"result":{"$undefined":true}},
+  {"name":"string","symbol":"readOpenAIChatCompletionsErrorBody","args":["text"],"result":{"$undefined":true}},
+  {"name":"undefined","symbol":"readOpenAIChatCompletionsErrorBody","args":[{"$undefined":true}],"result":{"$undefined":true}},
+  {"name":"empty","symbol":"readOpenAIChatCompletionsErrorBody","args":[{}],"result":{"$undefined":true}},
+  {"name":"numeric message","symbol":"readOpenAIChatCompletionsErrorBody","args":[{"error":{"message":5}}],"result":{"$undefined":true}}
+]

@@ -1,0 +1,6 @@
+[
+{"name":"[\"2026-05-31T23\",1]","symbol":"shiftMonitoringHour","args":["2026-05-31T23",1],"result":"2026-06-01T00"},
+{"name":"[\"2026-03-01T00\",-1]","symbol":"shiftMonitoringHour","args":["2026-03-01T00",-1],"result":"2026-02-28T23"},
+{"name":"[\"2026-01-01T00\",0]","symbol":"shiftMonitoringHour","args":["2026-01-01T00",0],"result":"2026-01-01T00"},
+{"name":"[\"x\",1]","symbol":"shiftMonitoringHour","args":["x",1],"error":{"name":"RangeError","message":"Metrics timestamps must be UTC hours"}}
+]

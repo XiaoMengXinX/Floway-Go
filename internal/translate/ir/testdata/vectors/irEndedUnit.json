@@ -1,0 +1,9 @@
+[
+  {"name":"start","symbol":"irEndedUnit","args":[{"$json":"{\"type\":\"start\"}"}],"result":{"$undefined":true}},
+  {"name":"item_end","symbol":"irEndedUnit","args":[{"$json":"{\"type\":\"item_end\",\"choice\":0,\"item\":1}"}],"result":{"$json":"{\"kind\":\"item\",\"path\":[\"choices\",0,\"items\",1]}"}},
+  {"name":"part_end","symbol":"irEndedUnit","args":[{"$json":"{\"type\":\"part_end\",\"choice\":0,\"item\":0,\"part\":1}"}],"result":{"$json":"{\"kind\":\"part\",\"path\":[\"choices\",0,\"items\",0,\"content\",1]}"}},
+  {"name":"choice_end","symbol":"irEndedUnit","args":[{"$json":"{\"type\":\"choice_end\",\"choice\":2,\"finish_reason\":\"stop\"}"}],"result":{"$json":"{\"kind\":\"choice\",\"path\":[\"choices\",2]}"}},
+  {"name":"finish","symbol":"irEndedUnit","args":[{"$json":"{\"type\":\"finish\",\"status\":\"completed\"}"}],"result":{"$undefined":true}},
+  {"name":"ping","symbol":"irEndedUnit","args":[{"$json":"{\"type\":\"ping\"}"}],"result":{"$undefined":true}},
+  {"name":"error","symbol":"irEndedUnit","args":[{"$json":"{\"type\":\"error\",\"error\":{\"message\":\"x\"}}"}],"result":{"$undefined":true}}
+]

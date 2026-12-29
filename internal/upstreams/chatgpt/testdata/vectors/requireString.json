@@ -1,0 +1,15 @@
+[
+{"name":"[{\"$undefined\":true},\"W\"]","symbol":"requireString","args":[{"$undefined":true},"W"],"error":{"name":"TypeError","message":"W must be a non-empty string"}},
+{"name":"[null,\"W\"]","symbol":"requireString","args":[null,"W"],"error":{"name":"TypeError","message":"W must be a non-empty string"}},
+{"name":"[true,\"W\"]","symbol":"requireString","args":[true,"W"],"error":{"name":"TypeError","message":"W must be a non-empty string"}},
+{"name":"[0,\"W\"]","symbol":"requireString","args":[0,"W"],"error":{"name":"TypeError","message":"W must be a non-empty string"}},
+{"name":"[1.5,\"W\"]","symbol":"requireString","args":[1.5,"W"],"error":{"name":"TypeError","message":"W must be a non-empty string"}},
+{"name":"[{\"$number\":\"NaN\"},\"W\"]","symbol":"requireString","args":[{"$number":"NaN"},"W"],"error":{"name":"TypeError","message":"W must be a non-empty string"}},
+{"name":"[\"\",\"W\"]","symbol":"requireString","args":["","W"],"error":{"name":"TypeError","message":"W must be a non-empty string"}},
+{"name":"[\"x\",\"W\"]","symbol":"requireString","args":["x","W"],"result":"x"},
+{"name":"[[],\"W\"]","symbol":"requireString","args":[[],"W"],"error":{"name":"TypeError","message":"W must be a non-empty string"}},
+{"name":"[{},\"W\"]","symbol":"requireString","args":[{},"W"],"error":{"name":"TypeError","message":"W must be a non-empty string"}},
+{"name":"[[1],\"W\"]","symbol":"requireString","args":[[1],"W"],"error":{"name":"TypeError","message":"W must be a non-empty string"}},
+{"name":"[{\"a\":1},\"W\"]","symbol":"requireString","args":[{"a":1},"W"],"error":{"name":"TypeError","message":"W must be a non-empty string"}},
+{"name":"[\" \",\"W\"]","symbol":"requireString","args":[" ","W"],"result":" "}
+]

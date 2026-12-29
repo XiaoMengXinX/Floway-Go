@@ -1,0 +1,4 @@
+[
+{"name":"rows","symbol":"backoffRowsToJson","args":[[{"proxyId":"p","upstreamId":"u","failCount":1,"expiresAt":5,"lastError":null,"lastErrorAt":null},{"proxyId":"q","upstreamId":"u","failCount":1,"expiresAt":5,"lastError":"e","lastErrorAt":4}],[{"id":"u","name":"U","kind":"custom","hue":1}]],"result":[{"proxy_id":"p","upstream_id":"u","upstream":{"id":"u","name":"U","kind":"custom","hue":1},"fail_count":1,"expires_at":5,"last_error":null,"last_error_at":null},{"proxy_id":"q","upstream_id":"u","upstream":{"id":"u","name":"U","kind":"custom","hue":1},"fail_count":1,"expires_at":5,"last_error":"e","last_error_at":4}]},
+{"name":"missing upstream","symbol":"backoffRowsToJson","args":[[{"proxyId":"p","upstreamId":"zz","failCount":1,"expiresAt":5,"lastError":null,"lastErrorAt":null}],[{"id":"u","name":"U","kind":"custom","hue":1}]],"error":{"name":"Error","message":"Proxy backoff references missing upstream zz"}}
+]

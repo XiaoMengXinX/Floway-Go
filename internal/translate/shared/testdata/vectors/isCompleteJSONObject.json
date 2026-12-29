@@ -1,0 +1,21 @@
+[
+  {"name":"\"{}\"","symbol":"isCompleteJSONObject","args":["{}"],"result":true},
+  {"name":"\"{\\\"a\\\":1.0,\\\"1\\\":2,\\\"0\\\":3}\"","symbol":"isCompleteJSONObject","args":["{\"a\":1.0,\"1\":2,\"0\":3}"],"result":true},
+  {"name":"\"[]\"","symbol":"isCompleteJSONObject","args":["[]"],"result":false},
+  {"name":"\"null\"","symbol":"isCompleteJSONObject","args":["null"],"result":false},
+  {"name":"\"1\"","symbol":"isCompleteJSONObject","args":["1"],"result":false},
+  {"name":"\"\"","symbol":"isCompleteJSONObject","args":[""],"result":false},
+  {"name":"\"{\"","symbol":"isCompleteJSONObject","args":["{"],"result":false},
+  {"name":"\"{\\\"a\\\":}\"","symbol":"isCompleteJSONObject","args":["{\"a\":}"],"result":false},
+  {"name":"\"{\\\"a\\\":1\"","symbol":"isCompleteJSONObject","args":["{\"a\":1"],"result":false},
+  {"name":"\"{\\\"a\\\" 1}\"","symbol":"isCompleteJSONObject","args":["{\"a\" 1}"],"result":false},
+  {"name":"\"not json\"","symbol":"isCompleteJSONObject","args":["not json"],"result":false},
+  {"name":"\"{a:1}\"","symbol":"isCompleteJSONObject","args":["{a:1}"],"result":false},
+  {"name":"\"{\\\"a\\\":1,}\"","symbol":"isCompleteJSONObject","args":["{\"a\":1,}"],"result":false},
+  {"name":"\"{\\\"a\\\":\\\"x\"","symbol":"isCompleteJSONObject","args":["{\"a\":\"x"],"result":false},
+  {"name":"\"{\\\"a\\\":tru}\"","symbol":"isCompleteJSONObject","args":["{\"a\":tru}"],"result":false},
+  {"name":"\"\\\"s\\\"\"","symbol":"isCompleteJSONObject","args":["\"s\""],"result":false},
+  {"name":"\"{\\\"a\\\":1}}\"","symbol":"isCompleteJSONObject","args":["{\"a\":1}}"],"result":false},
+  {"name":"\"{\\\"a\\\":\\\"\\n\\\"}\"","symbol":"isCompleteJSONObject","args":["{\"a\":\"\n\"}"],"result":false},
+  {"name":"\"{\\\"a\\\":\\\\u}\"","symbol":"isCompleteJSONObject","args":["{\"a\":\\u}"],"result":false}
+]

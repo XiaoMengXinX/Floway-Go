@@ -1,0 +1,7 @@
+[
+{"name":"[{\"kind\":\"transport\",\"error\":\"E\"}]","symbol":"operationErrorFromTransportFailure","args":[{"kind":"transport","error":"E"}],"result":{"kind":"transport","error":{"$error":{"name":"Error","message":"boom"}}}},
+{"name":"[{\"kind\":\"transport\",\"error\":\"E\"},{\"status\":200,\"headers\":[[\"Content-Type\",\"application/json\"],[\"...","symbol":"operationErrorFromTransportFailure","args":[{"kind":"transport","error":"E"},{"status":200,"headers":[["Content-Type","application/json"],["x",{"$secret":"s"}]]}],"result":{"kind":"transport","head":{"status":200,"headers":[["Content-Type","application/json"],["x",{"$secret":"s"}]]},"error":{"$error":{"name":"Error","message":"boom"}}}},
+{"name":"[{\"kind\":\"aborted\"}]","symbol":"operationErrorFromTransportFailure","args":[{"kind":"aborted"}],"result":{"kind":"aborted"}},
+{"name":"[{\"kind\":\"aborted\",\"reason\":\"r\"},{\"status\":200,\"headers\":[[\"Content-Type\",\"application/json\"],[\"x...","symbol":"operationErrorFromTransportFailure","args":[{"kind":"aborted","reason":"r"},{"status":200,"headers":[["Content-Type","application/json"],["x",{"$secret":"s"}]]}],"result":{"kind":"aborted","reason":"r"}},
+{"name":"[{\"kind\":\"aborted\",\"reason\":null}]","symbol":"operationErrorFromTransportFailure","args":[{"kind":"aborted","reason":null}],"result":{"kind":"aborted","reason":null}}
+]

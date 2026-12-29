@@ -1,0 +1,5 @@
+[
+{"name":"[{\"id\":\"u\",\"kind\":\"azure\",\"version\":1,\"config\":{\"endpoint\":\"https://r.openai.azure.com\",\"apiKey\":\"test-key\"...","symbol":"parseAzureConfigFromSnapshot","args":[{"id":"u","kind":"azure","version":1,"config":{"endpoint":"https://r.openai.azure.com","apiKey":"test-key"},"proxyFallbackList":[]}],"result":{"endpoint":"https://r.openai.azure.com","apiKey":"test-key"}},
+{"name":"[{\"id\":\"u\",\"kind\":\"custom\",\"version\":1,\"config\":{\"endpoint\":\"https://r.openai.azure.com\",\"apiKey\":\"test-key...","symbol":"parseAzureConfigFromSnapshot","args":[{"id":"u","kind":"custom","version":1,"config":{"endpoint":"https://r.openai.azure.com","apiKey":"test-key"},"proxyFallbackList":[]}],"error":{"name":"TypeError","message":"Expected azure upstream record, got custom"}},
+{"name":"[{\"id\":\"u\",\"kind\":\"azure\",\"version\":1,\"config\":{},\"proxyFallbackList\":[]}]","symbol":"parseAzureConfigFromSnapshot","args":[{"id":"u","kind":"azure","version":1,"config":{},"proxyFallbackList":[]}],"error":{"name":"Error","message":"Malformed azure upstream config: endpoint: is required"}}
+]

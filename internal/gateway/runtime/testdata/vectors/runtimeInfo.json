@@ -1,0 +1,16 @@
+[
+{"name":"getRuntimeLocation undefined","symbol":"getRuntimeLocation","args":[],"env":{},"result":"LOCAL"},
+{"name":"getRuntimeInfo undefined","symbol":"getRuntimeInfo","args":[],"env":{},"result":{"kind":"node","runtimeLocation":"LOCAL"}},
+{"name":"getRuntimeLocation \"\"","symbol":"getRuntimeLocation","args":[],"env":{"RUNTIME_LOCATION":""},"result":"LOCAL"},
+{"name":"getRuntimeInfo \"\"","symbol":"getRuntimeInfo","args":[],"env":{"RUNTIME_LOCATION":""},"result":{"kind":"node","runtimeLocation":"LOCAL"}},
+{"name":"getRuntimeLocation \"sjc\"","symbol":"getRuntimeLocation","args":[],"env":{"RUNTIME_LOCATION":"sjc"},"result":"SJC"},
+{"name":"getRuntimeInfo \"sjc\"","symbol":"getRuntimeInfo","args":[],"env":{"RUNTIME_LOCATION":"sjc"},"result":{"kind":"node","runtimeLocation":"SJC"}},
+{"name":"getRuntimeLocation \"LOCAL\"","symbol":"getRuntimeLocation","args":[],"env":{"RUNTIME_LOCATION":"LOCAL"},"result":"LOCAL"},
+{"name":"getRuntimeInfo \"LOCAL\"","symbol":"getRuntimeInfo","args":[],"env":{"RUNTIME_LOCATION":"LOCAL"},"result":{"kind":"node","runtimeLocation":"LOCAL"}},
+{"name":"getRuntimeLocation \"fra-1\"","symbol":"getRuntimeLocation","args":[],"env":{"RUNTIME_LOCATION":"fra-1"},"result":"FRA-1"},
+{"name":"getRuntimeInfo \"fra-1\"","symbol":"getRuntimeInfo","args":[],"env":{"RUNTIME_LOCATION":"fra-1"},"result":{"kind":"node","runtimeLocation":"FRA-1"}},
+{"name":"getRuntimeLocation \" x \"","symbol":"getRuntimeLocation","args":[],"env":{"RUNTIME_LOCATION":" x "},"result":" X "},
+{"name":"getRuntimeInfo \" x \"","symbol":"getRuntimeInfo","args":[],"env":{"RUNTIME_LOCATION":" x "},"result":{"kind":"node","runtimeLocation":" X "}},
+{"name":"getRuntimeLocation \"straße\"","symbol":"getRuntimeLocation","args":[],"env":{"RUNTIME_LOCATION":"straße"},"result":"STRASSE"},
+{"name":"getRuntimeInfo \"straße\"","symbol":"getRuntimeInfo","args":[],"env":{"RUNTIME_LOCATION":"straße"},"result":{"kind":"node","runtimeLocation":"STRASSE"}}
+]

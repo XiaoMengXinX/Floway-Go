@@ -1,0 +1,11 @@
+[
+{"name":"\"floway-plugin-sdk-dev-0123abcd.tgz\"","symbol":"isValidPluginSdkTarballFilename","args":["floway-plugin-sdk-dev-0123abcd.tgz"],"result":true},
+{"name":"\"floway-plugin-sdk-a1b2-c3-00000000.tgz\"","symbol":"isValidPluginSdkTarballFilename","args":["floway-plugin-sdk-a1b2-c3-00000000.tgz"],"result":true},
+{"name":"\"floway-plugin-sdk--00000000.tgz\"","symbol":"isValidPluginSdkTarballFilename","args":["floway-plugin-sdk--00000000.tgz"],"result":false},
+{"name":"\"floway-plugin-sdk-DEV-0123abcd.tgz\"","symbol":"isValidPluginSdkTarballFilename","args":["floway-plugin-sdk-DEV-0123abcd.tgz"],"result":false},
+{"name":"\"floway-plugin-sdk-dev-0123abcg.tgz\"","symbol":"isValidPluginSdkTarballFilename","args":["floway-plugin-sdk-dev-0123abcg.tgz"],"result":false},
+{"name":"\"floway-plugin-sdk-dev-0123abcd.tgz\\n\"","symbol":"isValidPluginSdkTarballFilename","args":["floway-plugin-sdk-dev-0123abcd.tgz\n"],"result":false},
+{"name":"\"x/floway-plugin-sdk-dev-0123abcd.tgz\"","symbol":"isValidPluginSdkTarballFilename","args":["x/floway-plugin-sdk-dev-0123abcd.tgz"],"result":false},
+{"name":"\"\"","symbol":"isValidPluginSdkTarballFilename","args":[""],"result":false},
+{"name":"\"floway-plugin-sdk-dev-0123abcd.tar\"","symbol":"isValidPluginSdkTarballFilename","args":["floway-plugin-sdk-dev-0123abcd.tar"],"result":false}
+]

@@ -1,0 +1,12 @@
+[
+{"name":"[{\"$undefined\":true}]","symbol":"generationFromCapabilities","args":[{"$undefined":true}],"result":{"$undefined":true}},
+{"name":"[{}]","symbol":"generationFromCapabilities","args":[{}],"result":{"$undefined":true}},
+{"name":"[{\"image_input\":{\"supported\":false}}]","symbol":"generationFromCapabilities","args":[{"image_input":{"supported":false}}],"result":{"$undefined":true}},
+{"name":"[{\"image_input\":{\"supported\":true}}]","symbol":"generationFromCapabilities","args":[{"image_input":{"supported":true}}],"result":{"modalities":{"input":["text","image"],"output":["text"]}}},
+{"name":"[{\"image_input\":{\"supported\":true},\"thinking\":{\"types\":{\"enabled\":{\"supported\":true},\"adaptive\":{...","symbol":"generationFromCapabilities","args":[{"image_input":{"supported":true},"thinking":{"types":{"enabled":{"supported":true},"adaptive":{"supported":true},"disabled":{"supported":true}}},"effort":{"supported":true,"low":{"supported":true},"medium":{"supported":true},"high":{"supported":false},"max":5},"other":1}],"result":{"modalities":{"input":["text","image"],"output":["text"]},"reasoning":{"effort":{"supported":["low","medium"],"default":"medium"},"budget_tokens":{"min":1024},"adaptive":true,"can_disable":true}}},
+{"name":"[{\"effort\":{\"supported\":true,\"low\":{\"supported\":true},\"high\":{\"supported\":true}}}]","symbol":"generationFromCapabilities","args":[{"effort":{"supported":true,"low":{"supported":true},"high":{"supported":true}}}],"result":{"reasoning":{"effort":{"supported":["low","high"],"default":"low"}}}},
+{"name":"[{\"effort\":{\"supported\":true}}]","symbol":"generationFromCapabilities","args":[{"effort":{"supported":true}}],"result":{"$undefined":true}},
+{"name":"[{\"effort\":{\"supported\":false,\"low\":{\"supported\":true}}}]","symbol":"generationFromCapabilities","args":[{"effort":{"supported":false,"low":{"supported":true}}}],"result":{"$undefined":true}},
+{"name":"[{\"thinking\":{\"types\":{\"disabled\":{\"supported\":true}}}}]","symbol":"generationFromCapabilities","args":[{"thinking":{"types":{"disabled":{"supported":true}}}}],"result":{"$undefined":true}},
+{"name":"[{\"thinking\":{\"types\":{\"enabled\":{\"supported\":true},\"disabled\":{\"supported\":false}}}}]","symbol":"generationFromCapabilities","args":[{"thinking":{"types":{"enabled":{"supported":true},"disabled":{"supported":false}}}}],"result":{"reasoning":{"budget_tokens":{"min":1024}}}}
+]

@@ -1,0 +1,12 @@
+[
+{"name":"br split bytes","symbol":"nodeHttpContentDecoders","args":["br",[{"$bytes":"Gw=="},{"$bytes":"CA=="},{"$bytes":"AA=="},{"$bytes":"+A=="},{"$bytes":"JQ=="},{"$bytes":"ww=="},{"$bytes":"xA=="},{"$bytes":"xg=="},{"$bytes":"gg=="},{"$bytes":"kw=="},{"$bytes":"eA=="},{"$bytes":"Rg=="},{"$bytes":"Dw=="}]],"result":{"$bytes":"YWJj5Lit5paH"}},
+{"name":"br empty","symbol":"nodeHttpContentDecoders","args":["br",[]],"error":{"name":"TypeError","code":"Z_BUF_ERROR","message":""},"beforeError":{"$bytes":""}},
+{"name":"br truncated","symbol":"nodeHttpContentDecoders","args":["br",[{"$bytes":"GwgA+CXDxMaCk3hG"}]],"error":{"name":"TypeError","code":"Z_BUF_ERROR","message":""},"beforeError":{"$bytes":"YWI="}},
+{"name":"br invalid","symbol":"nodeHttpContentDecoders","args":["br",[{"$bytes":"aW52YWxpZCBpbnB1dA=="}]],"error":{"name":"TypeError","code":"ERR__ERROR_FORMAT_PADDING_1","message":""},"beforeError":{"$bytes":""}},
+{"name":"br concatenated","symbol":"nodeHttpContentDecoders","args":["br",[{"$bytes":"GwgA+CXDxMaCk3hGDw=="},{"$bytes":"GwgA+CXDxMaCk3hGDw=="}]],"result":{"$bytes":"YWJj5Lit5paH"}},
+{"name":"zstd split bytes","symbol":"nodeHttpContentDecoders","args":["zstd",[{"$bytes":"KA=="},{"$bytes":"tQ=="},{"$bytes":"Lw=="},{"$bytes":"/Q=="},{"$bytes":"IA=="},{"$bytes":"CQ=="},{"$bytes":"SQ=="},{"$bytes":"AA=="},{"$bytes":"AA=="},{"$bytes":"YQ=="},{"$bytes":"Yg=="},{"$bytes":"Yw=="},{"$bytes":"5A=="},{"$bytes":"uA=="},{"$bytes":"rQ=="},{"$bytes":"5g=="},{"$bytes":"lg=="},{"$bytes":"hw=="}]],"result":{"$bytes":"YWJj5Lit5paH"}},
+{"name":"zstd empty","symbol":"nodeHttpContentDecoders","args":["zstd",[]],"error":{"name":"TypeError","code":"Z_BUF_ERROR","message":""},"beforeError":{"$bytes":""}},
+{"name":"zstd truncated","symbol":"nodeHttpContentDecoders","args":["zstd",[{"$bytes":"KLUv/SAJSQAAYWJj5Lit5pY="}]],"error":{"name":"TypeError","code":"Z_BUF_ERROR","message":""},"beforeError":{"$bytes":"YWJj5Lit5pY="}},
+{"name":"zstd invalid","symbol":"nodeHttpContentDecoders","args":["zstd",[{"$bytes":"aW52YWxpZCBpbnB1dA=="}]],"error":{"name":"Error","code":"ZSTD_error_prefix_unknown","message":"Unknown frame descriptor"},"beforeError":{"$bytes":""}},
+{"name":"zstd concatenated","symbol":"nodeHttpContentDecoders","args":["zstd",[{"$bytes":"KLUv/SAJSQAAYWJj5Lit5paH"},{"$bytes":"KLUv/SAJSQAAYWJj5Lit5paH"}]],"result":{"$bytes":"YWJj5Lit5paHYWJj5Lit5paH"}}
+]

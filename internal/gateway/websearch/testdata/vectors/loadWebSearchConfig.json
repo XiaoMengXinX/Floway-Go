@@ -1,0 +1,5 @@
+[
+  {"name":"null","symbol":"loadWebSearchConfig","args":[],"now":"2026-06-21T00:00:00.000Z","repo":{"get":[]},"result":{"backend":"disabled","tavily":{"apiKey":""},"microsoftWebIq":{"apiKey":""},"jina":{"apiKey":""},"passthroughOpenAiSearch":{"enabled":false,"upstreamId":"","model":""}},"repoCalls":[["webSearchConfig.get"]]},
+  {"name":"stored","symbol":"loadWebSearchConfig","args":[],"now":"2026-06-21T00:00:00.000Z","repo":{"get":[{"backend":"tavily","tavily":{"apiKey":" t "},"microsoftWebIq":{"apiKey":""},"jina":{"apiKey":"j"},"passthroughOpenAiSearch":{"enabled":false,"upstreamId":" u ","model":""}}]},"result":{"backend":"tavily","tavily":{"apiKey":"t"},"microsoftWebIq":{"apiKey":""},"jina":{"apiKey":"j"},"passthroughOpenAiSearch":{"enabled":false,"upstreamId":"u","model":""}},"repoCalls":[["webSearchConfig.get"]]},
+  {"name":"corrupt","symbol":"loadWebSearchConfig","args":[],"now":"2026-06-21T00:00:00.000Z","repo":{"get":[{}]},"error":{"name":"Error","message":"search config backend must be one of 'disabled', 'tavily', 'microsoft-web-iq', 'jina', got undefined"},"repoCalls":[["webSearchConfig.get"]]}
+]

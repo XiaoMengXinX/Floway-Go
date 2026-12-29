@@ -1,0 +1,6 @@
+[
+  {"name":"queries","symbol":"actionSearchQueries","args":[{"type":"search","query":"x","queries":["a","b"]}],"result":["a","b"]},
+  {"name":"query","symbol":"actionSearchQueries","args":[{"type":"search","query":"x"}],"result":["x"]},
+  {"name":"none","symbol":"actionSearchQueries","args":[{"type":"search"}],"result":[]},
+  {"name":"empty queries","symbol":"actionSearchQueries","args":[{"type":"search","query":"x","queries":[]}],"result":[]}
+]

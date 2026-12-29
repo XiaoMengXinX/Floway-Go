@@ -1,0 +1,12 @@
+[
+  {"name":"empty","symbol":"usageToIR","args":[{}],"result":{}},
+  {"name":"nulls","symbol":"usageToIR","args":[{"prompt_tokens":null,"prompt_tokens_details":null}],"result":{}},
+  {"name":"raw tokens","symbol":"usageToIR","args":[{"prompt_tokens":{"$rawNumber":"10.0"},"prompt_tokens_details":{"cached_tokens":{"$rawNumber":"1e1"}}}],"result":{"input_tokens_inclusive":10,"cached_input_tokens":10}},
+  {"name":"details without input are not checked","symbol":"usageToIR","args":[{"prompt_tokens_details":{"cached_tokens":9}}],"result":{"cached_input_tokens":9}},
+  {"name":"write alias null falls back","symbol":"usageToIR","args":[{"prompt_tokens":5,"prompt_tokens_details":{"cache_creation_input_tokens":null,"cache_write_tokens":2}}],"result":{"input_tokens_inclusive":5,"cache_creation_input_tokens":2}},
+  {"name":"overflow","symbol":"usageToIR","args":[{"prompt_tokens":3,"prompt_tokens_details":{"cached_tokens":2,"cache_write_tokens":2}}],"error":{"name":"RangeError","message":"cache token counts exceed inclusive input tokens: 3 - 2 - 2"}},
+  {"name":"unsafe integer","symbol":"usageToIR","args":[{"total_tokens":{"$rawNumber":"9007199254740993"}}],"error":{"name":"RangeError","message":"total_tokens must be a non-negative safe integer: 9007199254740993"}},
+  {"name":"string count","symbol":"usageToIR","args":[{"completion_tokens":"1"}],"error":{"name":"RangeError","message":"output_tokens_inclusive must be a non-negative safe integer: 1"}},
+  {"name":"NaN","symbol":"usageToIR","args":[{"prompt_tokens":{"$number":"NaN"}}],"error":{"name":"RangeError","message":"input_tokens_inclusive must be a non-negative safe integer: NaN"}},
+  {"name":"object count","symbol":"usageToIR","args":[{"prompt_tokens":{}}],"error":{"name":"RangeError","message":"input_tokens_inclusive must be a non-negative safe integer: [object Object]"}}
+]

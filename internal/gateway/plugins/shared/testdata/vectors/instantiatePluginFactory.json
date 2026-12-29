@@ -1,0 +1,20 @@
+[
+{"name":"valid","symbol":"instantiatePluginFactory","args":[{"$js":"({ default: () => ({ setup() {} }) })"}],"result":{"setup":"function"}},
+{"name":"async setup","symbol":"instantiatePluginFactory","args":[{"$js":"({ default: () => ({ setup: async () => {} }) })"}],"result":{"setup":"function"}},
+{"name":"class instance","symbol":"instantiatePluginFactory","args":[{"$js":"({ default: () => new (class { setup() {} })() })"}],"result":{"setup":"function"}},
+{"name":"null module","symbol":"instantiatePluginFactory","args":[{"$js":"null"}],"error":{"name":"Error","message":"Plugin \"acme.demo\" server entry must default-export a factory function"}},
+{"name":"no default","symbol":"instantiatePluginFactory","args":[{"$js":"({})"}],"error":{"name":"Error","message":"Plugin \"acme.demo\" server entry must default-export a factory function"}},
+{"name":"default object","symbol":"instantiatePluginFactory","args":[{"$js":"({ default: { setup() {} } })"}],"error":{"name":"Error","message":"Plugin \"acme.demo\" server entry must default-export a factory function"}},
+{"name":"returns undefined","symbol":"instantiatePluginFactory","args":[{"$js":"({ default: () => {} })"}],"error":{"name":"Error","message":"Plugin \"acme.demo\" server factory must return an object with a setup(ctx) function"}},
+{"name":"returns function","symbol":"instantiatePluginFactory","args":[{"$js":"({ default: () => Object.assign(() => {}, { setup() {} }) })"}],"error":{"name":"Error","message":"Plugin \"acme.demo\" server factory must return an object with a setup(ctx) function"}},
+{"name":"returns null","symbol":"instantiatePluginFactory","args":[{"$js":"({ default: () => null })"}],"error":{"name":"Error","message":"Plugin \"acme.demo\" server factory must return an object with a setup(ctx) function"}},
+{"name":"setup missing","symbol":"instantiatePluginFactory","args":[{"$js":"({ default: () => ({}) })"}],"error":{"name":"Error","message":"Plugin \"acme.demo\" server factory must return an object with a setup(ctx) function"}},
+{"name":"setup not callable","symbol":"instantiatePluginFactory","args":[{"$js":"({ default: () => ({ setup: 1 }) })"}],"error":{"name":"Error","message":"Plugin \"acme.demo\" server factory must return an object with a setup(ctx) function"}},
+{"name":"returns promise","symbol":"instantiatePluginFactory","args":[{"$js":"({ default: async () => ({ setup() {} }) })"}],"error":{"name":"Error","message":"Plugin \"acme.demo\" server factory must return an object with a setup(ctx) function"}},
+{"name":"factory throws","symbol":"instantiatePluginFactory","args":[{"$js":"({ default: () => { throw new TypeError(\"in factory\") } })"}],"error":{"name":"TypeError","message":"in factory"}},
+{"name":"factory throws a string","symbol":"instantiatePluginFactory","args":[{"$js":"({ default: () => { throw \"text\" } })"}],"error":{"thrown":"text"}},
+{"name":"factory reads the host import","symbol":"instantiatePluginFactory","args":[{"$js":"({ default: h => ({ setup() {}, seen: h(\"m\").x }) })"}],"result":{"setup":"function","seen":1}},
+{"name":"factory requests an unknown module","symbol":"instantiatePluginFactory","args":[{"$js":"({ default: h => h(\"node:fs\") })"}],"error":{"name":"Error","message":"Disallowed host module import: \"node:fs\""}},
+{"name":"receiver","symbol":"instantiatePluginFactory","args":[{"$js":"({default: function(h){ \"use strict\"; return { setup(){return this}, seen:this === undefined } } })"}],"result":{"setup":"function","seen":true,"receiver":true}},
+{"name":"array module","symbol":"instantiatePluginFactory","args":[{"$js":"({default:()=>Object.assign([],{setup(){return this}})})"}],"result":{"setup":"function","receiver":true}}
+]

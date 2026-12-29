@@ -1,0 +1,6 @@
+[
+  {"name":"undefined","symbol":"requireKnownCustomToolFormat","args":[{"$undefined":true}],"result":{"$undefined":true}},
+  {"name":"{\"type\":\"text\"}","symbol":"requireKnownCustomToolFormat","args":[{"$json":"{\"type\":\"text\"}"}],"result":{"$json":"{\"type\":\"text\"}"}},
+  {"name":"{\"type\":\"grammar\",\"definition\":\"d\",\"syntax\":\"lark\"}","symbol":"requireKnownCustomToolFormat","args":[{"$json":"{\"type\":\"grammar\",\"definition\":\"d\",\"syntax\":\"lark\"}"}],"result":{"$json":"{\"type\":\"grammar\",\"definition\":\"d\",\"syntax\":\"lark\"}"}},
+  {"name":"{\"type\":\"unrecognized\",\"value\":{\"a\":1}}","symbol":"requireKnownCustomToolFormat","args":[{"$json":"{\"type\":\"unrecognized\",\"value\":{\"a\":1}}"}],"error":{"name":"TranslateInputException","message":"Cannot translate an unrecognized custom tool format."}}
+]

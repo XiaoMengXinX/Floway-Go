@@ -1,0 +1,6 @@
+[
+{"name":"seed 0","symbol":"generateAgentSetupToken","args":[],"random":{"$bytes":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="},"result":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"},
+{"name":"seed 1","symbol":"generateAgentSetupToken","args":[],"random":{"$bytes":"//////////////////////////////////////////8="},"result":"__________________________________________8"},
+{"name":"seed 2","symbol":"generateAgentSetupToken","args":[],"random":{"$bytes":"AwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dw="},"result":"AwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dw"},
+{"name":"seed 3","symbol":"generateAgentSetupToken","args":[],"random":{"$bytes":"+/bx7Ofi3djTzsnEv7q1sKumoZyXko2Ig355dG9qZWA="},"result":"-_bx7Ofi3djTzsnEv7q1sKumoZyXko2Ig355dG9qZWA"}
+]

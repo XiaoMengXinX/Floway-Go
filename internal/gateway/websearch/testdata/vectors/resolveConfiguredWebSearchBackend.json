@@ -1,0 +1,5 @@
+[
+  {"name":"disabled","symbol":"resolveConfiguredWebSearchBackend","args":[{"backend":"disabled","tavily":{"apiKey":" t "},"microsoftWebIq":{"apiKey":""},"jina":{"apiKey":"j"},"passthroughOpenAiSearch":{"enabled":false,"upstreamId":" u ","model":""}}],"result":{"type":"disabled"}},
+  {"name":"missing","symbol":"resolveConfiguredWebSearchBackend","args":[{"backend":"microsoft-web-iq","tavily":{"apiKey":" t "},"microsoftWebIq":{"apiKey":""},"jina":{"apiKey":"j"},"passthroughOpenAiSearch":{"enabled":false,"upstreamId":" u ","model":""}}],"result":{"type":"missing-credential","backend":"microsoft-web-iq"}},
+  {"name":"enabled","symbol":"resolveConfiguredWebSearchBackend","args":[{"backend":"tavily","tavily":{"apiKey":" t "},"microsoftWebIq":{"apiKey":""},"jina":{"apiKey":"j"},"passthroughOpenAiSearch":{"enabled":false,"upstreamId":" u ","model":""}}],"result":{"type":"enabled","backend":"tavily"}}
+]

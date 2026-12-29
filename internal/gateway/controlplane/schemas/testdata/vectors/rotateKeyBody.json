@@ -1,0 +1,6 @@
+[
+{"name":"{}","symbol":"rotateKeyBody","args":[{}],"result":{"success":true,"data":{}}},
+{"name":"{\"key_source\":\"generate\"}","symbol":"rotateKeyBody","args":[{"key_source":"generate"}],"result":{"success":true,"data":{"key_source":"generate"}}},
+{"name":"{\"key_source\":null}","symbol":"rotateKeyBody","args":[{"key_source":null}],"result":{"success":false,"issues":[{"code":"invalid_value","values":["generate","custom"],"path":["key_source"],"message":"Invalid option: expected one of \"generate\"|\"custom\""}]}},
+{"name":"{\"custom_key\":5}","symbol":"rotateKeyBody","args":[{"custom_key":5}],"result":{"success":false,"issues":[{"expected":"string","code":"invalid_type","path":["custom_key"],"message":"Invalid input: expected string, received number"}]}}
+]

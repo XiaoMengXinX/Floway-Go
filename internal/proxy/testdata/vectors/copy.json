@@ -1,0 +1,4 @@
+[
+{"name":"copy #1","symbol":"copy","args":[{"$bytes":""}],"result":{"$bytes":""}},
+{"name":"copy #2","symbol":"copy","args":[{"$bytes":"AQID"}],"result":{"$bytes":"AQID"}}
+]

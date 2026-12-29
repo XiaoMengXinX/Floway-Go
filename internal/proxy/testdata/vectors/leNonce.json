@@ -1,0 +1,10 @@
+[
+{"name":"leNonce #1","symbol":"leNonce","args":[{"$bigint":"0"}],"result":{"$bytes":"AAAAAAAAAAAAAAAA"}},
+{"name":"leNonce #2","symbol":"leNonce","args":[{"$bigint":"1"}],"result":{"$bytes":"AQAAAAAAAAAAAAAA"}},
+{"name":"leNonce #3","symbol":"leNonce","args":[{"$bigint":"255"}],"result":{"$bytes":"/wAAAAAAAAAAAAAA"}},
+{"name":"leNonce #4","symbol":"leNonce","args":[{"$bigint":"256"}],"result":{"$bytes":"AAEAAAAAAAAAAAAA"}},
+{"name":"leNonce #5","symbol":"leNonce","args":[{"$bigint":"65535"}],"result":{"$bytes":"//8AAAAAAAAAAAAA"}},
+{"name":"leNonce #6","symbol":"leNonce","args":[{"$bigint":"18446744073709551616"}],"result":{"$bytes":"AAAAAAAAAAABAAAA"}},
+{"name":"leNonce #7","symbol":"leNonce","args":[{"$bigint":"79228162514264337593543950335"}],"result":{"$bytes":"////////////////"}},
+{"name":"leNonce #8","symbol":"leNonce","args":[{"$bigint":"79228162514264337593543950336"}],"result":{"$bytes":"AAAAAAAAAAAAAAAA"}}
+]

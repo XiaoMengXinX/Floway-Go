@@ -1,0 +1,12 @@
+[
+  {"name":"value \"stop\"","symbol":"isOpenAIChatCompletionsTerminalFinishReason","args":["stop"],"result":true},
+  {"name":"value \"length\"","symbol":"isOpenAIChatCompletionsTerminalFinishReason","args":["length"],"result":true},
+  {"name":"value \"tool_calls\"","symbol":"isOpenAIChatCompletionsTerminalFinishReason","args":["tool_calls"],"result":true},
+  {"name":"value \"future\"","symbol":"isOpenAIChatCompletionsTerminalFinishReason","args":["future"],"result":true},
+  {"name":"value \"\"","symbol":"isOpenAIChatCompletionsTerminalFinishReason","args":[""],"result":false},
+  {"name":"value \" \"","symbol":"isOpenAIChatCompletionsTerminalFinishReason","args":[" "],"result":true},
+  {"name":"value null","symbol":"isOpenAIChatCompletionsTerminalFinishReason","args":[null],"result":false},
+  {"name":"value undefined","symbol":"isOpenAIChatCompletionsTerminalFinishReason","args":[{"$undefined":true}],"result":false},
+  {"name":"value 1","symbol":"isOpenAIChatCompletionsTerminalFinishReason","args":[1],"result":false},
+  {"name":"value true","symbol":"isOpenAIChatCompletionsTerminalFinishReason","args":[true],"result":false}
+]

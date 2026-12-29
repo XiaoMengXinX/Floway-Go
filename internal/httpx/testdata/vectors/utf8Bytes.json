@@ -1,0 +1,9 @@
+[
+{"name":"ascii","symbol":"utf8Bytes","args":["abc"],"result":{"$bytes":"YWJj"}},
+{"name":"bmp","symbol":"utf8Bytes","args":["中é"],"result":{"$bytes":"5Litw6k="}},
+{"name":"astral","symbol":"utf8Bytes","args":["🚀"],"result":{"$bytes":"8J+agA=="}},
+{"name":"lone high","symbol":"utf8Bytes","args":[{"$utf16":[97,55296,98]}],"result":{"$bytes":"Ye+/vWI="}},
+{"name":"lone low","symbol":"utf8Bytes","args":[{"$utf16":[56320]}],"result":{"$bytes":"77+9"}},
+{"name":"empty","symbol":"utf8Bytes","args":[""],"result":{"$bytes":""}},
+{"name":"nul","symbol":"utf8Bytes","args":["\u0000"],"result":{"$bytes":"AA=="}}
+]

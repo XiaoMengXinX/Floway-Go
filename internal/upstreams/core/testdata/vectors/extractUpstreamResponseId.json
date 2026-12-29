@@ -1,0 +1,13 @@
+[
+{"name":"[null]","symbol":"extractUpstreamResponseId","args":[null],"result":null},
+{"name":"[1]","symbol":"extractUpstreamResponseId","args":[1],"result":null},
+{"name":"[[]]","symbol":"extractUpstreamResponseId","args":[[]],"result":null},
+{"name":"[{}]","symbol":"extractUpstreamResponseId","args":[{}],"result":null},
+{"name":"[{\"response\":null}]","symbol":"extractUpstreamResponseId","args":[{"response":null}],"result":null},
+{"name":"[{\"response\":[]}]","symbol":"extractUpstreamResponseId","args":[{"response":[]}],"result":null},
+{"name":"[{\"response\":{}}]","symbol":"extractUpstreamResponseId","args":[{"response":{}}],"result":null},
+{"name":"[{\"response\":{\"id\":1}}]","symbol":"extractUpstreamResponseId","args":[{"response":{"id":1}}],"result":null},
+{"name":"[{\"response\":{\"id\":\"\"}}]","symbol":"extractUpstreamResponseId","args":[{"response":{"id":""}}],"result":null},
+{"name":"[{\"response\":{\"id\":\"r\"}}]","symbol":"extractUpstreamResponseId","args":[{"response":{"id":"r"}}],"result":"r"},
+{"name":"[{\"id\":\"r\"}]","symbol":"extractUpstreamResponseId","args":[{"id":"r"}],"result":null}
+]

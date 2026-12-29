@@ -1,0 +1,3 @@
+[
+{"name":"value","symbol":"customUpstreamRegistration","args":[],"result":{"kind":"custom","catalogMode":"hybrid","pipelines":["alphaSearch","openaiCompletions","openaiChatCompletions","openaiResponses","anthropicMessages","anthropicMessagesCountTokens","geminiGenerateContent","geminiGenerateContentCountTokens","openaiEmbeddings","openaiImagesGenerations","openaiImagesEdits","openaiAudioTranscriptions","rerank","decision"],"hasRunScheduledTask":false}}
+]

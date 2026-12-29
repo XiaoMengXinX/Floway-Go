@@ -1,0 +1,16 @@
+[
+{"name":"[{\"endpoint\":\"https://r.openai.azure.com\",\"apiKey\":\"test-key\"}]","symbol":"parseAzureUpstreamConfig","args":[{"endpoint":"https://r.openai.azure.com","apiKey":"test-key"}],"result":{"endpoint":"https://r.openai.azure.com","apiKey":"test-key"}},
+{"name":"[{\"endpoint\":\"https://r.openai.azure.com\",\"apiKey\":\"test-key\",\"extra\":1}]","symbol":"parseAzureUpstreamConfig","args":[{"endpoint":"https://r.openai.azure.com","apiKey":"test-key","extra":1}],"result":{"endpoint":"https://r.openai.azure.com","apiKey":"test-key"}},
+{"name":"[{\"endpoint\":\" https://r.openai.azure.com/openai/v1/ \",\"apiKey\":\" k \"}]","symbol":"parseAzureUpstreamConfig","args":[{"endpoint":" https://r.openai.azure.com/openai/v1/ ","apiKey":" k "}],"result":{"endpoint":"https://r.openai.azure.com/openai/v1","apiKey":" k "}},
+{"name":"[null]","symbol":"parseAzureUpstreamConfig","args":[null],"error":{"name":"Error","message":"Malformed azure upstream config: config must be an object"}},
+{"name":"[[]]","symbol":"parseAzureUpstreamConfig","args":[[]],"error":{"name":"Error","message":"Malformed azure upstream config: config must be an object"}},
+{"name":"[\"x\"]","symbol":"parseAzureUpstreamConfig","args":["x"],"error":{"name":"Error","message":"Malformed azure upstream config: config must be an object"}},
+{"name":"[{\"$undefined\":true}]","symbol":"parseAzureUpstreamConfig","args":[{"$undefined":true}],"error":{"name":"Error","message":"Malformed azure upstream config: config must be an object"}},
+{"name":"[{}]","symbol":"parseAzureUpstreamConfig","args":[{}],"error":{"name":"Error","message":"Malformed azure upstream config: endpoint: is required"}},
+{"name":"[{\"endpoint\":\"https://r.openai.azure.com\"}]","symbol":"parseAzureUpstreamConfig","args":[{"endpoint":"https://r.openai.azure.com"}],"error":{"name":"Error","message":"Malformed azure upstream config: apiKey: must be a non-empty string"}},
+{"name":"[{\"endpoint\":\"https://r.openai.azure.com\",\"apiKey\":\"\"}]","symbol":"parseAzureUpstreamConfig","args":[{"endpoint":"https://r.openai.azure.com","apiKey":""}],"error":{"name":"Error","message":"Malformed azure upstream config: apiKey: must be a non-empty string"}},
+{"name":"[{\"endpoint\":\"https://r.openai.azure.com\",\"apiKey\":\"  \"}]","symbol":"parseAzureUpstreamConfig","args":[{"endpoint":"https://r.openai.azure.com","apiKey":"  "}],"error":{"name":"Error","message":"Malformed azure upstream config: apiKey: must be a non-empty string"}},
+{"name":"[{\"endpoint\":\"https://r.openai.azure.com\",\"apiKey\":1}]","symbol":"parseAzureUpstreamConfig","args":[{"endpoint":"https://r.openai.azure.com","apiKey":1}],"error":{"name":"Error","message":"Malformed azure upstream config: apiKey: must be a non-empty string"}},
+{"name":"[{\"apiKey\":\"k\"}]","symbol":"parseAzureUpstreamConfig","args":[{"apiKey":"k"}],"error":{"name":"Error","message":"Malformed azure upstream config: endpoint: is required"}},
+{"name":"[{\"endpoint\":null,\"apiKey\":null}]","symbol":"parseAzureUpstreamConfig","args":[{"endpoint":null,"apiKey":null}],"error":{"name":"Error","message":"Malformed azure upstream config: endpoint: must be a non-empty string"}}
+]

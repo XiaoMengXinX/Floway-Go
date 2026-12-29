@@ -1,0 +1,15 @@
+[
+{"name":"[\"api-key\"]","symbol":"isSensitiveHeader","args":["api-key"],"result":true},
+{"name":"[\"authorization\"]","symbol":"isSensitiveHeader","args":["authorization"],"result":true},
+{"name":"[\"cookie\"]","symbol":"isSensitiveHeader","args":["cookie"],"result":true},
+{"name":"[\"proxy-authorization\"]","symbol":"isSensitiveHeader","args":["proxy-authorization"],"result":true},
+{"name":"[\"set-cookie\"]","symbol":"isSensitiveHeader","args":["set-cookie"],"result":true},
+{"name":"[\"x-api-key\"]","symbol":"isSensitiveHeader","args":["x-api-key"],"result":true},
+{"name":"[\"x-goog-api-key\"]","symbol":"isSensitiveHeader","args":["x-goog-api-key"],"result":true},
+{"name":"[\"Authorization\"]","symbol":"isSensitiveHeader","args":["Authorization"],"result":true},
+{"name":"[\"X-API-KEY\"]","symbol":"isSensitiveHeader","args":["X-API-KEY"],"result":true},
+{"name":"[\"x-custom\"]","symbol":"isSensitiveHeader","args":["x-custom"],"result":false},
+{"name":"[\"\"]","symbol":"isSensitiveHeader","args":[""],"result":false},
+{"name":"[\" cookie\"]","symbol":"isSensitiveHeader","args":[" cookie"],"result":false},
+{"name":"[\"cooKie\"]","symbol":"isSensitiveHeader","args":["cooKie"],"result":true}
+]

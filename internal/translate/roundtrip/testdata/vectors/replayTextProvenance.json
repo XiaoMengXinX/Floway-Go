@@ -1,0 +1,9 @@
+[
+  {"name":"[\"prefix tracked suffix\",[{\"start\":7,\"endExclusive\":14,\"text","symbol":"replayTextProvenance","args":["prefix tracked suffix",{"$json":"[{\"start\":7,\"endExclusive\":14,\"textFragmentIds\":[3]},{\"start\":14,\"endExclusive\":21}]"}],"result":{"$json":"[[\"prefix \"],[\"tracked\",[3]],[\" suffix\"]]"}},
+  {"name":"[\"abc\",[]]","symbol":"replayTextProvenance","args":["abc",{"$json":"[]"}],"result":{"$json":"[[\"abc\"]]"}},
+  {"name":"[\"\",[]]","symbol":"replayTextProvenance","args":["",{"$json":"[]"}],"result":{"$json":"[]"}},
+  {"name":"[\"abcd\",[{\"start\":1,\"endExclusive\":1,\"textFragmentIds\":[1]},","symbol":"replayTextProvenance","args":["abcd",{"$json":"[{\"start\":1,\"endExclusive\":1,\"textFragmentIds\":[1]},{\"start\":2,\"endExclusive\":3}]"}],"result":{"$json":"[[\"a\"],[\"\",[1]],[\"b\"],[\"c\"],[\"d\"]]"}},
+  {"name":"[\"text\",[{\"start\":0,\"endExclusive\":5}]]","symbol":"replayTextProvenance","args":["text",{"$json":"[{\"start\":0,\"endExclusive\":5}]"}],"error":{"name":"RangeError","message":"Text provenance spans must be ordered, disjoint, and in bounds"},"calls":[]},
+  {"name":"[\"text\",[{\"start\":1,\"endExclusive\":3},{\"start\":2,\"endExclusi","symbol":"replayTextProvenance","args":["text",{"$json":"[{\"start\":1,\"endExclusive\":3},{\"start\":2,\"endExclusive\":4}]"}],"error":{"name":"RangeError","message":"Text provenance spans must be ordered, disjoint, and in bounds"},"calls":[["t"],["ex"]]},
+  {"name":"[\"text\",[{\"start\":3,\"endExclusive\":2}]]","symbol":"replayTextProvenance","args":["text",{"$json":"[{\"start\":3,\"endExclusive\":2}]"}],"error":{"name":"RangeError","message":"Text provenance spans must be ordered, disjoint, and in bounds"},"calls":[]}
+]

@@ -1,0 +1,7 @@
+[
+{"name":"[[]]","symbol":"normalizeProxyFallbackList","args":[[]],"result":[]},
+{"name":"[[{\"id\":\"a\"},{\"id\":\"b\",\"colos\":[\"HKG\"]},{\"id\":\" a \",\"colos\":[\"NRT\"]}]]","symbol":"normalizeProxyFallbackList","args":[[{"id":"a"},{"id":"b","colos":["HKG"]},{"id":" a ","colos":["NRT"]}]],"result":[{"id":"a"},{"id":"b","colos":["HKG"]}]},
+{"name":"[[{\"id\":\"a\",\"colos\":[\" hkg \",\"NRT\",\"hkg\",\"\"]}]]","symbol":"normalizeProxyFallbackList","args":[[{"id":"a","colos":[" hkg ","NRT","hkg",""]}]],"result":[{"id":"a","colos":["HKG","NRT"]}]},
+{"name":"[[{\"id\":\"a\",\"colos\":[]},{\"id\":\"  \"},{\"id\":\"c\",\"colos\":[\" \"]}]]","symbol":"normalizeProxyFallbackList","args":[[{"id":"a","colos":[]},{"id":"  "},{"id":"c","colos":[" "]}]],"result":[{"id":"a"},{"id":"c"}]},
+{"name":"[[{\"id\":\"x\",\"colos\":[\"ß\",\"ﬁ\",\"ı\",\"i̇\"],\"extra\":1}]]","symbol":"normalizeProxyFallbackList","args":[[{"id":"x","colos":["ß","ﬁ","ı","i̇"],"extra":1}]],"result":[{"id":"x","colos":["SS","FI","I","İ"]}]}
+]

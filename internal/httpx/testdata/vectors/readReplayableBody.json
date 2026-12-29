@@ -1,0 +1,11 @@
+[
+{"name":"exact","symbol":"readReplayableBody","args":[{"contentLength":5,"chunks":[{"$bytes":"aGU="},{"$bytes":""},{"$bytes":"bGxv"}]}],"result":{"$bytes":"aGVsbG8="}},
+{"name":"empty","symbol":"readReplayableBody","args":[{"contentLength":0,"chunks":[]}],"result":{"$bytes":""}},
+{"name":"exceeds","symbol":"readReplayableBody","args":[{"contentLength":4,"chunks":[{"$bytes":"aGU="},{"$bytes":"bGxv"}]}],"error":{"name":"RangeError","message":"Replayable body stream exceeded its declared content length"}},
+{"name":"short","symbol":"readReplayableBody","args":[{"contentLength":6,"chunks":[{"$bytes":"aGVsbG8="}]}],"error":{"name":"RangeError","message":"Replayable body stream ended before its declared content length"}},
+{"name":"source error","symbol":"readReplayableBody","args":[{"contentLength":6,"chunks":[{"$bytes":"aGVs"}],"error":"disk EIO"}],"error":{"name":"Error","message":"disk EIO"}},
+{"name":"negative","symbol":"readReplayableBody","args":[{"contentLength":-1,"chunks":[]}],"error":{"name":"RangeError","message":"Replayable body content length must be a non-negative safe integer"}},
+{"name":"fraction","symbol":"readReplayableBody","args":[{"contentLength":1.5,"chunks":[{"$bytes":"YQ=="}]}],"error":{"name":"RangeError","message":"Replayable body content length must be a non-negative safe integer"}},
+{"name":"unsafe","symbol":"readReplayableBody","args":[{"contentLength":9007199254740992,"chunks":[{"$bytes":"YQ=="}]}],"error":{"name":"RangeError","message":"Replayable body content length must be a non-negative safe integer"}},
+{"name":"NaN","symbol":"readReplayableBody","args":[{"contentLength":{"$number":"NaN"},"chunks":[{"$bytes":"YQ=="}]}],"error":{"name":"RangeError","message":"Replayable body content length must be a non-negative safe integer"}}
+]

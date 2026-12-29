@@ -1,0 +1,10 @@
+[
+  {"name":"search","symbol":"renderWebSearchCallOutput","args":[{"action":{"type":"search","queries":["a","b"]},"results":[{"type":"text_result","url":"u","title":"t","snippet":"s"},{"type":"text_result","url":"","title":"","snippet":""}]}],"result":"Search results for \"a | b\":\n\n[1] t\nu\ns\n\n[2] \n\n"},
+  {"name":"search empty","symbol":"renderWebSearchCallOutput","args":[{"action":{"type":"search","query":"q"},"results":[]}],"result":"Search results for \"q\":\n\n(no results)"},
+  {"name":"open","symbol":"renderWebSearchCallOutput","args":[{"action":{"type":"open_page","url":"u"},"results":[{"type":"text_result","url":"u","title":"t","snippet":"body"}]}],"result":"body"},
+  {"name":"open empty","symbol":"renderWebSearchCallOutput","args":[{"action":{"type":"open_page","url":"u"},"results":[]}],"result":"Open u: (no body returned)"},
+  {"name":"open no url","symbol":"renderWebSearchCallOutput","args":[{"action":{"type":"open_page"},"results":[]}],"result":"Open (no url): (no body returned)"},
+  {"name":"find","symbol":"renderWebSearchCallOutput","args":[{"action":{"type":"find_in_page","url":"u","pattern":"p"},"results":[{"type":"text_result","url":"u","title":"t","snippet":"m"}]}],"result":"m"},
+  {"name":"find empty","symbol":"renderWebSearchCallOutput","args":[{"action":{"type":"find_in_page","url":"u","pattern":"p"},"results":[]}],"result":""},
+  {"name":"outputText wins","symbol":"renderWebSearchCallOutput","args":[{"action":{"type":"search"},"results":[],"outputText":""}],"result":""}
+]

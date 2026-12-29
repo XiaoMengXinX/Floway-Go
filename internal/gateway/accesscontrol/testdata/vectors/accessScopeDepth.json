@@ -1,0 +1,12 @@
+[
+{"name":"[{\"kind\":\"self\"}]","symbol":"accessScopeDepth","args":[{"kind":"self"}],"result":4},
+{"name":"[{\"kind\":\"upstreams\"}]","symbol":"accessScopeDepth","args":[{"kind":"upstreams"}],"result":1},
+{"name":"[{\"kind\":\"upstream\",\"upstreamId\":\"up_a\"}]","symbol":"accessScopeDepth","args":[{"kind":"upstream","upstreamId":"up_a"}],"result":2},
+{"name":"[{\"kind\":\"upstream\",\"upstreamId\":\"q\\\" é\"}]","symbol":"accessScopeDepth","args":[{"kind":"upstream","upstreamId":"q\" é"}],"result":2},
+{"name":"[{\"kind\":\"upstreamModel\",\"upstreamId\":\"up_a\",\"model\":{\"kind\":\"exact\",\"value\":\"gpt-5\"}}]","symbol":"accessScopeDepth","args":[{"kind":"upstreamModel","upstreamId":"up_a","model":{"kind":"exact","value":"gpt-5"}}],"result":3},
+{"name":"[{\"kind\":\"upstreamModel\",\"upstreamId\":\"up_a\",\"model\":{\"kind\":\"regex\",\"value\":\"^gpt-\\\\d\"}}]","symbol":"accessScopeDepth","args":[{"kind":"upstreamModel","upstreamId":"up_a","model":{"kind":"regex","value":"^gpt-\\d"}}],"result":3},
+{"name":"[{\"kind\":\"users\"}]","symbol":"accessScopeDepth","args":[{"kind":"users"}],"result":1},
+{"name":"[{\"kind\":\"user\",\"userId\":9}]","symbol":"accessScopeDepth","args":[{"kind":"user","userId":9}],"result":2},
+{"name":"[{\"kind\":\"groups\"}]","symbol":"accessScopeDepth","args":[{"kind":"groups"}],"result":1},
+{"name":"[{\"kind\":\"group\",\"groupId\":7}]","symbol":"accessScopeDepth","args":[{"kind":"group","groupId":7}],"result":2}
+]

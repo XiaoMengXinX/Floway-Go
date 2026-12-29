@@ -1,0 +1,10 @@
+[
+  {"name":"{\"content\":[\"answer\"]}","symbol":"computeRoundTripTurnDigest","args":[{"$json":"{\"content\":[\"answer\"]}"}],"result":{"$bytes":"RJZDc/TzpBU="}},
+  {"name":"[]","symbol":"computeRoundTripTurnDigest","args":[{"$json":"[]"}],"result":{"$bytes":"XukXOxtWTmE="}},
+  {"name":"null","symbol":"computeRoundTripTurnDigest","args":[null],"result":{"$bytes":"OqKhLFNAb+o="}},
+  {"name":"\"x\"","symbol":"computeRoundTripTurnDigest","args":["x"],"result":{"$bytes":"hLRHSck9tio="}},
+  {"name":"1.0","symbol":"computeRoundTripTurnDigest","args":[{"$rawNumber":"1.0"}],"result":{"$bytes":"RVW5s1/7Tmw="}},
+  {"name":"{\"1\":0,\"b\":9007199254740993,\"a\":{\"$utf16\":[55296,34,8232,47]}}","symbol":"computeRoundTripTurnDigest","args":[{"$json":"{\"1\":0,\"b\":9007199254740993,\"a\":{\"$utf16\":[55296,34,8232,47]}}"}],"result":{"$bytes":"u1xhzcJZhr8="}},
+  {"name":"{\"n\":1e+21,\"m\":1e-7}","symbol":"computeRoundTripTurnDigest","args":[{"$json":"{\"n\":1e+21,\"m\":1e-7}"}],"result":{"$bytes":"dxFUxYJUK64="}},
+  {"name":"lazy","symbol":"computeRoundTripTurnDigest","args":[{"$json":"{\"a\":{\"$lazyText\":[{\"kind\":\"blob\",\"blob\":{\"fileKey\":\"blob-0\",\"encoding\":\"utf8\",\"rawByteLength\":210,\"textByteLength\":210,\"jsonEscapedByteLength\":210,\"sha256\":\"46d7dd412ed62cad3e9e35cfd082003b18e0f7f0f9eaff81544a377768443662\"}}]}}"}],"error":{"name":"TypeError","message":"Replay material contains spilled LazyText; unspill before computing turn digest"}}
+]

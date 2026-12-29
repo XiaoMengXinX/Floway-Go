@@ -1,0 +1,23 @@
+[
+{"name":"identity","symbol":"assertHandoff","args":[{"a":1,"b":2},{"a":1,"b":2},[],[],"CTX"],"result":{"$undefined":true}},
+{"name":"replace provided","symbol":"assertHandoff","args":[{"a":2,"b":2},{"a":1,"b":2},[["a","required"]],[],"CTX"],"result":{"$undefined":true}},
+{"name":"add provided","symbol":"assertHandoff","args":[{"a":1,"n":1},{"a":1},[["n","required"]],[],"CTX"],"result":{"$undefined":true}},
+{"name":"optional provided omitted","symbol":"assertHandoff","args":[{"a":1},{"a":1},[["n","optional"]],[],"CTX"],"result":{"$undefined":true}},
+{"name":"consume","symbol":"assertHandoff","args":[{"b":2},{"a":1,"b":2},[],["a"],"CTX"],"result":{"$undefined":true}},
+{"name":"consumed still present","symbol":"assertHandoff","args":[{"a":1},{"a":1},[],["a"],"CTX"],"error":{"name":"Error","message":"Consumed key \"a\" must be absent after handoff at CTX"}},
+{"name":"consume and re-provide","symbol":"assertHandoff","args":[{"a":2},{"a":1},[["a","required"]],["a"],"CTX"],"result":{"$undefined":true}},
+{"name":"consume and optional re-provide omitted","symbol":"assertHandoff","args":[{},{"a":1},[["a","optional"]],["a"],"CTX"],"result":{"$undefined":true}},
+{"name":"required provided missing","symbol":"assertHandoff","args":[{"a":1},{"a":1},[["n","required"]],[],"CTX"],"error":{"name":"Error","message":"Required provided key \"n\" missing at CTX"}},
+{"name":"dropped","symbol":"assertHandoff","args":[{},{"a":1},[],[],"CTX"],"error":{"name":"Error","message":"Non-consumed key \"a\" was dropped across handoff at CTX"}},
+{"name":"dropped although optional provide","symbol":"assertHandoff","args":[{},{"a":1},[["a","optional"]],[],"CTX"],"error":{"name":"Error","message":"Non-consumed key \"a\" was dropped across handoff at CTX"}},
+{"name":"changed value","symbol":"assertHandoff","args":[{"a":2},{"a":1},[],[],"CTX"],"error":{"name":"Error","message":"Open-set key \"a\" was not preserved across handoff at CTX"}},
+{"name":"NaN preserved","symbol":"assertHandoff","args":[{"a":{"$number":"NaN"}},{"a":{"$number":"NaN"}},[],[],"CTX"],"result":{"$undefined":true}},
+{"name":"zero sign changed","symbol":"assertHandoff","args":[{"a":{"$number":"-0"}},{"a":0},[],[],"CTX"],"error":{"name":"Error","message":"Open-set key \"a\" was not preserved across handoff at CTX"}},
+{"name":"undeclared new","symbol":"assertHandoff","args":[{"a":1,"x":1},{"a":1},[],[],"CTX"],"error":{"name":"Error","message":"Undeclared key \"x\" introduced during handoff at CTX"}},
+{"name":"consumed key absent from input but in output","symbol":"assertHandoff","args":[{"a":1},{},[],["a"],"CTX"],"error":{"name":"Error","message":"Consumed key \"a\" must be absent after handoff at CTX"}},
+{"name":"not object","symbol":"assertHandoff","args":[null,{},[],[],"CTX"],"error":{"name":"Error","message":"Expected plain object at CTX"}},
+{"name":"array","symbol":"assertHandoff","args":[[],{},[],[],"CTX"],"error":{"name":"Error","message":"Expected plain object at CTX"}},
+{"name":"order: consumed-present before missing-provided","symbol":"assertHandoff","args":[{"a":1},{"a":1},[["n","required"]],["a"],"CTX"],"error":{"name":"Error","message":"Consumed key \"a\" must be absent after handoff at CTX"}},
+{"name":"order: missing-provided before dropped","symbol":"assertHandoff","args":[{},{"a":1},[["n","required"]],[],"CTX"],"error":{"name":"Error","message":"Required provided key \"n\" missing at CTX"}},
+{"name":"order: dropped before undeclared","symbol":"assertHandoff","args":[{"x":1},{"a":1},[],[],"CTX"],"error":{"name":"Error","message":"Non-consumed key \"a\" was dropped across handoff at CTX"}}
+]

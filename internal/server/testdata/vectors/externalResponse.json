@@ -1,0 +1,8 @@
+[
+{"name":"no body","symbol":"createNodeExternalResourceFetcher","trace":[["https://host.test/path","manual",true],[204,"sample",[["x-test","a, b"]],true]],"result":{"$undefined":true}},
+{"name":"success","symbol":"createNodeExternalResourceFetcher","trace":[["https://host.test/path","manual",true],[200,"sample",[["x-test","a, b"]],false],["read",{"$bytes":"AQI="}]],"result":{"$undefined":true}},
+{"name":"cancel","symbol":"createNodeExternalResourceFetcher","trace":[["https://host.test/path","manual",true],[200,"sample",[["x-test","a, b"]],false],["cancel","stop"]],"result":{"$undefined":true}},
+{"name":"read failure","symbol":"createNodeExternalResourceFetcher","trace":[["https://host.test/path","manual",true],[200,"sample",[["x-test","a, b"]],false],["read",{"$bytes":"AQI="}]],"error":{"name":"Error","message":"read"}},
+{"name":"fetch failure","symbol":"createNodeExternalResourceFetcher","trace":[["https://host.test/path","manual",true]],"error":{"name":"Error","message":"fetch"}},
+{"name":"redirect","symbol":"createNodeExternalResourceFetcher","trace":[["https://host.test/path","manual",true],[302,"sample",[["x-test","a, b"]],false],["read",{"$bytes":"AQI="}]],"result":{"$undefined":true}}
+]

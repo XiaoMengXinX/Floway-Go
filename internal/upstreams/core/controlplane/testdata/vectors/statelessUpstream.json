@@ -1,0 +1,5 @@
+[
+{"name":"{\"id\":\"u\",\"kind\":\"custom\",\"state\":null}","symbol":"statelessUpstream","args":[{"id":"u","kind":"custom","state":null}],"result":null},
+{"name":"{\"id\":\"u\",\"kind\":\"custom\",\"state\":{}}","symbol":"statelessUpstream","args":[{"id":"u","kind":"custom","state":{}}],"error":{"name":"Error","message":"Upstream u (custom) must not carry runtime state"}},
+{"name":"{\"id\":\"u\",\"kind\":\"azure\",\"state\":{\"$undefined\":true}}","symbol":"statelessUpstream","args":[{"id":"u","kind":"azure","state":{"$undefined":true}}],"error":{"name":"Error","message":"Upstream u (azure) must not carry runtime state"}}
+]

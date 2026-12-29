@@ -1,0 +1,7 @@
+[
+{"name":"{}","symbol":"updateProxyBody","args":[{}],"result":{"success":true,"data":{}}},
+{"name":"{\"name\":\"\"}","symbol":"updateProxyBody","args":[{"name":""}],"result":{"success":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["name"],"message":"Too small: expected string to have >=1 characters"}]}},
+{"name":"{\"url\":\"\"}","symbol":"updateProxyBody","args":[{"url":""}],"result":{"success":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["url"],"message":"Too small: expected string to have >=1 characters"}]}},
+{"name":"{\"dial_timeout_seconds\":null}","symbol":"updateProxyBody","args":[{"dial_timeout_seconds":null}],"result":{"success":true,"data":{"dial_timeout_seconds":null}}},
+{"name":"{\"dial_timeout_seconds\":601}","symbol":"updateProxyBody","args":[{"dial_timeout_seconds":601}],"result":{"success":false,"issues":[{"origin":"number","code":"too_big","maximum":600,"inclusive":true,"path":["dial_timeout_seconds"],"message":"Too big: expected number to be <=600"}]}}
+]

@@ -1,0 +1,4 @@
+[
+{"name":"customFilterInboundHeadersStage","symbol":"customFilterInboundHeadersStage","args":[],"result":{"kind":"step","name":"custom:filter-inbound-headers","request":{"needs":[["upstream","required"],["inbound.http.headers","required"]],"provides":[["outbound.http.headers","required"]],"consumes":["inbound.http.headers"]},"response":{"needs":[],"provides":[],"consumes":[]},"shortCircuit":null}},
+{"name":"customNormalizeGeminiModelStage","symbol":"customNormalizeGeminiModelStage","args":[],"result":{"kind":"step","name":"custom:normalize-gemini-model","request":{"needs":[["model","required"]],"provides":[["model","required"]],"consumes":[]},"response":{"needs":[],"provides":[],"consumes":[]},"shortCircuit":null}}
+]

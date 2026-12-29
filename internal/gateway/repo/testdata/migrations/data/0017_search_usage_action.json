@@ -1,0 +1,3 @@
+[
+{"name":"action backfill","from":"0016_custom_drop_embeddings_endpoint.sql","to":"0017_search_usage_action.sql","seed":[{"insert":"search_usage","rows":[{"provider":"tavily","key_id":"k","hour":"h","requests":3},{"provider":"microsoft-grounding","key_id":"k","hour":"h","requests":4}]}],"tables":{"search_usage":[{"provider":"tavily","key_id":"k","action":"search","hour":"h","requests":3},{"provider":"microsoft-grounding","key_id":"k","action":"search","hour":"h","requests":4}]}}
+]

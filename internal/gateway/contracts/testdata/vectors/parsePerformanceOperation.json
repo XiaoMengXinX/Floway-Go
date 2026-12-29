@@ -1,0 +1,23 @@
+[
+{"name":"[\"chat\"]","symbol":"parsePerformanceOperation","args":["chat"],"result":"chat"},
+{"name":"[\"text_completion\"]","symbol":"parsePerformanceOperation","args":["text_completion"],"result":"text_completion"},
+{"name":"[\"embeddings\"]","symbol":"parsePerformanceOperation","args":["embeddings"],"result":"embeddings"},
+{"name":"[\"image_generation\"]","symbol":"parsePerformanceOperation","args":["image_generation"],"result":"image_generation"},
+{"name":"[\"image_edit\"]","symbol":"parsePerformanceOperation","args":["image_edit"],"result":"image_edit"},
+{"name":"[\"rerank\"]","symbol":"parsePerformanceOperation","args":["rerank"],"result":"rerank"},
+{"name":"[\"audio_transcription\"]","symbol":"parsePerformanceOperation","args":["audio_transcription"],"result":"audio_transcription"},
+{"name":"[\"decision\"]","symbol":"parsePerformanceOperation","args":["decision"],"result":"decision"},
+{"name":"[\"Chat\"]","symbol":"parsePerformanceOperation","args":["Chat"],"error":{"name":"TypeError","message":"Invalid performance operation: \"Chat\""}},
+{"name":"[{\"$undefined\":true}]","symbol":"parsePerformanceOperation","args":[{"$undefined":true}],"error":{"name":"TypeError","message":"Invalid performance operation: undefined"}},
+{"name":"[null]","symbol":"parsePerformanceOperation","args":[null],"error":{"name":"TypeError","message":"Invalid performance operation: null"}},
+{"name":"[true]","symbol":"parsePerformanceOperation","args":[true],"error":{"name":"TypeError","message":"Invalid performance operation: true"}},
+{"name":"[0]","symbol":"parsePerformanceOperation","args":[0],"error":{"name":"TypeError","message":"Invalid performance operation: 0"}},
+{"name":"[1.5]","symbol":"parsePerformanceOperation","args":[1.5],"error":{"name":"TypeError","message":"Invalid performance operation: 1.5"}},
+{"name":"[{\"$number\":\"NaN\"}]","symbol":"parsePerformanceOperation","args":[{"$number":"NaN"}],"error":{"name":"TypeError","message":"Invalid performance operation: null"}},
+{"name":"[\"\"]","symbol":"parsePerformanceOperation","args":[""],"error":{"name":"TypeError","message":"Invalid performance operation: \"\""}},
+{"name":"[\"x\"]","symbol":"parsePerformanceOperation","args":["x"],"error":{"name":"TypeError","message":"Invalid performance operation: \"x\""}},
+{"name":"[[]]","symbol":"parsePerformanceOperation","args":[[]],"error":{"name":"TypeError","message":"Invalid performance operation: []"}},
+{"name":"[{}]","symbol":"parsePerformanceOperation","args":[{}],"error":{"name":"TypeError","message":"Invalid performance operation: {}"}},
+{"name":"[[1]]","symbol":"parsePerformanceOperation","args":[[1]],"error":{"name":"TypeError","message":"Invalid performance operation: [1]"}},
+{"name":"[{\"a\":1}]","symbol":"parsePerformanceOperation","args":[{"a":1}],"error":{"name":"TypeError","message":"Invalid performance operation: {\"a\":1}"}}
+]

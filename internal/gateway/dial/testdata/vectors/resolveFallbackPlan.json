@@ -1,0 +1,7 @@
+[
+{"name":"empty list","symbol":"resolveFallbackPlan","args":[[],"HKG"],"result":{"list":["direct_connect"],"hasDirectFetch":false}},
+{"name":"all excluded","symbol":"resolveFallbackPlan","args":[[{"id":"a","colos":["NRT"]}],"HKG"],"result":{"list":["direct_connect"],"hasDirectFetch":false}},
+{"name":"null location drops scoped","symbol":"resolveFallbackPlan","args":[[{"id":"a","colos":["HKG"]},{"id":"direct_fetch"}],null],"result":{"list":["direct_fetch"],"hasDirectFetch":true}},
+{"name":"order and duplicates kept","symbol":"resolveFallbackPlan","args":[[{"id":"a"},{"id":"direct_fetch"},{"id":"a"},{"id":"direct_connect"}],"X"],"result":{"list":["a","direct_fetch","a","direct_connect"],"hasDirectFetch":true}},
+{"name":"excluded direct_fetch does not count","symbol":"resolveFallbackPlan","args":[[{"id":"a"},{"id":"direct_fetch","colos":["NRT"]}],"HKG"],"result":{"list":["a"],"hasDirectFetch":false}}
+]

@@ -1,0 +1,7 @@
+[
+{"name":"set","symbol":"attachAnthropicBetaHeaderStage","args":[{"anthropicBeta":["a","b"],"outbound.http.headers":[]}],"result":{"anthropicBeta":["a","b"],"outbound.http.headers":[["anthropic-beta","a,b"]]}},
+{"name":"replaces all","symbol":"attachAnthropicBetaHeaderStage","args":[{"anthropicBeta":["a"],"outbound.http.headers":[["Anthropic-Beta","x"],["k","v"],["anthropic-beta","y"]]}],"result":{"anthropicBeta":["a"],"outbound.http.headers":[["anthropic-beta","a"],["k","v"]]}},
+{"name":"keeps duplicates, blanks and commas","symbol":"attachAnthropicBetaHeaderStage","args":[{"anthropicBeta":["a","a",""," b ","c,d"],"outbound.http.headers":[]}],"result":{"anthropicBeta":["a","a",""," b ","c,d"],"outbound.http.headers":[["anthropic-beta","a,a,, b ,c,d"]]}},
+{"name":"single empty token","symbol":"attachAnthropicBetaHeaderStage","args":[{"anthropicBeta":[""],"outbound.http.headers":[]}],"result":{"anthropicBeta":[""],"outbound.http.headers":[["anthropic-beta",""]]}},
+{"name":"empty deletes","symbol":"attachAnthropicBetaHeaderStage","args":[{"anthropicBeta":[],"outbound.http.headers":[["Anthropic-Beta","x"],["k","v"],["anthropic-beta","y"]]}],"result":{"anthropicBeta":[],"outbound.http.headers":[["k","v"]]}}
+]

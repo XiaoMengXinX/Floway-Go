@@ -1,0 +1,10 @@
+[
+{"name":"[\"/api/projects/p\"]","symbol":"isFoundryProjectRootPath","args":["/api/projects/p"],"result":true},
+{"name":"[\"/api/projects/\"]","symbol":"isFoundryProjectRootPath","args":["/api/projects/"],"result":false},
+{"name":"[\"/api/projects/p/\"]","symbol":"isFoundryProjectRootPath","args":["/api/projects/p/"],"result":false},
+{"name":"[\"/api/projects/a/b\"]","symbol":"isFoundryProjectRootPath","args":["/api/projects/a/b"],"result":false},
+{"name":"[\"/API/projects/p\"]","symbol":"isFoundryProjectRootPath","args":["/API/projects/p"],"result":false},
+{"name":"[\"x/api/projects/p\"]","symbol":"isFoundryProjectRootPath","args":["x/api/projects/p"],"result":false},
+{"name":"[\"/api/projects/a?b\"]","symbol":"isFoundryProjectRootPath","args":["/api/projects/a?b"],"result":true},
+{"name":"[\"/api/projects/p\\n\"]","symbol":"isFoundryProjectRootPath","args":["/api/projects/p\n"],"result":true}
+]

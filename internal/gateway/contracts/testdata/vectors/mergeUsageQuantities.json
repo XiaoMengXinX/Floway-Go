@@ -1,0 +1,8 @@
+[
+{"name":"[[]]","symbol":"mergeUsageQuantities","args":[[]],"result":{}},
+{"name":"[[{}]]","symbol":"mergeUsageQuantities","args":[[{}]],"result":{}},
+{"name":"[[{\"output_tokens\":\"5\",\"input_tokens\":\"10\",\"rerank_searches\":\"1\"},{\"input_tokens\":\"0.1\"},{\"input_...","symbol":"mergeUsageQuantities","args":[[{"output_tokens":"5","input_tokens":"10","rerank_searches":"1"},{"input_tokens":"0.1"},{"input_tokens":"0.2","output_image_tokens":"1"}]],"result":{"input_tokens":"10.3","output_tokens":"5","rerank_searches":"1","output_image_tokens":"1"}},
+{"name":"[[{\"input_tokens\":\"9007199254740993\"},{\"input_tokens\":\"1\"}]]","symbol":"mergeUsageQuantities","args":[[{"input_tokens":"9007199254740993"},{"input_tokens":"1"}]],"result":{"input_tokens":"9007199254740994"}},
+{"name":"[[{\"input_tokens\":\"x\"}]]","symbol":"mergeUsageQuantities","args":[[{"input_tokens":"x"}]],"result":{"input_tokens":"x"}},
+{"name":"[[{\"input_tokens\":\"x\"},{\"input_tokens\":\"1\"}]]","symbol":"mergeUsageQuantities","args":[[{"input_tokens":"x"},{"input_tokens":"1"}]],"error":{"name":"TypeError","message":"left decimal must be a decimal string: \"x\""}}
+]

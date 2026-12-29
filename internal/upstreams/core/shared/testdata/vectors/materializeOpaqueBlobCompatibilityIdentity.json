@@ -1,0 +1,6 @@
+[
+{"name":"[{\"bindToUpstream\":true},\"u\",\"m\"]","symbol":"materializeOpaqueBlobCompatibilityIdentity","args":[{"bindToUpstream":true},"u","m"],"result":{"upstreamId":"u","key":"m"}},
+{"name":"[{\"bindToUpstream\":false},\"u\",\"m\"]","symbol":"materializeOpaqueBlobCompatibilityIdentity","args":[{"bindToUpstream":false},"u","m"],"result":{"key":"m"}},
+{"name":"[{\"bindToUpstream\":true,\"key\":\"k\"},\"u\",\"m\"]","symbol":"materializeOpaqueBlobCompatibilityIdentity","args":[{"bindToUpstream":true,"key":"k"},"u","m"],"result":{"upstreamId":"u","key":"k"}},
+{"name":"[{\"bindToUpstream\":false,\"key\":\"\"},\"u\",\"m\"]","symbol":"materializeOpaqueBlobCompatibilityIdentity","args":[{"bindToUpstream":false,"key":""},"u","m"],"result":{"key":""}}
+]

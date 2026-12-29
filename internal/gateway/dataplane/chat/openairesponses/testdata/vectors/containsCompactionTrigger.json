@@ -1,0 +1,5 @@
+[
+{"name":"[[]]","symbol":"containsCompactionTrigger","args":[[]],"result":false},
+{"name":"[[{\"type\":\"message\",\"role\":\"user\",\"content\":\"user\"}]]","symbol":"containsCompactionTrigger","args":[[{"type":"message","role":"user","content":"user"}]],"result":false},
+{"name":"[[{\"type\":\"compaction_trigger\"}]]","symbol":"containsCompactionTrigger","args":[[{"type":"compaction_trigger"}]],"result":true}
+]

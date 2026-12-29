@@ -1,0 +1,22 @@
+[
+  {"name":"text","symbol":"geminiGenerateContentPartKind","args":[{"$json":"{\"text\":\"x\"}"}],"result":"text"},
+  {"name":"inlineData","symbol":"geminiGenerateContentPartKind","args":[{"$json":"{\"inlineData\":{}}"}],"result":"inline_data"},
+  {"name":"functionCall","symbol":"geminiGenerateContentPartKind","args":[{"$json":"{\"functionCall\":{}}"}],"result":"function_call"},
+  {"name":"functionResponse","symbol":"geminiGenerateContentPartKind","args":[{"$json":"{\"functionResponse\":{}}"}],"result":"function_response"},
+  {"name":"fileData","symbol":"geminiGenerateContentPartKind","args":[{"$json":"{\"fileData\":{}}"}],"result":"file_data"},
+  {"name":"executableCode","symbol":"geminiGenerateContentPartKind","args":[{"$json":"{\"executableCode\":{}}"}],"result":"executable_code"},
+  {"name":"codeExecutionResult","symbol":"geminiGenerateContentPartKind","args":[{"$json":"{\"codeExecutionResult\":{}}"}],"result":"code_execution_result"},
+  {"name":"toolCall","symbol":"geminiGenerateContentPartKind","args":[{"$json":"{\"toolCall\":{}}"}],"result":"tool_call"},
+  {"name":"toolResponse","symbol":"geminiGenerateContentPartKind","args":[{"$json":"{\"toolResponse\":{}}"}],"result":"tool_response"},
+  {"name":"null text counts","symbol":"geminiGenerateContentPartKind","args":[{"$json":"{\"text\":null}"}],"result":"text"},
+  {"name":"empty text counts","symbol":"geminiGenerateContentPartKind","args":[{"$json":"{\"text\":\"\"}"}],"result":"text"},
+  {"name":"undefined text does not count","symbol":"geminiGenerateContentPartKind","args":[{"text":{"$undefined":true},"thoughtSignature":"s"}],"result":null},
+  {"name":"signature only","symbol":"geminiGenerateContentPartKind","args":[{"$json":"{\"thoughtSignature\":\"s\"}"}],"result":null},
+  {"name":"null signature","symbol":"geminiGenerateContentPartKind","args":[{"$json":"{\"thoughtSignature\":null}"}],"result":null},
+  {"name":"data with signature","symbol":"geminiGenerateContentPartKind","args":[{"$json":"{\"thoughtSignature\":\"s\",\"functionCall\":{}}"}],"result":"function_call"},
+  {"name":"conflict in table order","symbol":"geminiGenerateContentPartKind","args":[{"$json":"{\"toolCall\":{},\"fileData\":{},\"functionResponse\":{},\"text\":\"x\"}"}],"error":{"name":"Error","message":"Gemini generateContent part sets conflicting content fields: text, functionResponse, fileData, toolCall."}},
+  {"name":"conflict wins over signature","symbol":"geminiGenerateContentPartKind","args":[{"$json":"{\"text\":\"x\",\"inlineData\":{},\"thoughtSignature\":\"s\"}"}],"error":{"name":"Error","message":"Gemini generateContent part sets conflicting content fields: text, inlineData."}},
+  {"name":"empty","symbol":"geminiGenerateContentPartKind","args":[{}],"error":{"name":"Error","message":"Gemini generateContent part has no recognized content. Keys present: (none)."}},
+  {"name":"unknown keys","symbol":"geminiGenerateContentPartKind","args":[{"$json":"{\"7\":2,\"thought\":true,\"vendor\":1}"}],"error":{"name":"Error","message":"Gemini generateContent part has no recognized content. Keys present: 7, thought, vendor."}},
+  {"name":"undefined keys are listed","symbol":"geminiGenerateContentPartKind","args":[{"text":{"$undefined":true},"z":1}],"error":{"name":"Error","message":"Gemini generateContent part has no recognized content. Keys present: text, z."}}
+]

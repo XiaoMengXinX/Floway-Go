@@ -1,0 +1,4 @@
+[
+{"name":"[{\"quotaDisplay\":\"remaining\",\"language\":null,\"uiTextEditor\":false,\"mergeModelVariants\":false,\"fol...","symbol":"serializeUserPreferences","args":[{"quotaDisplay":"remaining","language":null,"uiTextEditor":false,"mergeModelVariants":false,"foldSmallSeries":false}],"result":"{\"quotaDisplay\":\"remaining\",\"language\":null,\"uiTextEditor\":false,\"mergeModelVariants\":false,\"foldSmallSeries\":false}"},
+{"name":"[{\"quotaDisplay\":\"remaining\",\"language\":\"en\",\"uiTextEditor\":false,\"mergeModelVariants\":false,\"fol...","symbol":"serializeUserPreferences","args":[{"quotaDisplay":"remaining","language":"en","uiTextEditor":false,"mergeModelVariants":false,"foldSmallSeries":true}],"result":"{\"quotaDisplay\":\"remaining\",\"language\":\"en\",\"uiTextEditor\":false,\"mergeModelVariants\":false,\"foldSmallSeries\":true}"}
+]

@@ -1,0 +1,16 @@
+[
+{"name":"[{\"$undefined\":true},\"W\",[\"a\"]]","symbol":"assertAllowedObjectKeys","args":[{"$undefined":true},"W",["a"]],"error":{"name":"TypeError","message":"W must be a plain object"}},
+{"name":"[null,\"W\",[\"a\"]]","symbol":"assertAllowedObjectKeys","args":[null,"W",["a"]],"error":{"name":"TypeError","message":"W must be a plain object"}},
+{"name":"[true,\"W\",[\"a\"]]","symbol":"assertAllowedObjectKeys","args":[true,"W",["a"]],"error":{"name":"TypeError","message":"W must be a plain object"}},
+{"name":"[0,\"W\",[\"a\"]]","symbol":"assertAllowedObjectKeys","args":[0,"W",["a"]],"error":{"name":"TypeError","message":"W must be a plain object"}},
+{"name":"[1.5,\"W\",[\"a\"]]","symbol":"assertAllowedObjectKeys","args":[1.5,"W",["a"]],"error":{"name":"TypeError","message":"W must be a plain object"}},
+{"name":"[{\"$number\":\"NaN\"},\"W\",[\"a\"]]","symbol":"assertAllowedObjectKeys","args":[{"$number":"NaN"},"W",["a"]],"error":{"name":"TypeError","message":"W must be a plain object"}},
+{"name":"[\"\",\"W\",[\"a\"]]","symbol":"assertAllowedObjectKeys","args":["","W",["a"]],"error":{"name":"TypeError","message":"W must be a plain object"}},
+{"name":"[\"x\",\"W\",[\"a\"]]","symbol":"assertAllowedObjectKeys","args":["x","W",["a"]],"error":{"name":"TypeError","message":"W must be a plain object"}},
+{"name":"[[],\"W\",[\"a\"]]","symbol":"assertAllowedObjectKeys","args":[[],"W",["a"]],"error":{"name":"TypeError","message":"W must be a plain object"}},
+{"name":"[{},\"W\",[\"a\"]]","symbol":"assertAllowedObjectKeys","args":[{},"W",["a"]],"result":{}},
+{"name":"[[1],\"W\",[\"a\"]]","symbol":"assertAllowedObjectKeys","args":[[1],"W",["a"]],"error":{"name":"TypeError","message":"W must be a plain object"}},
+{"name":"[{\"a\":1},\"W\",[\"a\"]]","symbol":"assertAllowedObjectKeys","args":[{"a":1},"W",["a"]],"result":{"a":1}},
+{"name":"[{\"b\":1,\"c\":2},\"W\",[\"a\"]]","symbol":"assertAllowedObjectKeys","args":[{"b":1,"c":2},"W",["a"]],"error":{"name":"TypeError","message":"W has unexpected key 'b'"}},
+{"name":"[{\"$json\":\"{\\\"__proto__\\\":1}\"},\"W\",[\"a\"]]","symbol":"assertAllowedObjectKeys","args":[{"$json":"{\"__proto__\":1}"},"W",["a"]],"error":{"name":"TypeError","message":"W has unexpected key '__proto__'"}}
+]

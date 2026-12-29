@@ -1,0 +1,12 @@
+ts_file	ts_symbol	kind	visibility	line	go_symbol	note
+upstreams/vertex/shared/src/model-id.ts	VERTEX_GENERATION_ENDPOINT_KEYS	const	export	5	upstreams/vertex/shared.GenerationEndpointKeys	
+upstreams/vertex/shared/src/model-id.ts	VERTEX_ENDPOINT_KEYS	const	local	11	upstreams/vertex/shared.endpointKeys	
+upstreams/vertex/shared/src/model-id.ts	VERTEX_ENDPOINT_SET	const	local	13	upstreams/vertex/shared.endpointSet	
+upstreams/vertex/shared/src/model-id.ts	isVertexEndpointKey	function	export	15	upstreams/vertex/shared.IsEndpointKey	
+upstreams/vertex/shared/src/model-id.ts	splitVertexModelId	function	export	20	upstreams/vertex/shared.SplitModelID	
+upstreams/vertex/shared/src/model-id.ts	isValidParts	function	local	27	upstreams/vertex/shared.ModelID.valid	
+upstreams/vertex/shared/src/model-id.ts	isValidVertexModelId	function	export	30	upstreams/vertex/shared.IsValidModelID	
+upstreams/vertex/shared/src/model-id.ts	assertVertexModelId	function	local	33	upstreams/vertex/shared.assertModelID	
+upstreams/vertex/shared/src/model-id.ts	isAnthropicVertexModelId	function	export	41	upstreams/vertex/shared.IsAnthropicModelID	
+upstreams/vertex/shared/src/model-id.ts	assertAnthropicPublisher	function	export	46	upstreams/vertex/shared.AssertAnthropicPublisher	
+upstreams/vertex/shared/src/model-id.ts	assertVertexManualModel	function	export	54	upstreams/vertex/shared.AssertManualModel	

@@ -1,0 +1,7 @@
+[
+{"name":"subscribe fires once per overlay change, not after unsubscribe","symbol":"createUpstreamControlPlaneRegistry","args":[],"result":{"notified":1,"keys":["find","get","has","isBuiltin","list","kinds","setPluginOverlay","clearPluginOverlay","getPluginOwner","subscribe"]}},
+{"name":"duplicate kind","symbol":"createUpstreamControlPlaneRegistry","args":[],"error":{"name":"Error","message":"Upstream control-plane registration \"copilot\" is already registered in UpstreamControlPlaneRegistry"}},
+{"name":"same object twice","symbol":"createUpstreamControlPlaneRegistry","args":[],"result":["copilot"]},
+{"name":"unknown kind","symbol":"createUpstreamControlPlaneRegistry","args":[],"error":{"name":"Error","message":"Upstream control-plane registration \"zz\" is not registered in UpstreamControlPlaneRegistry"}},
+{"name":"bad kind","symbol":"createUpstreamControlPlaneRegistry","args":[],"error":{"name":"TypeError","message":"Invalid upstream kind: Bad_Kind"}}
+]

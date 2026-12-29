@@ -1,0 +1,6 @@
+[
+{"name":"{}","symbol":"updateKeyBody","args":[{}],"result":{"success":true,"data":{}}},
+{"name":"{\"name\":\"\"}","symbol":"updateKeyBody","args":[{"name":""}],"result":{"success":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["name"],"message":"Too small: expected string to have >=1 characters"}]}},
+{"name":"{\"key_source\":\"custom\"}","symbol":"updateKeyBody","args":[{"key_source":"custom"}],"result":{"success":true,"data":{}}},
+{"name":"{\"enabled\":false,\"upstream_ids\":[\"a\"],\"dump_retention_seconds\":1,\"client_settings\":{}}","symbol":"updateKeyBody","args":[{"enabled":false,"upstream_ids":["a"],"dump_retention_seconds":1,"client_settings":{}}],"result":{"success":true,"data":{"enabled":false,"upstream_ids":["a"],"dump_retention_seconds":1,"client_settings":{}}}}
+]

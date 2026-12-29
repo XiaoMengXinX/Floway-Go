@@ -1,0 +1,3 @@
+[
+{"name":"shape","symbol":"chatgptControlPlaneRegistration","args":[],"result":{"keys":["kind","runtime","createBodyFields","normalizeConfig","mergeConfigPatch","validateCreateState","normalizeImportState","serializeRedacted","serializeFull","serializeBlueprint","projectResponse","createRoutes"],"kind":"chatgpt"}}
+]
