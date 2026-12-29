@@ -43,7 +43,9 @@ The [image](../Dockerfile) runs in production mode, listens on `0.0.0.0:8788` in
 FLOWAY_PORT=127.0.0.1:8788 docker compose up --build -d
 ```
 
-The named volume `floway-data` mounts at `/data` and holds `floway.db` and `files/`. Keep the volume when recreating the container. Startup applies pending migrations automatically. Before upgrading, stop writes and back up the database and file store together.
+Compose mounts the logical volume `floway-data` at `/data` for `floway.db` and `files/`. With the default project name `floway`, Docker names the volume `floway_floway-data`. Changing the project name selects a different volume. Check the resolved name with `docker compose config --format json` under `volumes` before moving data. The rendered configuration includes `ADMIN_KEY`, so keep it private.
+
+Keep the volume when recreating the container. Startup applies pending migrations automatically. Before upgrading, stop writes and back up the database and file store together.
 
 ## Checking access
 

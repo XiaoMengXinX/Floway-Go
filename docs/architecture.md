@@ -39,7 +39,7 @@ ChatGPT, Copilot and Claude Code keep client versions, editor and device identif
 
 ## Runtime services
 
-**Storage.** `modernc.org/sqlite` runs with a single connection and foreign keys enabled. Release rows, connections and transactions before reusing the pool. The migration runner records applied files in `_migrations`. File contents, including plugin archives, live in the file store. Back up both stores together.
+**Storage.** `modernc.org/sqlite` runs with a single connection and foreign keys enabled. Release rows, connections and transactions before reusing the pool. The [driver](../internal/gateway/repo/sqldb/connection.go) caches up to eight idle statements per connection for parameterized, read-only queries. Closing the rows resets the statement and clears its bindings before reuse. The migration runner records applied files in `_migrations`. File contents, including plugin archives, live in the file store. Back up both stores together.
 
 **Large requests.** On routes with a spill schema, the HTTP host checks the site setting `offload_large_request_fields` when the declared or observed body size reaches 4 MiB. The setting defaults to off for the standalone server. When enabled, the parser can store eligible JSON strings of at least 128 KiB in a temporary pack. It measures the decoded string in UTF-8 bytes. The pack stays available until background work and dump capture finish.
 
@@ -64,5 +64,7 @@ go test -count=1 ./...
 [Parity tables](parity/) map upstream symbols to Go declarations. `go_symbol` contains one or more comma-separated names such as `httpx.AbortReason` or `package.Type.Method`. A row with no Go declaration requires a `note` explaining where the behavior lives. Pass a table name without the extension, such as `libs-http`, to check one module. This checks declaration coverage only.
 
 The tests exercise package interfaces with [golden vectors](spec/README.md#golden-vectors) and focused regressions. The strict suite currently reports [known differences](known-quirks.md#strict-vector-comparisons). For concurrent changes, run the relevant package tests with `-race` on a supported host with cgo enabled.
+
+The [gateway benchmarks](benchmarks.md) measure throughput, full-response latency and process memory with a simulated upstream.
 
 The [MIT license](../LICENSE) retains the upstream copyright. [NOTICE](../NOTICE) lists third-party attributions.

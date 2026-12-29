@@ -1,8 +1,24 @@
-# Floway-Go
+<h1 align="center">
+  <img src="web/app/dist/client/assets/floway-blue-BX4cMS_0.svg" alt="Floway" width="120" height="120"><br>
+  Floway-Go
+</h1>
 
 Floway-Go是面向编程助手和API客户端的自托管LLM网关。它提供Web管理面板，通过兼容OpenAI、Anthropic和Gemini的API接入ChatGPT、GitHub Copilot、Claude Code、Kimi Code、Azure、Vertex AI、Ollama及自定义HTTP服务。
 
 服务端采用Go独立重写，移植基准为[Menci/Floway](https://github.com/Menci/Floway)的[`44436f24`](https://github.com/Menci/Floway/commit/44436f24b20ab60ea4cb24fc394212dda6ae14d0)。Dashboard和Plugin SDK沿用原版静态资源。
+
+## 性能
+
+在同一台Apple M1 Pro上，64并发时Go版的吞吐量达到原版的**3.24倍**，持续负载下的进程内存占用降低了**91.6%**。
+
+| 指标 | 原版Node.js | Go版（4P） |
+|---|---:|---:|
+| 64并发吞吐量 | 1,293请求/秒 | **4,193请求/秒** |
+| 256并发吞吐量 | 1,304请求/秒 | **3,985请求/秒** |
+| 256并发P99延迟 | 332.66ms | **151.27ms** |
+| 64并发持续60秒，RSS中位数 | 689.5MiB | **58.2MiB** |
+
+两端使用内存SQLite和模拟上游，计时覆盖完整SSE响应，不含网络和模型推理。RSS包含各自的测试框架。[测试方法与单P结果](docs/benchmarks.md)
 
 ## 启动
 

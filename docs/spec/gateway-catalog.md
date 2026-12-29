@@ -97,7 +97,7 @@ Individual refreshes have no dedicated timeout. The dial layer and upstream dete
 
 `isModelsCacheDue(cache, now, requiresNetwork)` returns true if the revision differs from the current one (even if greater) or `fetchedAt` is null. Otherwise return false for local catalogs and `now - fetchedAt >= 600000` for catalogs requiring network access.
 
-The revision identifies the persisted format. Go writes the same content as the reference implementation and uses the same revision, allowing both to share a database.
+The revision identifies the format of the persisted model cache. Both implementations use revision 46. This value covers only the cache format. The [migration ledger](gateway-repo-migrations.md) tracks the database schema separately.
 
 `storedModelErrorMessage(message)` takes the first 16383 code units and appends `…` when the input exceeds 16384 code units. This may split a surrogate pair. SQLite writes convert lone surrogates to U+FFFD.
 
