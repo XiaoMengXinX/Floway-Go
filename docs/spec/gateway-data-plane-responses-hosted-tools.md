@@ -9,7 +9,7 @@ Dependencies include usage, errors, and shaping from [gateway-data-plane-respons
 - A **slot** is one hosted item corresponding to an intercepted function call.
 - A **carrier** is the `reasoning` item preceding each slot. Its `encrypted_content` holds sidecar ciphertext containing the original function call and replay data. When the client sends it back, the gateway can reconstruct the call the model issued.
 - A **round** is one upstream generate call.
-- State `MergeState` persists across rounds. It holds `sequenceNumber` and `outputIndex` (next values starting at zero), `accumulatedOutput` (output_index to final item), `accumulatedUsage`, `lastSeenModel`, `synthesizedResponseId`, `upstreamResponseSnapshot`, and the first round’s echoed `tool_choice` and `max_tool_calls`.
+- State `MergeState` persists across rounds. It holds `sequenceNumber` and `outputIndex` (next values starting at zero), `accumulatedOutput` (output_index to final item), `accumulatedUsage`, `lastSeenModel`, `synthesizedResponseId`, `upstreamResponseSnapshot`, and the first round’s echoed `tools`, `tool_choice` and `max_tool_calls`.
 
 ## 2. Stage
 
@@ -20,7 +20,7 @@ Dependencies include usage, errors, and shaping from [gateway-data-plane-respons
 3. If there are no hosted declarations (only history items need restoration), likewise call `next` and return unchanged.
 4. Build the table with `toolName → dispatcher` and run the first round via `next`. Return error responses unchanged, preserving HTTP status and headers.
 5. On success return `{...firstRes, response: operationOk(firstRoundHead, syntheticStream)}`. The stream retains the first round’s body. Later heads are invisible to the client.
-6. Set `demoteForced = isForcedServerToolChoice(firstRound.tool_choice, dispatchers)` and `remainingToolCalls = readSafeJsonInteger(max_tool_calls)`. A missing or invalid limit allows unlimited calls.
+6. Set `demoteForced = isForcedServerToolChoice(firstRound.tool_choice, dispatchers)` and `remainingToolCalls = readSafeJsonInteger(firstRound.max_tool_calls)`. A missing or invalid limit allows unlimited calls. Share one counter across rounds and hosted kinds. A reservation succeeds for unlimited calls or consumes one positive remaining call. At zero or below it fails without decrementing.
 
 Subsequent rounds call `producer.next({...firstRoundRequest, payload})`, running persistent effort, collaboration, route-target, and metering again.
 
@@ -90,13 +90,15 @@ Parallel calls thus stay adjacent, with outputs following the entire batch. Host
 
 ### 4.1 `deferHostedCallBatch(reader, dispatchers)`
 
-Once a call with `namespace === undefined` and a registered name produces a `function_call` event of kind `added`, buffer that event and all subsequent `function_call` and `custom_tool_call` events by output_index. On a terminal event, `error` event, Err, or EOF, emit groups in order of first appearance before emitting the current event. If reading throws, flush buffered content before rethrowing. Other items (text and reasoning) continue to stream live. Without a valid `output_index`, exclude the `added` event.
+Once a call with `namespace === undefined` and a registered name produces a `function_call` event of kind `added`, buffer that event and all subsequent `function_call` and `custom_tool_call` events by output_index. On a terminal event, `error` event, Err, or EOF, emit groups in order of first appearance before emitting the current event. If reading throws, flush buffered content before rethrowing. Other items (including native hosted calls) continue to stream live. Without a valid `output_index`, exclude the `added` event.
 
 Calls in a round therefore reach subsequent processing together before the terminal event, one complete call at a time.
 
 ### 4.2 `consumeTurnStreaming`
 
-Return `TurnSummary {dispatchedSlots, sawServerToolCall, sawClientToolCall, turnUsage, terminalStatus}`. Rewrite every outgoing event’s `sequence_number` with `merge.sequenceNumber++`. Per-round state maps upstream indices to downstream indices and item IDs and tracks intercepted calls.
+Native hosted types include `file_search`, `image_generation`, `code_interpreter`, `mcp` and their `_call` forms, plus `web_search_call`, `web_search`, `web_search_2025_08_26`, `web_search_preview` and `web_search_preview_2025_03_11`. Include `tool_search` and `tool_search_call` unless `execution` is exactly `client`. Include `shell` and `shell_call` only with an object `environment` whose `type` differs from `local`, including a missing type.
+
+Track dispatched slots, server and client calls, rejections, answer output, usage and terminal status separately for each round. Rewrite every outgoing event’s `sequence_number` with `merge.sequenceNumber++`. Per-round state maps upstream indices to downstream indices and item IDs and tracks intercepted calls.
 
 | Event | Handling |
 |---|---|
@@ -105,8 +107,8 @@ Return `TurnSummary {dispatchedSlots, sawServerToolCall, sawClientToolCall, turn
 | `response.in_progress` | Emit only in the first round as above. Leave the snapshot unchanged. |
 | `error` | Record and emit, then continue reading. |
 | Three terminal types | `captureTerminalEvent` without emission |
-| `output_item.added`, `function_call` with registered name | Intercept and reserve one downstream index without emitting. Ignore namespace here. |
-| `output_item.added`, other | Set `sawClientToolCall` for both call types. Allocate a downstream index. For `message` without a nonempty ID, assign `msg_…`. Emit the event. |
+| `output_item.added`, `function_call` with registered name | Intercept by name alone. Buffer indexed events without allocating a downstream index |
+| `output_item.added`, other | For a native hosted item attempt one reservation in processing order. Forward even on failure. Every item except `reasoning` counts as answer output, even with empty content. `function_call` and `custom_tool_call` also set `sawClientToolCall`. Allocate a downstream index. For `message` without a nonempty ID, assign `msg_…`. Emit the event. |
 | `output_item.done`, intercepted | See below |
 | `output_item.done`, other | Ignore without a matching `added`. If the ID differs from that at `added`, use the ID from `added`. Emit and record in `accumulatedOutput`. |
 | `function_call_arguments.delta`, `.done` | Buffer for intercepted indices. Otherwise apply `rewriteOutputIndex` and emit. Drop if the index is invalid or absent. |
@@ -118,13 +120,15 @@ Return `TurnSummary {dispatchedSlots, sawServerToolCall, sawClientToolCall, turn
 
 `syntheticPrologueResponse(state, id, model, active, status)` uses `{...snapshot, id, object: 'response', model, output: [], status, error: null, incomplete_details: null}`, then restores `tools` and `tool_choice` if present. Throw `Error('Server-tool shim cannot synthesize an OpenAI Responses prologue envelope before an upstream response snapshot is captured.')` if there is no snapshot.
 
-`captureUpstreamSnapshot` saves the latest response, separately retaining the first round’s echoed `tool_choice` and `max_tool_calls`. `captureTerminalEvent` returns `{status, usage}`. `failed` and `incomplete` also record the model if none is known. `completed` does not.
+`captureUpstreamSnapshot` saves the latest response, updating the echoed `tool_choice` and `max_tool_calls` at each first-round capture. For prologue and terminal tools, restore the first non-nullish round-one `tools` (including `[]`), falling back to the current snapshot. Prologue choice comes from the current snapshot. `captureTerminalEvent` returns `{status, usage}`. `failed` and `incomplete` also record the model if none is known. `completed` does not.
 
 **Intercepted call handling for `done`**
 
 1. If the type differs from `function_call` or the name, `call_id`, or `id` differs from `added`, throw `Error('Upstream changed a server-tool function identity before closing its call.')`.
-2. If `namespace !== undefined`, the call belongs to the client. Use the reserved index and emit `added` (`arguments: ''`, `status: 'in_progress'`), buffered events, and `done`. Set `sawClientToolCall`.
-3. Otherwise run `parseServerToolArguments`, invoke the dispatcher to obtain slots, set `sawServerToolCall`, and decrement `remainingToolCalls` by one (it can go negative). For each slot emit the carrier’s `added` (`{type: 'reasoning', id: 'rs_…', summary: []}`), then `serverToolStartFrames`. The first carrier uses the reserved index and its hosted item gets a new index. Each additional slot gets two new indices.
+2. A final `namespace !== undefined` (including null) means client work and answer output. Allocate one index. Emit `added` from the final item with `arguments: ''` and `status: 'in_progress'`, then buffered events and `done`, using that index and consistent ID. Record the final item.
+3. Check the current round’s rewritten `tool_choice` against the original dispatcher map. Missing, null and strings except `none` allow dispatch. A `function` choice requires the exact rewritten name. `allowed_tools` requires a `tools` array containing a `function` selector with that name regardless of mode or selector namespace. Other choices deny dispatch.
+4. Only if allowed, attempt one reservation per call regardless of slot count. On denial or exhaustion mark a rejection and suppress the entire call without allocating indices, parsing arguments or starting work.
+5. Run `parseServerToolArguments`, invoke the dispatcher and set `sawServerToolCall`. Allocate consecutive carrier and result indices per slot. Emit the carrier’s `added` (`{type: 'reasoning', id: 'rs_…', summary: []}`), then `serverToolStartFrames`.
 
 Dispatch starts web searches immediately, allowing multiple searches in one round to run concurrently. Image operations begin only when `run()` is consumed and run serially.
 
@@ -171,7 +175,8 @@ After each round cancel its `next` call before discarding the reader. Add the ro
 | `incomplete` | As above with terminal `incomplete` and upstream `incomplete_details` |
 | `error` | Materialize any server calls and stop without emitting a terminal event |
 | `bare-error-pre-shell` | Emit a `failed` terminal event. In practice the missing model triggers the error in 5.1. |
-| `completed` without calls | Emit a `completed` terminal event |
+| `completed` with neither server nor client work, a rejection and no answer this round | Emit `error` with the next `sequence_number`, `code: 'server_error'`, `param: null` and message `Upstream model only invoked disallowed hosted tools and produced no answer.` Then emit `response.failed` with that error |
+| Other `completed` without server calls | Emit a `completed` terminal event |
 | `completed` with server calls | Materialize and stop if aborted |
 | The round also had client calls | Then emit a `completed` terminal event and return control to the client without starting another round |
 | Server calls only | Start the next round |
@@ -180,7 +185,7 @@ The error event for `stream-error` is `{type: 'error', code: 'server_error', mes
 
 **Next-round payload** uses `expandServerToolHistory([...canonicalInput, ...accumulatedOutput])` for input, decoding all carriers again. Take the remaining fields from the current payload and remove `max_tool_calls`.
 
-- `remainingToolCalls <= 0` — `tool_choice: 'none'`.
+- At exhaustion filter `tools` at the root and inside `additional_tools` and `tool_search_output` in expanded input. Drop native hosted types and `function` declarations with undefined namespace and a string name in the dispatcher map. Preserve order, empty arrays and unrelated fields. Apply the same filter independently to `allowed_tools.tools`. Keep a surviving subset with `mode: 'auto'` and other choice fields intact, or use `'none'` for an empty subset. For all other choices use `'auto'` if any declaration survives at either level, otherwise `'none'`.
 - Otherwise, if `remainingToolCalls` has a value, set `max_tool_calls` again. When `demoteForced` is true, change `allowed_tools` to use `mode: 'auto'` and other choices to `'auto'`. Preserve the original choice when unforced.
 
 Increment `iterationCount` by one. Emit an aborted Err if the signal is already aborted.
@@ -526,4 +531,4 @@ Hosted tool preparation reads client-provided structures directly. With either h
 | `additional_tools` lacks `tools` | `Cannot read properties of undefined (reading 'map')` |
 | `search_context_size: null` | `Unvalidated web_search search_context_size 'null'` |
 
-Other permissive cases include passing an array-valued `tool_choice` or an `allowed_tools` missing `tools` or containing non-object selectors upstream unchanged. Treat non-array `include` as absent. A string `max_tool_calls` does not count toward the limit and is removed from the payload starting in round two. With `max_tool_calls: 0` the first round runs normally and the second uses `tool_choice: 'none'`. If a historical `web_search_call` has an unknown `action.type`, the synthesized function call’s `arguments` is undefined and omitted during serialization.
+Other permissive cases include passing an array-valued `tool_choice` or an `allowed_tools` missing `tools` or containing non-object selectors upstream unchanged. Treat non-array `include` as absent. A string `max_tool_calls` does not count toward the limit and is removed from the payload starting in round two. With `max_tool_calls: 0` the first round starts with no available reservations. If a historical `web_search_call` has an unknown `action.type`, the synthesized function call’s `arguments` is undefined and omitted during serialization.

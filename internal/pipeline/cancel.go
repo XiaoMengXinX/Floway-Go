@@ -3,6 +3,7 @@ package pipeline
 import (
 	"context"
 	"slices"
+	"time"
 )
 
 // cancelNode is the context of a call. Nodes form a tree in which an abort
@@ -15,12 +16,11 @@ import (
 // waiting for an abort. A context observed before continuation release can
 // still inherit cancellation through its parent after pruning.
 type cancelNode struct {
-	// Context ends with the node. It knows no parent.
-	context.Context
-	end  context.CancelCauseFunc
 	host *hostState
 
 	// Guarded by host.tree.
+	ctx      context.Context
+	end      context.CancelCauseFunc
 	parent   *cancelNode // nil for the root and detached continuations
 	children []*cancelNode
 	leases   int  // open scopes that use the node
@@ -31,25 +31,34 @@ type cancelNode struct {
 }
 
 func (h *hostState) newCancelNode(parent *cancelNode) *cancelNode {
-	n := &cancelNode{host: h, parent: parent}
-	n.Context, n.end = context.WithCancelCause(context.WithoutCancel(h.external))
-	return n
+	return &cancelNode{host: h, parent: parent}
 }
+
+// Most intermediate stages never use their signal. Materialize it on first
+// observation or abort, while holding host.tree.
+func (n *cancelNode) initContext() {
+	if n.ctx == nil {
+		n.ctx, n.end = context.WithCancelCause(context.WithoutCancel(n.host.external))
+	}
+}
+
+// The host forwards cancellation, but not its deadline.
+func (n *cancelNode) Deadline() (time.Time, bool) { return time.Time{}, false }
 
 func (n *cancelNode) Done() <-chan struct{} {
 	n.refresh(true)
-	return n.Context.Done()
+	return n.ctx.Done()
 }
 
 func (n *cancelNode) Err() error {
 	n.refresh(false)
-	return n.Context.Err()
+	return n.ctx.Err()
 }
 
 // Value is also how context.Cause finds the reason.
 func (n *cancelNode) Value(key any) any {
 	n.refresh(false)
-	return n.Context.Value(key)
+	return n.ctx.Value(key)
 }
 
 // refresh takes over an abort that has not reached the node yet, and links the
@@ -58,6 +67,7 @@ func (n *cancelNode) refresh(watch bool) {
 	n.host.forwardAbort()
 	n.host.tree.Lock()
 	defer n.host.tree.Unlock()
+	n.initContext()
 	n.observed = true
 	n.inherit()
 	if watch && !n.aborted() {
@@ -66,7 +76,7 @@ func (n *cancelNode) refresh(watch bool) {
 	}
 }
 
-func (n *cancelNode) aborted() bool { return n.Context.Err() != nil }
+func (n *cancelNode) aborted() bool { return n.ctx != nil && n.ctx.Err() != nil }
 
 // inherit aborts a node outside the tree if an ancestor has been aborted.
 func (n *cancelNode) inherit() {
@@ -75,7 +85,7 @@ func (n *cancelNode) inherit() {
 	}
 	n.parent.inherit()
 	if n.parent.aborted() {
-		n.abort(context.Cause(n.parent.Context))
+		n.abort(context.Cause(n.parent.ctx))
 	}
 }
 
@@ -98,6 +108,7 @@ func (n *cancelNode) abort(reason error) {
 	if n.aborted() {
 		return
 	}
+	n.initContext()
 	n.end(reason)
 	children := n.children
 	n.children = nil
@@ -113,7 +124,7 @@ func (n *cancelNode) newChild() *cancelNode {
 	n.host.tree.Lock()
 	defer n.host.tree.Unlock()
 	if n.aborted() {
-		child.end(context.Cause(n.Context))
+		child.abort(context.Cause(n.ctx))
 	} else {
 		child.link()
 	}

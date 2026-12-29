@@ -2,7 +2,6 @@ package openaichatcompletions
 
 import (
 	"context"
-	"slices"
 
 	chat "github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/chatcommon"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/common"
@@ -14,21 +13,28 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core"
 )
 
-var requiredChunkKeys = [...]string{"id", "object", "created", "model", "choices"}
+func optionalChunkField(key string) bool {
+	switch key {
+	case "id", "object", "created", "model", "choices":
+		return false
+	}
+	return true
+}
 
 func eventWithChoices(event *j.Object, choices *j.Array, extras bool) *j.Object {
-	var members [len(requiredChunkKeys)]j.Member
-	for i, k := range requiredChunkKeys {
-		if k == "choices" {
-			members[i] = j.M(k, choices)
-		} else {
-			members[i] = j.M(k, event.Field(k))
-		}
+	keys := [...]string{"id", "object", "created", "model"}
+	capacity := len(keys) + 1
+	if extras {
+		capacity = max(capacity, event.Len())
 	}
-	out := j.NewObject(members[:]...)
+	out := j.NewObjectWithCapacity(capacity)
+	for _, k := range keys {
+		out.Set(k, event.Field(k))
+	}
+	out.Define("choices", choices)
 	if extras {
 		for k, v := range event.All() {
-			if !slices.Contains(requiredChunkKeys[:], k) {
+			if optionalChunkField(k) {
 				out.Define(k, v)
 			}
 		}
@@ -38,7 +44,7 @@ func eventWithChoices(event *j.Object, choices *j.Array, extras bool) *j.Object 
 
 func hasOptionalChunkFields(event *j.Object) bool {
 	for k := range event.All() {
-		if !slices.Contains(requiredChunkKeys[:], k) {
+		if optionalChunkField(k) {
 			return true
 		}
 	}
@@ -92,7 +98,7 @@ func wrapBatch(n int, wrap func(int) error) error {
 }
 
 type choiceState struct {
-	index  int64
+	index  j.Value
 	opaque *string
 	closed bool
 }
@@ -111,13 +117,30 @@ func (s *egressStream) carriers(event *j.Object, states []*choiceState) (*j.Obje
 		if err != nil {
 			return err
 		}
-		out[i] = j.NewObject(j.M("index", j.Int(state.index)), j.M("delta", j.NewObject(j.M("reasoning_opaque", value))), j.M("finish_reason", nil))
+		out[i] = j.NewObject(j.M("index", state.index), j.M("delta", j.NewObject(j.M("reasoning_opaque", value))), j.M("finish_reason", nil))
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
 	return eventWithChoices(event, j.NewArray(out...), false), nil
+}
+
+func visibleChoice(choice *j.Object, size int, index j.Value, delta *j.Object) *j.Object {
+	out := j.NewObjectWithCapacity(size)
+	out.Define("index", index)
+	if size > 3 {
+		for k, value := range choice.All() {
+			switch k {
+			case "index", "delta", "finish_reason":
+			default:
+				out.Define(k, value)
+			}
+		}
+	}
+	out.Define("delta", delta)
+	out.Define("finish_reason", nil)
+	return out
 }
 
 func (s *egressStream) emit(event *j.Object, yield p.Yield[*j.Object]) error {
@@ -134,8 +157,7 @@ func (s *egressStream) emit(event *j.Object, yield p.Yield[*j.Object]) error {
 			return j.TypeErrorf("event.choices is not iterable")
 		}
 	}
-	visible := j.NewArray()
-
+	var visible []any
 	var finished []*choiceState
 	var end []any
 	for _, v := range choices.All() {
@@ -152,7 +174,7 @@ func (s *egressStream) emit(event *j.Object, yield p.Yield[*j.Object]) error {
 			s.order = append(s.order, index)
 		}
 		if state == nil || state.closed {
-			state = &choiceState{index: index}
+			state = &choiceState{index: j.Int(index)}
 			s.choices[index] = state
 		}
 		source := choice.Field("delta")
@@ -160,41 +182,35 @@ func (s *egressStream) emit(event *j.Object, yield p.Yield[*j.Object]) error {
 			return j.TypeErrorf("Cannot destructure property 'reasoning_opaque' of 'sourceDelta' as it is %s.", protocol.StringOf(source))
 		}
 		delta, _ := jsvalue.OwnProperties(source)
-		if opaque, ok := delta.String("reasoning_opaque"); ok {
-			state.opaque = &opaque
-		}
-		delta = delta.ShallowCopy()
-		delta.Delete("reasoning_opaque")
-		if delta.Has("reasoning_details") {
-			if err := wrapReasoningDetails(delta, s.options); err != nil {
-				return err
+		deltaSize := delta.Len()
+		if opaque, present := delta.Get("reasoning_opaque"); present {
+			deltaSize--
+			if value, ok := opaque.(string); ok {
+				state.opaque = new(value)
 			}
 		}
-		var out *j.Object
-		for k, value := range choice.All() {
-			switch k {
-			case "index", "delta", "finish_reason":
-			default:
-				if out == nil {
-					out = j.NewObject(j.M("index", j.Int(index)))
+		reason, hasReason := choice.Get("finish_reason")
+		// index and delta are validated above. The output always adds finish_reason.
+		size := choice.Len()
+		if !hasReason {
+			size++
+		}
+		if size > 3 || deltaSize > 0 {
+			delta = delta.ShallowCopyWithout("reasoning_opaque")
+			if delta.Has("reasoning_details") {
+				if err := wrapReasoningDetails(delta, s.options); err != nil {
+					return err
 				}
-				out.Define(k, value)
 			}
+			visible = append(visible, visibleChoice(choice, size, state.index, delta))
 		}
-		if out != nil {
-			out.Set("delta", delta)
-			out.Set("finish_reason", nil)
-			visible.Append(out)
-		} else if delta.Len() > 0 {
-			visible.Append(j.NewObject(j.M("index", j.Int(index)), j.M("delta", delta), j.M("finish_reason", nil)))
-		}
-		if reason := choice.Field("finish_reason"); wire.IsTerminalFinishReason(reason) {
+		if wire.IsTerminalFinishReason(reason) {
 			finished = append(finished, state)
-			end = append(end, j.NewObject(j.M("index", j.Int(index)), j.M("delta", j.NewObject()), j.M("finish_reason", reason)))
+			end = append(end, j.NewObject(j.M("index", state.index), j.M("delta", j.NewObject()), j.M("finish_reason", reason)))
 		}
 	}
-	if visible.Len() > 0 || choices.Len() == 0 || hasOptionalChunkFields(event) {
-		yield.Ok(eventWithChoices(event, visible, true))
+	if len(visible) > 0 || choices.Len() == 0 || hasOptionalChunkFields(event) {
+		yield.Ok(eventWithChoices(event, j.NewArray(visible...), true))
 	}
 	if len(finished) > 0 {
 		carrier, err := s.carriers(event, finished)

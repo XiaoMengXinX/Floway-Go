@@ -46,7 +46,7 @@ func (s *UsageStore) Record(ctx context.Context, r contracts.UsageRecord) error 
 	requests := statement(insertRequests+"requests+excluded.requests", append(args, r.Requests)...)
 	metrics, err := r.MetricRows()
 	if err != nil {
-		if _, writeErr := execute(ctx, s.db, requests); writeErr != nil {
+		if writeErr := s.recordOne(ctx, requests); writeErr != nil {
 			return writeErr
 		}
 		return err
@@ -55,7 +55,7 @@ func (s *UsageStore) Record(ctx context.Context, r contracts.UsageRecord) error 
 	for _, m := range metrics {
 		batch = append(batch, statement(addMetric, append(args, m.Metric, m.Quantity, m.UnitPrice)...))
 	}
-	changes, err := s.batch(ctx, batch...)
+	changes, err := s.record(ctx, batch...)
 	if err != nil {
 		return err
 	}

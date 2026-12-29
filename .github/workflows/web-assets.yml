@@ -1,0 +1,36 @@
+name: Package Dashboard and Plugin SDK
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - web/release.json
+      - tools/webassets/**
+      - .github/workflows/web-assets.yml
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Fetch and verify the pinned release
+        id: assets
+        run: |
+          digest=$(go run ./tools/webassets -fetch)
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
+            -C web/app/dist -cf - client | gzip -n > "floway-web-$digest.tar.gz"
+      - run: go test ./tools/webassets && go test -tags embed_web ./internal/server -run '^TestEmbedded'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: floway-web-${{ steps.assets.outputs.digest }}
+          path: floway-web-*.tar.gz
+          compression-level: 0
+          if-no-files-found: error

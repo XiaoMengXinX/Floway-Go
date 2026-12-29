@@ -1,6 +1,6 @@
 # gateway-repo-migrations: SQLite migrations
 
-These specifications cover the migration runner, the ledger, and the schema and data transformations for all 125 migrations.
+These specifications cover the migration runner, the ledger, and the schema and data transformations for all 126 migrations.
 
 | File | Contents |
 |---|---|
@@ -8,12 +8,21 @@ These specifications cover the migration runner, the ledger, and the schema and 
 | [gateway-repo-migrations-0001-0065.md](gateway-repo-migrations-0001-0065.md) | `0001_init.sql` through `0065_responses_state.sql` |
 | [gateway-repo-migrations-0066-0124.md](gateway-repo-migrations-0066-0124.md) | `0066_expiration_sweeps.sql` through `0124_user_email.sql` |
 | [Migration 0125](#migration-0125) | `0125_site_settings_offload_large_request_fields.sql` |
+| [Migration 0126](#migration-0126) | `0126_external_identities.sql` |
 
 Dependencies: `SqlDatabase` (`libs/platform`, provides `exec` and `prepare(...).bind(...).run()/all()`) and `createNodeSqliteDatabase` (`platforms/node`, opens the database).
 
 ## Migration 0125
 
 `0125_site_settings_offload_large_request_fields.sql` appends `offload_large_request_fields INTEGER CHECK (offload_large_request_fields IS NULL OR offload_large_request_fields IN (0, 1))` to `site_settings` after `id, site_name, updated_at`. Existing rows, including the seeded singleton, receive NULL. All defaults remain absent. Only `updated_at` has PRAGMA `notnull = 1`.
+
+## Migration 0126
+
+`0126_external_identities.sql` uses ordinary rowid tables with no column defaults or foreign keys. Index keys use ascending BINARY order with auxiliary rowid.
+
+- Create empty `external_identities` with required columns in order `issuer TEXT, subject TEXT, user_id INTEGER, provider_username TEXT, id_token_claims_json TEXT, created_at TEXT`. Unique `user_id` uses `sqlite_autoindex_external_identities_1`. Primary key `(issuer, subject)` uses `sqlite_autoindex_external_identities_2`. Both indexes are full. Claims accept arbitrary text.
+- Append nullable `expires_at TEXT` to `sessions` after `last_seen_at`. Existing sessions get NULL. Add nonunique `idx_sessions_expires` on `expires_at` where `expires_at IS NOT NULL`. Keep the user and primary key indexes.
+- Create `single_sign_on_settings` with `id INTEGER PRIMARY KEY` constrained to 1 (rowid alias), followed by required `enabled INTEGER, provider_name TEXT, issuer TEXT, client_id TEXT, client_secret TEXT, public_origin TEXT, scopes TEXT, default_group_ids_json TEXT, session_ttl_hours INTEGER, updated_at TEXT`. Only 0 and 1 are valid for enabled. No indexes or other checks. Insert `1, 0, 'SSO', '', '', '', '', 'openid profile email', '[]', 168` and the current SQLite UTC time in `YYYY-MM-DDTHH:mm:ss.sssZ` format.
 
 ## Compatibility requirements
 
@@ -66,12 +75,12 @@ Errors come directly from SQLite, e.g. `near "NOT": syntax error`. Startup waits
 
 ### Filenames
 
-The 125 files are numbered `0001` through `0125`. Numbers `0012` and `0095` are absent. Both `0011` and `0025` have two files each, sorted by full filename:
+The 126 files are numbered `0001` through `0126`. Numbers `0012` and `0095` are absent. Both `0011` and `0025` have two files each, sorted by full filename:
 
 - `0011_drop_models_cache_v2.sql` precedes `0011_usage_cost_snapshot.sql`
 - `0025_drop_messages_count_tokens.sql` precedes `0025_responses_item_metadata.sql`
 
-The two linked ranges cover filenames through 0124. See [migration 0125](#migration-0125) above. The schema vectors identify each migration by `levels[].migration`. Cloudflare D1 deployments use a separate `d1_migrations` table that the runner ignores. A database exported from D1 without `_migrations` is treated as level 0 and fails at the first `CREATE TABLE`.
+The two linked ranges cover filenames through 0124. See [migration 0125](#migration-0125) and [migration 0126](#migration-0126) above. The schema vectors identify each migration by `levels[].migration`. Cloudflare D1 deployments use a separate `d1_migrations` table that the runner ignores. A database exported from D1 without `_migrations` is treated as level 0 and fails at the first `CREATE TABLE`.
 
 ## Connection and PRAGMAs
 

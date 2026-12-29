@@ -1,3 +1,0 @@
-import{r as e}from"./rolldown-runtime-BLXQ4ufn.js";import{c as t,l as n,t as r}from"./react-runtime-lHWccLu-.js";import{t as i}from"./data-store-DUntCHuB.js";import{c as a,i as o,r as s}from"./boot-runtime-DTjtHvla.js";var c=e(r(),1),l=`/dashboard/admin/plugins`,u=a(l);async function d(){return await o(),await i()}var f=s(l),p=n(function(){return(0,c.jsx)(t,{})});export{d as clientLoader,p as default,u as handle,f as shouldRevalidate};
-//# debugId=14f881b4-4487-44dd-823a-41b472b28911
-//# sourceMappingURL=dashboard-admin-plugins-layout-U-IG0RIc.js.map

@@ -102,18 +102,16 @@ func (s *PerformanceStore) RecordSample(ctx context.Context, sample contracts.Pe
 		batch = append(batch, bucketStatement(d, contracts.TPOTMetric, tpot))
 	}
 	batch[0] = upsertSummary(summaryAddSQL, r)
-	_, err = s.batch(ctx, batch...)
+	_, err = s.record(ctx, batch...)
 	return err
 }
 
 func (s *PerformanceStore) RecordZeroOutputError(ctx context.Context, d contracts.PerformanceDimensions) error {
-	_, err := execute(ctx, s.db, upsertSummary(summaryAddSQL, contracts.PerformanceMetricsRecord{PerformanceDimensions: d, Requests: 1, ErrorsNoOutput: 1}))
-	return err
+	return s.recordOne(ctx, upsertSummary(summaryAddSQL, contracts.PerformanceMetricsRecord{PerformanceDimensions: d, Requests: 1, ErrorsNoOutput: 1}))
 }
 
 func (s *PerformanceStore) RecordNeutral(ctx context.Context, d contracts.PerformanceDimensions) error {
-	_, err := execute(ctx, s.db, upsertSummary(summaryAddSQL, contracts.PerformanceMetricsRecord{PerformanceDimensions: d, Requests: 1, Neutral: 1}))
-	return err
+	return s.recordOne(ctx, upsertSummary(summaryAddSQL, contracts.PerformanceMetricsRecord{PerformanceDimensions: d, Requests: 1, Neutral: 1}))
 }
 
 func (s *PerformanceStore) Set(ctx context.Context, r contracts.PerformanceMetricsRecord) error {

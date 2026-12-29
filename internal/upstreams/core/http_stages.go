@@ -135,7 +135,7 @@ var sendHTTPStageDef = pipeline.TerminalDef{
 		if sent.Body == nil {
 			sent.Recorder.Finish()
 		} else {
-			body, err := responseBodyStream(ctx, scope, sent.Body, sent.Recorder)
+			body, err := responseBodyStream(ctx, scope, sent)
 			if err != nil {
 				return pipeline.Record{}, err
 			}
@@ -145,7 +145,8 @@ var sendHTTPStageDef = pipeline.TerminalDef{
 	},
 }
 
-func responseBodyStream(ctx context.Context, scope *pipeline.StageScope, body io.ReadCloser, recorder CaptureRecorder) (pipeline.Stream[[]byte], error) {
+func responseBodyStream(ctx context.Context, scope *pipeline.StageScope, sent SendResult) (pipeline.Stream[[]byte], error) {
+	body, recorder := sent.Body, sent.Recorder
 	return pipeline.NewStream(scope, pipeline.StreamOptions{
 		OnDisposeUnopened: func() func() error {
 			recorder.Cancel(abortCause(ctx))
@@ -175,6 +176,10 @@ func responseBodyStream(ctx context.Context, scope *pipeline.StageScope, body io
 			return nil
 		}
 		var buffer chunkBuffer
+		if _, uncaptured := recorder.(discardRecorder); uncaptured && sent.Head.successful() {
+			ct, _, err := sent.Head.Headers.Get("content-type")
+			buffer.small = err == nil && common.IsEventStreamMediaType(ct)
+		}
 		for {
 			chunk, err := buffer.read(body)
 			switch {
@@ -206,7 +211,10 @@ func responseBodyStream(ctx context.Context, scope *pipeline.StageScope, body io
 
 // Keep the same Read boundaries across short reads, even though the scratch
 // block can be reused as soon as Read returns.
-type chunkBuffer struct{ remaining int }
+type chunkBuffer struct {
+	remaining int
+	small     bool
+}
 
 const (
 	chunkBlockBytes = 32768
@@ -215,7 +223,23 @@ const (
 
 var chunkBlocks = sync.Pool{New: func() any { return new([chunkBlockBytes]byte) }}
 
+var eventBlocks = sync.Pool{New: func() any { return new([chunkMinBytes]byte) }}
+
 func (b *chunkBuffer) read(source io.Reader) ([]byte, error) {
+	// Idle event streams spend most of their time in Read. Switch to the
+	// normal block size when the upstream fills an entire small block.
+	if b.small {
+		block := eventBlocks.Get().(*[chunkMinBytes]byte)
+		n, err := source.Read(block[:])
+		if n == len(block) {
+			b.small = false
+			return block[:], err
+		}
+		chunk := make([]byte, n)
+		copy(chunk, block[:n])
+		eventBlocks.Put(block)
+		return chunk, err
+	}
 	if b.remaining < chunkMinBytes {
 		b.remaining = chunkBlockBytes
 	}

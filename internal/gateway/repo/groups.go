@@ -132,12 +132,7 @@ func (s *GroupStore) Restore(ctx context.Context, groups []GroupWithMembers) err
 	ids := jsonx.NewArray()
 	statements := make([]Statement, 1)
 	for _, group := range groups {
-		id := float64(group.ID)
-		// Import encodes out-of-range positive IDs as negative float bit patterns.
-		// Bind the original number so SQLite reports errors in statement order.
-		if group.ID < 0 {
-			id = math.Float64frombits(uint64(-group.ID))
-		}
+		id := restoreID(group.ID)
 		ids.Append(jsonx.Float(id))
 		statements = append(statements, saveGroupStatement(&group.Group, id))
 		statements = append(statements, groupMemberStatements(group.ID, group.MemberIDs, s.isoNow())...)
@@ -260,4 +255,13 @@ func (s *GroupStore) DeleteMembershipsByUserID(ctx context.Context, userID int64
 func (s *GroupStore) DeleteAll(ctx context.Context) error {
 	_, err := s.batch(ctx, statement("DELETE FROM group_members"), statement("DELETE FROM groups"))
 	return err
+}
+
+// Import encodes out-of-range positive IDs as negative float bit patterns.
+// Bind the original number so SQLite reports errors in statement order.
+func restoreID(id int64) float64 {
+	if id < 0 {
+		return math.Float64frombits(uint64(-id))
+	}
+	return float64(id)
 }

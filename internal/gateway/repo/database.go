@@ -20,6 +20,7 @@ const sqlNow = `strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
 // database is what the stores of this package share.
 type database struct {
 	db              *sql.DB
+	records         recordQueue
 	now             func() time.Time
 	random          io.Reader
 	beforeOperation func(context.Context, string) error

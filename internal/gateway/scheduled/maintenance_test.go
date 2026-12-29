@@ -194,3 +194,33 @@ func TestRefreshDueDuringMaintenance(t *testing.T) {
 		t.Fatalf("jobs=%d err=%v", jobs, err)
 	}
 }
+
+func TestSessionSweepNeedsLease(t *testing.T) {
+	ctx := t.Context()
+	db := testDB(t)
+	now := time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC)
+	r := repo.New(db, repo.Options{Now: func() time.Time { return now }})
+	expiry := now.Format("2006-01-02T15:04:05.000Z")
+	session, err := r.Sessions.Create(ctx, 1, &expiry)
+	must(t, err)
+	runner := New(r)
+	runner.now = func() time.Time { return now }
+	runner.sweepImages = func(context.Context, time.Time) error { return nil }
+	check := func(want int) {
+		t.Helper()
+		must(t, runner.storage(ctx, now.UnixMilli()))
+		var n int
+		must(t, db.QueryRow("SELECT count(*) FROM sessions WHERE id=?", session.ID).Scan(&n))
+		if n != want {
+			t.Fatalf("session count = %d, want %d", n, want)
+		}
+	}
+	claimed, err := r.ScheduledMaintenance.TryClaim(ctx, "other", now.UnixMilli(), now.UnixMilli()-maintenanceClaimTimeoutMS)
+	must(t, err)
+	if !claimed {
+		t.Fatal("expected initial lease")
+	}
+	check(1)
+	must(t, r.ScheduledMaintenance.Release(ctx, "other"))
+	check(0)
+}

@@ -10,12 +10,15 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core"
 )
 
-func TestMessagesRoute(t *testing.T) {
-	targets := map[core.ProtocolOp]*p.Pipeline{
+func messageTargets() map[core.ProtocolOp]*p.Pipeline {
+	return map[core.ProtocolOp]*p.Pipeline{
 		generate:                   Target,
 		core.OpenAIResponses:       openairesponses.Target,
 		core.OpenAIChatCompletions: openaichatcompletions.Target,
 		core.GeminiGenerateContent: geminigeneratecontent.Target,
 	}
-	runScenarios(t, targets, "web-search", "specifics", "affinity", "targets", "candidates", "cancellation", "early-stream", "stream-errors", "upstream-errors")
+}
+
+func TestMessagesRoute(t *testing.T) {
+	runScenarios(t, messageTargets(), "web-search", "specifics", "affinity", "targets", "candidates", "cancellation", "early-stream", "stream-errors", "upstream-errors")
 }

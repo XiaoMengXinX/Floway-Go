@@ -58,6 +58,10 @@ func (b *buffered) moreWithRoom(room int) error {
 		b.storage = make([]byte, 0, capacity)
 		b.buf = append(b.storage, b.buf...)
 	}
+	return b.fill()
+}
+
+func (b *buffered) fill() error {
 	for b.err == nil {
 		n, err := b.r.Read(b.buf[len(b.buf):cap(b.buf)])
 		b.buf, b.err = b.buf[:len(b.buf)+n], err

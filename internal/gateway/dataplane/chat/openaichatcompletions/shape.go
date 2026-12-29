@@ -144,10 +144,7 @@ func rewriteDeepSeekOutboundMessage(m *j.Object) (*j.Object, error) {
 	if m.Field("role") != "assistant" {
 		return m, nil
 	}
-	out := m.ShallowCopy()
-	for _, k := range []string{"reasoning_text", "reasoning_opaque", "reasoning_items"} {
-		out.Delete(k)
-	}
+	out := m.ShallowCopyWithout("reasoning_text", "reasoning_opaque", "reasoning_items")
 	reason := m.Field("reasoning_text")
 	if !j.IsText(reason) {
 		raw := m.Field("reasoning_items")
@@ -225,8 +222,7 @@ func RewriteDeepSeekInboundDeltas(chunk *j.Object) (*j.Object, error) {
 		if !ok {
 			continue
 		}
-		delta = delta.ShallowCopy()
-		delta.Delete("reasoning_content")
+		delta = delta.ShallowCopyWithout("reasoning_content")
 		if delta.Field("reasoning_text") == j.Undefined {
 			delta.Set("reasoning_text", reason)
 		}

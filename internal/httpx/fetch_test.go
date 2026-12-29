@@ -725,3 +725,42 @@ func TestFetchAcceptsEarlyResponses(t *testing.T) {
 		}
 	})
 }
+
+func BenchmarkFetchEventStream(b *testing.B) {
+	const wire = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n9\r\ndata: x\n\n\r\n"
+	var event [9]byte
+	b.ReportAllocs()
+	for b.Loop() {
+		src := &buffered{r: strings.NewReader(wire)}
+		head, err := readFetchHead(src)
+		if err != nil {
+			b.Fatal(err)
+		}
+		body, _, err := head.body(src)
+		if err != nil {
+			b.Fatal(err)
+		}
+		if _, err := io.ReadFull(body, event[:]); err != nil {
+			b.Fatal(err)
+		}
+		b.ReportMetric(float64(cap(src.storage)), "buffer-B/stream")
+	}
+}
+
+func TestFetchLongChunkedStream(t *testing.T) {
+	payload := strings.Repeat("data: abcdefghijklmnopqrstuvwxyz\n\n", 32768)
+	client := pipeClient(t, func(conn net.Conn) {
+		readRequest(conn)
+		fmt.Fprintf(conn, "HTTP/1.1 200 OK\r\nX-Test: %s\r\nTransfer-Encoding: chunked\r\n\r\n", strings.Repeat("a", 9000))
+		fmt.Fprintf(conn, "%x;tag=%s\r\n%s\r\n9\r\ndata: x\n\n\r\n0\r\nX-End: ok\r\n\r\n", len(payload), strings.Repeat("b", 20000), payload)
+	})
+	response, err := client.Fetch(context.Background(), "http://h/", FetchInit{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	data, err := io.ReadAll(response.Body)
+	if err != nil || string(data) != payload+"data: x\n\n" {
+		t.Fatalf("got %d body bytes, err %v", len(data), err)
+	}
+}

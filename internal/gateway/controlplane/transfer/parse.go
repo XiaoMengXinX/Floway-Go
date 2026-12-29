@@ -6,11 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strings"
 
 	ac "github.com/XiaoMengXinX/Floway-Go/internal/gateway/accesscontrol"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/catalog"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/contracts"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/controlplane/schemas"
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/controlplane/settings"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/websearch"
 	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
@@ -26,6 +28,7 @@ type Upstream struct {
 
 type Data struct {
 	Users               []*repo.User
+	ExternalIdentities  []*repo.ExternalIdentity
 	UserPreferences     []repo.UserPreferencesRecord
 	Groups              []repo.GroupWithMembers
 	AccessRecords       []ac.AccessRecordInput
@@ -38,6 +41,7 @@ type Data struct {
 	PerformanceIncluded bool
 	SearchConfig        contracts.WebSearchConfig
 	SiteSettings        repo.SiteSettings
+	SingleSignOn        repo.SingleSignOnSettings
 	ClientSettings      []repo.ClientSettingsRecord
 	Performance         []*contracts.PerformanceMetricsRecord
 }
@@ -198,6 +202,10 @@ func ParseImportData(ctx context.Context, value j.Value, registry cp.Registry, l
 	if !p.users[1] {
 		return nil, errors.New("invalid users: payload must include user 1 (the primary administrator)")
 	}
+	d.ExternalIdentities, err = parseExternalIdentities(ctx, o, d.Users)
+	if err != nil {
+		return nil, err
+	}
 	d.UserPreferences, err = parseCollection(o, "userPreferences", true, p.preferences)
 	if err != nil {
 		return nil, err
@@ -283,6 +291,25 @@ func ParseImportData(ctx context.Context, value j.Value, registry cp.Registry, l
 	}
 	if enabled, ok := site.Bool("offloadLargeRequestFields"); ok {
 		d.SiteSettings.OffloadLargeRequestFields = &enabled
+	}
+	d.SingleSignOn, err = settings.ParseSingleSignOn(ctx, o.Field("singleSignOn"))
+	if err != nil {
+		return nil, fmt.Errorf("invalid singleSignOn: %w", err)
+	}
+	if d.SingleSignOn.Enabled {
+		active := make(map[int64]bool, len(d.Groups))
+		for _, g := range d.Groups {
+			active[g.ID] = g.DeletedAt == nil
+		}
+		var missing []string
+		for _, id := range d.SingleSignOn.DefaultGroupIDs {
+			if !active[id] {
+				missing = append(missing, idText(id))
+			}
+		}
+		if len(missing) > 0 {
+			return nil, fmt.Errorf("invalid singleSignOn: default groups %s do not match any active group in the payload", strings.Join(missing, ", "))
+		}
 	}
 	var ok bool
 	d.PerformanceIncluded, ok = o.Bool("performanceIncluded")

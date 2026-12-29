@@ -14,11 +14,11 @@ import (
 )
 
 type mergeState struct {
-	sequence, index  int64
-	output           map[int64]*j.Object
-	usage, snapshot  *j.Object
-	model, id        string
-	choice, maxCalls any
+	sequence, index         int64
+	output                  map[int64]*j.Object
+	usage, snapshot         *j.Object
+	model, id               string
+	tools, choice, maxCalls any
 }
 
 func createMergeState() *mergeState {
@@ -43,6 +43,7 @@ type hostedRound struct {
 	intercepted          []int64
 	slots                []*hostedSlot
 	clientCall, sawError bool
+	answer, rejected     bool
 	status               string
 	detail               any
 	usage                *j.Object
@@ -147,9 +148,19 @@ const missingHostedModel = "Server-tool shim cannot synthesize an OpenAI Respons
 func (r *hostedRound) captureUpstreamSnapshot(response *j.Object) {
 	r.merge.snapshot = response
 	if r.iteration == 1 {
+		if nullish(r.merge.tools) {
+			r.merge.tools = response.Field("tools")
+		}
 		r.merge.choice = response.Field("tool_choice")
 		r.merge.maxCalls = response.Field("max_tool_calls")
 	}
+}
+func (m *mergeState) echoedTools(active []*hostedTool) any {
+	tools := m.tools
+	if nullish(tools) {
+		tools = m.snapshot.Field("tools")
+	}
+	return restoreEchoedTools(tools, active)
 }
 func (r *hostedRound) captureTerminalEvent(event *j.Object) {
 	response := obj(event, "response")
@@ -179,9 +190,7 @@ func (r *hostedRound) syntheticPrologueResponse(status string) (*j.Object, error
 	out.Set("status", status)
 	out.Set("error", nil)
 	out.Set("incomplete_details", nil)
-	if out.Has("tools") {
-		out.Set("tools", restoreEchoedTools(out.Field("tools"), r.active))
-	}
+	out.Set("tools", m.echoedTools(r.active))
 	out.Set("tool_choice", restoreEchoedToolChoice(out.Field("tool_choice"), r.active))
 	return out, nil
 }
@@ -298,7 +307,7 @@ func (r *hostedRound) consumeEvent(event *j.Object) error {
 			if hType(item) == "message" && str(item, "id") == "" {
 				item = with(item, "id", wire.GenerateItemID(wire.MessageItem))
 			}
-			entry := &openHostedItem{index: r.merge.allocate(), id: item.Field("id"), added: item}
+			entry := &openHostedItem{id: item.Field("id"), added: item}
 			r.open[idx] = entry
 			if hType(item) == "function_call" {
 				entry.tool = r.dispatchers[str(item, "name")]
@@ -307,6 +316,13 @@ func (r *hostedRound) consumeEvent(event *j.Object) error {
 				r.intercepted = append(r.intercepted, idx)
 				return nil
 			}
+			if isNativeHostedToolOrCall(item) {
+				r.reserveHostedCall()
+			}
+			if hType(item) != "reasoning" {
+				r.answer = true
+			}
+			entry.index = r.merge.allocate()
 			if entry.id == "" {
 				entry.id = j.Undefined
 			}
@@ -360,6 +376,8 @@ func (r *hostedRound) closeHostedCall(entry *openHostedItem, item *j.Object) err
 	}
 	if item.Field("namespace") != j.Undefined {
 		r.clientCall = true
+		r.answer = true
+		entry.index = r.merge.allocate()
 		start := with(item, "arguments", "")
 		start.Set("status", "in_progress")
 		r.itemFrame("added", entry.index, start)
@@ -370,19 +388,20 @@ func (r *hostedRound) closeHostedCall(entry *openHostedItem, item *j.Object) err
 		r.itemFrame("done", entry.index, item)
 		return nil
 	}
+	if !allowsHostedCall(r.payload.Field("tool_choice"), entry.tool.name) || !r.reserveHostedCall() {
+		r.rejected = true
+		return nil
+	}
 	slot, err := entry.tool.dispatch(r, parseServerToolArguments(str(item, "arguments")))
 	if err != nil {
 		return err
 	}
-	if r.limited {
-		r.remaining--
-	}
 	slot.call = item
-	slot.carrierIndex = entry.index
+	slot.carrierIndex = r.merge.allocate()
 	slot.index = r.merge.allocate()
 	slot.carrier = j.NewObject(j.M("type", "reasoning"), j.M("id", wire.GenerateItemID(wire.ReasoningItem)), j.M("summary", j.NewArray()))
 	r.slots = append(r.slots, slot)
-	r.itemFrame("added", entry.index, slot.carrier)
+	r.itemFrame("added", slot.carrierIndex, slot.carrier)
 	r.serverToolStartFrames(slot)
 	return nil
 }

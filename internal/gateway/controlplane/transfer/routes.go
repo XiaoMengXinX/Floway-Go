@@ -10,6 +10,7 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/catalog"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/controlplane/routing"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/controlplane/schemas"
+	common "github.com/XiaoMengXinX/Floway-Go/internal/gateway/controlplane/shared"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dump"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo"
 	gw "github.com/XiaoMengXinX/Floway-Go/internal/gateway/runtime"
@@ -167,9 +168,12 @@ func (d Deps) importData(w http.ResponseWriter, r *http.Request, body *j.Object)
 	}
 	var users []*repo.User
 	if merge {
-		users, err = db.Users.List(ctx)
-		if err != nil {
+		var identities []*repo.ExternalIdentity
+		if err = common.Parallel(read(ctx, &users, db.Users.ListIncludingDeleted), read(ctx, &identities, db.ExternalIdentities.ListAll)); err != nil {
 			return err
+		}
+		if err = data.validateExternalIdentityMerge(users, identities); err != nil {
+			return gw.WriteError(w, r, 400, "invalid externalIdentities: "+err.Error())
 		}
 	}
 	if err = validateUserEmails(data.Users, users); err != nil {
@@ -212,7 +216,7 @@ func (d Deps) importData(w http.ResponseWriter, r *http.Request, body *j.Object)
 
 func (d *Data) counts() *j.Object {
 	count := func(name string, n int) j.Member { return j.M(name, j.Int(int64(n))) }
-	return j.NewObject(count("users", len(d.Users)), count("userPreferences", len(d.UserPreferences)), count("groups", len(d.Groups)),
+	return j.NewObject(count("users", len(d.Users)), count("externalIdentities", len(d.ExternalIdentities)), count("userPreferences", len(d.UserPreferences)), count("groups", len(d.Groups)),
 		count("accessRecords", len(d.AccessRecords)), count("apiKeys", len(d.APIKeys)), count("upstreams", len(d.Upstreams)),
 		count("proxies", len(d.Proxies)), count("usage", len(d.Usage)), count("searchUsage", len(d.SearchUsage)),
 		count("upstreamMetrics", len(d.UpstreamMetrics)), count("performance", len(d.Performance)))

@@ -17,14 +17,14 @@ func NodePluginSDKDistDir(env map[string]string) string {
 	return filepath.Join(NodeWebDistDir(env), "api/plugins/sdk")
 }
 
-type NodePluginSDKAssetStore struct{ root string }
+type NodePluginSDKAssetStore struct{ assetSource }
 
 func NewNodePluginSDKAssetStore(sdkDir string) (*NodePluginSDKAssetStore, error) {
 	root, err := filepath.Abs(sdkDir)
 	if err != nil {
 		return nil, err
 	}
-	return &NodePluginSDKAssetStore{root: root}, nil
+	return &NodePluginSDKAssetStore{assetSource{root: root}}, nil
 }
 
 func (s *NodePluginSDKAssetStore) ReadAsset(_ context.Context, relPath string) ([]byte, error) {
@@ -35,13 +35,13 @@ func (s *NodePluginSDKAssetStore) ReadAsset(_ context.Context, relPath string) (
 	if !ok || rel == "." {
 		return nil, nil
 	}
-	info, err := os.Stat(path)
+	info, err := s.stat(path)
 	var data []byte
 	if err == nil && info.Mode().IsRegular() {
 		if info.Size() > maxReadFileSize {
 			return nil, fileTooLarge(info.Size())
 		}
-		data, err = os.ReadFile(path)
+		data, err = s.readFile(path)
 	}
 	if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
 		return nil, nil

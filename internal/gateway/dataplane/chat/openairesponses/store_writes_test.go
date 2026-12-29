@@ -185,7 +185,7 @@ func TestSessionFileSource(t *testing.T) {
 		name   string
 		memory *sessionMemory
 		want   platform.FileStore
-	}{{"HTTP", nil, files}, {"WebSocket", newSessionMemory(), nil}} {
+	}{{"HTTP", nil, files}, {"WebSocket", newSessionMemory(), files}} {
 		t.Run(tc.name, func(t *testing.T) {
 			store, err := createStore(t.Context(), services, tc.memory, true)
 			mustOK(t, err)

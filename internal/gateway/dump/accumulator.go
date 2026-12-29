@@ -137,7 +137,7 @@ func (a *DumpAccumulator) NewInboundWriter(ct string) *InboundWriter {
 }
 
 func (w *InboundWriter) Write(chunk []byte) {
-	if w.sink == nil {
+	if len(chunk) == 0 || w.sink == nil {
 		return
 	}
 	if err := w.sink.Write(w.acc.ctx, chunk); err != nil {
@@ -151,9 +151,11 @@ func (w *InboundWriter) Finish(total int64) {
 	a := w.acc
 	a.request.BodyByteLength = &total
 	if w.sink != nil {
-		b, err := w.sink.Finish(a.ctx)
+		sink := w.sink
+		w.sink = nil
+		b, err := sink.Finish(a.ctx)
 		if err != nil {
-			w.sink.Abort()
+			sink.Abort()
 		}
 		a.preparedBody, a.prepareErr = b.DumpRequestBody, err
 	}
@@ -162,6 +164,7 @@ func (w *InboundWriter) Finish(total int64) {
 func (w *InboundWriter) Fail(_ error, message string) {
 	if w.sink != nil {
 		w.sink.Abort()
+		w.sink = nil
 	}
 	a := w.acc
 	a.session.spill.Discard(context.WithoutCancel(a.ctx))

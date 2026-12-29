@@ -21,21 +21,32 @@ func userWire(user *repo.User, preferences *jsonx.Object) *jsonx.Object {
 	return jsonx.NewObject(jsonx.M("id", jsonx.Int(user.ID)), jsonx.M("username", user.Username), jsonx.M("email", email), jsonx.M("isAdmin", user.IsAdmin), jsonx.M("preferences", preferences))
 }
 
-func UserToSessionWire(user *repo.User, caps Capabilities, preferences *jsonx.Object) *jsonx.Object {
+func UserToSessionWire(user *repo.User, caps Capabilities, preferences *jsonx.Object, hasExternalIdentity bool) *jsonx.Object {
 	obj := userWire(user, preferences)
+	obj.Set("hasExternalIdentity", hasExternalIdentity)
 	obj.Set("canViewPermissions", caps.CanViewPermissions)
 	obj.Set("canViewUpstreams", caps.CanViewUpstreams)
 	return obj
 }
 
-func UserToDirectoryWire(user *repo.User, preferences *jsonx.Object) *jsonx.Object {
+func UserToAccountWire(user *repo.User, preferences *jsonx.Object) *jsonx.Object {
 	obj := userWire(user, preferences)
 	obj.Set("createdAt", user.CreatedAt)
 	return obj
 }
 
+func UserToDirectoryWire(user *repo.User, preferences *jsonx.Object, identity *repo.ExternalIdentity) *jsonx.Object {
+	obj := UserToAccountWire(user, preferences)
+	var external jsonx.Value
+	if identity != nil {
+		external = jsonx.NewObject(jsonx.M("providerUsername", identity.ProviderUsername))
+	}
+	obj.Set("externalIdentity", external)
+	return obj
+}
+
 func UserToAdminWire(user *repo.User, groups *jsonx.Array, preferences *jsonx.Object) *jsonx.Object {
-	obj := UserToDirectoryWire(user, preferences)
+	obj := UserToAccountWire(user, preferences)
 	obj.Set("groupIds", groups)
 	return obj
 }

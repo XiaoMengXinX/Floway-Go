@@ -13,7 +13,24 @@ printf '\n'
 export ADMIN_KEY
 ```
 
-Run one of the [startup commands](../README.md). A native build uses Go 1.27.4. The server includes SQLite, QuickJS, image processing and compression, so it can run without Node.js or separately installed codec libraries. The Dashboard and Plugin SDK are files on disk. If you move the binary, copy the entire `web/app/dist/client` tree and set `FLOWAY_WEB_DIST_DIR` to its new location. A build with `-trimpath` cannot reliably find the source tree at runtime.
+A native build uses Go 1.27.4. SQLite, QuickJS, image processing and compression are part of the binary. The server can run without Node.js or separately installed codec libraries.
+
+## Web assets
+
+The [release pin](../web/release.json) selects one upstream commit, an immutable GHCR image manifest and the layers containing the Dashboard, Plugin SDK and license. The asset tool fetches those layers directly over HTTPS. It checks the image manifest, layer sizes and digests, SDK commit and tarball metadata, and the hash of the complete distribution. It omits source maps. The server never fetches these files at startup.
+
+- `make embed` builds a standalone binary with both the Dashboard and SDK.
+- `make build` keeps the files on disk. To move this build, copy `web/app/dist/client` alongside the binary and set `FLOWAY_WEB_DIST_DIR` to the directory containing `index.html`. Set it explicitly when using `-trimpath`.
+- `make web` prepares the cache only. All three targets verify the existing cache and download only when the directory is absent. If a different release is cached, move the old directory aside and run `make web` again.
+
+To build a standalone binary without Make, run these commands from the repository root.
+
+```sh
+go run ./tools/webassets -fetch
+CGO_ENABLED=0 go build -trimpath -tags embed_web -o floway ./cmd/floway
+```
+
+For an offline build, pre-cache the Go modules and copy a verified `client` directory into `web/app/dist/`. Alternatively, extract the tarball from the [asset workflow](../.github/workflows/web-assets.yml) into that directory. Run `go run ./tools/webassets` to verify the cache without fetching assets. Plain `go build ./cmd/floway` works with an empty cache for API-only deployments.
 
 ## Environment
 
@@ -28,14 +45,17 @@ These defaults apply to a directly launched server. Relative data paths resolve 
 | `RUNTIME_LOCATION` | `LOCAL` | Location label, converted to uppercase. An empty value also selects `LOCAL`. |
 | `FLOWAY_DB_PATH` | `./data/floway.db` | SQLite database. `:memory:` discards the database on exit. |
 | `FLOWAY_FILES_DIR` | `./data/files` | Persistent file store, including plugin files. |
-| `FLOWAY_WEB_DIST_DIR` | `web/app/dist/client` in the build source tree | Dashboard directory containing `index.html` and its assets. |
-| `FLOWAY_PLUGIN_SDK_DIR` | `api/plugins/sdk` under the Dashboard directory | SDK metadata, skill and tarballs. |
+| `FLOWAY_WEB_DIST_DIR` | Embedded files with `embed_web`, otherwise `web/app/dist/client` in the build source tree | Override the entire Dashboard directory, including its SDK. |
+| `FLOWAY_WEB_BROTLI_DIR` | Unset | Private directory of precompressed assets for a binary built with a matching manifest digest. The Docker image uses `/app/web-br`. |
+| `FLOWAY_PLUGIN_SDK_DIR` | `api/plugins/sdk` under the Dashboard directory | Override the SDK independently of the Dashboard. Explicit paths take precedence over embedded files. |
 | `NODE_EXTRA_CA_CERTS` | Unset | PEM file with additional trusted CA certificates for outbound connections. |
 | `FLOWAY_DEBUG_SOCKET` | Unset | Any nonempty value enables socket diagnostics on stdout. |
 
 For a server launched directly, the plugin cache uses the first nonempty value of `TMPDIR`, `TMP` or `TEMP`, falling back to `/tmp`. The default request logger disables color when `NO_COLOR` is set.
 
 ## Docker Compose
+
+The image build checks the Dashboard files and Plugin SDK against [web/release.json](../web/release.json). The digest covers the compact JSON map from relative file paths to SHA-256 hashes, sorted by path. It also precompresses eligible Dashboard assets. Keep the original files in `/app/web`. The server can compress them on demand if a precompressed file is missing or its digest differs.
 
 The [image](../Dockerfile) runs in production mode, listens on `0.0.0.0:8788` inside the container and serves the bundled directory at `/app/web`. [Compose](../compose.yaml) requires `ADMIN_KEY`, passes through `RUNTIME_LOCATION` and publishes the container port on all host interfaces by default. Set `FLOWAY_PORT` to change the published port. For local access only, bind the host side to loopback.
 
@@ -46,6 +66,14 @@ FLOWAY_PORT=127.0.0.1:8788 docker compose up --build -d
 Compose mounts the logical volume `floway-data` at `/data` for `floway.db` and `files/`. With the default project name `floway`, Docker names the volume `floway_floway-data`. Changing the project name selects a different volume. Check the resolved name with `docker compose config --format json` under `volumes` before moving data. The rendered configuration includes `ADMIN_KEY`, so keep it private.
 
 Keep the volume when recreating the container. Startup applies pending migrations automatically. Before upgrading, stop writes and back up the database and file store together.
+
+## Single sign-on
+
+Configure OpenID Connect in **Site settings**. Register the Dashboard’s public origin followed by `/login/callback` as the provider’s redirect URI. Use HTTPS except for loopback development. The provider must support the authorization code flow, PKCE and signed ID tokens. Include the `openid` scope. Testing the configuration checks discovery metadata. A browser sign-in also exercises the redirect, client credentials and token validation.
+
+The gateway identifies a user by issuer and subject. The first sign-in creates a local account, a default API key and the selected group memberships. A matching email alone never links accounts. SSO sessions expire after the configured lifetime (168 hours by default). Deleting a user preserves the binding until an administrator releases it.
+
+Treat exported backups as sensitive. They include the provider secret and identity claims. Avoid concurrent account changes while importing a backup.
 
 ## Checking access
 

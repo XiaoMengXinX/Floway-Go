@@ -12,6 +12,14 @@ Dependencies
 
 Platform behavior includes `Intl.Collator`, `Intl.DateTimeFormat`, `Date.parse`, `toISOString`, RegExp without flags, `JSON.stringify` key order, and UTF-16 comparison. The baseline environment uses ICU 79.1, CLDR 49, Unicode 18, and tzdata 2026e.
 
+## Single sign-on
+
+`SINGLE_SIGN_ON_PROVIDER_NAME_MAX_LENGTH` is 64 UTF-16 units. `SINGLE_SIGN_ON_SESSION_MAX_HOURS` is 8760.
+
+- `parseSignInUrl` trims JS whitespace and parses a WHATWG URL without a base. Return `{url, error}` with null in the unused slot. Parse failure gives `invalid`. Accept HTTPS or HTTP with canonical hostname `localhost`, `127.0.0.1` or `[::1]` at any port. Otherwise return `https-required`.
+- `normalizeSingleSignOnOrigin` trims and drops exactly one trailing slash. `parseSingleSignOnPublicOrigin` normalizes, applies the same URL checks and returns `{origin, error}` with the same null convention. Require the normalized text to equal the serialized origin exactly or return `origin-only`. Even case changes and explicit default ports can fail.
+- `hasOpenIdScope` matches the case-sensitive token `openid` among whitespace-separated tokens.
+
 ## Vector format
 
 Vectors live in `internal/gateway/contracts/testdata/vectors/`. `constants.json` lists exported constants by `name`. `error.name` is the class name.

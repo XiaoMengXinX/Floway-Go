@@ -484,3 +484,33 @@ func TestNodeHTTP(t *testing.T) {
 		nodeVectors(t, file, runHTTPVector)
 	}
 }
+
+func TestRequestLineAcrossBuffers(t *testing.T) {
+	for _, n := range []int{4095, 4096, 8191, 32766} {
+		line := strings.Repeat("a", n)
+		r := bufio.NewReader(strings.NewReader(line + "\r\nend\r\n"))
+		if got, err := readLine(r); err != nil || got != line {
+			t.Fatalf("line length %d: got %d, %v", n, len(got), err)
+		}
+		if next, err := readLine(r); err != nil || next != "end" {
+			t.Fatalf("next line: %q, %v", next, err)
+		}
+	}
+	for n, want := range map[int]error{4096: io.ErrUnexpectedEOF, 32768: bufio.ErrBufferFull} {
+		if _, err := readLine(bufio.NewReader(strings.NewReader(strings.Repeat("x", n)))); err != want {
+			t.Fatalf("unterminated %d: %v", n, err)
+		}
+	}
+}
+
+func TestRequestHeadLargeLatin1Header(t *testing.T) {
+	value := strings.Repeat("x", 12000) + "\xe9"
+	r := bufio.NewReader(strings.NewReader("POST / HTTP/1.1\r\nX-Header: " + value + "\r\nContent-Length: 3\r\n\r\nabc"))
+	req, err := readRequestHead(r)
+	if err != nil || req.Header.Get("X-Header") != strings.Repeat("x", 12000)+"é" {
+		t.Fatalf("header mismatch: %v", err)
+	}
+	if body, err := io.ReadAll(r); err != nil || string(body) != "abc" {
+		t.Fatalf("body: %q, %v", body, err)
+	}
+}

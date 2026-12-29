@@ -111,17 +111,19 @@ func backendResult(result *j.Object, id string) (*j.Object, error) {
 type searchBlock struct {
 	index    int64
 	kind, id string
+	excluded bool
 	input    strings.Builder
 }
 
 type searchStream struct {
 	searchState
-	search                          searchFunc
-	offset, executed                int64
-	intercepted, clientTool, failed bool
-	blocks                          map[int64]*searchBlock
-	active                          *searchBlock
-	deferred                        []*j.Object
+	search                     searchFunc
+	offset, executed           int64
+	intercepted, excluded      int64
+	answer, clientTool, failed bool
+	blocks                     map[int64]*searchBlock
+	active                     *searchBlock
+	deferred                   []*j.Object
 }
 
 func (s *searchStream) execute(ctx context.Context, id, query string) (*j.Object, error) {
@@ -129,7 +131,7 @@ func (s *searchStream) execute(ctx context.Context, id, query string) (*j.Object
 		return nil, errors.New("web-search shim entered intercept path without active state.")
 	}
 	switch {
-	case s.maxUses != nil && s.prior+s.executed >= *s.maxUses:
+	case s.remainingUses != nil && s.intercepted > *s.remainingUses:
 		return errorResult(id, "max_uses_exceeded"), nil
 	case query == "":
 		return errorResult(id, "invalid_tool_input"), nil
@@ -149,7 +151,7 @@ func (s *searchStream) execute(ctx context.Context, id, query string) (*j.Object
 func (s *searchStream) stopSearch(ctx context.Context, b *searchBlock, y p.Yield[*j.Object]) error {
 	v, _ := j.Parse(b.input.String())
 	q := j.Trim(str(object(v), "query"))
-	s.intercepted = true
+	s.intercepted++
 	y.Ok(blockStart(b.index, serverUse(b.id, q)))
 	y.Ok(blockStop(b.index))
 	result, err := s.execute(ctx, b.id, q)
@@ -166,12 +168,18 @@ func (s *searchStream) stopSearch(ctx context.Context, b *searchBlock, y p.Yield
 
 func (s *searchStream) messageDelta(e *j.Object) *j.Object {
 	delta := child(e, "delta")
-	if s.intercepted {
+	if s.excluded > 0 && s.intercepted == 0 && !s.answer {
+		s.failed = true
+		return errorEvent("api_error", "Upstream model only invoked disallowed web_search tool calls and produced no answer.", nil)
+	}
+	if s.intercepted > 0 {
 		reason := "pause_turn"
 		if s.clientTool {
 			reason = "tool_use"
 		}
 		delta = with(delta, "stop_reason", reason)
+	} else if s.mode == "excluded" && !s.clientTool && delta.Field("stop_reason") == "tool_use" {
+		delta = with(delta, "stop_reason", "end_turn")
 	}
 	usage := child(e, "usage")
 	if usage == nil {
@@ -212,11 +220,22 @@ func (s *searchStream) handle(ctx context.Context, e *j.Object, y p.Yield[*j.Obj
 		b := &searchBlock{index: i + s.offset, kind: str(block, "type"), id: str(block, "id")}
 		s.blocks[i] = b
 		if b.kind == "tool_use" {
-			if s.mode == "active" && block.Field("name") == searchName {
-				s.active = b
-				return nil
+			if block.Field("name") == searchName {
+				switch s.mode {
+				case "active":
+					s.active = b
+					return nil
+				case "excluded":
+					b.excluded = true
+					s.offset--
+					s.excluded++
+					return nil
+				}
 			}
 			s.clientTool = true
+		}
+		if b.kind != "thinking" && b.kind != "redacted_thinking" {
+			s.answer = true
 		}
 		e, err = s.startCitations(e)
 		if err != nil {
@@ -234,6 +253,11 @@ func (s *searchStream) handle(ctx context.Context, e *j.Object, y p.Yield[*j.Obj
 		}
 		if kind == "content_block_stop" {
 			delete(s.blocks, i)
+		}
+		if b.excluded {
+			return nil
+		}
+		if kind == "content_block_stop" {
 			if b == s.active {
 				return s.stopSearch(ctx, b, y)
 			}

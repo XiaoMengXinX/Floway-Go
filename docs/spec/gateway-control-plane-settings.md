@@ -2,7 +2,7 @@
 
 See [gateway-control-plane.md](gateway-control-plane.md) for common rules, [gateway-control-plane-schemas.md](gateway-control-plane-schemas.md) for schemas and [gateway-repo-accounts.md](gateway-repo-accounts.md) for storage.
 
-Dependencies include `gateway/repo` (`clientSettings`, `siteSettings`, `modelAliases`), `gateway/web-search` (`loadWebSearchConfig`, `saveWebSearchConfig`, `parseWebSearchConfigStrict`, `testWebSearchConfigConnection`), `gateway/runtime` (`shortId`) and `controlplane/shared` (`nextSortOrder`).
+Dependencies include `gateway/repo` (`clientSettings`, `siteSettings`, `singleSignOn`, `modelAliases`), `gateway/web-search` (`loadWebSearchConfig`, `saveWebSearchConfig`, `parseWebSearchConfigStrict`, `testWebSearchConfigConnection`), `gateway/runtime` (`shortId`) and `controlplane/shared` (`nextSortOrder`).
 
 ## client-settings/routes.ts
 
@@ -18,7 +18,7 @@ If normalization leaves no keys, delete the row and return `{"global":{}}` or `{
 
 | route | Behavior |
 |---|---|
-| `GET /api/bootstrap` | Public. Returns only `site_name` (null selects built-in branding) and `runtime` from `getRuntimeInfo`. Node returns `{"kind":"node","runtimeLocation":"LOCAL"}` by default and uppercases a nonempty `RUNTIME_LOCATION`. The next request reflects saved settings |
+| `GET /api/bootstrap` | Public. Read site and single sign-on settings concurrently. Return `site_name` (null selects built-in branding), `runtime` from `getRuntimeInfo`, then `single_sign_on`. The last field is null when disabled, otherwise `{providerName, startUrl}`. Append `/auth/oidc/start` directly to the stored public origin for `startUrl`. Node returns `{"kind":"node","runtimeLocation":"LOCAL"}` by default and uppercases a nonempty `RUNTIME_LOCATION`. The next request reflects saved settings |
 | `GET /api/site-settings`, `getSiteSettings` | Admin only. Return `site_name`, `offload_large_request_fields` (nullable stored overrides), then `offload_large_request_fields_default` computed independently for the current runtime (true only on Cloudflare) |
 | `PUT /api/site-settings`, `putSiteSettings` | Admin only. Save the normalized overrides and return the same shape as GET without reloading. Omitting `site_name` clears it. Require a boolean or null for `offload_large_request_fields` |
 

@@ -164,3 +164,62 @@ func TestCachedReadRebind(t *testing.T) {
 		t.Fatalf("got %d,%v: %v", x, y, err)
 	}
 }
+
+func TestCachedInsertRebindAndSchema(t *testing.T) {
+	db := openMemory(t, "CREATE TABLE t(id INTEGER PRIMARY KEY, v TEXT)")
+	const q = "INSERT INTO t(id,v) VALUES(?,?)"
+	if _, err := db.Exec(q, 1, "first"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(q, 2); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := db.QueryRow("SELECT count(*) FROM t WHERE id=2 AND v IS NULL").Scan(&n); err != nil || n != 1 {
+		t.Fatalf("partial binding: %d, %v", n, err)
+	}
+	if _, err := db.Exec("CREATE TRIGGER deny BEFORE INSERT ON t BEGIN SELECT RAISE(ABORT, 'denied'); END"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(q, 3, "third"); err == nil || err.Error() != "denied" {
+		t.Fatalf("trigger: %v", err)
+	}
+	if _, err := db.Exec("DROP TRIGGER deny"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(q, 3, "third"); err != nil {
+		t.Fatal(err)
+	}
+	const script = q + "; INSERT INTO t VALUES(?+10,?)"
+	for _, id := range []int{4, 5} {
+		if _, err := db.Exec(script, id, "script"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.QueryRow("SELECT count(*) FROM t").Scan(&n); err != nil || n != 7 {
+		t.Fatalf("script: %d, %v", n, err)
+	}
+}
+
+func TestCachedColumnNames(t *testing.T) {
+	db := openMemory(t, "CREATE TABLE t(x)")
+	check := func(want string) {
+		t.Helper()
+		rows, err := db.Query("SELECT * FROM t WHERE rowid = ?", 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		names, err := rows.Columns()
+		if err != nil || len(names) != 1 || names[0] != want {
+			t.Fatalf("columns %v, want [%s]: %v", names, want, err)
+		}
+		names[0] = "changed"
+	}
+	check("x")
+	check("x")
+	if _, err := db.Exec("ALTER TABLE t RENAME COLUMN x TO y"); err != nil {
+		t.Fatal(err)
+	}
+	check("y")
+}

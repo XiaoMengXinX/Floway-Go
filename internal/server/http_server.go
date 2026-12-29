@@ -102,7 +102,7 @@ func (s *HTTPServer) ServeConn(conn net.Conn) {
 	s.connections[conn] = false
 	s.mu.Unlock()
 	defer func() { s.mu.Lock(); delete(s.connections, conn); s.mu.Unlock() }()
-	r := bufio.NewReaderSize(conn, 32768)
+	r := bufio.NewReader(conn)
 	for first := true; ; first = false {
 		if !first && r.Buffered() == 0 {
 			conn.SetReadDeadline(time.Now().Add(s.KeepAliveTimeout + s.KeepAliveTimeoutBuffer))
@@ -165,7 +165,23 @@ func parserStatus(err error) int {
 var badRequest = errors.New("Bad Request")
 
 func readLine(r *bufio.Reader) (string, error) {
+	// Keep the wire limit independent of the connection's read buffer.
+	const maxLine = 32 << 10
 	b, err := r.ReadSlice('\n')
+	if err == bufio.ErrBufferFull {
+		var line []byte
+		for err == bufio.ErrBufferFull {
+			if len(line)+len(b) >= maxLine {
+				return "", bufio.ErrBufferFull
+			}
+			line = append(line, b...)
+			b, err = r.ReadSlice('\n')
+		}
+		if len(line)+len(b) > maxLine {
+			return "", bufio.ErrBufferFull
+		}
+		b = append(line, b...)
+	}
 	if err != nil {
 		if len(b) > 0 && err == io.EOF {
 			return "", io.ErrUnexpectedEOF
@@ -244,7 +260,12 @@ func readRequestHead(r *bufio.Reader) (*http.Request, error) {
 		if count >= 1000 || size >= 16384 {
 			return nil, bufio.ErrBufferFull
 		}
-		value, _ = charmap.ISO8859_1.NewDecoder().String(value)
+		for i := 0; i < len(value); i++ {
+			if value[i] >= 0x80 {
+				value, _ = charmap.ISO8859_1.NewDecoder().String(value)
+				break
+			}
+		}
 		h := req.Header
 		switch strings.ToLower(name) {
 		case "content-length":

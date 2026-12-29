@@ -82,22 +82,22 @@ func (s *UserStore) CreateNewUser(ctx context.Context, template User) (*User, er
 
 // Save inserts a user or replaces everything but CreatedAt.
 func (s *UserStore) Save(ctx context.Context, user *User) error {
-	_, err := s.batch(ctx, saveUserStatement(user))
+	_, err := s.batch(ctx, saveUserStatement(user, float64(user.ID)))
 	return err
 }
 
 // SaveWithGroups is Save and makes the user a member of exactly the given
 // groups, or does neither.
 func (s *UserStore) SaveWithGroups(ctx context.Context, user *User, groupIDs []int64) error {
-	_, err := s.batch(ctx, append([]Statement{saveUserStatement(user)}, userGroupStatements(user.ID, groupIDs, s.isoNow())...)...)
+	_, err := s.batch(ctx, append([]Statement{saveUserStatement(user, float64(user.ID))}, userGroupStatements(user.ID, groupIDs, s.isoNow())...)...)
 	return err
 }
 
-func saveUserStatement(user *User) Statement {
+func saveUserStatement(user *User, id float64) Statement {
 	return statement("INSERT INTO users ("+userColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (id) DO UPDATE SET username = excluded.username, email = excluded.email, password_hash = excluded.password_hash,
 			is_admin = excluded.is_admin, deleted_at = excluded.deleted_at`,
-		user.ID, user.Username, user.Email, user.PasswordHash, user.IsAdmin, user.CreatedAt, user.DeletedAt)
+		id, user.Username, user.Email, user.PasswordHash, user.IsAdmin, user.CreatedAt, user.DeletedAt)
 }
 
 // SoftDelete marks a user as deleted and reports whether it was not before.
@@ -107,10 +107,4 @@ func (s *UserStore) SoftDelete(ctx context.Context, id int64) (bool, error) {
 		return false, err
 	}
 	return s.execHit(ctx, "UPDATE users SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL", s.isoNow(), id)
-}
-
-// DeleteAll removes all rows.
-func (s *UserStore) DeleteAll(ctx context.Context) error {
-	_, err := s.exec(ctx, "DELETE FROM users")
-	return err
 }

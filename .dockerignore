@@ -5,7 +5,14 @@
 !cmd/**
 !internal/
 !internal/**
+!tools/
+!tools/webassets/
+!tools/webassets/*.go
+tools/webassets/*_test.go
 !web/
+web/*
+!web/*.go
+!web/release.json
 !web/app/
 !web/app/dist/
 !web/app/dist/client/

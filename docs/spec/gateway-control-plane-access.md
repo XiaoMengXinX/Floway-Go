@@ -2,7 +2,7 @@
 
 See [gateway-control-plane.md](gateway-control-plane.md) for common rules, [gateway-control-plane-schemas.md](gateway-control-plane-schemas.md) for schemas and [gateway-access-control.md](gateway-access-control.md) for rule resolution.
 
-Dependencies from `gateway/access-control` include `createAccessResolver`, `permissionsForScope`, `resolveEffectiveAssignments` and `AccessRecordConflictError`. From `gateway/repo` they include `accessRecords`, `groups`, `users`, `upstreams`, `upstreamModels.countActiveByUpstream`, `userPreferences` and `readUserDirectory`.
+Dependencies from `gateway/access-control` include `createAccessResolver`, `permissionsForScope`, `resolveEffectiveAssignments` and `AccessRecordConflictError`. From `gateway/repo` they include `accessRecords`, `singleSignOn`, `groups`, `users`, `upstreams`, `upstreamModels.countActiveByUpstream`, `userPreferences` and `readUserDirectory`.
 
 Vectors for `checkMany`, `resolveUpstreamAccesses` and `permissionView` call functions directly against `base.json` plus `sql`. The user in `args` contains only `{id, isAdmin}`. The `assertCompatible` cases call `checkMany(subject, checks)`. For `loadPermissionViewContext`, compare only the two returned sets. In `permissionView.json`, the argumentless `permissionViewVisiblePrincipals` uses ordered sets with userIds [3, 1] and groupIds [2]. Function cases in `principalOrder.json` supply either both sets directly or the subject and sql needed for the query. Cases with steps are route scenarios.
 
@@ -78,7 +78,7 @@ Same permissions as above. Return `{records, directory, upstreams}`.
 
 - Show administrators all users and groups. For others include the visible sets plus IDs referenced in `records` by `user` and `group` scopes.
 - `groups` contains group fields plus `memberIds`. Administrators receive all members. Others receive only visible users. Permission to view a group alone does not grant access to all its members.
-- `users` uses `userToAdminWire`. Include in `groupIds` only groups reflected in the returned `memberIds`.
+- `users` uses `userToAccountWithGroupsWire`. Include in `groupIds` only groups reflected in the returned `memberIds`.
 - `principalUserIds` and `principalGroupIds` contain the visible sets in directory order.
 - The directory excludes deleted users and groups. Ignore scope references to them.
 
@@ -121,7 +121,7 @@ Group keys: `id`, `name`, `hue`, `createdAt`, `deletedAt`, `memberIds`.
 | `GET /api/groups`, `listGroups` | Non-deleted groups in ascending ID order. For empty groups `memberIds` is `[]` |
 | `POST /api/groups`, `createGroup` | A taken name (case-insensitive) yields 400 `That group name is already taken (names are case-insensitive).`. Unknown members yield 400. Create the group, replace members and return 201 |
 | `PATCH /api/groups/:id`, `updateGroup` | Invalid ID yields 400 `Invalid group ID`. Missing group yields 404 `Group not found`. A changed name belonging to another group yields 400 as above. Unknown members yield 400. Save, replace the entire membership if `memberIds` is supplied and return the group |
-| `DELETE /api/groups/:id`, `deleteGroup` | Invalid ID yields 400. Missing group yields 404. Delete rules with the group as principal first, then soft-delete the group (also removing memberships) and return `{"ok":true}` |
+| `DELETE /api/groups/:id`, `deleteGroup` | Invalid ID yields 400 `Invalid group ID`. Missing group yields 404 `Group not found`. Then read SSO settings. While enabled, a group in `defaultGroupIds` yields 409 `Users who sign in through single sign-on join this group. Remove it from default groups in Site settings first.` Otherwise delete rules with the group as principal first, then soft-delete the group (also removing memberships) and return `{"ok":true}` |
 | `PUT` and `DELETE /api/groups/:id/members/:userId`, `setGroupMember(included)` | Either invalid ID yields 400 `Invalid group or user ID`. Missing group yields 404 `Group not found`. Missing user yields 404 `User not found`. Add or remove the member and return `{"ok":true}` even on repeat operations |
 
 On creation, validate an omitted `memberIds` as an empty array and still call `replaceMembers`. On update, replace members only when the field appears. No transaction spans the steps. If member replacement fails, the group has already been saved. If soft deletion fails, the principal's rules have already been deleted.

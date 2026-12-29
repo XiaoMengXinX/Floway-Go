@@ -55,12 +55,11 @@ func searchValue(s searchState) *j.Object {
 	}
 	if s.mode == "active" {
 		out.Set("toolVersion", s.version)
-		if s.maxUses != nil {
-			out.Set("maxUses", j.Int(*s.maxUses))
+		if s.remainingUses != nil {
+			out.Set("remainingUses", j.Int(*s.remainingUses))
 		}
 		out.Assign(s.filters)
 	}
-	out.Set("priorSearchUseCount", j.Int(s.prior))
 	out.Set("requestSearchResultOwnership", testvec.Normalize(s.ownership))
 	return out
 }

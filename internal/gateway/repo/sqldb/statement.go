@@ -16,8 +16,9 @@ var errEmptyStatement = &jsonx.TypeError{Message: "The SQL query contains no sta
 
 type stmt struct {
 	*conn
-	handle uintptr
-	sparse *sparseParameters
+	handle  uintptr
+	sparse  *sparseParameters
+	columns []string
 }
 
 func (s *stmt) Close() error {

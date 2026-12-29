@@ -75,9 +75,9 @@ Read the key's current `dump_retention_seconds` on every query. Changes therefor
 
 ### DumpAccumulator
 
-Construction generates a ULID from `startedAt` and calls `store.createSession(keyId, recordId, startedAt)`. A request snapshot supplies method, path and original headers. The length defaults to the number of eager bytes or zero. The stream error defaults to null. WebSocket turns start capturing the supplied bytes immediately. HTTP requests begin with an empty body and feed the session during parsing.
+`DumpAccumulator(apiKey, request, startedAt, bindings?)` generates a ULID from `startedAt` and calls `store.createSession(keyId, recordId, startedAt)`. `DumpRequestSnapshot` contains method, path and original header pairs. Both HTTP and WebSocket start with empty request bytes, length zero and null stream error.
 
-An inbound reader failure aborts its writer, discards staged files, resets length and body to zero and saves the formatted error. A capture failure disables the writer while parsing continues. Buffered capture and finish failures also surface during archival. Explicit discard waits for HTTP finalization and request capture to settle before releasing staged files.
+`beginRequestBody` ignores empty writes. `finish` records the supplied byte count. Isolate write and finish errors in the capture promise for archival, aborting a failed writer once while parsing continues. On `fail`, reset the length to zero, record the stream error, abort any active writer, discard the session and restore empty bytes. `captureRequestBytes` records the actual buffered length and supplied stream error. Explicit `discard` waits for HTTP finalization and request capture to settle before releasing staged files.
 
 `exchanges` lists upstream exchanges. `httpCapture` is the capture function supplied to the upstream layer from the internal `httpCaptureSession`.
 
@@ -125,7 +125,7 @@ Metadata
 | Field | Value |
 |---|---|
 | `durationMs` | `completedAt - startedAt` |
-| `requestBytes`, `responseBytes` | The snapshot's `bodyByteLength` and `response.payloadBytes`, respectively |
+| `requestBytes`, `responseBytes` | The recorded request length and `response.payloadBytes`, respectively |
 | `ttftMs` | Use the recorded value if `streamed` is strictly true, otherwise null |
 | `error` | Use the first applicable value in order from `errorMeta`, request read failure `{kind: "failed", reason}`, response read failure `{kind: "failed", reason}`, and null |
 | `targetApi` | The configured target protocol or null |

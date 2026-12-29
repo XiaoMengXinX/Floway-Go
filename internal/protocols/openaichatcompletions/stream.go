@@ -45,8 +45,11 @@ func DecodeStream(ctx context.Context, frames iter.Seq2[common.SSEFrame, error],
 			choices, _ := frame.Data.Array("choices")
 			for _, value := range choices.All() {
 				choice, _ := value.(*jsonx.Object)
+				if !IsTerminalFinishReason(choice.Field("finish_reason")) {
+					continue
+				}
 				index, ok := jsonx.ReadSafeInteger(choice.Field("index"))
-				if ok && index >= 0 && index < int64(expectedChoices) && IsTerminalFinishReason(choice.Field("finish_reason")) {
+				if ok && index >= 0 && index < int64(expectedChoices) {
 					finished[index] = true
 				}
 			}

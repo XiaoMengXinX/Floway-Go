@@ -194,8 +194,7 @@ func (s *APIKeyStore) Update(ctx context.Context, id string, update APIKeyUpdate
 
 // SetLastUsedAt has no effect on a deleted key.
 func (s *APIKeyStore) SetLastUsedAt(ctx context.Context, id, lastUsedAt string) error {
-	_, err := s.exec(ctx, "UPDATE api_keys SET last_used_at = ? WHERE id = ? AND deleted_at IS NULL", lastUsedAt, id)
-	return err
+	return s.recordOne(ctx, statement("UPDATE api_keys SET last_used_at = ? WHERE id = ? AND deleted_at IS NULL", lastUsedAt, id))
 }
 
 // SoftDelete marks a key as deleted and reports whether it was not before.

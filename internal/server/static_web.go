@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -13,6 +14,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -150,9 +152,11 @@ func staticText(status int, text string) *staticResponse {
 }
 
 type nodeFetchHandler struct {
-	root    string
-	gateway http.Handler
-	cache   *compressedAssetCache
+	assetSource
+	modified time.Time
+	digests  sync.Map
+	gateway  http.Handler
+	cache    *compressedAssetCache
 }
 
 func NewNodeFetchHandler(gateway http.Handler, distDir string) (http.Handler, error) {
@@ -160,7 +164,34 @@ func NewNodeFetchHandler(gateway http.Handler, distDir string) (http.Handler, er
 	if err != nil {
 		return nil, err
 	}
-	return &nodeFetchHandler{root: root, gateway: gateway, cache: newCompressedAssetCache(os.ReadFile)}, nil
+	return newStaticHandler(gateway, assetSource{root: root}, time.Time{}), nil
+}
+
+func newStaticHandler(gateway http.Handler, source assetSource, modified time.Time) *nodeFetchHandler {
+	cache := newCompressedAssetCache(source.readFile)
+	cache.brotli = loadStaticBrotli(os.Getenv("FLOWAY_WEB_BROTLI_DIR"), webManifestSHA256)
+	return &nodeFetchHandler{assetSource: source, modified: modified, gateway: gateway, cache: cache}
+}
+
+func (h *nodeFetchHandler) embeddedETag(path, encoding string) (string, error) {
+	digest, ok := h.digests.Load(path)
+	if !ok {
+		f, err := h.open(path)
+		if err != nil {
+			return "", err
+		}
+		defer f.Close()
+		hash := sha256.New()
+		if _, err = io.Copy(hash, f); err != nil {
+			return "", err
+		}
+		digest = fmt.Sprintf("%x", hash.Sum(nil))
+		h.digests.Store(path, digest)
+	}
+	if encoding != "" {
+		encoding = "-" + encoding
+	}
+	return `W/"` + digest.(string) + encoding + `"`, nil
 }
 
 func (h *nodeFetchHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -228,7 +259,7 @@ func (h *nodeFetchHandler) fetch(r *http.Request) (*staticResponse, error) {
 }
 
 func (h *nodeFetchHandler) responseFromFile(path string, r *http.Request, immutable bool) (*staticResponse, error) {
-	info, err := os.Stat(path)
+	info, err := h.stat(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
@@ -240,6 +271,9 @@ func (h *nodeFetchHandler) responseFromFile(path string, r *http.Request, immuta
 	}
 	size := info.Size()
 	mtime := info.ModTime()
+	if h.embedded != nil {
+		mtime = h.modified
+	}
 	ms := float64(mtime.Unix())*1000 + float64(mtime.Nanosecond())/1e6
 	typ := fileTypeFor(path)
 	headers := make(http.Header)
@@ -257,7 +291,15 @@ func (h *nodeFetchHandler) responseFromFile(path string, r *http.Request, immuta
 		control = StaticAssetCacheControl
 	}
 	headers.Set("Cache-Control", control)
-	etag := etagFor(size, ms, encoding)
+	var etag string
+	if h.embedded != nil {
+		etag, err = h.embeddedETag(path, encoding)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		etag = etagFor(size, ms, encoding)
+	}
 	headers.Set("ETag", etag)
 	headers.Set("Last-Modified", time.UnixMilli(int64(ms)).UTC().Format(http.TimeFormat))
 	if isNotModified(r.Header, etag, ms) {
@@ -269,7 +311,7 @@ func (h *nodeFetchHandler) responseFromFile(path string, r *http.Request, immuta
 	case encoding == "":
 		headers.Set("Content-Length", strconv.FormatInt(size, 10))
 		if !head {
-			res.body = &lazyFileReader{path: path}
+			res.body = &lazyFileReader{assetSource: h.assetSource, path: path}
 		}
 	case size <= maxCacheableFileBytes:
 		key := strings.Join([]string{path, jsonx.Float(ms).String(), strconv.FormatInt(size, 10), encoding}, "\x00")
@@ -280,7 +322,7 @@ func (h *nodeFetchHandler) responseFromFile(path string, r *http.Request, immuta
 			res.body = io.NopCloser(bytes.NewReader(data))
 		}
 	case !head:
-		res.body, err = createCompressedFileStream(r.Context(), path, size, encoding)
+		res.body, err = h.compressedStream(r.Context(), path, size, encoding)
 	}
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil

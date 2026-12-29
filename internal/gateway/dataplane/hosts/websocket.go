@@ -8,12 +8,12 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/common"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dial"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dump"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/runtime"
-	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/websearch"
 	"github.com/XiaoMengXinX/Floway-Go/internal/httpx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
@@ -70,7 +70,7 @@ func (c *connection) close(code int, reason string) {
 	if code != 0 {
 		closeSocket(socket, code, reason)
 	}
-	c.inbound.Close()
+	c.inbound.Abort()
 	c.cancel()
 	c.outbound.CloseAll()
 }
@@ -138,26 +138,39 @@ type turnDumps struct {
 	host    *pipeline.Host
 	ctx     context.Context
 	pending sync.WaitGroup
+	packs   *connectionPacks
 }
 
-func (d *turnDumps) persist(acc *dump.DumpAccumulator, status int, h pipeline.Headers) {
+func (d *turnDumps) finish(acc *dump.DumpAccumulator, status *int, referenced func() map[string]bool) {
+	var ids []string
+	if d.packs.size() > 0 {
+		ids = d.packs.retire(referenced())
+	}
+	if acc == nil && len(ids) == 0 {
+		return
+	}
 	d.pending.Go(func() {
 		d.host.DrainBackground()
-		lines, err := h.PlainEntries()
-		if err == nil {
-			err = acc.WriteCaptured(d.ctx, dump.ResponseSnapshot{
-				Status: &status, Headers: dumpHeaders(lines), Streamed: true, Bytes: []byte{}, PayloadBytes: acc.SentPayloadBytes(),
-			})
+		if acc != nil {
+			if status == nil {
+				discardTurnDump(d.ctx, acc)
+			} else if err := acc.WriteCaptured(d.ctx, dump.ResponseSnapshot{
+				Status: status, Headers: dumpHeaders(nil), Streamed: true, Bytes: []byte{}, PayloadBytes: acc.SentPayloadBytes(),
+			}); err != nil {
+				fmt.Fprintln(os.Stderr, "[dump] archive write failed:", err)
+			}
 		}
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "[dump] archive write failed:", err)
+		if len(ids) > 0 {
+			if err := d.packs.discard(d.ctx, ids); err != nil {
+				fmt.Fprintln(os.Stderr, "[inbound-offload] staged discard failed:", err)
+			}
 		}
 	})
 }
-
 func (d *turnDumps) drain() {
 	d.host.DrainBackground()
 	d.pending.Wait()
+	d.packs.discardAll(d.ctx)
 }
 
 func (c *connection) services(r *http.Request, b *gwruntime.Bindings, options Options, rawKey string, writes *turnDumps) *common.GatewayWebSocketServices {
@@ -169,7 +182,9 @@ func (c *connection) services(r *http.Request, b *gwruntime.Bindings, options Op
 	c.outbound = common.NewOutboundWebSocketSlot(func(u *shared.UpstreamSnapshot) dial.WebSocketDialer {
 		return dial.NewOnDemandDialFactory(stores, &location, catalog).WebSocketDialer(u)
 	}, nil)
-	search := websearch.CreateLocalWebSearchService(websearch.ServiceOptions{Store: websearch.RepoStore{Repo: b.Repo}})
+	writes.packs = newConnectionPacks(b.FileStore)
+	overlay := *b
+	overlay.FileStore = writes.packs
 	return &common.GatewayWebSocketServices{
 		Reauthenticate: func(ctx context.Context) (*common.GatewayAuth, *gwruntime.AuthFailure, error) {
 			auth, failure, err := gwruntime.ResolveAuthenticatedAPIKey(ctx, b.Repo, rawKey)
@@ -178,23 +193,36 @@ func (c *connection) services(r *http.Request, b *gwruntime.Bindings, options Op
 			}
 			return &common.GatewayAuth{User: auth.User, APIKey: auth.APIKey, UpstreamIDs: auth.APIKey.UpstreamIDs, ClientSettings: auth.ClientSettings}, nil, nil
 		},
-		CreateTurnServices: func(turn common.TurnOptions) *common.GatewayServices {
+		BeginJSONTurn: func(turn common.TurnOptions) (common.JSONTurn, error) {
 			var d *dump.DumpAccumulator
 			key := turn.Auth.APIKey
 			if key.DumpRetentionSeconds != nil {
 				var err error
-				d, err = newDump(c.ctx, b, key, "WS", path, headers, turn.RequestBytes, turn.StartedAt)
+				d, err = newDump(c.ctx, b, key, "WS", path, headers, nil, turn.StartedAt)
 				if err != nil {
-					panic(err)
+					return common.JSONTurn{}, err
 				}
 			}
-			return common.NewGatewayServices(common.GatewayServicesOptions{
-				Auth: turn.Auth, StartedAt: turn.StartedAt, RuntimeLocation: location, Bindings: b, Dump: d,
-				SharedProxyCatalog: catalog, OutboundWebSocket: c.outbound, GracefulInterrupt: turn.GracefulInterrupt,
-				LocalWebSearch: search, WithUpstreamKind: options.bind(b),
+			o := &inboundOffload{schema: turn.Schema, bindings: b, auth: turn.Auth, now: options.Now, lifetime: 4 * time.Hour}
+			result, err := o.parseMessage(c.ctx, turn.Message, d, writes.packs)
+			if err != nil || result.ParseError != nil {
+				return result, err
+			}
+			result.Services = common.NewGatewayServices(common.GatewayServicesOptions{
+				Auth: turn.Auth, Now: options.Now, StartedAt: turn.StartedAt, RuntimeLocation: location, Bindings: &overlay, Dump: d,
+				SharedProxyCatalog: catalog, OutboundWebSocket: c.outbound, GracefulInterrupt: turn.GracefulInterrupt, WithUpstreamKind: options.bind(b),
 			})
+			result.HasExpiredBlobs = func(input jsonx.Value) bool {
+				if writes.packs.size() == 0 {
+					return false
+				}
+				keys := map[string]bool{}
+				common.CollectBlobFileKeys(input, keys)
+				return writes.packs.expired(keys, common.RequestTime(options.Now).UnixMilli())
+			}
+			result.Finish = func(status *int, referenced func() map[string]bool) { writes.finish(d, status, referenced) }
+			return result, nil
 		},
-		PersistTurnDump: writes.persist,
 	}
 }
 

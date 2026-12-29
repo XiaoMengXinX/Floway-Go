@@ -2,10 +2,12 @@ package openairesponses
 
 import (
 	"fmt"
+	"strings"
 
 	c "github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/common"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/shared"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dump"
+	"github.com/XiaoMengXinX/Floway-Go/internal/httpx"
 	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	protocol "github.com/XiaoMengXinX/Floway-Go/internal/protocols/common"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core"
@@ -17,13 +19,32 @@ func extractEventID(o *j.Object) *string {
 	}
 	return nil
 }
-func createPayloadSource(o *j.Object) *j.Object {
-	if r := obj(o, "response"); r != nil {
-		return r
+func interruptMessage(m httpx.Message) *j.Object {
+	const limit = 65536
+	if m.Binary {
+		if len(m.Data) > limit {
+			return nil
+		}
+	} else if len(m.Text) > 3*limit || j.UTF16Len(m.Text) > limit {
+		return nil
 	}
-	return without(o, "type", "event_id")
+	return parseInterrupt(c.WebSocketMessageText(m))
+}
+func firstTypeIsNotInterrupt(prefix string) bool {
+	for _, token := range []string{"{", `"type"`, ":", `"`} {
+		rest, ok := strings.CutPrefix(strings.TrimLeftFunc(prefix, j.IsSpace), token)
+		if !ok {
+			return false
+		}
+		prefix = rest
+	}
+	n := strings.IndexAny(prefix, `"\`)
+	return n > 0 && prefix[n] == '"' && prefix[:n] != "response.interrupt"
 }
 func parseInterrupt(text string) *j.Object {
+	if firstTypeIsNotInterrupt(text) {
+		return nil
+	}
 	v, err := j.Parse(text)
 	o, _ := v.(*j.Object)
 	if err != nil || o.Field("type") != "response.interrupt" {
@@ -41,8 +62,15 @@ type createFrame struct {
 func wsFailure(t, code, message string) *j.Object {
 	return j.NewObject(j.M("type", t), j.M("code", code), j.M("message", message))
 }
+func createPayloadSource(o *j.Object) *j.Object {
+	payload := without(o, "type", "event_id")
+	payload.Set("stream", true)
+	return payload
+}
 func parseCreateFrame(text string) createFrame {
-	v, err := j.Parse(text)
+	return validateCreateFrame(j.Parse(text))
+}
+func validateCreateFrame(v j.Value, err error) createFrame {
 	o, _ := v.(*j.Object)
 	f := createFrame{eventID: extractEventID(o)}
 	const invalid = "invalid_request_error"
@@ -58,7 +86,7 @@ func parseCreateFrame(text string) createFrame {
 		return fail(fmt.Sprintf("Unsupported WebSocket event type '%s'.", typ))
 	}
 	var failure *j.Object
-	f.model, f.payload, failure = parseJSONBody(c.HTTPRequestBody{Kind: c.BodyJSON, Value: with(createPayloadSource(o), "stream", true)})
+	f.model, f.payload, failure = parseJSONBody(c.HTTPRequestBody{Kind: c.BodyJSON, Value: createPayloadSource(o)})
 	if failure != nil {
 		details := obj(failure, "error")
 		code := str(details, "code")

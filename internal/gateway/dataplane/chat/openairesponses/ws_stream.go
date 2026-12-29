@@ -39,14 +39,13 @@ func (t *wsTurn) deliver() {
 		t.mu.Lock()
 		t.created = false
 		t.mu.Unlock()
-		t.teardown()
 		failed := d.stopped || d.sourceFailed || !d.normal
 		status := 200
 		if failed {
 			status = 500
 			t.evict()
 		}
-		t.persist(status)
+		t.status = &status
 	}()
 	err := d.consume()
 	if t.ws.Scope.Context().Err() != nil {

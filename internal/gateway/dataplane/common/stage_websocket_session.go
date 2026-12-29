@@ -102,7 +102,6 @@ func runWebSocketSession(ctx context.Context, reader *pipeline.Reader[httpx.Mess
 		out.Abort()
 		if err := reader.Discard(); err != nil {
 			resultErr = err
-			return
 		}
 		closeOnce()
 	}()

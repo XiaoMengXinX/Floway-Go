@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -27,6 +28,7 @@ import (
 
 type hostedMock struct {
 	platform.FileStore
+	requests             atomic.Int64
 	files, fetch, search *j.Object
 	trace                func(*j.Array)
 }
@@ -39,7 +41,10 @@ func (m *hostedMock) GetConfig(context.Context) (any, error) {
 func (*hostedMock) SaveConfig(context.Context, contracts.WebSearchConfig) error {
 	return errors.New("unexpected search config write")
 }
-func (*hostedMock) Record(context.Context, contracts.WebSearchUsageRecord) error { return nil }
+func (m *hostedMock) Record(_ context.Context, usage contracts.WebSearchUsageRecord) error {
+	m.requests.Add(usage.Requests)
+	return nil
+}
 func (m *hostedMock) reply(ctx context.Context, key, kind string, req *j.Object) (*j.Object, error) {
 	// The trace is a JSON snapshot. A backend still sees own undefined fields.
 	snapshot := j.NewObject()
@@ -134,7 +139,7 @@ var configureHostedGraph = sync.OnceValue(func() error {
 	return nil
 })
 
-func configureHostedScenario(t *testing.T, args *j.Object, services *common.GatewayServices, trace func(*j.Array)) {
+func configureHostedScenario(t *testing.T, args *j.Object, services *common.GatewayServices, trace func(*j.Array)) *hostedMock {
 	t.Helper()
 	if err := configureHostedGraph(); err != nil {
 		t.Fatal(err)
@@ -164,4 +169,5 @@ func configureHostedScenario(t *testing.T, args *j.Object, services *common.Gate
 		configure(s)
 		return s
 	}
+	return mock
 }

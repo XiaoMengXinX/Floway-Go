@@ -2,6 +2,5 @@
 docs/parity/*.tsv text eol=lf whitespace=-blank-at-eol
 
 # Preserve the distributed files and embedded scripts byte for byte.
-web/app/dist/client/** -text
 internal/gateway/agentsetup/assets/installers/** -text
 internal/gateway/plugins/runtime/third_party/** -text

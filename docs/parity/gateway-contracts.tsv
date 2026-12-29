@@ -91,6 +91,13 @@ gateway/contracts/src/retention.ts	RETENTION_MAX_SECONDS	const	export	3	gateway/
 gateway/contracts/src/sensitive-headers.ts	SENSITIVE_HEADERS	const	export	1	gateway/contracts.SensitiveHeaders	
 gateway/contracts/src/sensitive-headers.ts	REDACTED_HEADER_VALUE	const	export	11	gateway/contracts.RedactedHeaderValue	
 gateway/contracts/src/sensitive-headers.ts	isSensitiveHeader	function	export	13	gateway/contracts.IsSensitiveHeader	
+gateway/contracts/src/single-sign-on.ts	SINGLE_SIGN_ON_PROVIDER_NAME_MAX_LENGTH	const	export	1	gateway/contracts.SingleSignOnProviderNameMaxLength	
+gateway/contracts/src/single-sign-on.ts	SINGLE_SIGN_ON_SESSION_MAX_HOURS	const	export	2	gateway/contracts.SingleSignOnSessionMaxHours	
+gateway/contracts/src/single-sign-on.ts	LOOPBACK_HOSTS	const	local	4	gateway/contracts.ParseSignInURL	The HTTP branch matches loopback hostnames directly
+gateway/contracts/src/single-sign-on.ts	parseSignInUrl	function	export	8	gateway/contracts.ParseSignInURL	
+gateway/contracts/src/single-sign-on.ts	normalizeSingleSignOnOrigin	function	export	18	gateway/contracts.NormalizeSingleSignOnOrigin	
+gateway/contracts/src/single-sign-on.ts	parseSingleSignOnPublicOrigin	function	export	20	gateway/contracts.ParseSingleSignOnPublicOrigin	
+gateway/contracts/src/single-sign-on.ts	hasOpenIdScope	function	export	30	gateway/contracts.HasOpenIDScope	
 gateway/contracts/src/site-settings.ts	defaultOffloadLargeRequestFields	function	export	6	gateway/contracts.DefaultOffloadLargeRequestFields	
 gateway/contracts/src/usage-metrics.ts	usageUpstreamDimensionPrefix	const	export	15	gateway/contracts.UsageUpstreamDimensionPrefix	
 gateway/contracts/src/usage-metrics.ts	usageWithoutUpstreamDimensionValue	const	export	16	gateway/contracts.UsageWithoutUpstreamDimensionValue	

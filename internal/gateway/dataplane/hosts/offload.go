@@ -45,6 +45,9 @@ type inboundOffload struct {
 	auth     *common.GatewayAuth
 	now      func() time.Time
 	pack     *platform.PackFileStore
+	id       string
+	stagedAt *int64
+	lifetime time.Duration
 }
 
 func (o *inboundOffload) enabled(ctx context.Context) (bool, error) {
@@ -68,12 +71,21 @@ func (o *inboundOffload) start(ctx context.Context) (*jsonx.SpillParser, error) 
 		return nil, err
 	}
 	id := uuid.NewString()
-	prefix := inboundPackRoot + "virtual/" + id + "/"
+	o.id = id
+	prefix := virtualRoot + id + "/"
 	o.pack, err = platform.NewPackFileStore(o.bindings.FileStore, prefix, func(ctx context.Context) (string, error) {
 		keyID := o.auth.APIKey.ID
 		key := inboundPackRoot + platform.SHA256Hex([]byte(keyID)) + "/" + id + ".pack"
-		deadline := common.RequestTime(o.now).Add(time.Hour).UnixMilli()
-		return key, o.bindings.Repo.SpilledFiles.StageInboundPack(ctx, key, keyID, id, deadline)
+		lifetime := o.lifetime
+		if lifetime == 0 {
+			lifetime = time.Hour
+		}
+		at := common.RequestTime(o.now).UnixMilli()
+		if err := o.bindings.Repo.SpilledFiles.StageInboundPack(ctx, key, keyID, id, at+lifetime.Milliseconds()); err != nil {
+			return "", err
+		}
+		o.stagedAt = &at
+		return key, nil
 	})
 	if err != nil {
 		return nil, err

@@ -12,7 +12,8 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/runtime"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/websearch"
-	"github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
+	"github.com/XiaoMengXinX/Floway-Go/internal/httpx"
+	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/platform"
 	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/openairesponses"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core"
@@ -115,14 +116,22 @@ type GatewayServicesOptions struct {
 }
 
 type GatewayWebSocketServices struct {
-	Reauthenticate     func(context.Context) (*GatewayAuth, *gwruntime.AuthFailure, error)
-	CreateTurnServices func(TurnOptions) *GatewayServices
-	PersistTurnDump    func(*dump.DumpAccumulator, int, pipeline.Headers)
+	Reauthenticate func(context.Context) (*GatewayAuth, *gwruntime.AuthFailure, error)
+	BeginJSONTurn  func(TurnOptions) (JSONTurn, error)
+}
+
+type JSONTurn struct {
+	Value           jsonx.Value
+	ParseError      error
+	Services        *GatewayServices
+	HasExpiredBlobs func(jsonx.Value) bool
+	Finish          func(status *int, referenced func() map[string]bool)
 }
 
 type TurnOptions struct {
 	Auth              *GatewayAuth
-	RequestBytes      []byte
+	Message           httpx.Message
+	Schema            *jsonx.SpillSchema
 	StartedAt         time.Time
 	GracefulInterrupt core.GracefulInterruptControl
 }
@@ -178,4 +187,23 @@ func NewGatewayServices(o GatewayServicesOptions) *GatewayServices {
 		return NewGatewayServices(child)
 	}
 	return s
+}
+
+func CollectBlobFileKeys(v jsonx.Value, keys map[string]bool) {
+	switch x := v.(type) {
+	case jsonx.LazyText:
+		for _, chunk := range x.Chunks() {
+			if chunk.Blob != nil {
+				keys[chunk.Blob.FileKey] = true
+			}
+		}
+	case *jsonx.Array:
+		for _, item := range x.All() {
+			CollectBlobFileKeys(item, keys)
+		}
+	case *jsonx.Object:
+		for _, item := range x.All() {
+			CollectBlobFileKeys(item, keys)
+		}
+	}
 }

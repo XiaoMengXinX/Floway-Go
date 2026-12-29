@@ -237,14 +237,20 @@ func (s *scenario) websocket() {
 		Reauthenticate: func(context.Context) (*c.GatewayAuth, *runtime.AuthFailure, error) {
 			return s.services.Auth, denied, nil
 		},
-		CreateTurnServices: func(o c.TurnOptions) *c.GatewayServices {
-			s.x.log(j.NewArray("turn.create", j.Int(int64(len(o.RequestBytes)))))
+		BeginJSONTurn: func(o c.TurnOptions) (c.JSONTurn, error) {
+			text := c.WebSocketMessageText(o.Message)
+			value, err := j.Parse(text)
+			if err != nil {
+				return c.JSONTurn{ParseError: err}, nil
+			}
+			s.x.log(j.NewArray("turn.create", j.Int(int64(len(text)))))
 			services := s.turn()
 			services.GracefulInterrupt = o.GracefulInterrupt
-			return services
-		},
-		PersistTurnDump: func(_ *dump.DumpAccumulator, status int, _ p.Headers) {
-			s.x.log(j.NewArray("turn.persistDump", j.Int(int64(status))))
+			return c.JSONTurn{Value: value, Services: services, HasExpiredBlobs: func(j.Value) bool { return false }, Finish: func(status *int, _ func() map[string]bool) {
+				if services.Dump != nil && status != nil {
+					s.x.log(j.NewArray("turn.persistDump", j.Int(int64(*status))))
+				}
+			}}, nil
 		},
 	}
 	req := p.NewRecord(c.InboundHTTPURL.Of("wss://example.test/v1/responses"), core.InboundHTTPHeaders.Of(nil), c.InboundWSMessages.Of(input))

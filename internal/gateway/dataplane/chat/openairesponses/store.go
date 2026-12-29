@@ -29,6 +29,8 @@ type stateStore struct {
 	committed        map[backing]map[string]persistedItem
 	hashes           map[*j.Object]string
 	now              func() time.Time
+	deferRefresh     bool
+	pendingRefresh   func() error
 }
 
 func httpSessionWritesState(retention int64, store any) bool { return retention != 0 && store != false }
@@ -60,15 +62,14 @@ func createStore(ctx context.Context, services *c.GatewayServices, memory *sessi
 	if !ok {
 		factory = durableBacking
 	}
-	var source platform.FileStore
-	if memory == nil {
-		source = services.FileStore
-	}
-	b, err := factory(services.GatewayRepo, services.StartedAt.UnixMilli(), auth.ClientSettings.OpenAIResponsesRetentionSeconds.Value, source)
+	b, err := factory(services.GatewayRepo, services.StartedAt.UnixMilli(), auth.ClientSettings.OpenAIResponsesRetentionSeconds.Value, services.FileStore)
 	if err != nil {
 		return nil, err
 	}
-	return newStateStore(auth.APIKey.ID, h, memory, b, store), nil
+	s := newStateStore(auth.APIKey.ID, h, memory, b, store)
+	// WS backfill may read virtual blobs, so wait for admission of the hydrated input.
+	s.deferRefresh = memory != nil
+	return s, nil
 }
 func (s *stateStore) apiKeyID() string  { return s.key }
 func (s *stateStore) writesState() bool { return len(s.writes) > 0 }
@@ -153,17 +154,22 @@ func (s *stateStore) loadSnapshot(ctx context.Context, id string) (*snapshot, er
 		result := row.Clone()
 		if s.writesState() {
 			now := s.timestamp()
-			if err = s.commitAndRefreshItems(ctx, rows, now); err != nil {
-				return nil, err
-			}
-			renewed := *row
-			renewed.RefreshedAt = now
-			if err = s.writeAll(func(dest backing) error {
-				if dest == b && row.RefreshedAt >= now {
-					return nil
+			refresh := func() error {
+				if err := s.commitAndRefreshItems(ctx, rows, now); err != nil {
+					return err
 				}
-				return dest.insertSnapshot(ctx, renewed)
-			}); err != nil {
+				renewed := *row
+				renewed.RefreshedAt = now
+				return s.writeAll(func(dest backing) error {
+					if dest == b && row.RefreshedAt >= now {
+						return nil
+					}
+					return dest.insertSnapshot(ctx, renewed)
+				})
+			}
+			if s.deferRefresh {
+				s.pendingRefresh = refresh
+			} else if err := refresh(); err != nil {
 				return nil, err
 			}
 			result.RefreshedAt = max(row.RefreshedAt, now)
@@ -172,6 +178,14 @@ func (s *stateStore) loadSnapshot(ctx context.Context, id string) (*snapshot, er
 		return &result, nil
 	}
 	return nil, nil
+}
+func (s *stateStore) refreshPrevious() error {
+	refresh := s.pendingRefresh
+	if refresh == nil {
+		return nil
+	}
+	s.pendingRefresh = nil
+	return refresh()
 }
 func (s *stateStore) loadInputItems(ctx context.Context, source, original *j.Array) error {
 	var ids, hashes []string

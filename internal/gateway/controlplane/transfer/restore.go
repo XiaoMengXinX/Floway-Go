@@ -3,7 +3,6 @@ package transfer
 import (
 	"cmp"
 	"context"
-	"errors"
 	"net/http"
 	"slices"
 
@@ -16,11 +15,11 @@ import (
 
 func clearTables(ctx context.Context, db *repo.Repo, performance bool) error {
 	stores := []func(context.Context) error{
-		db.Sessions.DeleteAll, db.APIKeys.DeleteAll, db.Usage.DeleteAll, db.WebSearchUsage.DeleteAll,
+		db.APIKeys.DeleteAll, db.Usage.DeleteAll, db.WebSearchUsage.DeleteAll,
 		db.UpstreamMetrics.DeleteAll, db.Upstreams.DeleteAll, db.Proxies.DeleteAll,
 		db.OpenAIResponsesSnapshots.DeleteAll, db.OpenAIResponsesItems.DeleteAll,
 		db.UserPreferences.DeleteAll, db.ClientSettings.DeleteAll, db.AccessRecords.DeleteAll,
-		db.Groups.DeleteAll, db.Users.DeleteAll,
+		db.Groups.DeleteAll,
 	}
 	if performance {
 		stores = append(stores, db.Performance.DeleteAll)
@@ -39,13 +38,12 @@ func (d Deps) restore(r *http.Request, data *Data, previous []*repo.APIKey, merg
 	if err != nil {
 		return err
 	}
-	for _, u := range data.Users {
-		if u.ID < 0 {
-			return errors.New("datatype mismatch")
-		}
-		if err := db.Users.Save(ctx, u); err != nil {
-			return err
-		}
+	mode := "replace"
+	if merge {
+		mode = "merge"
+	}
+	if err := db.RestoreUsers(ctx, repo.UsersRestoreInput{Mode: mode, Users: data.Users, ExternalIdentities: data.ExternalIdentities}); err != nil {
+		return err
 	}
 	for _, p := range data.UserPreferences {
 		if err := db.UserPreferences.Save(ctx, p.UserID, p.Preferences); err != nil {
@@ -101,6 +99,9 @@ func (d Deps) restore(r *http.Request, data *Data, previous []*repo.APIKey, merg
 		}
 	}
 	if err := db.SiteSettings.Save(ctx, data.SiteSettings); err != nil {
+		return err
+	}
+	if err := db.SingleSignOn.Save(ctx, data.SingleSignOn); err != nil {
 		return err
 	}
 	for _, s := range data.ClientSettings {

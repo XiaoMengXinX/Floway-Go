@@ -5,6 +5,7 @@ go 1.27.4
 require (
 	github.com/andybalholm/brotli v1.3.0
 	github.com/gen2brain/gav1d v0.4.1
+	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/google/uuid v1.6.0
 	github.com/jotadrilo/webp v0.1.0
 	github.com/klauspost/compress v1.21.0

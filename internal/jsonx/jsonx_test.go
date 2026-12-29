@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"unsafe"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 )
@@ -489,5 +490,23 @@ func TestMatchInlineDataURLPrefixNonText(t *testing.T) {
 	match, ok, err := jsonx.MatchInlineDataURLPrefix(value)
 	if err != nil || !ok || match.Header != "data:image/png;base64," || match.MimeType != "image/png" || match.Rest != "" {
 		t.Errorf("got %+v, %v, %v", match, ok, err)
+	}
+}
+
+func TestParseDetached(t *testing.T) {
+	text := strings.Clone("{\"item\":[\"keep\",1.0000]}")
+	v, err := jsonx.ParseDetached(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := encode(t, v); got != text {
+		t.Fatalf("round trip: %s", got)
+	}
+	obj := v.(*jsonx.Object)
+	arr, _ := obj.Array("item")
+	for _, token := range []string{obj.Keys()[0], arr.At(0).(string), arr.At(1).(jsonx.Number).String()} {
+		if unsafe.StringData(token) == unsafe.StringData(text[strings.Index(text, token):]) {
+			t.Errorf("%q still references the input", token)
+		}
 	}
 }

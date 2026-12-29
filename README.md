@@ -1,11 +1,11 @@
 <h1 align="center">
-  <img src="web/app/dist/client/assets/floway-blue-BX4cMS_0.svg" alt="Floway" width="120" height="120"><br>
+  <img src="web/logo.svg" alt="Floway" width="120" height="120"><br>
   Floway-Go
 </h1>
 
 Floway-Go是面向编程助手和API客户端的自托管LLM网关。它提供Web管理面板，通过兼容OpenAI、Anthropic和Gemini的API接入ChatGPT、GitHub Copilot、Claude Code、Kimi Code、Azure、Vertex AI、Ollama及自定义HTTP服务。
 
-服务端采用Go独立重写，移植基准为[Menci/Floway](https://github.com/Menci/Floway)的[`44436f24`](https://github.com/Menci/Floway/commit/44436f24b20ab60ea4cb24fc394212dda6ae14d0)。Dashboard和Plugin SDK沿用原版静态资源。
+服务端采用Go独立重写，移植基准为[Menci/Floway](https://github.com/Menci/Floway)的[`577e7ceb`](https://github.com/Menci/Floway/commit/577e7ceb3a53698bf0465da00ab53e9099fcf2df)。Dashboard和Plugin SDK[锁定到同一版本](web/release.json)。
 
 ## 性能
 
@@ -36,14 +36,14 @@ docker compose up --build -d
 
 默认向宿主机所有网络接口发布端口`8788`，数据保存在`floway-data`卷中。
 
-**本地运行**（Go 1.27.4）
+**单文件运行**（Go 1.27.4和Make）
 
 ```sh
-CGO_ENABLED=0 go build -trimpath -o floway ./cmd/floway
-NODE_ENV=production FLOWAY_WEB_DIST_DIR="$PWD/web/app/dist/client" ./floway
+make embed
+NODE_ENV=production ./floway
 ```
 
-默认只监听本机，数据保存在`./data`。
+首次构建从GHCR下载并校验Web和SDK，随后复用本地缓存。默认只监听本机，数据保存在`./data`。如需独立部署静态资源，见[磁盘构建](docs/configuration.md#web-assets)。
 
 ## 使用
 

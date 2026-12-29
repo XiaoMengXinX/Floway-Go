@@ -27,7 +27,7 @@ func TestVectors(t *testing.T) {
 			c.Error("expected new object sharing targets")
 		}
 	}}
-	for _, file := range []string{"createAlias", "updateAlias", "listAliases", "deleteAlias", "getClientSettings", "putGlobalClientSettings", "putOwnClientSettings", "putSiteSettings", "getWebSearchConfigRoute", "putWebSearchConfigRoute", "testWebSearchConfigRoute", "writeFailures"} {
+	for _, file := range []string{"createAlias", "updateAlias", "listAliases", "deleteAlias", "getClientSettings", "putGlobalClientSettings", "putOwnClientSettings", "putSiteSettings", "singleSignOn", "getWebSearchConfigRoute", "putWebSearchConfigRoute", "testWebSearchConfigRoute", "writeFailures"} {
 		handlers[file] = func(c *testvec.Case) {
 			s := cptest.New(c)
 			if kind, ok := c.Raw.String("runtimeKind"); ok {

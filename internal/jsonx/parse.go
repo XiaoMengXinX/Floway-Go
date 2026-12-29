@@ -13,9 +13,17 @@ func Parse(text string) (Value, error) {
 	return p.document()
 }
 
+// ParseDetached lets a retained value outlive its source without holding
+// the entire message through a key, string or raw number.
+func ParseDetached(text string) (Value, error) {
+	p := parser{text: text, detach: true}
+	return p.document()
+}
+
 type parser struct {
-	text string
-	pos  int
+	detach bool
+	text   string
+	pos    int
 }
 
 // openContainer is an array or object whose end has not been read. Its elements
@@ -63,6 +71,10 @@ func (p *parser) document() (Value, error) {
 
 		if n, ok := value.(Number); ok && n.raw != "" {
 			hasRaw = true
+			if p.detach {
+				n.raw = strings.Clone(n.raw)
+				value = n
+			}
 		}
 		// value is complete; close every container that ends with it.
 		for {
@@ -276,6 +288,9 @@ func (p *parser) string() (string, error) {
 		case '"':
 			p.pos = i + 1
 			if decoded == nil {
+				if p.detach {
+					return strings.Clone(text[runStart:i]), nil
+				}
 				return text[runStart:i], nil
 			}
 			tail := text[runStart:i]

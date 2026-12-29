@@ -18,6 +18,7 @@ import (
 )
 
 type Deps struct {
+	Resolvers      gwruntime.Resolvers
 	Repo           *repo.Repo
 	Now            func() int64
 	UUID           func() string
@@ -41,6 +42,8 @@ func Register(m *routing.Mux, d Deps) {
 	}
 
 	m.Public("POST", "/auth/login", routing.JSON(schemas.AuthLoginBody, d.authLogin))
+	m.Public("GET", "/auth/oidc/start", d.StartOIDC)
+	m.Public("POST", "/auth/oidc/complete", routing.JSON(schemas.OIDCCompleteBody, d.CompleteOIDC))
 	m.Auth("POST", "/auth/logout", d.authLogout)
 	m.Auth("GET", "/auth/me", d.authMe)
 	m.Auth("GET", "/api/keys", d.listKeys)
@@ -56,6 +59,7 @@ func Register(m *routing.Mux, d Deps) {
 	m.Admin("POST", "/api/users", routing.JSON(schemas.CreateUserBody, d.createUser))
 	m.Admin("PATCH", "/api/users/:id", routing.JSON(schemas.UpdateUserBody, d.updateUser))
 	m.Admin("DELETE", "/api/users/:id", d.deleteUser)
+	m.Admin("DELETE", "/api/users/:id/external-identity", d.releaseRemovedUser)
 }
 
 func (d Deps) isoNow() string {

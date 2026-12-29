@@ -87,7 +87,30 @@ type Error struct {
 	// Code is the extended result code.
 	Code int
 	// Message is SQLite's own message, such as "UNIQUE constraint failed: t.x".
-	Message string
+	Message       string
+	rolledBack    bool
+	noTransaction bool
+}
+
+// RolledBack reports whether SQLite confirmed rollback after a failed commit.
+func RolledBack(err error) bool {
+	e, ok := err.(*Error)
+	return ok && e.rolledBack
+}
+
+// RollbackBeforeCommit handles statements that abort the transaction themselves
+// (e.g. RAISE(ROLLBACK)). Only use for DML before any attempt to commit.
+func RollbackBeforeCommit(tx *sql.Tx) bool {
+	err := tx.Rollback()
+	e, ok := err.(*Error)
+	return err == nil || (ok && e.noTransaction)
+}
+
+// IsFile reports whether db was opened with an ordinary filesystem path.
+// SQLite URI filenames can also designate in-memory databases.
+func IsFile(db *sql.DB) bool {
+	path, ok := db.Driver().(connector)
+	return ok && path != "" && path != ":memory:" && !strings.HasPrefix(string(path), "file:")
 }
 
 func (e *Error) Error() string { return e.Message }

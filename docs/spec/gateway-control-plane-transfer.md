@@ -1,6 +1,6 @@
 # gateway/control-plane: Export and import
 
-`GET /api/export` and `POST /api/import` support backups and migration. Files contain plaintext API keys, server secrets, password hashes, upstream credentials and proxy credentials. See [gateway-control-plane.md](gateway-control-plane.md) for common rules.
+`GET /api/export` and `POST /api/import` support backups and migration. Files contain plaintext API keys, server secrets, password hashes, upstream credentials and proxy credentials. They also contain the SSO client secret and full ID token claims. See [gateway-control-plane.md](gateway-control-plane.md) for common rules.
 
 Dependencies include `controlplane/upstreams` (`serializeUpstreamForExport`, `saveUpstream`), `controlplane/shared` (`isRecord`, `parseUpstreamIdsValue`, `PASSWORD_HASH_SCHEME`), `gateway/repo` (`groupNameKey`, `parseServerSecret` and the repositories), `gateway/contracts` (`parseUserPreferences`, `parseClientSettingsOverrides`, `parsePerformanceOperation`), `gateway/web-search` (`parseWebSearchConfigStrict`, `parseWebSearchConfigDefault`), `libs/pricing` (`canonicalizePricingSelector`, `parseNonNegativeDecimalString`, `BILLING_METRICS`), `upstreams/core` (`parseOptionOverridesWire`, `parseDisabledPublicModelIdsWire`, `normalizeProxyFallbackList`, `normalizeModelPrefix`, `normalizeUpstreamHue`, `normalizeUpstreamMetricIdentity`, `modelsField`, `DIRECT_FALLBACK_IDS`), `libs/proxy` (`parseProxyUri`) and `gateway/dump` (`notifyDisabledBestEffort`).
 
@@ -9,14 +9,15 @@ The `exportData`, `importData`, `writeFailures` and `groupedValidation` vectors 
 ## 1. File format
 
 ```json
-{"version":38,"exportedAt":"<ISO timestamp>","data":{…}}
+{"version":39,"exportedAt":"<ISO timestamp>","data":{…}}
 ```
 
-The keys in `data` appear in this order — `users`, `userPreferences`, `groups`, `accessRecords`, `apiKeys`, `upstreams`, `proxies`, `usage`, `searchUsage`, `upstreamMetrics`, `performanceIncluded`, `searchConfig`, `siteSettings`, `clientSettings`, `performance` (last and only when included).
+The keys in `data` appear in this order — `users`, `externalIdentities`, `userPreferences`, `groups`, `accessRecords`, `apiKeys`, `upstreams`, `proxies`, `usage`, `searchUsage`, `upstreamMetrics`, `performanceIncluded`, `searchConfig`, `siteSettings`, `singleSignOn`, `clientSettings`, `performance` (last and only when included).
 
 | Key | Fields per item in export order |
 |---|---|
 | `users` | `id`, `username`, `email`, `passwordHash`, `isAdmin`, `createdAt`, `deletedAt`, including deleted users |
+| `externalIdentities` | `issuer, subject, userId, providerUsername, idTokenClaims, createdAt`, including bindings of deleted users |
 | `userPreferences` | `userId`, `preferences` |
 | `groups` | `id`, `name`, `hue`, `createdAt`, `deletedAt`, `memberIds`, including deleted groups |
 | `accessRecords` | `principal`, `scope`, `sortOrder`, `values`, without ID or timestamps |
@@ -28,6 +29,7 @@ The keys in `data` appear in this order — `users`, `userPreferences`, `groups`
 | `upstreamMetrics` | `upstreamId`, `name`, `timestamp`, `value`, `labels` |
 | `performance` | `hour, keyId, model, upstream, operation, runtimeLocation, requests, ttftSamplesOk, errorsWithOutput, errorsNoOutput, neutral, tpotSamples, ttftMsSum, tpotUsSum, buckets` |
 | `searchConfig`, `siteSettings` | Objects. `siteSettings` has shape `{siteName, offloadLargeRequestFields}` in that order, preserving `null` |
+| `singleSignOn` | Complete [settings object](gateway-control-plane-oidc.md#settings) |
 | `clientSettings` | `scope`, `scopeId`, `settings` |
 
 Lists follow the order returned by repository methods such as `listAll` and `listIncludingDeleted`. Exports exclude sessions, agent setup leases, aliases, plugins, dumps, backoffs, the model catalog and stored Responses state.
@@ -48,31 +50,32 @@ The following checks return 400 before any database writes. Report the first err
 
 1. `parseImportData` as described in section 4.
 2. Errors from `validateApiKeyIdentities` prefixed with `invalid apiKeys: `.
-3. Check active non-null emails case-insensitively. In merge mode, start with local active users whose IDs are absent from the payload. Then process incoming users in payload order for both modes. Report the first conflict as `invalid users: active user emails conflict for ids <first> and <second>`.
-4. Conflicting names among undeleted groups by `groupNameKey` yield `invalid groups: active group names conflict for ids <first> and <second>`. In `merge` mode, consider undeleted database groups untouched by the import first, then imported groups.
-5. Errors from `validateProxyFallbackReferences` prefixed with `invalid upstreams: `.
+3. In merge mode, `validateExternalIdentityMerge` reads all local users (including deleted rows) and bindings concurrently. Scan incoming users in order. Shared IDs must have the same exact issuer and subject or both be unbound. Otherwise report `invalid externalIdentities: user <id> is bound to a different external identity in this deployment`. Then scan incoming bindings in order. A pair owned by another ID yields `invalid externalIdentities: the external identity of user <incoming> already belongs to user <existing> in this deployment`. Matching bindings may refresh snapshots.
+4. Check active non-null emails case-insensitively. In merge mode, start with local active users whose IDs are absent from the payload. Then process incoming users in payload order for both modes. Report the first conflict as `invalid users: active user emails conflict for ids <first> and <second>`.
+5. Conflicting names among undeleted groups by `groupNameKey` yield `invalid groups: active group names conflict for ids <first> and <second>`. In `merge` mode, consider undeleted database groups untouched by the import first, then imported groups.
+6. Errors from `validateProxyFallbackReferences` prefixed with `invalid upstreams: `.
 
 Writes proceed in the following order. There is no cross-repository transaction. An exception leaves completed writes intact. Concurrent conflicts in `saveUpstream` yield 409 `Upstream <id> changed concurrently`. Ordinary storage exceptions yield 500.
 
 **replace** clears existing data first.
 
 1. For each existing key (including deleted keys, sorted by name), call `notifyDisabledBestEffort(id, "replace-mode import")`.
-2. Clear sessions, API keys, usage, web search usage, upstream metrics, upstreams, proxies, Responses snapshots and items, user preferences, client settings, rules, groups and users in parallel. Also clear performance if `performanceIncluded` is true. Otherwise preserve existing performance data.
+2. Clear API keys, usage, web search usage, upstream metrics, upstreams, proxies, Responses snapshots and items, user preferences, client settings, rules and groups in parallel. Also clear performance if `performanceIncluded` is true. Otherwise preserve existing performance data.
 
 Agent setup leases, aliases, plugins and dump records remain intact. Later steps overwrite web search configuration and site settings.
 
 **Both modes** perform these steps.
 
-1. Call `users.save` and `userPreferences.save` per record.
+1. Call [`restoreUsers`](gateway-repo-accounts.md#restoreusers) once with `{mode, users, externalIdentities}`, then `userPreferences.save` per record. A failed restore in replace mode rolls back session, binding and user changes together. Earlier clears can persist.
 2. Call `groups.restore(groups)`, then `accessRecords.save` per rule and `save` per proxy.
 3. Call `save` per API key. In `merge` mode, if the ID previously had a retention period and the imported value is null, call `notifyDisabledBestEffort(id, "merge-mode retention disable")` after saving.
 4. Call `set` per usage, web search usage and upstream metric record, overwriting old values at the same coordinates.
 5. Process upstreams as described below.
-6. Call `set` per performance record, write site settings, call `save` per client settings record, then write web search configuration.
+6. Call `set` per performance record, write site settings, save `singleSignOn`, call `save` per client settings record, then write web search configuration.
 
 For upstreams, `merge` combines database upstreams absent from the import with imported upstreams and renumbers them via `normalizeUpstreamOrder`, so retained upstreams are saved again too. Group by kind in first-seen order and save each upstream in turn using `saveUpstream` within the lease. Set `previous` to the database record at that moment or null. Retained upstreams carry no manual model list. Schedule background refreshes as needed.
 
-Return `{"ok":true,"imported":{…}}`. The `imported` object gives imported counts per list in key order — `users`, `userPreferences`, `groups`, `accessRecords`, `apiKeys`, `upstreams`, `proxies`, `usage`, `searchUsage`, `upstreamMetrics`, `performance`.
+Return `{"ok":true,"imported":{…}}`. The `imported` object gives imported counts per list in key order — `users`, `externalIdentities`, `userPreferences`, `groups`, `accessRecords`, `apiKeys`, `upstreams`, `proxies`, `usage`, `searchUsage`, `upstreamMetrics`, `performance`.
 
 `replace` deletes the requesting session, requiring a fresh dashboard sign-in.
 
@@ -148,21 +151,23 @@ Returns `{type: "ok", data}` or `{type: "invalid", error}`. Complete each check 
 | 1 | A non-object value yields `data is required` |
 | 2 | `apiKeys`, `apiKeySchema` |
 | 3 | `users` via `userSchema`. Then require user ID 1 or report `invalid users: payload must include user 1 (the primary administrator)` |
-| 4 | Optional `userPreferences` |
-| 5 | `groups`. Then require every member in the payload or report `invalid groups at index <i>: member user <id> does not match any user in the payload` |
-| 6 | `accessRecords` via `accessRecordInputSchema`. Then require each principal in the payload or report `invalid accessRecords at index <i>: principal <kind> <id> does not match the payload` |
-| 7 | Require each API key owner in the payload or report `invalid apiKeys at index <i>: user_id <id> does not match any user in the payload` |
-| 8 | Optional `clientSettings` |
-| 9 | `usage`, `usageSchema` |
-| 10 | `upstreams`. Then reject duplicate IDs with `invalid upstreams: duplicate upstream id <id> at indexes <i> and <j>` |
-| 11 | Optional `proxies`. Then reject duplicate IDs with `invalid proxies: duplicate proxy id <id> at indexes <i> and <j>` |
-| 12 | `searchUsage`, `searchUsageSchema` |
-| 13 | `upstreamMetrics`, `upstreamMetricsSchema` |
-| 14 | `searchConfig` via `parseWebSearchConfigStrict` with prefix `invalid searchConfig: ` |
-| 15 | `siteSettings` via `siteSettingsSchema` with prefix `invalid siteSettings: ` |
-| 16 | Non-boolean `performanceIncluded` yields `performanceIncluded must be a boolean` |
-| 17 | If false and the `performance` key exists, report `performance must be omitted unless performanceIncluded is true` |
-| 18 | If true, check `performance` via `performanceSchema` |
+| 4 | Required `externalIdentities` via `externalIdentitySchema`, empty allowed |
+| 5 | Optional `userPreferences` |
+| 6 | `groups`. Then require every member in the payload or report `invalid groups at index <i>: member user <id> does not match any user in the payload` |
+| 7 | `accessRecords` via `accessRecordInputSchema`. Then require each principal in the payload or report `invalid accessRecords at index <i>: principal <kind> <id> does not match the payload` |
+| 8 | Require each API key owner in the payload or report `invalid apiKeys at index <i>: user_id <id> does not match any user in the payload` |
+| 9 | Optional `clientSettings` |
+| 10 | `usage`, `usageSchema` |
+| 11 | `upstreams`. Then reject duplicate IDs with `invalid upstreams: duplicate upstream id <id> at indexes <i> and <j>` |
+| 12 | Optional `proxies`. Then reject duplicate IDs with `invalid proxies: duplicate proxy id <id> at indexes <i> and <j>` |
+| 13 | `searchUsage`, `searchUsageSchema` |
+| 14 | `upstreamMetrics`, `upstreamMetricsSchema` |
+| 15 | `searchConfig` via `parseWebSearchConfigStrict` with prefix `invalid searchConfig: ` |
+| 16 | `siteSettings` via `siteSettingsSchema` with prefix `invalid siteSettings: ` |
+| 17 | Required `singleSignOn` via [settings validation](gateway-control-plane-oidc.md#settings), prefix `invalid singleSignOn: `. Skip discovery. While enabled, require every default group in the payload with null `deletedAt`, even in merge. Report `invalid singleSignOn: default groups <missing IDs in input order joined by comma and space> do not match any active group in the payload` |
+| 18 | Non-boolean `performanceIncluded` yields `performanceIncluded must be a boolean` |
+| 19 | If false and the `performance` key exists, report `performance must be omitted unless performanceIncluded is true` |
+| 20 | If true, check `performance` via `performanceSchema` |
 
 For non-array lists, `arrayError` is `<key> must be an array` except for `performance`, which uses `performance must be an array when included`. Individual `performance` errors begin with `invalid performance record at index <i>: `.
 
@@ -182,6 +187,15 @@ Upstreams and keys referenced by rules, usage and similar records need not exist
 | `passwordHash` | Null or a string starting with `pbkdf2-sha256$`. Ignore the remainder. Error message is `passwordHash must be null or start with pbkdf2-sha256$` |
 | `isAdmin` | `isAdmin must be a boolean` |
 | `deletedAt`, `createdAt` | Nullable string and nonempty string respectively |
+
+**`externalIdentitySchema`** checks fields in export order. Preserve whitespace in `issuer` and `subject` and require at least one UTF-16 unit (`<field> must be a non-empty string`). Accept arbitrary issuer text. Require `userId` to satisfy JS Number.isInteger and be positive (`userId must be a positive integer`). Keep `providerUsername` verbatim including empty (`providerUsername must be a string`). Accept any string-keyed object for `idTokenClaims` (`idTokenClaims must be a JSON object`). Require string `createdAt`, trim and require nonempty text without date parsing (`createdAt must be a string`, `createdAt must be a non-empty string`).
+
+After each row, check in order against all payload users including deleted rows and preceding bindings. Compare issuer and subject exactly.
+
+1. Missing owner gives `user <id> does not match any user in the payload`.
+2. Non-null password hash gives `user <id> signs in through a provider and cannot have a password`.
+3. Repeated owner gives `duplicate external identity for user <id>`.
+4. Repeated pair gives `duplicate external identity <subject> at <issuer>`.
 
 **`userPreferencesSchema`** uses `validateInput` to check for `record must be an object`, a positive integer `userId`, `user <id> does not match any user in the payload` and `duplicate preferences for user <id>`. The `preferences` key is required and parsed by `parseUserPreferences`. Null yields defaults.
 

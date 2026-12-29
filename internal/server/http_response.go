@@ -27,6 +27,7 @@ type nodeResponse struct {
 	status                                  int
 	sent, chunked, close, suppress, hasBody bool
 	buf                                     bytes.Buffer
+	chunk                                   *chunkWriter
 	err                                     error
 	upgrade                                 *gwruntime.WebSocketHandlers
 }
@@ -94,19 +95,32 @@ func (w *nodeResponse) writeChunk(p []byte) error {
 	if w.suppress || len(p) == 0 {
 		return nil
 	}
-	if w.chunked {
-		if _, err := fmt.Fprintf(w.conn, "%x\r\n", len(p)); err != nil {
-			return err
-		}
-	}
-	if _, err := w.conn.Write(p); err != nil {
+	if !w.chunked {
+		_, err := w.conn.Write(p)
 		return err
 	}
-	if w.chunked {
-		_, err := io.WriteString(w.conn, "\r\n")
-		return err
+	if w.chunk == nil {
+		w.chunk = new(chunkWriter)
 	}
-	return nil
+	return w.chunk.write(w.conn, p)
+}
+
+// TCP can send a whole HTTP chunk with writev. Keep only the framing
+// between events, since a caller may reuse its payload after Write.
+type chunkWriter struct {
+	header [16 + 2]byte
+	parts  [3][]byte
+	vec    net.Buffers
+}
+
+func (c *chunkWriter) write(conn net.Conn, p []byte) error {
+	size := strconv.AppendUint(c.header[:0], uint64(len(p)), 16)
+	header := append(size, '\r', '\n')
+	c.parts = [3][]byte{header, p, header[len(size):]}
+	c.vec = c.parts[:]
+	_, err := c.vec.WriteTo(conn)
+	c.parts[1] = nil
+	return err
 }
 
 func nodeStatus(status int) string {

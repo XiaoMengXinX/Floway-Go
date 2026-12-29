@@ -26,10 +26,13 @@ func TestClientProfileContract(t *testing.T) {
 func TestHostNamespaceContracts(t *testing.T) {
 	compat, err := jsonx.Parse(`{
 		"hostContractEpoch":1,
-		"server":{"@floway-dev/platform":{"*":"b82ae7ca95","sha256Hex":"21c42f0ff2"}},
+		"server":{
+			"@floway-dev/gateway-repo":{"*":"df69960505","SqlRepo":"c036b10751"},
+			"@floway-dev/platform":{"*":"b82ae7ca95","sha256Hex":"21c42f0ff2"}
+		},
 		"web":{
 			"@floway-dev/web-lib":{"*":"cfedcf2825","holdLayoutReaders":"1bc2c23f06","whenLayoutRests":"0ad55283aa"},
-			"@floway-dev/web-ui":{"*":"8ede90c4aa","SETTINGS_COLUMN_MAX_WIDTH_CLASS":"9fa2842f1c"},
+			"@floway-dev/web-ui":{"*":"068432e9ea","InfoTooltipButton":"fe916edb1a","TagCombobox":"f553b13fe5","SETTINGS_COLUMN_MAX_WIDTH_CLASS":"9fa2842f1c"},
 			"@floway-dev/web-winui":{"*":"9256bf5813","SPLIT_VIEW_INLINE_EASING":"51cd602428","SPLIT_VIEW_INLINE_MS":"1d5e44835d"}
 		}
 	}`)

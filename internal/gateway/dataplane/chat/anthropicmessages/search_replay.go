@@ -216,29 +216,35 @@ func hasOwnedMarkers(messages *j.Array) bool {
 	return false
 }
 
-func (s *searchState) recordForeign(blocks *j.Array) {
+func (s *searchState) recordForeign(blocks *j.Array) (results int) {
 	for _, v := range blocks.Items() {
 		b := object(v)
 		if b.Field("type") != "tool_result" {
 			continue
 		}
+		results++
 		for _, item := range array(b.Field("content")).Items() {
 			if object(item).Field("type") == "search_result" {
 				s.ownership = append(s.ownership, "foreign")
 			}
 		}
 	}
+	return results
 }
 
 func (s *searchState) replay(messages *j.Array) *j.Array {
 	out := j.NewArray()
 	pending := j.NewArray()
+	var prior int64
 	for _, v := range messages.Items() {
 		m := object(v)
 		blocks, _ := m.Array("content")
 		if m.Field("role") == "user" {
-			s.recordForeign(blocks)
-			if pending.Len() > 0 && slices.ContainsFunc(blocks.Items(), func(v any) bool { return object(v).Field("type") == "tool_result" }) {
+			results := s.recordForeign(blocks)
+			if results == 0 || results != blocks.Len() {
+				prior = 0
+			}
+			if pending.Len() > 0 && results > 0 {
 				pending.Append(blocks.Items()...)
 				out.Append(userMessage(pending))
 				pending = j.NewArray()
@@ -260,6 +266,10 @@ func (s *searchState) replay(messages *j.Array) *j.Array {
 			b := object(item)
 			switch b.Field("type") {
 			case "server_tool_use":
+				caller := child(b, "caller").Field("type")
+				if b.Field("name") == searchName && (!present(caller) || caller == "direct") {
+					prior++
+				}
 				id := str(b, "id")
 				if result := owned[id]; result != nil {
 					b = j.NewObject(j.M("type", "tool_use"), j.M("id", upstreamID(id)), j.M("name", b.Field("name")), j.M("input", b.Field("input")))
@@ -270,7 +280,6 @@ func (s *searchState) replay(messages *j.Array) *j.Array {
 					if !written[id] {
 						written[id] = true
 						pending.Append(result)
-						s.prior++
 						for range array(result.Field("content")).Items() {
 							s.ownership = append(s.ownership, "owned")
 						}
@@ -292,6 +301,9 @@ func (s *searchState) replay(messages *j.Array) *j.Array {
 	}
 	if pending.Len() > 0 {
 		out.Append(userMessage(pending))
+	}
+	if s.remainingUses != nil {
+		*s.remainingUses -= prior
 	}
 	return out
 }

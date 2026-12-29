@@ -81,3 +81,24 @@ func TestChunkBufferRetainedReads(t *testing.T) {
 		}
 	}
 }
+
+func TestEventBufferRetainedReads(t *testing.T) {
+	buffer := chunkBuffer{small: true}
+	first, err := buffer.read(chunkSource{3, 'a', nil})
+	if err != nil || len(first) != 3 || cap(first) != 3 {
+		t.Fatalf("short read %d/%d: %v", len(first), cap(first), err)
+	}
+	data := bytes.Repeat([]byte{'b'}, chunkMinBytes+chunkBlockBytes+1)
+	source := bytes.NewReader(data)
+	var got []byte
+	for _, size := range []int{chunkMinBytes, chunkBlockBytes, 1} {
+		part, err := buffer.read(source)
+		if err != nil || len(part) != size {
+			t.Fatalf("read %d bytes, want %d: %v", len(part), size, err)
+		}
+		got = append(got, part...)
+	}
+	if string(first) != "aaa" || !bytes.Equal(data, got) {
+		t.Fatal("stream data changed")
+	}
+}

@@ -3,6 +3,7 @@ package transfer
 import (
 	ac "github.com/XiaoMengXinX/Floway-Go/internal/gateway/accesscontrol"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/contracts"
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/controlplane/settings"
 	common "github.com/XiaoMengXinX/Floway-Go/internal/gateway/controlplane/shared"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo"
 	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
@@ -118,6 +119,10 @@ func (d *Data) wire(exportedUpstreams *j.Array) *j.Object {
 		}
 		return user
 	}))
+	o.Set("externalIdentities", array(d.ExternalIdentities, func(e *repo.ExternalIdentity) *j.Object {
+		return j.NewObject(j.M("issuer", e.Issuer), j.M("subject", e.Subject), j.M("userId", id(e.UserID)),
+			j.M("providerUsername", e.ProviderUsername), j.M("idTokenClaims", e.IDTokenClaims), j.M("createdAt", e.CreatedAt))
+	}))
 	o.Set("userPreferences", array(d.UserPreferences, func(p repo.UserPreferencesRecord) *j.Object {
 		return j.NewObject(j.M("userId", id(p.UserID)), j.M("preferences", p.Preferences.Object()))
 	}))
@@ -179,6 +184,7 @@ func (d *Data) wire(exportedUpstreams *j.Array) *j.Object {
 		j.M("siteName", nullable(d.SiteSettings.SiteName)),
 		j.M("offloadLargeRequestFields", nullable(d.SiteSettings.OffloadLargeRequestFields)),
 	))
+	o.Set("singleSignOn", settings.SingleSignOnWire(d.SingleSignOn))
 	o.Set("clientSettings", array(d.ClientSettings, func(r repo.ClientSettingsRecord) *j.Object {
 		return j.NewObject(j.M("scope", string(r.Scope)), j.M("scopeId", r.ScopeID), j.M("settings", r.Settings.Object()))
 	}))

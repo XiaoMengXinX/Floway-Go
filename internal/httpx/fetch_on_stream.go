@@ -6,6 +6,7 @@ import (
 	"io"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/bodysource"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
@@ -128,11 +129,17 @@ func (r *Request) write(ctx context.Context, w io.Writer, head []byte) error {
 	return copyBody(w, source)
 }
 
+var uploadBuffers = sync.Pool{New: func() any { return new([bodyWriteChunkBytes]byte) }}
+
 // copyBody passes on every read of source as one write.
 func copyBody(w io.Writer, source io.Reader) error {
-	buf := make([]byte, bodyWriteChunkBytes)
+	buf := uploadBuffers.Get().(*[bodyWriteChunkBytes]byte)
+	defer func() {
+		clear(buf[:])
+		uploadBuffers.Put(buf)
+	}()
 	for {
-		n, err := source.Read(buf)
+		n, err := source.Read(buf[:])
 		if n > 0 {
 			if _, err := w.Write(buf[:n]); err != nil {
 				return err

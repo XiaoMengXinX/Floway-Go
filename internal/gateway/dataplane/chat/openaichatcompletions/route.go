@@ -73,8 +73,7 @@ var ParseHTTPStage = p.MustStep(p.StepDef{
 		case id == "":
 			return badRequestResponse(scope, "OpenAI Chat Completions request body must include a model string.", nil)
 		}
-		payload := o.ShallowCopy()
-		payload.Delete("model")
+		payload := o.ShallowCopyWithout("model")
 		return scope.Next(req.Without(common.InboundHTTPURL, common.InboundHTTPMethod, common.InboundHTTPBody).With(
 			common.ModelID.Of(id), core.ObjectPayload.Of(payload), common.Stream.Of(payload.Field("stream") == true),
 			includeUsage.Of(child(payload, "stream_options").Field("include_usage") == true))).Wait()

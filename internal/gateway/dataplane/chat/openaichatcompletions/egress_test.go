@@ -11,10 +11,12 @@ import (
 func TestVisibleChunkOrderAndIdentity(t *testing.T) {
 	delta := fields("content", "hello")
 	choice := fields("finish_reason", nil, "delta", delta, "index", j.Int(0))
-	second := fields("delta", j.NewObject(), "index", j.Int(1))
+	second := fields("delta", fields("reasoning_opaque", nil), "index", j.Int(1))
+	hidden := fields("index", j.Int(2), "delta", fields("reasoning_opaque", false))
+	hidden.Define("finish_reason", j.Undefined)
 	second.Define("logprobs", j.Undefined)
 	extra := j.NewObject()
-	event := fields("usage", extra, "choices", j.NewArray(choice, second), "model", "m", "created", j.Int(1), "object", "chat.completion.chunk", "id", "c")
+	event := fields("usage", extra, "choices", j.NewArray(choice, second, hidden), "model", "m", "created", j.Int(1), "object", "chat.completion.chunk", "id", "c")
 	event.Define("custom", j.Undefined)
 	stream := egressStream{choices: make(map[int64]*choiceState)}
 	var got *j.Object
@@ -28,6 +30,9 @@ func TestVisibleChunkOrderAndIdentity(t *testing.T) {
 	}
 	if keys := object(choices.At(1)).Keys(); !slices.Equal(keys, []string{"index", "logprobs", "delta", "finish_reason"}) {
 		t.Fatalf("choice fields %v", keys)
+	}
+	if delta, ok := object(choices.At(1)).Object("delta"); !ok || delta.Len() != 0 {
+		t.Fatalf("expected empty delta with logprobs, got %v", delta)
 	}
 	visible := object(choices.At(0))
 	if got == event || visible == choice || child(visible, "delta") == delta || !slices.Equal(visible.Keys(), []string{"index", "delta", "finish_reason"}) {

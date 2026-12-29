@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql/driver"
 	"io"
+	"slices"
 	"unicode/utf8"
 
 	"modernc.org/libc"
@@ -109,15 +110,21 @@ func (s *stmt) query(ctx context.Context, args []driver.NamedValue, key string) 
 	return &queryRows{r, s, key}, nil
 }
 
+func (r *queryRows) Columns() []string {
+	if r.key == "" {
+		return r.Rows.Columns()
+	}
+	s := r.statement
+	// SQLite may recompile at the first step after a schema change.
+	// database/sql exposes the returned slice to callers.
+	if sqlite3.Xsqlite3_stmt_status(s.tls, s.handle, sqlite3.SQLITE_STMTSTATUS_REPREPARE, 1) != 0 || s.columns == nil {
+		s.columns = r.Rows.Columns()
+	}
+	return slices.Clone(s.columns)
+}
+
 func (r *queryRows) Close() error {
 	err := r.Rows.Close()
-	s := r.statement
-	if err == nil && r.key != "" &&
-		sqlite3.Xsqlite3_clear_bindings(s.tls, s.handle) == sqlite3.SQLITE_OK &&
-		sqlite3.Xsqlite3_stmt_status(s.tls, s.handle, sqlite3.SQLITE_STMTSTATUS_MEMUSED, 0) <= maxStatementBytes {
-		s.retain(r.key, s.handle)
-	} else {
-		s.Close()
-	}
+	r.statement.release(r.key, err)
 	return err
 }

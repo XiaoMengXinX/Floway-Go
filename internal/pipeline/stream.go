@@ -83,7 +83,7 @@ func streamHolder(scope Holder) *scopeState {
 // NewStream creates a stream owned by scope.
 func NewStream[T any, S ProducerScope[S]](scope S, options StreamOptions, produce Producer[T, S]) (Stream[T], error) {
 	r := new(resource)
-	stream := &streamState{r: r, onDisposeUnopened: options.OnDisposeUnopened, finished: make(chan struct{})}
+	stream := &streamState{r: r, onDisposeUnopened: options.OnDisposeUnopened}
 	stream.demand.L = &stream.mu
 	stream.produce = func() error {
 		if produce == nil {
@@ -139,13 +139,32 @@ func checkItem[T any](value any) error {
 // the loop early affects the stream in no way: reading can go on, and the stream
 // still has to be discarded.
 func (r *Reader[T]) All() iter.Seq2[Result[T], error] {
+	return r.AllContext(context.Background())
+}
+
+// AllContext stops waiting on cancellation and yields ctx.Err(). The pending
+// read may still consume an item. The caller retains responsibility for Discard.
+func (r *Reader[T]) AllContext(ctx context.Context) iter.Seq2[Result[T], error] {
 	return func(yield func(Result[T], error) bool) {
 		// Only this iterator waits on its reads, so it can reuse one notification
 		// channel. Public Start calls keep their own close-once channel.
 		p := PendingRead[T]{read: &readRequest{check: checkItem[T], done: make(chan struct{}, 1), reusable: true}}
+		done := ctx.Done()
 		for {
 			r.stream.request(p.read)
-			item, ok, err := p.Wait()
+			if done == nil {
+				<-p.read.done
+			} else {
+				select {
+				case <-done:
+				case <-p.read.done:
+				}
+				if err := ctx.Err(); err != nil {
+					yield(Result[T]{}, err)
+					return
+				}
+			}
+			item, ok, err := p.result()
 			p.read.item = Result[any]{}
 			if err != nil {
 				yield(item, err)
@@ -173,6 +192,10 @@ func (p *PendingRead[T]) Done() <-chan struct{} { return p.read.done }
 // Wait returns what [Reader.Next] would.
 func (p *PendingRead[T]) Wait() (item Result[T], ok bool, err error) {
 	<-p.read.done
+	return p.result()
+}
+
+func (p *PendingRead[T]) result() (item Result[T], ok bool, err error) {
 	if p.read.err != nil || !p.read.ok {
 		return Result[T]{}, false, p.read.err
 	}
@@ -222,7 +245,7 @@ type streamState struct {
 	ended        bool  // final outcome available
 	failure      error // original cause for subsequent reads
 
-	finished    chan struct{} // closed when the producer has ended
+	finished    chan struct{} // allocated only for a background drain
 	undelivered error         // a failure that no reader received; valid once finished
 
 	yieldedErr bool // used by the producer only
@@ -341,7 +364,9 @@ func (s *streamState) end(err error) {
 		read.complete(Result[any]{}, false, nextErr)
 	}
 	s.queued = nil
-	close(s.finished)
+	if s.finished != nil {
+		close(s.finished)
+	}
 }
 
 func (s *streamState) dispose() (background func() error, err error) {
@@ -351,17 +376,18 @@ func (s *streamState) dispose() (background func() error, err error) {
 		s.mu.Unlock()
 		return nil, nil
 	}
-	started := s.started
-	if started && s.current == nil {
-		s.demand.Signal()
-	}
-	s.mu.Unlock()
-	if started {
+	if s.started {
+		s.finished = make(chan struct{})
+		if s.current == nil {
+			s.demand.Signal()
+		}
+		s.mu.Unlock()
 		return func() error {
 			<-s.finished
 			return s.undelivered
 		}, nil
 	}
+	s.mu.Unlock()
 	if err := s.r.child.discardCustody(); err != nil {
 		return nil, err
 	}

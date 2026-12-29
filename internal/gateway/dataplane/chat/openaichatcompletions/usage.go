@@ -104,7 +104,7 @@ func billableUsageFromUsage(usage *j.Object, tier any) (*j.Object, error) {
 }
 
 func billableUsageFromEvent(event *j.Object) (*j.Object, error) {
-	if wire.IsErrorEvent(event) || !jsvalue.Truthy(event.Field("usage")) {
+	if !jsvalue.Truthy(event.Field("usage")) || wire.IsErrorEvent(event) {
 		return nil, nil
 	}
 	return billableUsageFromUsage(child(event, "usage"), event.Field("service_tier"))

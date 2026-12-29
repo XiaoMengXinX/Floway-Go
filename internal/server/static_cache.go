@@ -22,6 +22,7 @@ type assetCompression struct {
 }
 
 type compressedAssetCache struct {
+	brotli   *staticBrotliStore
 	mu       sync.Mutex
 	entries  map[string]*list.Element
 	recency  list.List
@@ -80,7 +81,10 @@ func (c *compressedAssetCache) getOrCompress(key, path, encoding string) ([]byte
 	c.mu.Unlock()
 
 	raw, err := c.readFile(path)
-	if err == nil {
+	if err == nil && encoding == "br" && c.brotli != nil {
+		p.data = c.brotli.lookup(raw)
+	}
+	if err == nil && p.data == nil {
 		p.data, err = compressBuffer(raw, encoding)
 	}
 	p.err = err

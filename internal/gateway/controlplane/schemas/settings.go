@@ -116,10 +116,10 @@ var SiteSettingsBody = z.Object(
 	return j.NewObject(j.M("site_name", normalized), j.M("offload_large_request_fields", o.Field("offload_large_request_fields"))), nil
 })
 
-const ExportVersion = 38
+const ExportVersion = 39
 
 var ImportBody = z.Object(
-	z.F("version", z.Literal(ExportVersion).Message("version must be 38 — older export formats are not supported; re-export from the current deployment")),
+	z.F("version", z.Literal(ExportVersion).Message("version must be 39 — older export formats are not supported; re-export from the current deployment")),
 	z.F("mode", z.Enum("merge", "replace").Message("mode must be 'merge' or 'replace'")),
 	z.F("data", z.Unknown().ExactOptional()),
 )

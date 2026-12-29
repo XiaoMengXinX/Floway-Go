@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"context"
 	"io"
-	"os"
+	"io/fs"
 	"sync"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/platform"
@@ -64,13 +64,14 @@ func (r *compressedFileReader) Close() error {
 }
 
 type lazyFileReader struct {
+	assetSource
 	path string
-	file *os.File
+	file fs.File
 }
 
 func (r *lazyFileReader) Read(p []byte) (int, error) {
 	if r.file == nil {
-		f, err := os.Open(r.path)
+		f, err := r.open(r.path)
 		if err != nil {
 			return 0, fileError(err)
 		}
@@ -91,8 +92,12 @@ func (r *lazyFileReader) Close() error {
 }
 
 func createCompressedFileStream(ctx context.Context, path string, size int64, encoding string) (io.ReadCloser, error) {
+	return assetSource{}.compressedStream(ctx, path, size, encoding)
+}
+
+func (s assetSource) compressedStream(ctx context.Context, path string, size int64, encoding string) (io.ReadCloser, error) {
 	reader, writer := io.Pipe()
-	var file *os.File
+	var file fs.File
 	var fileMu sync.Mutex
 	var closed bool
 	closeSource := func() {
@@ -111,7 +116,7 @@ func createCompressedFileStream(ctx context.Context, path string, size int64, en
 	go func() {
 		defer stop()
 		defer closeSource()
-		f, err := os.Open(path)
+		f, err := s.open(path)
 		if err != nil {
 			writer.CloseWithError(fileError(err))
 			return

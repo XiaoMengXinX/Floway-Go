@@ -10,6 +10,7 @@
    "createdAt": "2026-01-01T00:00:00.000Z"
   }
  ],
+ "externalIdentities": [],
  "groups": [],
  "accessRecords": [],
  "apiKeys": [],
@@ -38,5 +39,16 @@
  "siteSettings": {
   "siteName": null,
   "offloadLargeRequestFields": null
+ },
+ "singleSignOn": {
+  "enabled": false,
+  "providerName": "SSO",
+  "issuer": "",
+  "clientId": "",
+  "clientSecret": "",
+  "publicOrigin": "",
+  "scopes": "openid profile email",
+  "defaultGroupIds": [],
+  "sessionTtlHours": 168
  }
 }

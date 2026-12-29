@@ -21,7 +21,7 @@ Conventions: `?` means `exactOptional`. The key may be absent. The inner schema 
 |---|---|
 | `USERNAME_PATTERN` | `/^[a-zA-Z0-9_.\-]{1,64}$/` |
 | `SITE_NAME_MAX_LENGTH` | 64 |
-| `EXPORT_VERSION` | 38 |
+| `EXPORT_VERSION` | 39 |
 
 ## Accounts
 
@@ -128,13 +128,15 @@ The second generation parse only collects issues. The final output retains the r
 
 ## Site settings, import and export
 
+See [single sign-on](gateway-control-plane-oidc.md) for `singleSignOnSettingsSchema`, `singleSignOnTestBody` and `oidcCompleteBody`.
+
 In `siteSettingsBody`, `site_name` may be a string, null or absent. Enforce a maximum of 64 characters (`site_name must be at most 64 characters`), counting UTF-16 code units before trimming. Then convert null, absence or a blank trimmed value to null. Otherwise use the trimmed text. Then require `offload_large_request_fields` as a boolean or null without coercion. Strip extra keys. Return the first issue verbatim without a path as HTTP 400, e.g. `Invalid input: expected boolean, received undefined` for a missing override.
 
 `importBody`:
 
 | Fields | Content |
 |---|---|
-| `version` | Exactly the number 38 (`version must be 38 — older export formats are not supported; re-export from the current deployment`) |
+| `version` | Exactly the number 39 (`version must be 39 — older export formats are not supported; re-export from the current deployment`) |
 | `mode` | `merge \| replace` (`mode must be 'merge' or 'replace'`) |
 | `data` | Optional, any value |
 

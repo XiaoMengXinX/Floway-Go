@@ -173,6 +173,7 @@ func (r *Runner) storage(ctx context.Context, now int64) error {
 		{"expirations.sweep", func() error { return r.SweepExpirations(ctx, now) }},
 		{"upstreamResponsesState.sweep", func() error { _, err := r.SweepUpstreamResponsesState(ctx, now); return err }},
 		{"spilledFiles.collect", func() error { return r.CollectSpilledFiles(ctx, now) }},
+		{"imageCacheStore.sweepExpired", func() error { return r.sweepImages(ctx, time.UnixMilli(now)) }},
 	}
 	for _, phase := range phases {
 		r.runSweep(phase.name, phase.run)
@@ -181,7 +182,10 @@ func (r *Runner) storage(ctx context.Context, now int64) error {
 		}
 	}
 	if err == nil {
-		r.runSweep("imageCacheStore.sweepExpired", func() error { return r.sweepImages(ctx, time.UnixMilli(now)) })
+		r.runSweep("sessions.sweep", func() error {
+			_, err := r.db.Sessions.DeleteExpired(ctx, time.UnixMilli(now).UTC().Format("2006-01-02T15:04:05.000Z"))
+			return err
+		})
 	}
 	// Stop reports the same first failure as assertOwned.
 	renewal := beat.stop()

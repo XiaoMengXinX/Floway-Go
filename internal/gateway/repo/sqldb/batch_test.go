@@ -20,7 +20,7 @@ func TestBatchCommitFailure(t *testing.T) {
 	batch := func(query string) ([]int64, error) {
 		return repo.RunStatements(t.Context(), db, []repo.Statement{{SQL: query}})
 	}
-	if _, err := batch("INSERT INTO c VALUES(9)"); err == nil || err.Error() != "FOREIGN KEY constraint failed" {
+	if _, err := batch("INSERT INTO c VALUES(9)"); !sqldb.RolledBack(err) || err.Error() != "FOREIGN KEY constraint failed" {
 		t.Fatalf("commit: %v", err)
 	}
 	var n int
@@ -57,5 +57,23 @@ func TestBatchPreparesBeforeBegin(t *testing.T) {
 	}
 	if changes, err := repo.RunStatements(t.Context(), db, nil); err != nil || changes == nil || len(changes) != 0 {
 		t.Fatalf("empty batch: %v, %v", changes, err)
+	}
+}
+
+func TestCommitWithoutRollback(t *testing.T) {
+	db, err := sqldb.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec("CREATE TABLE committed(n); COMMIT"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err == nil || sqldb.RolledBack(err) {
+		t.Fatalf("unexpected replay permission: %v", err)
 	}
 }

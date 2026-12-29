@@ -49,13 +49,17 @@ func safeCount(value string) (int64, error) {
 
 func (r performanceRow) summary(slicesMode bool) (contracts.PerformanceCounts, error) {
 	out := contracts.PerformanceCounts{Group: *r.group}
-	labels := []string{"requests", "errors", "TTFT samples", "TPOT samples", "neutral requests"}
+	labels := [...]string{
+		"Performance overview requests", "Performance overview errors",
+		"Performance overview TTFT samples", "Performance overview TPOT samples",
+		"Performance overview neutral requests",
+	}
 	for i, dest := range []*int64{&out.Requests, &out.Errors, &out.TTFTSamples, &out.TPOTSamples, &out.Neutral} {
 		var err error
 		if slicesMode {
 			*dest, err = safeCount(*r.counts[i])
 		} else {
-			label := "Performance overview " + labels[i]
+			label := labels[i]
 			if r.counts[i] == nil {
 				return out, jsonx.TypeErrorf("%s must be a non-negative integer: null", label)
 			}
@@ -197,7 +201,7 @@ func percentiles(buckets []contracts.HistogramBucket) (p50, p95, p99 *float64) {
 		for _, b := range buckets {
 			if seen+int64(b.Count) >= rank {
 				if b.Upper == nil {
-					return &b.Lower
+					return new(b.Lower)
 				}
 				return new(b.Lower + (*b.Upper-b.Lower)*float64(rank-seen)/(b.Count+1))
 			}
@@ -241,15 +245,22 @@ func (s *PerformanceStore) QueryOverview(ctx context.Context, q PerformanceOverv
 	slices.Sort(values.UserIDs)
 	slices.Sort(values.Operations)
 	axes := map[string][]contracts.PerformanceDisplayRecord{}
+	sizes := make(map[string]int)
+	for _, g := range aggregate.groups {
+		sizes[g.axis]++
+	}
 	for _, axis := range performanceAxes {
-		axes[axis] = []contracts.PerformanceDisplayRecord{}
+		axes[axis] = make([]contracts.PerformanceDisplayRecord, 0, sizes[axis])
 	}
 	for _, g := range aggregate.groups {
 		axes[g.axis] = append(axes[g.axis], g.display())
 	}
 	for _, records := range axes {
 		slices.SortStableFunc(records, func(a, b contracts.PerformanceDisplayRecord) int {
-			return cmp.Or(collation.Compare(a.Bucket, b.Bucket), collation.Compare(a.Group, b.Group))
+			if c := collation.Compare(a.Bucket, b.Bucket); c != 0 {
+				return c
+			}
+			return collation.Compare(a.Group, b.Group)
 		})
 	}
 	series := axes["series"]

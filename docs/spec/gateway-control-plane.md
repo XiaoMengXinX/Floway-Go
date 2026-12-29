@@ -7,6 +7,7 @@ Dashboard and management API. The dashboard is a standalone static web bundle th
 | This file | Package layout, vector format, common HTTP rules, route table, `routes.ts`, `index.ts`, `agent-setup.ts` |
 | [gateway-control-plane-schemas.md](gateway-control-plane-schemas.md) | `schemas.ts` schemas for all bodies and queries |
 | [gateway-control-plane-accounts.md](gateway-control-plane-accounts.md) | `auth`, `users`, `api-keys` and password, token and ID helpers in `shared/` |
+| [gateway-control-plane-oidc.md](gateway-control-plane-oidc.md) | Single sign-on settings, discovery, browser sign-in and provisioning |
 | [gateway-control-plane-access.md](gateway-control-plane-access.md) | `access-control`, `groups` |
 | [gateway-control-plane-settings.md](gateway-control-plane-settings.md) | `client-settings`, `site-settings`, `search-config`, `model-aliases` |
 | [gateway-control-plane-upstreams.md](gateway-control-plane-upstreams.md) | `upstreams`, `models`, `shared/save-upstreams.ts` |
@@ -209,7 +210,7 @@ Hono semantics differ from Go's `http.ServeMux` in several ways.
 - JSON responses use compact `JSON.stringify` text and `content-type: application/json` without charset. Omit undefined fields.
 - Every response passing through CORS includes `access-control-allow-origin: *`, including 401, 404, 500 and public route responses.
 - Errors use `{"error": "<text>"}` except where individual routes specify otherwise.
-- There are no cookies. See plugin assets, public Agent Setup routes and the dump stream for cache headers.
+- Only [OIDC browser sign-in](gateway-control-plane-oidc.md) uses attempt cookies. See those routes, plugin assets, public Agent Setup routes and the dump stream for cache headers.
 
 ### Numeric path parameters
 
@@ -230,7 +231,9 @@ Routes appear in registration order. Access levels are public, authenticated (an
 | `GET /api/health` | Public | | Constant `{"status":"ok","service":"floway"}` |
 | `GET /favicon.ico` | Public | | 204, no body |
 | `POST /auth/login` | Public | `authLoginBody` | `authLogin` |
-| `GET /api/bootstrap` | Public | | Site name and runtime |
+| `GET /auth/oidc/start` | Public | | `startOidcSignIn` |
+| `POST /auth/oidc/complete` | Public | `oidcCompleteBody` | `completeOidcSignIn` |
+| `GET /api/bootstrap` | Public | | Site name, runtime and single sign-on offer |
 | `/api/plugins/sdk/…` | Public | | `createPluginSdkRoutes` |
 | `POST /auth/logout` | Authenticated | | `authLogout` |
 | `GET /auth/me` | Authenticated | | `authMe` |
@@ -269,6 +272,7 @@ Routes appear in registration order. Access levels are public, authenticated (an
 | `POST /api/users` | Administrator | `createUserBody` | `createUser` |
 | `PATCH /api/users/:id` | Administrator | `updateUserBody` | `updateUser` |
 | `DELETE /api/users/:id` | Administrator | | `deleteUser` |
+| `DELETE /api/users/:id/external-identity` | Administrator | | `releaseRemovedUser` |
 | `GET /api/groups` | Administrator | | `listGroups` |
 | `POST /api/groups` | Administrator | `createGroupBody` | `createGroup` |
 | `PATCH /api/groups/:id` | Administrator | `updateGroupBody` | `updateGroup` |
@@ -294,6 +298,9 @@ Routes appear in registration order. Access levels are public, authenticated (an
 | `DELETE /api/aliases/:id` | Administrator | | `deleteAlias` |
 | `GET /api/site-settings` | Administrator | | `getSiteSettings` |
 | `PUT /api/site-settings` | Administrator | `siteSettingsBody` | `putSiteSettings` |
+| `GET /api/single-sign-on` | Administrator | | `getSingleSignOn` |
+| `PUT /api/single-sign-on` | Administrator | `singleSignOnSettingsSchema` | `putSingleSignOn` |
+| `POST /api/single-sign-on/test` | Administrator | `singleSignOnTestBody` | `testSingleSignOn` |
 | `PUT /api/client-settings/global` | Administrator | `clientSettingsOverridesBody` | `putGlobalClientSettings` |
 | `GET /api/search-config` | Administrator | | `getWebSearchConfigRoute` |
 | `PUT /api/search-config` | Administrator | `webSearchConfigSchema` | `putWebSearchConfigRoute` |

@@ -1,6 +1,9 @@
 package pipeline
 
-import "testing"
+import (
+	"context"
+	"testing"
+)
 
 func BenchmarkStreamRead(b *testing.B) {
 	b.ReportAllocs()
@@ -57,4 +60,40 @@ func TestStreamReadInterleaved(t *testing.T) {
 	if err := h.Close(); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestStreamCancelWhilePending(t *testing.T) {
+	h := NewHost(t.Context(), HostOptions{})
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	release := make(chan struct{})
+	stream, err := NewStream(&h.Scope, StreamOptions{}, func(_ context.Context, _ *Scope, yield Yield[int]) error {
+		yield.Ok(1)
+		cancel()
+		<-release
+		yield.Ok(2)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader := openOn(t, h, stream)
+	n := 0
+	for item, err := range reader.AllContext(ctx) {
+		n++
+		if n == 1 && (err != nil || item.Value != 1) || n == 2 && err != context.Canceled {
+			t.Errorf("read %d: %v, %v", n, item, err)
+		}
+	}
+	close(release)
+	if n != 2 {
+		t.Errorf("got %d reads", n)
+	}
+	if err := reader.Discard(); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Close(); err != nil {
+		t.Fatal(err)
+	}
+	h.DrainBackground()
 }

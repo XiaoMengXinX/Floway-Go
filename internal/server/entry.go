@@ -249,7 +249,7 @@ func newNodeProcess() nodeProcess {
 		repository: repo.New,
 		setRepo:    repo.Init,
 		sdkDir:     NodePluginSDKDistDir,
-		assets:     NewNodePluginSDKAssetStore,
+		assets:     processSDKAssets,
 		bindings: func(b *gwruntime.Bindings) func(*http.Request) *gwruntime.Bindings {
 			return func(*http.Request) *gwruntime.Bindings { return b }
 		},
@@ -265,7 +265,7 @@ func newNodeProcess() nodeProcess {
 			return err
 		},
 		webDir:  NodeWebDistDir,
-		handler: NewNodeFetchHandler,
+		handler: processWebHandler,
 		start:   StartScheduledMaintenance,
 		run: func(ctx context.Context, r *scheduled.Runner, loc *string, s platform.BackgroundScheduler) error {
 			return r.RunScheduledMaintenance(ctx, loc, s, nil)

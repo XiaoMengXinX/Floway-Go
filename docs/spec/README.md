@@ -1,13 +1,13 @@
 # Behavior specifications
 
-These documents describe the observable behavior of [Floway at `44436f24`](https://github.com/Menci/Floway/tree/44436f24b20ab60ea4cb24fc394212dda6ae14d0). References to TypeScript symbols, Node.js, V8, Sharp and other upstream libraries identify the source of a contract. For the current Go dependencies and deployment requirements, see [Architecture](../architecture.md) and [Configuration](../configuration.md). See [Compatibility notes](../known-quirks.md) for differences observed in the port.
+These documents describe the observable behavior of [Floway at `577e7ceb`](https://github.com/Menci/Floway/tree/577e7ceb3a53698bf0465da00ab53e9099fcf2df). References to TypeScript symbols, Node.js, V8, Sharp and other upstream libraries identify the source of a contract. For the current Go dependencies and deployment requirements, see [Architecture](../architecture.md) and [Configuration](../configuration.md). See [Compatibility notes](../known-quirks.md) for differences observed in the port.
 
 ## Where to start
 
 | Area | Specifications |
 |---|---|
 | Startup and routing | [Node platform](platforms-node.md), [app](gateway-app.md), [runtime](gateway-runtime.md), [contracts](gateway-contracts.md) |
-| Administration | [Control plane](gateway-control-plane.md), [access control](gateway-access-control.md), [Agent Setup](gateway-agent-setup.md) |
+| Administration | [Control plane](gateway-control-plane.md), [OIDC](gateway-control-plane-oidc.md), [access control](gateway-access-control.md), [Agent Setup](gateway-agent-setup.md) |
 | Model requests | [Routes and hosts](gateway-data-plane-hosts.md), [shared stages](gateway-data-plane-common.md), [Codex](gateway-data-plane-codex.md), [Responses](gateway-data-plane-responses.md), [Chat Completions](gateway-data-plane-chat-completions.md), [Anthropic](gateway-data-plane-anthropic.md), [Gemini](gateway-data-plane-gemini.md) |
 | Large request fields | [HTTP selection](gateway-data-plane-hosts.md#large-request-fields), [spill schemas](libs-protocols-common.md#spill-schemas), [stream parser](libs-json.md#streaming-json-parser), [pack storage](libs-platform.md#packfilestore) |
 | Upstreams | [Shared types](upstreams-core-shared.md), [services](upstreams-core-services.md), [stages](upstreams-core-stages.md), [scenarios](upstreams-core-scenarios.md) |

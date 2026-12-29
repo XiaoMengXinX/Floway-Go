@@ -54,6 +54,7 @@ func TestUpgradeRequired(t *testing.T) {
 }
 
 func TestWebSocketSession(t *testing.T) {
+	const binaryJSON = "\ufeff\"a\xff\""
 	for _, mode := range []string{"echo", "server failure", "upgrade failure", "close before open", "send failure", "late open", "call failure"} {
 		t.Run(mode, func(t *testing.T) {
 			t.Parallel()
@@ -97,14 +98,24 @@ func TestWebSocketSession(t *testing.T) {
 						if mode == "server failure" {
 							return broken
 						}
-						turn := ws.CreateTurnServices(common.TurnOptions{Auth: auth, RequestBytes: common.WebSocketMessageBytes(m), StartedAt: time.Now()})
+						result, err := ws.BeginJSONTurn(common.TurnOptions{Auth: auth, Message: m, StartedAt: time.Now()})
+						if err != nil {
+							return err
+						}
+						if result.ParseError != nil {
+							return result.ParseError
+						}
+						if m.Binary && result.Value != "a�" {
+							t.Error(result.Value)
+						}
+						turn := result.Services
 						if first == nil {
 							first = turn
-						} else if first.WebSocket != turn.WebSocket || first.LocalWebSearch != turn.LocalWebSearch || first.Dump == turn.Dump {
+						} else if first.WebSocket != turn.WebSocket || first.LocalWebSearch == turn.LocalWebSearch || first.LocalWebSearch == nil || turn.LocalWebSearch == nil || first.FileStore != turn.FileStore || first.Dump == turn.Dump {
 							t.Error("turn service lifetime")
 						}
 						turn.Dump.RecordSentPayloadBytes(int64(len(common.WebSocketMessageBytes(m))))
-						ws.PersistTurnDump(turn.Dump, 200, pipeline.Headers{pipeline.Plain("X-Turn", "ok")})
+						result.Finish(new(200), nil)
 						c.Emit(m)
 						if m.Binary {
 							c.Close()
@@ -144,8 +155,8 @@ func TestWebSocketSession(t *testing.T) {
 			case "send failure":
 				handlers.OnOpen(socket)
 			default:
-				handlers.OnMessage(httpx.Message{Text: "first"}, socket)
-				handlers.OnMessage(httpx.Message{Binary: true, Data: []byte{1, 2}}, socket)
+				handlers.OnMessage(httpx.Message{Text: `"first"`}, socket)
+				handlers.OnMessage(httpx.Message{Binary: true, Data: []byte(binaryJSON)}, socket)
 			}
 			a.work.Wait()
 			switch mode {
@@ -162,7 +173,7 @@ func TestWebSocketSession(t *testing.T) {
 					t.Fatal(socket)
 				}
 			default:
-				if socket.code != 1000 || socket.reason != "" || len(socket.sent) != 2 || socket.sent[0].Text != "first" || !socket.sent[1].Binary || !slices.Equal(socket.sent[1].Data, []byte{1, 2}) {
+				if socket.code != 1000 || socket.reason != "" || len(socket.sent) != 2 || socket.sent[0].Text != `"first"` || !socket.sent[1].Binary || !slices.Equal(socket.sent[1].Data, []byte(binaryJSON)) {
 					t.Fatal(socket)
 				}
 				if len(a.writes) != 2 {
@@ -171,9 +182,9 @@ func TestWebSocketSession(t *testing.T) {
 				slices.SortFunc(a.writes, func(a, b contracts.DumpWriteRecord) int {
 					return bytes.Compare(a.Request.Body.Bytes, b.Request.Body.Bytes)
 				})
-				for i, data := range []string{"\x01\x02", "first"} {
+				for i, data := range []string{`"first"`, binaryJSON} {
 					entry := a.writes[i]
-					if entry.Request.Method != "WS" || entry.Request.Path != "/v1/example" || string(entry.Request.Body.Bytes) != data || entry.Capture.Response != nil || entry.Meta.Field("responseBytes") != jsonx.Int(int64(len(data))) || entry.Response.Headers[0].Value != "ok" {
+					if entry.Request.Method != "WS" || entry.Request.Path != "/v1/example" || string(entry.Request.Body.Bytes) != data || entry.Capture.Response != nil || entry.Meta.Field("requestBytes") != jsonx.Int(int64(len(data))) || entry.Meta.Field("responseBytes") != jsonx.Int(int64(len(data))) || len(entry.Response.Headers) != 0 {
 						t.Fatal(entry)
 					}
 				}
@@ -201,13 +212,13 @@ func TestConcurrentTurnDumps(t *testing.T) {
 		store := &blockingArchive{started: make(chan struct{}), release: make(chan struct{}), second: make(chan struct{})}
 		host := pipeline.NewHost(t.Context(), pipeline.HostOptions{})
 		defer host.Close()
-		writes := turnDumps{host: host, ctx: t.Context()}
+		writes := turnDumps{host: host, ctx: t.Context(), packs: newConnectionPacks(nil)}
 		submit := func(key string) {
 			acc, err := dump.NewDumpAccumulator(t.Context(), key, dump.RequestSnapshot{}, nil, 0, dump.AccumulatorOptions{Store: store, Broker: store})
 			if err != nil {
 				t.Fatal(err)
 			}
-			writes.persist(acc, 200, nil)
+			writes.finish(acc, new(200), nil)
 		}
 		submit("first")
 		<-store.started

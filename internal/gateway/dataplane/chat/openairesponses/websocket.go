@@ -11,6 +11,7 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/httpx"
 	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	p "github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
+	api "github.com/XiaoMengXinX/Floway-Go/internal/protocols/openairesponses"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core"
 )
 
@@ -52,6 +53,7 @@ type activeTurn struct {
 	id                             string
 	created, interrupted, terminal bool
 	interrupts                     chan *string
+	cancelCall                     func()
 }
 
 func websocketSessionStage(turn func() *p.Compiled) *p.Terminal {
@@ -63,7 +65,7 @@ func websocketSessionStage(turn func() *p.Compiled) *p.Terminal {
 		}})
 }
 func (s *wsSession) onMessage(m httpx.Message) error {
-	control := parseInterrupt(c.WebSocketMessageText(m))
+	control := interruptMessage(m)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
@@ -80,7 +82,14 @@ func (s *wsSession) close() error {
 	s.mu.Lock()
 	s.closed = true
 	s.turns.Close()
+	var cancel func()
+	if s.ws.Scope.Context().Err() != nil && s.active != nil {
+		cancel = s.active.cancelCall
+	}
 	s.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
 	s.tasks.Wait()
 	return nil
 }
@@ -103,13 +112,15 @@ func (s *wsSession) runQueue() {
 			return
 		}
 		if s.ws.Scope.Context().Err() != nil {
+			step.Value = httpx.Message{}
 			continue
 		}
 		a := &activeTurn{id: CreateResponseID(), interrupts: make(chan *string, 1)}
 		s.mu.Lock()
 		s.active = a
 		s.mu.Unlock()
-		s.handle(func() error { return (&wsTurn{wsSession: s, activeTurn: a}).run(step.Value) })
+		s.handle(func() error { return (&wsTurn{wsSession: s, activeTurn: a}).run(&step.Value) })
+		step.Value = httpx.Message{}
 		s.mu.Lock()
 		s.active = nil
 		if a.terminal {
@@ -159,6 +170,7 @@ type wsTurn struct {
 	*wsSession
 	*activeTurn
 	frame      createFrame
+	status     *int
 	auth       *c.GatewayAuth
 	controller core.GracefulInterruptController
 	dump       *dump.DumpAccumulator
@@ -178,47 +190,70 @@ func (t *wsTurn) fail(status int, details *j.Object, retry *string) error {
 	t.evict()
 	return emitError(t.ws, status, details, t.frame.eventID, t.dump, retry)
 }
-func (t *wsTurn) persist(status int) {
-	if t.dump != nil {
-		t.services.PersistTurnDump(t.dump, status, nil)
+func (m *sessionMemory) referencedBlobFileKeys() map[string]bool {
+	keys := map[string]bool{}
+	for _, row := range m.items {
+		c.CollectBlobFileKeys(row.Payload.Field("item"), keys)
 	}
+	return keys
 }
 func (t *wsTurn) cancel() { t.cancelOnce.Do(func() { _ = t.ws.Scope.Cancel(t.call) }) }
 func (t *wsTurn) teardown() {
 	t.cancel()
 	if t.reader != nil {
 		_ = t.reader.Discard()
+		t.reader = nil
 	}
 }
-func (t *wsTurn) run(m httpx.Message) error {
-	bytes := c.WebSocketMessageBytes(m)
+func (t *wsTurn) run(message *httpx.Message) (err error) {
 	auth, err := t.authenticate(nil)
 	if err != nil || auth == nil {
 		return err
 	}
 	t.auth = auth
-	t.frame = parseCreateFrame(c.WebSocketMessageText(m))
-	if t.frame.failure != nil {
-		return t.fail(400, t.frame.failure, nil)
-	}
 	started := time.Now()
-	services := t.services.CreateTurnServices(c.TurnOptions{Auth: auth, RequestBytes: bytes, StartedAt: started, GracefulInterrupt: &t.controller})
-	t.dump = services.Dump
-	if err = t.execute(services, started); err != nil && t.ws.Scope.Context().Err() == nil {
-		status := c.PanicHTTPStatus(err)
-		if sendErr := t.fail(status, serverErrorEnvelope(err), nil); sendErr != nil {
-			return sendErr
+	var turn c.JSONTurn
+	defer func() {
+		if turn.Finish != nil {
+			turn.Finish(t.status, t.memory.referencedBlobFileKeys)
 		}
-		if t.dump != nil {
-			if e := t.dump.Failed(err); e != nil {
-				return e
+	}()
+	defer func() {
+		if cause := recover(); cause != nil {
+			err = &p.PanicError{Value: cause, Stack: debug.Stack()}
+		}
+		if err != nil {
+			if t.ws.Scope.Context().Err() != nil {
+				err = nil
+				return
+			}
+			t.status = new(c.PanicHTTPStatus(err))
+			cause := err
+			err = t.fail(*t.status, serverErrorEnvelope(cause), nil)
+			if t.dump != nil {
+				if e := t.dump.Failed(cause); e != nil {
+					err = e
+				}
 			}
 		}
-		t.persist(status)
+	}()
+	turn, err = t.services.BeginJSONTurn(c.TurnOptions{Auth: auth, Message: *message, Schema: api.PayloadSpillSchema, StartedAt: started, GracefulInterrupt: &t.controller})
+	*message = httpx.Message{}
+	if err != nil {
+		return err
 	}
-	return nil
+	t.frame = validateCreateFrame(turn.Value, turn.ParseError)
+	turn.Value = nil
+	if turn.ParseError != nil {
+		return emitError(t.ws, 400, t.frame.failure, nil, nil, nil)
+	}
+	if t.frame.failure != nil {
+		return emitError(t.ws, 400, t.frame.failure, t.frame.eventID, nil, nil)
+	}
+	t.dump = turn.Services.Dump
+	return t.execute(turn.Services, started, turn.HasExpiredBlobs)
 }
-func (t *wsTurn) execute(services *c.GatewayServices, started time.Time) error {
+func (t *wsTurn) execute(services *c.GatewayServices, started time.Time, expired func(j.Value) bool) error {
 	ctx := t.ws.Scope.Context()
 	input, failure, err := resolveSessionInput(ctx, t.frame.payload, services, t.memory)
 	if err != nil {
@@ -226,7 +261,19 @@ func (t *wsTurn) execute(services *c.GatewayServices, started time.Time) error {
 	}
 	if failure != nil {
 		err = t.fail(failure.status, normalizeErrorBody(failure.details, failure.status), nil)
-		t.persist(failure.status)
+		t.status = &failure.status
+		return err
+	}
+	if expired(input.payload.Field("input")) {
+		if t.dump != nil {
+			t.dump.Error("gateway")
+		}
+		t.status = new(400)
+		err = t.fail(400, wsFailure("invalid_request_error", "websocket_connection_limit_reached", "Responses websocket connection limit reached. Create a new websocket connection to continue."), nil)
+		t.ws.Close()
+		return err
+	}
+	if err := input.store.refreshPrevious(); err != nil {
 		return err
 	}
 	t.committer = newCommitter(input.store, t.id)
@@ -237,20 +284,22 @@ func (t *wsTurn) execute(services *c.GatewayServices, started time.Time) error {
 	t.sources = resourceSources{defaults, started.Unix(), input.store.writesDurableState()}
 	req := p.NewRecord(core.InboundHTTPHeaders.Of(t.ws.Headers), c.ModelID.Of(t.frame.model), core.ObjectPayload.Of(input.payload), core.Action.Of(core.ActionGenerate))
 	t.call = t.ws.Scope.Run(t.compiled(), req, services)
+	t.mu.Lock()
+	t.cancelCall = t.cancel
+	t.mu.Unlock()
+	defer t.teardown()
 	select {
 	case <-ctx.Done():
-		t.teardown()
 		return nil
 	case <-t.call.Done():
 	}
 	res, err := t.call.Wait()
 	if err != nil {
-		t.teardown()
 		return err
 	}
 	r := core.Response.Get(res)
 	if !r.OK() {
-		t.teardown()
+		t.cancel()
 		e := core.OperationErrorOf(r)
 		switch e.Kind {
 		case core.FailureAborted:
@@ -265,7 +314,7 @@ func (t *wsTurn) execute(services *c.GatewayServices, started time.Time) error {
 			retry = &value
 		}
 		err = t.fail(e.Head.Status, normalizeErrorBody(operationErrorPayload(e), e.Head.Status), retry)
-		t.persist(e.Head.Status)
+		t.status = &e.Head.Status
 		return err
 	}
 	stream, _ := p.AsStream[*j.Object](r.Value.Body)

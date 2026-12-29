@@ -2,7 +2,7 @@
 
 See [gateway-control-plane.md](gateway-control-plane.md) for common rules, vector format and package layout and [gateway-control-plane-schemas.md](gateway-control-plane-schemas.md) for schemas.
 
-Dependencies from `gateway/repo` include `users`, `sessions`, `apiKeys`, `groups`, `accessRecords`, `userPreferences`, `clientSettings`, `upstreams.listIds`, `generateServerSecret` and `SEED_ADMIN_USER_ID` (1). See [gateway-repo-accounts.md](gateway-repo-accounts.md). Other dependencies include `gateway/dump`'s `notifyDisabledBestEffort`, `gateway/contracts`'s `defaultUserPreferences` and `CUSTOM_API_KEY_MAX_LENGTH` (4096), `libs/json`'s `encodeBase64` and `decodeForgivingBase64`, and `libs/platform`'s `timingSafeEqual`.
+Dependencies from `gateway/repo` include `users`, `externalIdentities`, `sessions`, `apiKeys`, `groups`, `accessRecords`, `userPreferences`, `clientSettings`, `upstreams.listIds`, `generateServerSecret` and `SEED_ADMIN_USER_ID` (1). See [gateway-repo-accounts.md](gateway-repo-accounts.md). Other dependencies include `gateway/dump`'s `notifyDisabledBestEffort`, `gateway/contracts`'s `defaultUserPreferences` and `CUSTOM_API_KEY_MAX_LENGTH` (4096), `libs/json`'s `encodeBase64` and `decodeForgivingBase64`, and `libs/platform`'s `timingSafeEqual`.
 
 Contents: [1. shared](#1-shared), [2. users/wire.ts](#2-userswirets), [3. auth/routes.ts](#3-authroutests), [4. users/routes.ts](#4-usersroutests), [5. api-keys/routes.ts](#5-api-keysroutests)
 
@@ -66,26 +66,27 @@ WebCrypto integer conversion truncates fractional iterations. The salt may be em
 
 | Function | Keys in order |
 |---|---|
-| `userToSessionWire(user, capabilities, preferences)` | `id`, `username`, `email` (explicit null when unset), `isAdmin`, `preferences`, `canViewPermissions`, `canViewUpstreams` |
-| `userToDirectoryWire(user, preferences)` | `id`, `username`, `email` (explicit null when unset), `isAdmin`, `preferences`, `createdAt` |
-| `userToAdminWire(user, groupIds, preferences)` | As above plus `groupIds` |
+| `userToSessionWire` | `id`, `username`, `email` (explicit null when unset), `isAdmin`, `preferences`, `hasExternalIdentity`, `canViewPermissions`, `canViewUpstreams` |
+| `userToAccountWire` | `id`, `username`, `email` (explicit null when unset), `isAdmin`, `preferences`, `createdAt` |
+| `userToAccountWithGroupsWire` | Account fields plus `groupIds` |
+| `userToDirectoryWire` | Account fields plus `externalIdentity`, either null or `{providerUsername}` |
 
-`preferences` is a complete object with keys `quotaDisplay, language, uiTextEditor, mergeModelVariants, foldSmallSeries` in that order. All three functions create new objects retaining the supplied preferences and groupIds references.
+`preferences` is a complete object with keys `quotaDisplay, language, uiTextEditor, mergeModelVariants, foldSmallSeries` in that order. These functions create new objects retaining the supplied preferences and groupIds references.
 
 ## 3. auth/routes.ts
 
-`sessionCapabilities(user)` obtains `canViewPermissions(user)` and `canViewUpstreams(user)` in parallel. See the [access specification](gateway-control-plane-access.md).
+`describeSessionUser` reads both visibility flags, preferences and the binding by user ID concurrently. `hasExternalIdentity` reflects binding presence regardless of login method or SSO settings. `openSession` runs this description alongside `sessions.create(userId, expiresAt)` and returns `{token, user}` with the session ID as token. See the [access specification](gateway-control-plane-access.md).
 
 ### POST /auth/login: authLogin
 
 `resolveLoginUser(c)`:
 
 - For an empty `username`, call `resolveAuthenticatedAdminKey(c, repo, password)` for ADMIN_KEY login. Success yields user 1. A missing user 1 throws (500).
-- Trim the identifier before dispatch. An identifier containing `@` selects `users.findByEmail`. Other nonempty identifiers select `users.findByUsername`. Both lookups ignore case and exclude deleted rows. For a missing user or password, perform an equivalent-cost verification with `dummyPasswordHash()` before failing. Otherwise verify the password.
+- Trim the identifier before dispatch. An identifier containing `@` selects `users.findByEmail` with the lowercased address. Other nonempty identifiers select `users.findByUsername`. Both lookups ignore case and exclude deleted rows. For a missing user or password, perform an equivalent-cost verification with `dummyPasswordHash()` before failing. Otherwise verify the password.
 
 All authentication failures yield 401 `{"error":"Invalid email, username, or password"}`. Existing credentials in the request have no effect.
 
-On success, start session creation, capability computation and preference retrieval in parallel. Any failure returns 500 and leaves any created session intact. Success returns `{token, user}` with `user` from `userToSessionWire`. Existing sessions remain unchanged. Login attempts are unlimited.
+On success, call `openSession` with null expiry for both password and admin key login. Any failure returns 500 and leaves any created session intact. Success returns `{token, user}` with `user` from `userToSessionWire`. Existing sessions remain unchanged. Login attempts are unlimited.
 
 ### POST /auth/logout: authLogout
 
@@ -93,7 +94,7 @@ For session authentication delete only that session. For admin key or API key au
 
 ### GET /auth/me: authMe
 
-Compute capabilities and fetch preferences in parallel. Return `{user, viaApiKey, apiKey}`. `viaApiKey` indicates API key authentication. In that case `apiKey` is `{id, name}`, otherwise null.
+Use `describeSessionUser`. Return `{user, viaApiKey, apiKey}`. `viaApiKey` indicates API key authentication. In that case `apiKey` is `{id, name}`, otherwise null.
 
 ## 4. users/routes.ts
 
@@ -101,11 +102,11 @@ See common rules for `parseUserId(raw)`. `unknownGroupsError(ids)` returns null 
 
 ### GET /api/users: listUsers
 
-Return non-deleted users in ascending ID order as an array of `userToAdminWire`. Use `defaultUserPreferences` when a preference record is missing.
+Return non-deleted users in ascending ID order as an array of `userToAccountWithGroupsWire`. Use `defaultUserPreferences` when a preference record is missing.
 
 ### GET /api/user-directory: getUserDirectory
 
-Return `{users, groups, memberships}` from `readUserDirectory`. Map `users` through `userToDirectoryWire` and pass through the other two fields unchanged. Each entry in `memberships` is `{groupId, userId, createdAt}`.
+Read the directory, preferences, all bindings and removed users concurrently. Return `{users, groups, memberships, removedExternalUsers}` in directory order. Map users through `userToDirectoryWire` with defaults for missing preferences. Pass groups and memberships through. Use `listRemovedUsers` rows directly with `{id, username, email, providerUsername, deletedAt}`. Each entry in `memberships` is `{groupId, userId, createdAt}`.
 
 ### POST /api/users: createUser
 
@@ -117,7 +118,7 @@ Proceed in order.
 4. Create an enabled API key named `Default` with a random UUID, generated token, random server secret, unrestricted upstreams and no retention period.
 5. Replace memberships if `groupIds` is supplied.
 
-Return 201 `{"user": userToAdminWire}`. The response omits the API key. Create no permission rules. Failures after step 3 do not roll back changes. If two requests use the same name concurrently, the latter gets a 500 UNIQUE error.
+Return 201 `{"user": userToAccountWithGroupsWire}`. The response omits the API key. Create no permission rules. Failures after step 3 do not roll back changes. If two requests use the same name concurrently, the latter gets a 500 UNIQUE error.
 
 ### PATCH /api/users/:id: updateUser
 
@@ -130,6 +131,7 @@ Return 201 `{"user": userToAdminWire}`. The response omits the API key. Create n
 | 5 | Current user's ID and `isAdmin` is false | 400 `You cannot remove your own administrator access.` |
 | 6 | Username changes to another user's name | 400 as on creation |
 | 7 | Another active user owns the requested email | 400 `That email address is already in use.` |
+| 8 | Password supplied and an external binding exists | 400 `This account signs in through single sign-on and cannot have a password.` |
 
 Omitting email preserves it. Explicit null clears it. Repeating the current address succeeds. Email changes alone preserve sessions.
 
@@ -137,7 +139,7 @@ After validation, call `users.save(next, groupIds)`. `groupIds` replaces members
 
 When `password` is supplied, delete all sessions for that user except the requesting session under session authentication. An administrator resetting another user's password logs them out everywhere. An administrator resetting their own password stays signed in. API keys remain unchanged.
 
-Return `userToAdminWire` directly without a wrapper. Session cleanup failure after saving returns 500 and preserves account and membership changes.
+Return `userToAccountWithGroupsWire` directly without a wrapper. Session cleanup failure after saving returns 500 and preserves account and membership changes.
 
 ### PATCH /api/users/me/email
 
@@ -152,7 +154,11 @@ Validate the required nullable email first. API keys yield 401 `Updating your em
 5. In order, soft-delete all their keys, delete sessions, delete group memberships, delete rules with the user as principal and soft-delete the user.
 6. A missing or already deleted user yields 404 `User not found` after step 5 cleanup has run. Success returns `{"ok":true}`.
 
-There is no transaction. Usernames become reusable after soft deletion.
+There is no transaction. Usernames become reusable after soft deletion. The external binding survives and blocks subsequent provider login.
+
+### DELETE /api/users/:id/external-identity
+
+`releaseRemovedUser` checks the ID first (400 `Invalid user ID`). If `releaseRemoved` returns false, including active users and already released identities, return 404 `No deleted user with a single sign-on account has this ID.` Success returns `{"ok":true}`. The next provider login creates a separate account with a fresh ID.
 
 ### PATCH /api/users/me/preferences: updateOwnPreferences
 
@@ -163,10 +169,11 @@ API key authentication yields 401 `Preferences require a signed-in dashboard ses
 | Order | Condition | Result |
 |---|---|---|
 | 1 | Authentication without a session | 401 `Changing your password requires a signed-in dashboard session` |
-| 2 | Account has no password | 400 `This account has no password set; ask an admin to reset it.` |
-| 3 | Current password mismatch | 400 `Current password is incorrect` |
+| 2 | External binding exists | 400 `This account signs in through single sign-on and cannot have a password.` |
+| 3 | Account has no password | 400 `This account has no password set; ask an admin to reset it.` |
+| 4 | Current password mismatch | 400 `Current password is incorrect` |
 
-On success, save the new hash, delete the user's other sessions and return `{"ok":true}`. Case 3 uses 400 because the dashboard treats 401 as session expiration and signs the user out.
+On success, save the new hash, delete the user's other sessions and return `{"ok":true}`. Case 4 uses 400 because the dashboard treats 401 as session expiration and signs the user out.
 
 ## 5. api-keys/routes.ts
 

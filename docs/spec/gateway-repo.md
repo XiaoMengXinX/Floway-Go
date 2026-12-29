@@ -5,7 +5,7 @@ SQLite persistence layer. `SqlRepo` groups all subrepositories. Each method has 
 | File | Contents |
 |---|---|
 | This file | Vector format, database semantics, shared helpers, `SqlRepo`, types |
-| [gateway-repo-accounts.md](gateway-repo-accounts.md) | API keys, users, groups, access records, sessions, settings, proxies, aliases, agent setup, plugins, maintenance leases |
+| [gateway-repo-accounts.md](gateway-repo-accounts.md) | API keys, users, external identities, groups, access records, sessions, settings, proxies, aliases, agent setup, plugins, maintenance leases |
 | [gateway-repo-upstreams.md](gateway-repo-upstreams.md) | Upstreams, model catalog, upstream metrics |
 | [gateway-repo-monitoring.md](gateway-repo-monitoring.md) | Usage, web search usage, performance and their overview queries |
 | [gateway-repo-responses.md](gateway-repo-responses.md) | OpenAI Responses state, payload encoding, hashing, file spill, expiration sweeps |
@@ -145,6 +145,7 @@ See the platform specification for the `SqlDatabase` contract. The reference use
 | Field | Class |
 |---|---|
 | `upstreamMetrics` | `SqlUpstreamMetricsRepo` |
+| `externalIdentities`, `singleSignOn` | `SqlExternalIdentitiesRepo`, `SqlSingleSignOnRepo` |
 | `users`, `userPreferences`, `groups` | `SqlUsersRepo`, `SqlUserPreferencesRepo`, `SqlGroupsRepo` |
 | `accessRecords`, `sessions`, `apiKeys` | `SqlAccessRecordsRepo`, `SqlSessionsRepo`, `SqlApiKeyRepo` |
 | `usage`, `webSearchUsage`, `performance` | `SqlUsageRepo`, `SqlWebSearchUsageRepo`, `SqlPerformanceRepo` |
@@ -165,9 +166,11 @@ Field names match JSON keys. `timestamp string` denotes an ISO 8601 string with 
 |---|---|
 | `ApiKey` | `id: string`, `userId: number`, `name`, `key`, `serverSecret`, `createdAt` timestamp string, `lastUsedAt?` timestamp string (key absent if never used), `upstreamIds: string[] \| null` (null imposes no further restriction), `enabled: boolean`, `deletedAt \| null`, `dumpRetentionSeconds: number \| null` (null disables retention) |
 | `ApiKeyUpdate` | Any subset of `name`, `key`, `enabled`, `upstreamIds`, `dumpRetentionSeconds` |
-| `User` | `id: number`, `username`, `email \| null`, `passwordHash \| null` (null disables password login), `isAdmin`, `createdAt`, `deletedAt \| null` |
+| `User` | `id: number`, `username`, `email \| null`, `passwordHash \| null` (null disables password login, including provider-only accounts), `isAdmin`, `createdAt`, `deletedAt \| null` |
 | `Group` | `id: number`, `name`, `hue: 0..359`, `createdAt`, `deletedAt \| null`. `GroupWithMembers` also has `memberIds: number[]` |
-| `Session` | `id`, `userId`, `createdAt`, `lastSeenAt` |
+| `Session` | `id`, `userId`, `createdAt`, `lastSeenAt`, `expiresAt` (string or null) |
+| `ExternalIdentity` | `issuer, subject, userId, providerUsername, idTokenClaims, createdAt` |
+| `SingleSignOnSettings` | `enabled, providerName, issuer, clientId, clientSecret, publicOrigin, scopes, defaultGroupIds, sessionTtlHours` |
 | `SiteSettings` | `siteName: string \| null, offloadLargeRequestFields: boolean \| null` |
 | `ClientSettingsRecord` | `scope: 'global' \| 'user' \| 'key'`, `scopeId`, `settings` |
 | `ProxyRecord` | `id`, `name`, `url`, `createdAt`, `updatedAt`, `dialTimeoutSeconds: number \| null` |

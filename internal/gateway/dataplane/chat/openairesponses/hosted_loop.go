@@ -155,6 +155,9 @@ func (l *hostedLoop) run(req p.Record, call *p.Call, body any) error {
 		if round.status == "error" {
 			return nil
 		}
+		if round.status == "completed" && len(round.slots) == 0 && !round.clientCall && round.rejected && !round.answer {
+			return l.fail(hostedErrorEvent("Upstream model only invoked disallowed hosted tools and produced no answer."))
+		}
 		if round.status != "completed" || round.clientCall || len(round.slots) == 0 {
 			return l.terminal(round.status, round.detail)
 		}
@@ -204,7 +207,7 @@ func (l *hostedLoop) nextPayload() (*j.Object, error) {
 	next := without(l.payload, "max_tool_calls")
 	next.Set("input", input)
 	if l.limited && l.remaining <= 0 {
-		next.Set("tool_choice", "none")
+		l.afterHostedBudget(next, input)
 		return next, nil
 	}
 	if l.limited {
@@ -304,7 +307,7 @@ func (l *hostedLoop) synthesizeTerminalEnvelope(kind string, detail any) (*j.Obj
 	response.Set("model", m.model)
 	response.Set("status", kind)
 	response.Set("output", m.materializeAccumulatedOutput())
-	response.Set("tools", restoreEchoedTools(m.snapshot.Field("tools"), l.active))
+	response.Set("tools", m.echoedTools(l.active))
 	response.Set("tool_choice", restoreEchoedToolChoice(m.choice, l.active))
 	response.Set("max_tool_calls", m.maxCalls)
 	if m.usage != nil {

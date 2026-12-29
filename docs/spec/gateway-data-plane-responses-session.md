@@ -28,8 +28,8 @@ Each ID must identify the same content. Otherwise `assertSameItem` throws `OpenA
 | WebSocket, otherwise | Connection memory, repo | Connection memory, repo | true |
 
 - `httpSessionWritesState(retention, store)` evaluates `retention !== 0 && store !== false`.
-- `createDurableBacking(repo, policy, startedAt)` returns null when retention is zero.
-- `createOpenAIResponsesHttpStore(repo, policy, startedAt, store)` and `createOpenAIResponsesWebSocketSession().createStore(…same arguments)` construct stores according to the table. Callers convert null `store` to undefined.
+- `createDurableBacking` returns null when retention is zero.
+- `createOpenAIResponsesHttpStore` and the WebSocket session’s `createStore` require the repository, policy, start time, store option and `sourceFileStore`. Callers convert null `store` to undefined.
 - `policy = {apiKeyId, retentionSeconds, contentHasher}`.
 
 ## 2. `lib/session/store.ts`
@@ -41,7 +41,7 @@ A backing provides `durable`, `lookupItems({apiKeyId, ids, itemHashes})`, `inser
 **`RepoOpenAIResponsesStatefulBacking`** sets `durable` to true. At construction it fixes `earliestVisibleCutoff` using `openaiResponsesStateCutoff(startedAt, retention)`. All subsequent reads and item writes carry this cutoff, keeping visibility consistent throughout the request.
 
 - `lookupItems` runs ID and hash queries concurrently, merges their results and deduplicates by `scopedOpenAIResponsesKey`. Keep the first position and the last value.
-- Forward the remaining operations directly to `openaiResponsesItems.insertMany`, `refreshMany`, `openaiResponsesSnapshots.lookup` and `insert` respectively. `insert` takes no cutoff. HTTP passes the request’s `services.fileStore` as the third argument to `insertMany` through durable backing so virtual blobs survive pack deletion as persistent copies. WebSocket backing uses the default source.
+- Forward the remaining operations directly to `openaiResponsesItems.insertMany`, `refreshMany`, `openaiResponsesSnapshots.lookup` and `insert` respectively. `insert` takes no cutoff. Both transports pass `services.fileStore` as the third argument to `insertMany` through durable backing so virtual blobs survive pack deletion as persistent copies.
 
 Each WebSocket connection has one **`MemoryOpenAIResponsesStatefulBacking`** with two ordered maps for items and snapshots. `scoped(hasher)` returns a backing view with `durable: false`. Different API keys share the instance with data partitioned by key. Entries never expire, allowing continuation beyond durable retention.
 
@@ -52,6 +52,7 @@ Each WebSocket connection has one **`MemoryOpenAIResponsesStatefulBacking`** wit
 - `insertSnapshot` quantizes the timestamp. If a snapshot with the same key exists and the new timestamp is no later, do nothing. Otherwise delete all snapshots for this API key, save the new one and call `pruneUnreferencedItems`. A connection thus retains only the latest response per API key.
 - `evictSnapshot(apiKeyId, id)` deletes the snapshot and prunes even if the snapshot was absent.
 - `pruneUnreferencedItems` removes items unreferenced by any remaining snapshot across all API keys.
+- `collectReferencedBlobFileKeys` scans every local row’s `payload.item` across API keys, including rows awaiting pruning. Recursively visit arrays and own enumerable object values. Treat `LazyText` as a leaf and collect its blob chunks’ `fileKey` strings in a set.
 
 ### 2.2 `LayeredOpenAIResponsesStatefulStore`
 
@@ -124,7 +125,7 @@ Insert serially in backing order, recording each successful batch. Then refresh 
 
 `resolveSessionInput(payload, services, wsSession?)`
 
-1. Construct the store with auth, retention, `responsesContentHasherFor(auth)`, `services.startedAt` and `payload.store ?? undefined`. Use `wsSession` if available.
+1. Construct the store with auth, retention, `responsesContentHasherFor(auth)`, `services.startedAt`, `payload.store ?? undefined` and `services.fileStore`. Use `wsSession` if available.
 2. Call `expandPreviousResponseId`. On failure call `dump?.error('gateway')` and return `previous_response_not_found`.
 3. Call `store.loadInputItems(expandedInput, originalInput)`.
 4. Call `hydrateOpenAIResponsesPayload`. On failure call `dump?.error('gateway')` and return `item_not_found`.
@@ -194,26 +195,28 @@ This stage runs inside failover and affinity egress, so the client receives a sy
 | `INTERRUPT_GRACEFUL_ACK_TIMEOUT_MS` | 1500 |
 | `INTERRUPT_GRACEFUL_DRAIN_TIMEOUT_MS` | 5000 |
 | `INTERRUPT_UPSTREAM_ABORT_WARNING_MS` | 5000 |
-| `FORGIVING_UTF8_DECODER` | Nonfatal UTF-8 decoding with BOM removal |
+| `webSocketMessageText` | Text as supplied or nonfatal UTF-8 decoding with BOM removal for binary |
 | `extractEventId(parsed)` | The object's string `event_id`, otherwise undefined |
-| `extractCreatePayloadSource(message)` | Use `message.response` if it is an object, otherwise the message without `type` and `event_id` |
-| `parseInterruptControlMessage(text)` | Return the parsed object for valid JSON objects with `type` equal to `response.interrupt`. Otherwise return undefined, including on syntax errors |
+| Create payload | Root fields except `type` and `event_id`. Treat `response` as an ordinary extra field |
+| `tryParseInterruptControlMessage(message)` | Return only an object whose final `type` is `response.interrupt`, subject to the shortcuts below |
 | `errorPayloadFromBufferedBody(body)` | Use the json value, `{message: text}` for nonempty text or bytes, otherwise `{}` |
 | `errorPayloadFromOperationError(error)` | Use `error.error` for `protocol` and the preceding function for `raw` |
 | `serverErrorEnvelope(error)` | `{type: 'internal_error', code: 'internal_error', message, provider_specific_fields: {name, stack?, cause}}` |
 | `serializeWsJson(value, eventId?)` | When eventId exists and the value is an object, append `event_id` (replace in place if present), then call `JSON.stringify` |
 | `buildWsErrorFrame(status, error, retryAfter?)` | `{type: 'error', status, error, headers}`. Without retryAfter, `headers` is undefined and omitted from serialization. Otherwise use `{'retry-after': retryAfter}` |
 
-On failure `parseWebSocketCreateFrame(text)` returns `{ok: false, eventId, status: 400, error}`. `error.type` is always `invalid_request_error`.
+Above 65536 binary bytes or 65536 UTF-16 text units, queue the original frame without decoding for control detection. At or below the limit, inspect the message text. If the first member has literal key `"type"` and a nonempty double-quoted value containing neither backslash nor quote, allow JS whitespace around structural tokens and skip parsing for values other than `response.interrupt`, even before a duplicate key. Otherwise parse with raw numbers, including reordered or escaped keys. Queue all non-controls and syntax failures as ordinary turns.
+
+`formatWebSocketJsonParseError` handles parse rejection. `validateWebSocketCreateFrame` extracts a string `event_id` (including empty) before shape checks. Failures have status 400 and type `invalid_request_error`.
 
 | Condition | code | message |
 |---|---|---|
-| JSON syntax error (eventId undefined) | `invalid_request_error` | `WebSocket message must be valid JSON: <SyntaxError message>` |
+| JSON syntax error (eventId undefined) | `invalid_request_error` | `WebSocket message must be valid JSON: <cause message or string>` |
 | Non-object or missing string `type` | Same as above | `WebSocket message must be a JSON object with a string type.` |
 | `type` differs from `response.create` | Same as above | `Unsupported WebSocket event type '<type>'.` |
 | Canonicalization fails | `error.code ?? 'invalid_request_error'` | Original message plus `param` |
 
-Canonicalize the payload source with `stream: true` added. On success return `{ok: true, eventId, modelId, payload}`.
+Canonicalize the payload source with `stream: true` forced. Nested-only requests fail with `missing_required_parameter`, param `model`, message `Missing required parameter: 'model'.` With a valid model and missing or invalid input use param `input` and message `OpenAI Responses input must be a string or an array.` On success return `{ok: true, eventId, modelId, payload}`.
 
 `normalizeErrorBody(body, status)` takes the object `body.error` as source, falling back to the body if it is an object and otherwise `{}`. Return `{...source, type, code, message}`. For `type` use a string `source.type`, otherwise `server_error` for status ≥ 500 and `invalid_request_error` for lower statuses. For `code` use a string `source.code` or default to type. For `message` use the string value or default to `OpenAI Responses request failed with status <status>.`
 
@@ -235,7 +238,7 @@ Canonicalize the payload source with `stream: true` added. On success return `{o
 `onMessage(message)` returns synchronously without blocking receipt of messages.
 
 - For an interrupt, start `handleInterruptMessage` immediately without queuing. Unless the connection has aborted, report exceptions with `emitWsError(500, serverErrorEnvelope(error))`.
-- Queue other messages in `turnQueue`. Skip a message if the connection has aborted by its turn. Otherwise generate a fresh `responseId` before authentication and parsing, set the turn as `activeTurn` and run `runOpenAIResponsesWebSocketTurn`. On completion clear `activeTurn` and register the ID if `terminal` is true. Report exceptions as above without affecting later turns.
+- Queue other messages in `turnQueue`. Release the queued frame immediately on abort, otherwise on consumption or at exit if unconsumed. Otherwise generate a fresh `responseId` before authentication and parsing, set the turn as `activeTurn` and run `runOpenAIResponsesWebSocketTurn`. On completion clear `activeTurn` and register the ID if `terminal` is true. Report exceptions as above without affecting later turns.
 
 Messages of type `response.create` received during a turn wait in arrival order, leaving the active turn in place. Only an interrupt can end it early.
 
@@ -247,20 +250,20 @@ In `handleInterruptMessage(message)` all error frames carry the message's `event
 4. If no turn is active, the ID differs, the turn is not yet `created` or `requestInterrupt` is missing, return 400 with type `invalid_request_error`, code `response_not_found` and message `The response to interrupt is not active on this connection.`
 5. Otherwise call `requestInterrupt(event_id)`.
 
-`onClose` calls `activeTurn.cancelUpstream` if the connection has aborted, then waits for `turnQueue` and all control tasks to finish, ignoring errors. The connection lifetime thus extends through the current turn's dump write.
+`onClose` calls `activeTurn.cancelUpstream` if the connection has aborted, then waits for `turnQueue` and all control tasks to finish, ignoring errors. The host separately awaits post-turn work.
 
 ### 4.4 `runOpenAIResponsesWebSocketTurn`
 
-1. Preserve the original message bytes. If `reauthenticate()` fails, send an error frame (no `event_id` yet) and stop. Per-turn reauthentication makes key rotation or deactivation effective immediately.
-2. Call `parseWebSocketCreateFrame` and send an error frame on failure.
-3. Set `startedAt = Date.now()`, create a graceful interrupt controller, call `createTurnServices({auth, requestBytes, startedAt, gracefulInterrupt: controller.control})` and take its `dump`.
-4. Call `resolveSessionInput(payload, services, wsSession)`. On failure send `normalizeErrorBody(error, status)` and call `persistTurnDump(dump, status)`.
+1. Reauthenticate with the original key before consuming the message. On failure send the authentication error without `event_id` or dump and stop.
+2. Take `startedAt = Date.now()`, create graceful interrupt control and await [beginJsonTurn](gateway-data-plane-hosts.md#json-turns) with fresh auth, original message, `OPENAI_RESPONSES_PAYLOAD_SPILL_SCHEMA`, start time and control. Report parse rejection without `event_id`.
+3. Validate the parsed frame. Send validation errors outside dump accounting. Release the raw frame and pre-canonical value before hydration. Only after validation remember a non-nullish `previous_response_id`.
+4. Call `resolveSessionInput(payload, services, wsSession)`. On failure send `normalizeErrorBody(error, status)` and retain the status for archival. Before creating the committer or routing even a warmup, check `hasExpiredBlobs` on hydrated input only. On expiry mark a gateway dump error, evict the previous local snapshot and send a correlated 400 `invalid_request_error` with code `websocket_connection_limit_reached` and message `Responses websocket connection limit reached. Create a new websocket connection to continue.` Close outbound cleanly. Other validation and session errors leave the connection open.
 5. After creating the committer, set `resourceSources = {request: await extractResponseResourceRequestDefaults(payload, turnServices.fileStore), createdAt: floor(startedAt / 1000), stored: store.writesDurableState}`.
 6. Run the turn pipeline with `{'inbound.http.headers': ctx.headers, modelId, payload: hydratedPayload, action: 'generate'}`.
-7. On exception, tear down and stop silently if the connection has aborted. Otherwise send an error frame using `panicHttpStatus(error)` and `serverErrorEnvelope`, call `dump.failed(error)` and persist the dump.
-8. On an error response, tear down. For `aborted` stop silently. For `transport` throw its Error and proceed to step 10. Otherwise send `normalizeErrorBody(errorPayloadFromOperationError(error), status)` with the upstream `retry-after` and persist the dump.
+7. On exception, tear down and stop silently if the connection has aborted. Otherwise send an error frame using `panicHttpStatus(error)` and `serverErrorEnvelope`, call `dump.failed(error)` and retain the status for archival.
+8. On an error response, tear down. For `aborted` stop silently without status. For `transport` throw its Error and proceed to step 10. Otherwise send `normalizeErrorBody(errorPayloadFromOperationError(error), status)` with the upstream `retry-after` and retain the status for archival.
 9. On success open the stream and follow 4.5.
-10. The outermost catch reports as in step 7 without teardown.
+10. The outermost catch reports as in step 7 without teardown. On every exit after a successful begin, call `finish` with the archive status, undefined for validation rejection or an aborted operation. This also retires unreferenced packs.
 
 `failTurn(status, error, retryAfter?)` calls `evictPreviousSnapshot()` before sending the error frame. `evictPreviousSnapshot` removes the snapshot from connection memory only when the API key is known and the request includes `previous_response_id`. The repo copy remains intact. After failed continuation, memory-only context is therefore unavailable.
 
@@ -274,7 +277,7 @@ The `deliverWebSocketTurnStream` loop uses `createStreamKeepAliveWaiter` for kee
 
 1. If the connection has aborted, mark `stoppedByDownstream` and stop.
 2. Wait for the next item. If reading throws, break out of the loop when the turn is already `interrupted`. Otherwise handle the exception.
-3. Ignore keepalive until the first event has been sent. Then send `{type: 'floway:keep_alive', sequence_number: sequence.take()}` on keepalive.
+3. Keep one pending read across keepalives. Ignore keepalive until the first nonterminal event has been forwarded. Then send `{type: 'floway:keep_alive', sequence_number: sequence.take()}` on keepalive.
 4. On EOF set `completedNormally = true` and break.
 5. On Err break if already `interrupted`. If the error is an abort or the connection has aborted, mark `stoppedByDownstream` and stop. Otherwise throw `operationStreamErrorToError`.
 6. On forced interruption (`hardAborted`), break and discard the item.
@@ -288,14 +291,14 @@ Unlike HTTP, WebSocket sends the terminal event only after upstream EOF. Meterin
 
 After the loop, clear the timer and apply the following rules.
 
-- **Interrupted without a terminal event**. Send `interrupt.accepted` if still pending and tear down. In output_index order send `{type: 'response.output_item.interrupted', response_id, item_id, output_index, sequence_number}` for each unfinished item. Call `commitInterrupted()` and finally send `response.incomplete`. Its `response` is `completeResponseResource({...lastResponse, id, object, model: lastResponse?.model ?? requestedModel, status: 'incomplete', output: completedItems, error: null, incomplete_details: {reason: 'interrupted'}}, {...sources, stored: true}, true)`. Here `store` is always true. Top-level event keys follow the order `type, sequence_number, response`. The result supports continuation via `previous_response_id`.
+- **Interrupted without a terminal event**. Send `interrupt.accepted` if still pending and tear down. In output_index order send `{type: 'response.output_item.interrupted', response_id, item_id, output_index, sequence_number}` for each unfinished item. Call `commitInterrupted()` and finally send `response.incomplete`. Its `response` is `completeResponseResource({...lastResponse, id, object, model: lastResponse?.model ?? requestedModel, status: 'incomplete', output: completedItems, error: null, incomplete_details: {reason: 'interrupted'}}, {...sources, stored: true}, true)`. Here `store` is always true. Top-level event keys follow the order `type, sequence_number, response`. Order completed items by output index. Successful synthesis counts as normal completion. The result supports continuation via `previous_response_id`.
 - **Neither a terminal event nor `sawSourceFailure`**. Throw `Error(OPENAI_RESPONSES_MISSING_TERMINAL_MESSAGE)`.
 - **Terminal event received**. If interrupted, first send any pending `interrupt.accepted`. Then send the renumbered terminal event.
 - **Error events only**. Do not synthesize a terminal event.
 
 On exception, finish as `stoppedByDownstream` if the connection has aborted. Otherwise call `failTurn(500, serverErrorEnvelope(error))` and `dump?.failed(error)`. Once streaming begins, errors always use status 500.
 
-In finally, release keepalive and timers, clear `requestInterrupt` and `cancelUpstream` and tear down. A stream exception, `sawSourceFailure`, `stoppedByDownstream` or lack of normal completion marks the turn failed. On failure call `evictPreviousSnapshot()` and, unless there was a stream exception, `dump?.failed('responses ws turn failed (stopped=<bool>, source-failed=<bool>)')`. Finally call `persistTurnDump` with 500 or 200.
+In finally, release keepalive and timers, clear `requestInterrupt` and `cancelUpstream` and tear down. A stream exception, `sawSourceFailure`, `stoppedByDownstream` or lack of normal completion marks the turn failed. On failure call `evictPreviousSnapshot()` and, unless there was a stream exception, `dump?.failed('responses ws turn failed (stopped=<bool>, source-failed=<bool>)')`. Return archive status 500 on failure and 200 otherwise.
 
 #### Interrupt state machine
 

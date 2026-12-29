@@ -69,7 +69,7 @@ func CreateControlPlaneRoutes(m *routing.Mux, d Deps) func() {
 	}
 	routes.RegisterAgentSetup(m, routes.SetupDeps{Repo: d.Repo, Now: d.Now, Random: entropy, Log: d.LogSetup})
 	accounts.Register(m, accounts.Deps{
-		Repo: d.Repo, Now: d.Now, UUID: d.UUID, Random: d.Random, Token: d.Token, NotifyDisabled: d.NotifyDisabled,
+		Repo: d.Repo, Resolvers: d.Resolvers, Now: d.Now, UUID: d.UUID, Random: d.Random, Token: d.Token, NotifyDisabled: d.NotifyDisabled,
 	})
 	settings.Register(m, settings.Deps{Repo: d.Repo, Now: d.Now, UUID: d.UUID})
 	cpplugins.Register(m, cpplugins.Deps{Repo: d.Repo, Resolvers: d.Resolvers, PluginManager: d.PluginManager})

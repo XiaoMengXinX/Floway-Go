@@ -120,6 +120,7 @@ func stores(db *repo.Repo) *jsonx.Object {
 	return object("webSearchUsage", goHandle{db.WebSearchUsage}, "performance", goHandle{db.Performance},
 		"usage", goHandle{db.Usage}, "upstreamResponsesState", goHandle{db.UpstreamResponsesState}, "openaiResponsesSnapshots", goHandle{db.OpenAIResponsesSnapshots},
 		"openaiResponsesItems", goHandle{db.OpenAIResponsesItems}, "spilledFiles", goHandle{db.SpilledFiles}, "expirationSweeps", goHandle{db.ExpirationSweeps},
+		"singleSignOn", goHandle{db.SingleSignOn}, "externalIdentities", goHandle{db.ExternalIdentities},
 		"userPreferences", goHandle{db.UserPreferences}, "groups", goHandle{db.Groups}, "accessRecords", goHandle{db.AccessRecords}, "sessions", goHandle{db.Sessions},
 		"apiKeys", goHandle{db.APIKeys}, "siteSettings", goHandle{db.SiteSettings}, "clientSettings", goHandle{db.ClientSettings}, "webSearchConfig", goHandle{db.WebSearchConfig},
 		"proxies", goHandle{db.Proxies}, "proxyBackoffs", goHandle{db.ProxyBackoffs}, "modelAliases", goHandle{db.ModelAliases},

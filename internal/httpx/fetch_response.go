@@ -39,6 +39,21 @@ type fetchHead struct {
 
 func (h *fetchHead) values(name string) []string { return lineValues(h.lines, name) }
 
+// Fetch buffers only the lines framing a response. Large payloads go
+// directly to the caller through buffered.Read. Reclaim consumed lines
+// before growing so a split chunk size can reuse the same storage.
+func (b *buffered) moreFetchLine() error {
+	const initial = 4 << 10
+	if len(b.buf) == 0 && cap(b.storage) > initial {
+		b.storage = nil
+	}
+	if len(b.buf) == cap(b.storage) {
+		b.storage = make([]byte, 0, max(initial, 2*len(b.buf)))
+	}
+	b.buf = append(b.storage, b.buf...)
+	return b.fill()
+}
+
 // lineReader reads the lines of a head or trailer section.
 type lineReader struct {
 	src  *buffered
@@ -62,7 +77,7 @@ func (r *lineReader) line(onlyCRLF string, limit int) ([]byte, error) {
 		if searched = len(r.src.buf); searched > limit {
 			return nil, headersOverflow()
 		}
-		if err := r.src.more(); isEOF(err) {
+		if err := r.src.moreFetchLine(); isEOF(err) {
 			return nil, otherSideClosed()
 		} else if err != nil {
 			return nil, ioError("read", err)
@@ -124,7 +139,7 @@ func readAnyFetchHead(src *buffered) (*fetchHead, error) {
 		}
 		if len(src.buf) > 0 {
 			src.discard(1)
-		} else if err := src.more(); isEOF(err) {
+		} else if err := src.moreFetchLine(); isEOF(err) {
 			return nil, otherSideClosed()
 		} else if err != nil {
 			return nil, ioError("read", err)
@@ -287,6 +302,12 @@ func (r *fetchChunkedReader) nextChunk() error {
 	line, err := lines.line("Expected CR after chunk size", math.MaxInt)
 	if err != nil {
 		return err
+	}
+	if len(line) <= 16 {
+		if size, err := strconv.ParseUint(string(line), 16, 64); err == nil && size != 0 {
+			r.remaining = size
+			return nil
+		}
 	}
 	match := chunkSizeLine.FindStringSubmatch(decodeLatin1(string(line)))
 	if match == nil || len(line) == 0 || line[0] == ';' {

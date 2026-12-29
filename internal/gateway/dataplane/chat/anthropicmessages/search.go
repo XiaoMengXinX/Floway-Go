@@ -24,9 +24,8 @@ var searchTool = j.NewObject(
 
 type searchState struct {
 	mode, version string
-	maxUses       *int64
+	remainingUses *int64
 	filters       *j.Object
-	prior         int64
 	ownership     []string
 }
 
@@ -34,15 +33,16 @@ func nativeTool(t *j.Object) bool {
 	return t.Field("type") == "web_search_20250305" || t.Field("type") == "web_search_20260209"
 }
 
-func validateTools(tools *j.Array) (*j.Object, string) {
+func validateTools(tools *j.Array) (*j.Object, *int64, string) {
 	var native *j.Object
+	var limit *int64
 	index := 0
 	clash := false
 	for i, v := range tools.Items() {
 		t := object(v)
 		if nativeTool(t) {
 			if native != nil {
-				return nil, "Only one native web search tool definition is supported per request."
+				return nil, nil, "Only one native web search tool definition is supported per request."
 			}
 			native, index = t, i
 		} else if t.Field("name") == searchName {
@@ -51,13 +51,20 @@ func validateTools(tools *j.Array) (*j.Object, string) {
 	}
 	if native != nil {
 		if native.Has("name") && native.Field("name") != searchName {
-			return nil, fmt.Sprintf("tools.%d.%s.name: Input should be 'web_search'", index, str(native, "type"))
+			return nil, nil, fmt.Sprintf("tools.%d.%s.name: Input should be 'web_search'", index, str(native, "type"))
 		}
 		if clash {
-			return nil, "Native web search tool name collides with another client tool: web_search."
+			return nil, nil, "Native web search tool name collides with another client tool: web_search."
+		}
+		if value := native.Field("max_uses"); present(value) {
+			n, ok := j.ReadSafeInteger(value)
+			if !ok || n < 0 {
+				return nil, nil, fmt.Sprintf("tools.%d.%s.max_uses: Expected a non-negative safe integer.", index, str(native, "type"))
+			}
+			limit = &n
 		}
 	}
-	return native, ""
+	return native, limit, ""
 }
 
 func domains(value any) (*j.Array, error) {
@@ -84,17 +91,17 @@ func domains(value any) (*j.Array, error) {
 	return out, nil
 }
 
-func newSearchState(tool *j.Object, messages *j.Array) (searchState, error) {
+func newSearchState(tool, choice *j.Object, limit *int64, messages *j.Array) (searchState, error) {
 	if tool == nil {
 		if hasOwnedMarkers(messages) {
 			return searchState{mode: "replay_only"}, nil
 		}
 		return searchState{mode: "inactive"}, nil
 	}
-	s := searchState{mode: "active", version: str(tool, "type"), filters: j.NewObject()}
-	if n, ok := j.ReadSafeInteger(tool.Field("max_uses")); ok {
-		s.maxUses = &n
+	if choice.Field("type") == "none" || (choice.Field("type") == "tool" && choice.Field("name") != searchName) {
+		return searchState{mode: "excluded"}, nil
 	}
+	s := searchState{mode: "active", version: str(tool, "type"), remainingUses: limit, filters: j.NewObject()}
 	for _, pair := range [][2]string{{"allowed_domains", "allowedDomains"}, {"blocked_domains", "blockedDomains"}} {
 		a, err := domains(tool.Field(pair[0]))
 		if err != nil {
@@ -126,7 +133,7 @@ func prepareSearch(o *j.Object) (*j.Object, searchState, string, error) {
 			return nil, searchState{}, "", j.TypeErrorf("Cannot read properties of null (reading 'type')")
 		}
 	}
-	tool, msg := validateTools(tools)
+	tool, limit, msg := validateTools(tools)
 	if msg != "" {
 		return nil, searchState{}, msg, nil
 	}
@@ -134,7 +141,7 @@ func prepareSearch(o *j.Object) (*j.Object, searchState, string, error) {
 	if err := validateReplay(messages); err != nil {
 		return nil, searchState{}, "", err
 	}
-	state, err := newSearchState(tool, messages)
+	state, err := newSearchState(tool, child(o, "tool_choice"), limit, messages)
 	if err != nil {
 		return nil, searchState{}, "", err
 	}

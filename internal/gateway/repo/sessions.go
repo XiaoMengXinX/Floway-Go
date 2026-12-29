@@ -8,13 +8,14 @@ type Session struct {
 	UserID     int64
 	CreatedAt  string
 	LastSeenAt string
+	ExpiresAt  *string
 }
 
-const sessionColumns = "id, user_id, created_at, last_seen_at"
+const sessionColumns = "id, user_id, created_at, last_seen_at, expires_at"
 
 func readSession(scan scanFunc) (*Session, error) {
 	var session Session
-	err := scan(&session.ID, &session.UserID, &session.CreatedAt, &session.LastSeenAt)
+	err := scan(&session.ID, &session.UserID, &session.CreatedAt, &session.LastSeenAt, &session.ExpiresAt)
 	return &session, err
 }
 
@@ -27,11 +28,12 @@ func (s *SessionStore) GetByIDAndTouch(ctx context.Context, id string) (*Session
 	if err := s.before(ctx, "sessions.getByIdAndTouch"); err != nil {
 		return nil, err
 	}
-	session, err := first(queryAll(ctx, s.database, readSession, "SELECT "+sessionColumns+" FROM sessions WHERE id = ?", id))
+	now := s.isoNow()
+	session, err := first(queryAll(ctx, s.database, readSession, "SELECT "+sessionColumns+" FROM sessions WHERE id = ? AND (expires_at IS NULL OR expires_at > ?)", id, now))
 	if err != nil || session == nil {
 		return nil, err
 	}
-	session.LastSeenAt = s.isoNow()
+	session.LastSeenAt = now
 	if _, err := s.exec(ctx, "UPDATE sessions SET last_seen_at = ? WHERE id = ?", session.LastSeenAt, id); err != nil {
 		return nil, err
 	}
@@ -39,14 +41,14 @@ func (s *SessionStore) GetByIDAndTouch(ctx context.Context, id string) (*Session
 }
 
 // Create starts a session.
-func (s *SessionStore) Create(ctx context.Context, userID int64) (*Session, error) {
+func (s *SessionStore) Create(ctx context.Context, userID int64, expiresAt *string) (*Session, error) {
 	id, err := randomHex(s.random, sessionTokenBytes)
 	if err != nil {
 		return nil, err
 	}
 	now := s.isoNow()
-	session := &Session{id, userID, now, now}
-	if _, err := s.exec(ctx, "INSERT INTO sessions ("+sessionColumns+") VALUES (?, ?, ?, ?)", id, userID, now, now); err != nil {
+	session := &Session{ID: id, UserID: userID, CreatedAt: now, LastSeenAt: now, ExpiresAt: expiresAt}
+	if _, err := s.exec(ctx, "INSERT INTO sessions ("+sessionColumns+") VALUES (?, ?, ?, ?, ?)", id, userID, now, now, session.ExpiresAt); err != nil {
 		return nil, err
 	}
 	return session, nil
@@ -74,8 +76,10 @@ func (s *SessionStore) DeleteByUserIDExcept(ctx context.Context, userID int64, e
 	return s.exec(ctx, "DELETE FROM sessions WHERE user_id = ? AND id <> ?", userID, exceptID)
 }
 
-// DeleteAll removes all sessions.
-func (s *SessionStore) DeleteAll(ctx context.Context) error {
-	_, err := s.exec(ctx, "DELETE FROM sessions")
-	return err
+// DeleteExpired removes sessions whose fixed expiration has been reached.
+func (s *SessionStore) DeleteExpired(ctx context.Context, now string) (int64, error) {
+	if err := s.before(ctx, "sessions.deleteExpired"); err != nil {
+		return 0, err
+	}
+	return s.exec(ctx, "DELETE FROM sessions WHERE expires_at IS NOT NULL AND expires_at <= ?", now)
 }

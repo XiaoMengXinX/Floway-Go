@@ -1,3 +1,0 @@
-import{r as e}from"./rolldown-runtime-BLXQ4ufn.js";import{Rn as t}from"./fluent-core-cbSf-iI1.js";import{t as n}from"./react-runtime-lHWccLu-.js";var r=e(n(),1);function i({children:e}){return(0,r.jsxs)(`span`,{className:`inline-flex items-center gap-1`,children:[(0,r.jsx)(`span`,{className:`floway-control-label`,children:e}),(0,r.jsx)(t,{"aria-hidden":!0,className:`block flex-none`})]})}export{i as t};
-//# debugId=7a54af63-aedd-4042-9190-ac43a2292bd2
-//# sourceMappingURL=open-link-label-B6VK9jrt.js.map

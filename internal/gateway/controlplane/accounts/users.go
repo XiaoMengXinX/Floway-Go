@@ -13,10 +13,11 @@ import (
 )
 
 const (
-	emailTaken    = "That email address is already in use."
-	usernameTaken = "That username is already taken (usernames are case-insensitive)."
-	invalidUser   = "Invalid user ID"
-	missingUser   = "User not found"
+	externalPasswordError = "This account signs in through single sign-on and cannot have a password."
+	emailTaken            = "That email address is already in use."
+	usernameTaken         = "That username is already taken (usernames are case-insensitive)."
+	invalidUser           = "Invalid user ID"
+	missingUser           = "User not found"
 )
 
 func (d Deps) unknownGroupsError(ctx context.Context, ids []int64) (string, error) {
@@ -63,17 +64,29 @@ func (d Deps) listUsers(w http.ResponseWriter, r *http.Request) error {
 func (d Deps) getUserDirectory(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	var dir *repo.UserDirectory
+	var identities []*repo.ExternalIdentity
+	var removed []*repo.RemovedExternalUser
 	var prefs shared.Preferences
 	err := shared.Parallel(
 		func() error { var err error; dir, err = d.Repo.ReadUserDirectory(ctx); return err },
+		func() error { var err error; identities, err = d.Repo.ExternalIdentities.ListAll(ctx); return err },
+		func() error {
+			var err error
+			removed, err = d.Repo.ExternalIdentities.ListRemovedUsers(ctx)
+			return err
+		},
 		func() error { var err error; prefs, err = shared.LoadPreferences(ctx, d.Repo); return err },
 	)
 	if err != nil {
 		return err
 	}
+	byID := make(map[int64]*repo.ExternalIdentity, len(identities))
+	for _, identity := range identities {
+		byID[identity.UserID] = identity
+	}
 	users, groups, memberships := j.NewArray(), j.NewArray(), j.NewArray()
 	for _, u := range dir.Users {
-		users.Append(shared.UserToDirectoryWire(u, prefs.For(u.ID)))
+		users.Append(shared.UserToDirectoryWire(u, prefs.For(u.ID), byID[u.ID]))
 	}
 	for _, g := range dir.Groups {
 		groups.Append(shared.GroupObject(g))
@@ -81,7 +94,30 @@ func (d Deps) getUserDirectory(w http.ResponseWriter, r *http.Request) error {
 	for _, m := range dir.Memberships {
 		memberships.Append(j.NewObject(j.M("groupId", j.Int(m.GroupID)), j.M("userId", j.Int(m.UserID)), j.M("createdAt", m.CreatedAt)))
 	}
-	return gwruntime.WriteJSON(w, r, 200, j.NewObject(j.M("users", users), j.M("groups", groups), j.M("memberships", memberships)))
+	removedUsers := j.NewArray()
+	for _, u := range removed {
+		var email j.Value
+		if u.Email != nil {
+			email = *u.Email
+		}
+		removedUsers.Append(j.NewObject(j.M("id", j.Int(u.ID)), j.M("username", u.Username), j.M("email", email), j.M("providerUsername", u.ProviderUsername), j.M("deletedAt", u.DeletedAt)))
+	}
+	return gwruntime.WriteJSON(w, r, 200, j.NewObject(j.M("users", users), j.M("groups", groups), j.M("memberships", memberships), j.M("removedExternalUsers", removedUsers)))
+}
+
+func (d Deps) releaseRemovedUser(w http.ResponseWriter, r *http.Request) error {
+	id := shared.ParseID(r.PathValue("id"))
+	if id == 0 {
+		return gwruntime.WriteError(w, r, 400, invalidUser)
+	}
+	released, err := d.Repo.ExternalIdentities.ReleaseRemoved(r.Context(), id)
+	if err != nil {
+		return err
+	}
+	if !released {
+		return gwruntime.WriteError(w, r, 404, "No deleted user with a single sign-on account has this ID.")
+	}
+	return ok(w, r)
 }
 
 func userEmail(body *j.Object) *string {
@@ -243,6 +279,13 @@ func (d Deps) updateUser(w http.ResponseWriter, r *http.Request, body *j.Object)
 	}
 	password, reset := body.String("password")
 	if reset {
+		identity, err := d.Repo.ExternalIdentities.GetByUserID(ctx, user.ID)
+		if err != nil {
+			return err
+		}
+		if identity != nil {
+			return gwruntime.WriteError(w, r, 400, externalPasswordError)
+		}
 		hash, err := shared.HashPassword(password, d.Random)
 		if err != nil {
 			return err
@@ -361,6 +404,13 @@ func (d Deps) changeOwnPassword(w http.ResponseWriter, r *http.Request, body *j.
 	user, err := gwruntime.UserFromContext(ctx)
 	if err != nil {
 		return err
+	}
+	identity, err := d.Repo.ExternalIdentities.GetByUserID(ctx, user.ID)
+	if err != nil {
+		return err
+	}
+	if identity != nil {
+		return gwruntime.WriteError(w, r, 400, externalPasswordError)
 	}
 	if user.PasswordHash == nil {
 		return gwruntime.WriteError(w, r, 400, "This account has no password set; ask an admin to reset it.")

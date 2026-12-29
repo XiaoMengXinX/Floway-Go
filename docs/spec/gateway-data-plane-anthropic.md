@@ -319,8 +319,11 @@ The short circuits in steps 2 and 4 produce response errors, so failover tries s
 | Condition | message |
 |---|---|
 | More than one native tool | `Only one native web search tool definition is supported per request.` |
-| Native tool has a `name` other than `web_search` | `tools.<index>.<type>.name: Input should be 'web_search'` |
+| Native tool has an explicit `name` other than `web_search` | `tools.<index>.<type>.name: Input should be 'web_search'` |
 | A native tool exists and another tool is named `web_search` | `Native web search tool name collides with another client tool: web_search.` |
+| Native `max_uses` is non-nullish and fails `readSafeJsonInteger` or is negative | `tools.<index>.<type>.max_uses: Expected a non-negative safe integer.` |
+
+Validate before replay and choice exclusion. Use the original zero-based index and native type. Check the exact JSON number against 0 through 9007199254740991 inclusive. `1.0` qualifies, `1.0000000000000001` fails.
 
 A native tool (`isNativeWebSearchToolDefinition`) has `type` equal to `web_search_20250305` or `web_search_20260209`. `WEB_SEARCH_TOOL_NAME` is `web_search`.
 
@@ -330,11 +333,11 @@ A native tool (`isNativeWebSearchToolDefinition`) has `type` equal to `web_searc
 |---|---|---|
 | No | No | `inactive`, return the original payload reference |
 | No | Yes | `replay_only` |
-| Yes | Either | `active` |
+| Yes | Either | `excluded` for `tool_choice.type` equal to `none` or `tool` forcing another name, otherwise `active` |
 
-The `active` state includes `toolVersion` and sets `maxUses` to `readSafeJsonInteger(max_uses)`. For `allowedDomains` and `blockedDomains`, `normalizeNonEmptyDomainList` trims each entry, removes empty entries and duplicates in order, and returns undefined if empty. `userLocation` retains only non-null `city`, `region`, `country`, and `timezone` and is undefined for nullish `user_location`.
+The `active` state includes `toolVersion` and sets `remainingUses` to `max_uses` minus `priorSearchUseCount`, even when negative. Missing or null limits allow unlimited uses. For `allowedDomains` and `blockedDomains`, `normalizeNonEmptyDomainList` trims each entry, removes empty entries and duplicates in order, and returns undefined if empty. `userLocation` retains only non-null `city`, `region`, `country`, and `timezone` and is undefined for nullish `user_location`.
 
-In the last two modes, rebuild non-nullish `tools`, replacing the native tool with `UPSTREAM_WEB_SEARCH_TOOL_DEFINITION`, and replace `messages` with the rewritten replay. Preserve the following definition text and key order.
+In every non-inactive mode, preserve `tool_choice` and replay ownership. Rebuild non-nullish `tools`, replacing the native tool in place even when excluded with `UPSTREAM_WEB_SEARCH_TOOL_DEFINITION`, and replace `messages` with the rewritten replay. Preserve the following definition text and key order.
 
 ```json
 {"name":"web_search","description":"The web_search tool searches the internet and returns up-to-date information from web sources.","input_schema":{"type":"object","properties":{"query":{"type":"string","description":"Search query"}},"required":["query"]}}
@@ -361,7 +364,7 @@ For ID conversion, `toUpstreamToolUseId` replaces the prefix `srvtoolu_` with `t
 
 `messageHasOwnedReplayMarkers` matches assistant messages containing an owned result or a decodable `web_search_result_location` citation.
 
-Process messages in order. `pending` holds tool results awaiting emission.
+Process messages in order. Count each assistant `server_tool_use` named `web_search` with direct or nullish `caller.type`, regardless of ownership, duplicate IDs, results or success. Code execution callers contribute zero. Reset the count on each original user message except a nonempty array containing only `tool_result` blocks. Mixed text and results reset it. Synthetic flushes leave it unchanged. Preserve ownership across resets and record prepended owned results before foreign ones. `pending` holds tool results awaiting emission.
 
 | Message | Processing |
 |---|---|
@@ -369,7 +372,7 @@ Process messages in order. `pending` holds tool results awaiting emission.
 | Other `user` | First emit `pending` as a user message, then emit the original message unchanged |
 | Non-`user` | Emit `pending` first |
 | Non-array content or role `system` | Emit unchanged |
-| Assistant with array content | Emit only `{role: "assistant", content}`. Queue owned results in `pending` and increment `priorSearchUseCount` once per result |
+| Assistant with array content | Emit only `{role: "assistant", content}`. Queue owned results in `pending` |
 
 Assistant block rewrites
 
@@ -394,8 +397,8 @@ State
 
 | Name | Initial value | Meaning |
 |---|---|---|
-| `downstreamIndexOffset` | 0 | Increment after each completed search because one block becomes two |
-| `currentSearchUseCount` | `priorSearchUseCount` | Tracks `max_uses` |
+| `downstreamIndexOffset` | 0 | Add one per completed interception and subtract one per excluded start |
+| Excluded calls and answer presence | 0 and false | Count suppressed calls and track surviving starts other than `thinking` and `redacted_thinking` |
 | `executedSearchCount` | 0 | Actual backend calls |
 | `interceptedSearches` | 0 | Intercepted calls, including those never executed |
 | `hasRemainingClientToolUse` | false | Another `tool_use` has appeared |
@@ -408,8 +411,8 @@ State
 | Event | Behavior |
 |---|---|
 | `content_block_start` | See the next table. An already open index throws `Error("upstream Anthropic Messages SSE opened content block <i> twice.")` |
-| `content_block_delta` | An unopened index throws `Error("upstream Anthropic Messages SSE emitted content_block_delta for unopened block <i>.")`. Search blocks accumulate `input_json_delta` and discard other deltas. Rewrite citations in text blocks. Otherwise adjust only the index |
-| `content_block_stop` | An unopened index throws `Error("upstream Anthropic Messages SSE emitted content_block_stop for unopened block <i>.")`. Run the search for search blocks. Otherwise emit a stop containing only `type` and `index` |
+| `content_block_delta` | An unopened index throws `Error("upstream Anthropic Messages SSE emitted content_block_delta for unopened block <i>.")`. Drop excluded deltas. Intercepted blocks accumulate `input_json_delta` and discard other deltas. Rewrite citations in text blocks. Otherwise adjust only the index |
+| `content_block_stop` | An unopened index throws `Error("upstream Anthropic Messages SSE emitted content_block_stop for unopened block <i>.")`. Drop excluded stops. Run the search for intercepted blocks. Otherwise emit a stop containing only `type` and `index` |
 | `message_delta` | See below |
 | `error` | Clear the buffer, emit the event, then keep reading without emitting anything |
 | Other | Unchanged |
@@ -418,6 +421,7 @@ Classify starts as follows. The downstream index equals the upstream index plus 
 
 | Block | Behavior |
 |---|---|
+| `excluded` and `tool_use` named `web_search` | Track the open index, count the exclusion and decrement the offset once. Suppress the start, all its deltas and its stop |
 | `active` and `tool_use` named `web_search` | Emit nothing. Record the ID and two downstream indexes (current and current plus one) |
 | `text` | Rewrite `citations` before emission |
 | Other | Emit with the adjusted index. `tool_use` sets `hasRemainingClientToolUse` to true |
@@ -432,10 +436,10 @@ In `replay_only` mode, a tool named `web_search` of type `tool_use` is a regular
 
 | Condition | Result |
 |---|---|
-| `maxUses` exists and `currentSearchUseCount >= maxUses` | `max_uses_exceeded` |
+| Finite `remainingUses` and `interceptedSearches > remainingUses` (every interception consumes allowance) | `max_uses_exceeded` |
 | Null or empty query | `invalid_tool_input` |
 | Query exceeds `MAX_QUERY_LENGTH` (1000 UTF-16 code units) | `query_too_long` |
-| Otherwise | Increment both counters and call `localWebSearch.search` |
+| Otherwise | Increment `executedSearchCount` immediately before calling `localWebSearch.search`, including failures and empty results |
 | Backend returns an error | Its `errorCode` |
 | Backend throws | `unavailable`, including cancellation exceptions |
 
@@ -449,9 +453,10 @@ On success, `content` contains entries built by `buildNativeWebSearchResultBlock
 
 **message_delta** emits only `{type, delta, usage}` and drops all other fields.
 
-- If any search was intercepted, set `stop_reason` to `tool_use` when other client tools remain, otherwise `pause_turn`.
+- With exclusions, zero interceptions and no answer, emit an `error` event with type `api_error` and message `Upstream model only invoked disallowed web_search tool calls and produced no answer.` Suppress all subsequent output.
+- After any interception set `stop_reason` to `tool_use` if client tools remain, otherwise `pause_turn`. In `excluded` mode change `tool_use` to `end_turn` whenever no client tool remains, even with zero exclusions. Preserve other reasons.
 - Replace missing or null `usage` with `EMPTY_MESSAGES_USAGE_DELTA`. Set `input_tokens`, both cache fields, `output_tokens_details`, and `server_tool_use` to null and `output_tokens` to 0.
-- If a search ran, replace `server_tool_use` with `{web_search_requests: executedSearchCount, web_fetch_requests: originalValue ?? 0}`. `web_search_requests` overrides the upstream count and excludes searches in history.
+- With zero executions preserve base usage. Otherwise, replace `server_tool_use` with `{web_search_requests: executedSearchCount, web_fetch_requests: originalValue ?? 0}`. `web_search_requests` overrides the upstream count and excludes searches in history.
 
 **Termination**
 

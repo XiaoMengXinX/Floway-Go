@@ -3,6 +3,7 @@ package access
 import (
 	"context"
 	"net/http"
+	"slices"
 
 	ac "github.com/XiaoMengXinX/Floway-Go/internal/gateway/accesscontrol"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/controlplane/shared"
@@ -148,6 +149,13 @@ func (d Deps) deleteGroup(w http.ResponseWriter, r *http.Request) error {
 	}
 	if group == nil {
 		return gwruntime.WriteError(w, r, 404, missingGroup)
+	}
+	settings, err := d.Repo.SingleSignOn.Get(ctx)
+	if err != nil {
+		return err
+	}
+	if settings.Enabled && slices.Contains(settings.DefaultGroupIDs, id) {
+		return gwruntime.WriteError(w, r, 409, "Users who sign in through single sign-on join this group. Remove it from default groups in Site settings first.")
 	}
 	if _, err := d.Repo.AccessRecords.DeleteByPrincipal(ctx, ac.AccessPrincipal{Kind: ac.GroupPrincipal, ID: id}); err != nil {
 		return err

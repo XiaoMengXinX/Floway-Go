@@ -36,6 +36,9 @@ func Register(m *routing.Mux, d Deps) {
 	}
 	m.Public("GET", "/api/bootstrap", d.bootstrap)
 	m.Admin("GET", "/api/site-settings", d.getSiteSettings)
+	m.Admin("GET", "/api/single-sign-on", d.getSingleSignOn)
+	m.Admin("PUT", "/api/single-sign-on", routing.JSON(schemas.SingleSignOnSettingsSchema, d.putSingleSignOn))
+	m.Admin("POST", "/api/single-sign-on/test", routing.JSON(schemas.SingleSignOnTestBody, d.testSingleSignOn))
 	m.Auth("GET", "/api/client-settings", d.getClientSettings)
 	m.Auth("PUT", "/api/users/me/client-settings", routing.JSON(schemas.ClientSettingsOverridesBody, d.putOwnClientSettings))
 	m.Admin("GET", "/api/aliases", d.listAliases)
@@ -105,13 +108,23 @@ func (d Deps) saveClientSettings(w http.ResponseWriter, r *http.Request, body *j
 }
 
 func (d Deps) bootstrap(w http.ResponseWriter, r *http.Request) error {
-	site, err := d.Repo.SiteSettings.Get(r.Context())
+	ctx := r.Context()
+	var site repo.SiteSettings
+	var sso repo.SingleSignOnSettings
+	err := shared.Parallel(
+		func() error { var err error; site, err = d.Repo.SiteSettings.Get(ctx); return err },
+		func() error { var err error; sso, err = d.Repo.SingleSignOn.Get(ctx); return err },
+	)
 	if err != nil {
 		return err
 	}
+	var offer j.Value
+	if sso.Enabled {
+		offer = j.NewObject(j.M("providerName", sso.ProviderName), j.M("startUrl", sso.PublicOrigin+"/auth/oidc/start"))
+	}
 	info := gwruntime.GetRuntimeInfo()
 	runtime := j.NewObject(j.M("kind", info.Kind), j.M("runtimeLocation", info.RuntimeLocation))
-	return gwruntime.WriteJSON(w, r, 200, j.NewObject(j.M("site_name", nullable(site.SiteName)), j.M("runtime", runtime)))
+	return gwruntime.WriteJSON(w, r, 200, j.NewObject(j.M("site_name", nullable(site.SiteName)), j.M("runtime", runtime), j.M("single_sign_on", offer)))
 }
 
 func siteSettingsResponse(site repo.SiteSettings) *j.Object {

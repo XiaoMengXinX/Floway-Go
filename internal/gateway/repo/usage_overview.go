@@ -74,7 +74,7 @@ func (b *usageBucket) record(axis, key string) *contracts.UsageOverviewRecord {
 	}
 	return groups[key]
 }
-func (b *usageBucket) add(row usageOverviewRow) error {
+func (b *usageBucket) add(row *usageOverviewRow) error {
 	if row.requests != nil {
 		n, err := safeInteger(*row.requests, "Usage overview requests")
 		if err != nil {
@@ -172,14 +172,16 @@ func (s *UsageStore) QueryOverview(ctx context.Context, q UsageOverviewQuery) ([
 	args = append(args, contracts.TokenUsageUnattributedUserID, jsonArray(usageAxes),
 		jsonArray(q.Filters.KeyIDs), jsonArray(q.Filters.UserIDs), jsonArray(q.Filters.Models), jsonArray(q.Filters.Upstreams),
 		contracts.UsageUpstreamDimensionPrefix, contracts.UsageWithoutUpstreamDimensionValue)
-	rows, err := queryAll(ctx, s.database, func(scan scanFunc) (usageOverviewRow, error) {
+	// Keep decimal aggregation outside the single connection. Scan already
+	// allocates each row, so buffer just its pointer until validation completes.
+	rows, err := queryAll(ctx, s.database, func(scan scanFunc) (*usageOverviewRow, error) {
 		var r usageOverviewRow
-		var seq *int64
+		var seq any
 		err := scan(&r.bucket, &r.hour, &r.key, &r.model, &r.upstream, &r.user, &r.owned, &r.metric, &r.quantity, &r.price, &r.included, &r.requests, &seq, &r.axis, &r.group)
 		if err == nil && r.metric != nil {
 			err = parseStoredMetric(contracts.UsageMetricRecord{Metric: *r.metric, Quantity: *r.quantity, UnitPrice: r.price})
 		}
-		return r, err
+		return &r, err
 	}, q.sql(), args...)
 	if err != nil {
 		return nil, err

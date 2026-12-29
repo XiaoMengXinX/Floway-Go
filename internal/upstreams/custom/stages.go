@@ -12,13 +12,23 @@ import (
 )
 
 func ApplyProtocolHeaders(config *jsonx.Object, style string, base pipeline.Headers, kind common.BodyKind) pipeline.Headers {
-	headers := base.Filter(func(h pipeline.Header) bool {
+	headers := make(pipeline.Headers, 0, len(base)+2)
+	jsonBody := kind == common.BodyJSON
+	contentType := pipeline.Plain("content-type", "application/json")
+	placed := false
+	for _, h := range base {
 		switch strings.ToLower(h.Name) {
 		case "authorization", "x-api-key", "x-goog-api-key":
-			return false
+			continue
+		case "content-type":
+			if jsonBody && !placed {
+				headers = append(headers, contentType)
+				placed = true
+			}
+		default:
+			headers = append(headers, h)
 		}
-		return true
-	})
+	}
 	if key, _ := config.String("apiKey"); key != "" {
 		name := style
 		if style == "bearer" {
@@ -30,21 +40,21 @@ func ApplyProtocolHeaders(config *jsonx.Object, style string, base pipeline.Head
 			headers = append(headers, pipeline.Plain("anthropic-version", AnthropicVersion))
 		}
 	}
-	if kind == common.BodyJSON {
-		return headers.With(pipeline.Plain("content-type", "application/json"))
+	if jsonBody && !placed {
+		headers = append(headers, contentType)
 	}
-	return headers.Without("content-type")
+	return headers
 }
 
 func filterInboundHeaders(config *jsonx.Object, inbound pipeline.Headers, anthropicMessages bool) (pipeline.Headers, error) {
 	rules, _ := config.Array("ingressHeadersRules")
-	ruleKeys := map[string]bool{}
-	for _, item := range rules.All() {
-		name, _ := item.(*jsonx.Object).String("key")
-		ruleKeys[strings.ToLower(name)] = true
-	}
 	var headers pipeline.Headers
 	if anthropicMessages && config.Field("clientProfile") == "claude-code" {
+		ruleKeys := map[string]bool{}
+		for _, item := range rules.All() {
+			name, _ := item.(*jsonx.Object).String("key")
+			ruleKeys[strings.ToLower(name)] = true
+		}
 		for _, header := range inbound {
 			lower := strings.ToLower(header.Name)
 			if ruleKeys[lower] {

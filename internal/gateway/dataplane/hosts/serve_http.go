@@ -243,13 +243,8 @@ func (tap *sseCapture) writeSSE(ctx context.Context, w http.ResponseWriter, read
 	}
 	flush()
 	var scratch []byte
-	for {
-		next := reader.Start()
-		select {
-		case <-ctx.Done():
-		case <-next.Done():
-		}
-		if ctx.Err() != nil {
+	for item, err := range reader.AllContext(ctx) {
+		if err != nil && ctx.Err() != nil {
 			msg := context.Cause(ctx).Error()
 			if context.Cause(ctx) == context.Canceled {
 				msg = "Client cancelled response stream"
@@ -257,12 +252,8 @@ func (tap *sseCapture) writeSSE(ctx context.Context, w http.ResponseWriter, read
 			snapshot.StreamError = &msg
 			return nil
 		}
-		item, ok, err := next.Wait()
 		var frame string
 		if err == nil {
-			if !ok {
-				return nil
-			}
 			if !item.OK() {
 				msg := "Stream aborted"
 				snapshot.StreamError = &msg
@@ -298,4 +289,5 @@ func (tap *sseCapture) writeSSE(ctx context.Context, w http.ResponseWriter, read
 		}
 		flush()
 	}
+	return nil
 }

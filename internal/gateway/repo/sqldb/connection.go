@@ -28,6 +28,7 @@ type conn struct {
 	db            uintptr
 	parameterType uintptr
 	idle          []idleStatement
+	invalid       bool
 }
 
 func (connector) Open(path string) (driver.Conn, error) {
@@ -81,7 +82,7 @@ func (c *conn) failure(rc int32) error {
 
 func (c *conn) Close() error {
 	for _, entry := range c.idle {
-		sqlite3.Xsqlite3_finalize(c.tls, entry.handle)
+		entry.Close()
 	}
 	c.idle = nil
 	sqlite3.Xsqlite3_close_v2(c.tls, c.db)
@@ -120,19 +121,27 @@ func (c *conn) Commit() error {
 	_, err := c.ExecContext(context.Background(), "COMMIT", nil)
 	// database/sql releases the connection even when a deferred constraint
 	// fails at COMMIT and SQLite keeps the transaction open.
-	if err != nil {
-		c.Rollback()
+	if err != nil && c.Rollback() == nil {
+		if e, ok := err.(*Error); ok {
+			e.rolledBack = true
+		}
 	}
 	return err
 }
 
 func (c *conn) Rollback() error {
 	_, err := c.ExecContext(context.Background(), "ROLLBACK", nil)
+	if err != nil {
+		c.invalid = sqlite3.Xsqlite3_get_autocommit(c.tls, c.db) == 0
+		if e, ok := err.(*Error); ok {
+			e.noTransaction = !c.invalid
+		}
+	}
 	return err
 }
 
-// database/sql can keep the in-memory database after a canceled transaction.
-func (c *conn) IsValid() bool                      { return true }
+// A failed rollback can leave later writes inside an abandoned transaction.
+func (c *conn) IsValid() bool                      { return !c.invalid }
 func (c *conn) ResetSession(context.Context) error { return nil }
 
 func (c *conn) Prepare(query string) (driver.Stmt, error) {
@@ -150,18 +159,14 @@ func (c *conn) PrepareContext(ctx context.Context, query string) (driver.Stmt, e
 	return s, nil
 }
 
-// Only direct queries can defer schema validation to the first step.
+// Only direct calls can defer schema validation to the first step.
 // Explicit Prepare must report compilation errors before execution.
 func (c *conn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	for i, entry := range c.idle {
-		if entry.query == query {
-			c.idle = slices.Delete(c.idle, i, i+1)
-			s := &stmt{conn: c, handle: entry.handle}
-			return s.query(ctx, args, entry.query)
-		}
+	if s, key := c.take(query); s != nil {
+		return s.query(ctx, args, key)
 	}
 	// Prepare uncached reads here too. ErrSkip would make database/sql
 	// convert Valuer arguments twice.
@@ -196,17 +201,17 @@ func (c *conn) prepareFirst(ctx context.Context, query string) (*stmt, bool, err
 	return s, tail == text+uintptr(len(sql)), nil
 }
 
-// Keep the seven recurring gateway reads hot, with room for one other query.
+// Allow for seven recurring gateway reads, four record upserts and one other query.
 // Limit both retained SQL and compiled memory (e.g. SELECT ?32766).
 const (
-	maxIdleStatements = 8
+	maxIdleStatements = 12
 	maxQueryBytes     = 8 << 10
 	maxStatementBytes = 128 << 10
 )
 
 type idleStatement struct {
-	query  string
-	handle uintptr
+	query string
+	*stmt
 }
 
 func cacheableQuery(query string) bool {
@@ -218,18 +223,39 @@ func cacheableQuery(query string) bool {
 		len(query) >= 4 && strings.EqualFold(query[:4], "WITH")
 }
 
-func (c *conn) retain(query string, handle uintptr) {
+func (c *conn) take(query string) (*stmt, string) {
+	for i, entry := range c.idle {
+		if entry.query == query {
+			c.idle = slices.Delete(c.idle, i, i+1)
+			return entry.stmt, entry.query
+		}
+	}
+	return nil, ""
+}
+
+func (s *stmt) release(key string, err error) {
+	if err == nil && key != "" &&
+		sqlite3.Xsqlite3_clear_bindings(s.tls, s.handle) == sqlite3.SQLITE_OK &&
+		sqlite3.Xsqlite3_stmt_status(s.tls, s.handle, sqlite3.SQLITE_STMTSTATUS_MEMUSED, 0) <= maxStatementBytes {
+		s.retain(key)
+	} else {
+		s.Close()
+	}
+}
+
+func (s *stmt) retain(query string) {
+	c := s.conn
 	for _, entry := range c.idle {
 		if entry.query == query {
-			sqlite3.Xsqlite3_finalize(c.tls, handle)
+			s.Close()
 			return
 		}
 	}
 	if len(c.idle) == maxIdleStatements {
-		sqlite3.Xsqlite3_finalize(c.tls, c.idle[0].handle)
+		c.idle[0].Close()
 		c.idle = slices.Delete(c.idle, 0, 1)
 	}
-	c.idle = append(c.idle, idleStatement{query, handle})
+	c.idle = append(c.idle, idleStatement{query, s})
 }
 
 // SQLite returns the uncompiled tail, including any following statements.
@@ -258,6 +284,13 @@ func (c *conn) ExecContext(ctx context.Context, script string, args []driver.Nam
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	cacheInsert := len(args) > 0 && len(script) <= maxQueryBytes && strings.HasPrefix(script, "INSERT ")
+	if cacheInsert {
+		if s, key := c.take(script); s != nil {
+			defer c.interruptOnCancel(ctx)()
+			return s.execInsert(ctx, args, key)
+		}
+	}
 	text, err := libc.CString(jsonx.ToWellFormed(script))
 	if err != nil {
 		return nil, err
@@ -273,6 +306,9 @@ func (c *conn) ExecContext(ctx context.Context, script string, args []driver.Nam
 		if s == nil {
 			break
 		}
+		if cacheInsert && tail == text && next == end && s.sparse == nil {
+			return s.execInsert(ctx, args, strings.Clone(script))
+		}
 		err = s.runToCompletion(ctx, args)
 		s.Close()
 		if err != nil {
@@ -281,6 +317,18 @@ func (c *conn) ExecContext(ctx context.Context, script string, args []driver.Nam
 		tail = next
 	}
 	return c.result(), nil
+}
+
+func (s *stmt) execInsert(ctx context.Context, args []driver.NamedValue, key string) (driver.Result, error) {
+	err := s.runToCompletion(ctx, args)
+	if err == nil {
+		err = s.reset()
+	}
+	s.release(key, err)
+	if err != nil {
+		return nil, err
+	}
+	return s.result(), nil
 }
 
 type result struct{ id, changes int64 }

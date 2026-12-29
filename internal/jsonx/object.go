@@ -39,11 +39,16 @@ type Object struct {
 // NewObject builds an object by setting members in order. Members whose value
 // is Undefined are left out.
 func NewObject(members ...Member) *Object {
-	o := &Object{members: make([]Member, 0, len(members))}
+	o := NewObjectWithCapacity(len(members))
 	for _, m := range members {
 		o.Set(m.Key, m.Value)
 	}
 	return o
+}
+
+// NewObjectWithCapacity reserves space for members added with Set or Define.
+func NewObjectWithCapacity(capacity int) *Object {
+	return &Object{members: make([]Member, 0, capacity)}
 }
 
 const insertionOrder = -1
@@ -64,7 +69,7 @@ func NewInsertionOrderedObjectWithError(err error) *Object {
 // and handles duplicate and array index keys in bulk, which keeps hostile input
 // from costing quadratic time.
 func newParsedObject(source []Member) *Object {
-	o := &Object{members: make([]Member, 0, len(source))}
+	o := NewObjectWithCapacity(len(source))
 	if len(source) > lookupThreshold {
 		o.lookup = make(map[string]int, len(source))
 	}
@@ -317,4 +322,28 @@ func (o *Object) ShallowCopy() *Object {
 		return &Object{}
 	}
 	return &Object{symbols: maps.Clone(o.symbols), members: slices.Clone(o.members), indexed: o.indexed, lookup: maps.Clone(o.lookup), enumerationError: o.enumerationError}
+}
+
+// ShallowCopyWithout returns a shallow copy omitting the listed string keys.
+func (o *Object) ShallowCopyWithout(keys ...string) *Object {
+	if o == nil {
+		return &Object{}
+	}
+	out := &Object{
+		symbols:          maps.Clone(o.symbols),
+		enumerationError: o.enumerationError,
+		members:          make([]Member, 0, len(o.members)),
+		indexed:          o.indexed,
+	}
+	for i, m := range o.members {
+		if slices.Contains(keys, m.Key) {
+			if i < o.indexed {
+				out.indexed--
+			}
+			continue
+		}
+		out.members = append(out.members, m)
+	}
+	out.reindex(0)
+	return out
 }

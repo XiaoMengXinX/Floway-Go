@@ -33,13 +33,19 @@ func (d Deps) sessionCapabilities(ctx context.Context, user *repo.User) (shared.
 	return caps, nil
 }
 
-func (d Deps) sessionUser(ctx context.Context, user *repo.User) (*j.Object, error) {
+func (d Deps) describeSessionUser(ctx context.Context, user *repo.User) (*j.Object, error) {
 	var preferences contracts.UserPreferences
+	var identity *repo.ExternalIdentity
 	var caps shared.Capabilities
 	err := shared.Parallel(
 		func() error {
 			var err error
 			caps, err = d.sessionCapabilities(ctx, user)
+			return err
+		},
+		func() error {
+			var err error
+			identity, err = d.Repo.ExternalIdentities.GetByUserID(ctx, user.ID)
 			return err
 		},
 		func() error {
@@ -51,7 +57,7 @@ func (d Deps) sessionUser(ctx context.Context, user *repo.User) (*j.Object, erro
 	if err != nil {
 		return nil, err
 	}
-	return shared.UserToSessionWire(user, caps, preferences.Object()), nil
+	return shared.UserToSessionWire(user, caps, preferences.Object(), identity != nil), nil
 }
 
 func (d Deps) resolveLoginUser(ctx context.Context, username, password string) (*repo.User, error) {
@@ -93,17 +99,30 @@ func (d Deps) authLogin(w http.ResponseWriter, r *http.Request, body *j.Object) 
 	if user == nil {
 		return gwruntime.WriteError(w, r, 401, "Invalid email, username, or password")
 	}
-	// SQLite commits the session before the preference reads start. A read
-	// failure leaves that session in place, and a write error takes precedence.
-	session, createErr := d.Repo.Sessions.Create(ctx, user.ID)
-	wire, err := d.sessionUser(ctx, user)
-	if createErr != nil {
-		return createErr
-	}
+	result, err := d.openSession(ctx, user, nil)
 	if err != nil {
 		return err
 	}
-	return gwruntime.WriteJSON(w, r, 200, j.NewObject(j.M("token", session.ID), j.M("user", wire)))
+	return gwruntime.WriteJSON(w, r, 200, result)
+}
+
+func (d Deps) openSession(ctx context.Context, user *repo.User, expiresAt *string) (*j.Object, error) {
+	var wire *j.Object
+	described := make(chan error, 1)
+	go func() {
+		var err error
+		wire, err = d.describeSessionUser(ctx, user)
+		described <- err
+	}()
+	session, createErr := d.Repo.Sessions.Create(ctx, user.ID, expiresAt)
+	err := <-described
+	if createErr != nil {
+		return nil, createErr
+	}
+	if err != nil {
+		return nil, err
+	}
+	return j.NewObject(j.M("token", session.ID), j.M("user", wire)), nil
 }
 
 func (d Deps) authLogout(w http.ResponseWriter, r *http.Request) error {
@@ -126,7 +145,7 @@ func (d Deps) authMe(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	wire, err := d.sessionUser(ctx, user)
+	wire, err := d.describeSessionUser(ctx, user)
 	if err != nil {
 		return err
 	}

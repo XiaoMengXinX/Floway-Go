@@ -1,0 +1,14 @@
+{
+  "commit": "577e7ceb3a53698bf0465da00ab53e9099fcf2df",
+  "sha256": "13d74fd3f66812fefdf13ba50c1a6f87e5a24ed9af701baa5ab27f3d1c8b08b2",
+  "modified": "2026-12-29T14:57:17Z",
+  "image": {
+    "digest": "sha256:3d2f5e06d94651db24514f4cc24263ea7b5ba304a139d989c0ba99a6092d3e90",
+    "size": 3716
+  },
+  "layers": [
+    "sha256:ab528b34eefc6f92d753f65969229cf1017b7d3f1e99aeac8632e4d38f9baed8",
+    "sha256:d0be19b91240c2b36bb555444214b7c176abc46fb85d52ccf19d39d3f4633456",
+    "sha256:847afc24199dc77c0a30aefe322442641892ab174257e03a61e602ee3ddf7af0"
+  ]
+}

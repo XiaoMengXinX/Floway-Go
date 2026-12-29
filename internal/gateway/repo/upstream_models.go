@@ -176,14 +176,16 @@ func lastPositions(ids []string) map[string]int {
 }
 
 var (
-	singleModelSQL, singleModelRestrictedSQL = modelResolutionSQL("WITH requested(input_id, prefix, wanted_id) AS (VALUES (?1, NULL, ?1))")
-	batchModelsSQL, batchModelsRestrictedSQL = modelResolutionSQL(`WITH requested AS MATERIALIZED (
+	singleModelSQL = modelResolutionSQL("WITH requested(input_id, prefix, wanted_id) AS (VALUES (?1, NULL, ?1))")
+	batchModelsSQL = modelResolutionSQL(`WITH requested AS MATERIALIZED (
 			SELECT json_extract(value, '$[0]') AS input_id, json_extract(value, '$[1]') AS prefix, json_extract(value, '$[2]') AS wanted_id
 			FROM json_each(?)
 		)`)
 )
 
-func modelResolutionSQL(requested string) (all, restricted string) {
+type resolutionQueries struct{ all, one, restricted string }
+
+func modelResolutionSQL(requested string) resolutionQueries {
 	query := requested + `
 		SELECT ` + upstreamColumnsAliased + `, input_id, prefix IS NOT NULL AS prefixed, m.model_json
 		FROM requested CROSS JOIN upstream_models AS m ON m.model_id = wanted_id AND m.disabled = 0
@@ -191,15 +193,22 @@ func modelResolutionSQL(requested string) (all, restricted string) {
 		WHERE CASE WHEN prefix IS NULL THEN u.model_prefix IS NULL OR u.model_prefix_addressable IN ('unprefixed', 'both')
 			ELSE u.model_prefix = prefix AND u.model_prefix_addressable IN ('prefixed', 'both') END`
 
-	const order = " ORDER BY u.sort_order, u.created_at, u.id, m.kind, prefixed, m.model_id"
-	return query + order, query + " AND u.id IN (SELECT value FROM json_each(?))" + order
+	const modelOrder = "m.kind, prefixed, m.model_id"
+	const order = " ORDER BY u.sort_order, u.created_at, u.id, " + modelOrder
+	// The scalar subquery keeps the upstream parameter out of the join planner,
+	// avoiding a recompile on each bind with SQLite STAT4.
+	return resolutionQueries{
+		all:        query + order,
+		one:        query + " AND u.id = (SELECT ?) ORDER BY " + modelOrder,
+		restricted: query + " AND u.id IN (SELECT value FROM json_each(?))" + order,
+	}
 }
 
-func requestedModels(ids []string) (all, restricted, input string) {
+func requestedModels(ids []string) (resolutionQueries, string) {
 	pairs := extractPrefixPairs(ids)
 	// Binding text directly replaces lone surrogates. Keep those IDs on the JSON path.
 	if len(ids) == 1 && len(pairs) == 0 && utf8.ValidString(ids[0]) {
-		return singleModelSQL, singleModelRestrictedSQL, ids[0]
+		return singleModelSQL, ids[0]
 	}
 	requests := make([]jsonx.Value, 0, len(ids)+len(pairs))
 	for _, id := range ids {
@@ -208,7 +217,7 @@ func requestedModels(ids []string) (all, restricted, input string) {
 	for _, pair := range pairs {
 		requests = append(requests, jsonx.NewArray(pair.inputID, pair.prefix, pair.rest))
 	}
-	return batchModelsSQL, batchModelsRestrictedSQL, encodeJSON(jsonx.NewArray(requests...))
+	return batchModelsSQL, encodeJSON(jsonx.NewArray(requests...))
 }
 
 // Resolve returns all models that the requested ids stand for, in the order of
@@ -221,11 +230,16 @@ func (s *UpstreamModelStore) Resolve(ctx context.Context, resolution ModelResolu
 	if len(modelIDs) == 0 || modelIDs[0] == "" || resolution.UpstreamIDs != nil && len(resolution.UpstreamIDs) == 0 {
 		return []*ResolvedModel{}, nil
 	}
-	query, restricted, input := requestedModels(modelIDs)
+	queries, input := requestedModels(modelIDs)
+	query := queries.all
 	args := []any{input}
-	if resolution.UpstreamIDs != nil {
-		query = restricted
-		args = append(args, jsonArray(resolution.UpstreamIDs))
+	// Keep escaped NULs and lone surrogates on the existing JSON path.
+	if ids := resolution.UpstreamIDs; len(ids) == 1 && utf8.ValidString(ids[0]) && !strings.ContainsRune(ids[0], 0) {
+		query = queries.one
+		args = append(args, ids[0])
+	} else if ids != nil {
+		query = queries.restricted
+		args = append(args, jsonArray(ids))
 	}
 	// SQL groups matches by upstream before the optional preference sort.
 	var upstream *StoredUpstream

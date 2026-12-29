@@ -12,7 +12,7 @@ func TestVectors(t *testing.T) {
 	handlers := testvec.Handlers{}
 	for _, file := range []string{
 		"authLogin", "authLogout", "authMe", "changeOwnPassword", "createKey", "createUser",
-		"deleteKey", "deleteUser", "getUserDirectory", "listKeys", "listUsers", "rotateKey",
+		"deleteKey", "deleteUser", "getUserDirectory", "listKeys", "listUsers", "releaseRemovedUser", "rotateKey",
 		"updateKey", "updateOwnEmail", "updateOwnPreferences", "updateUser", "writeFailures",
 	} {
 		handlers[file] = func(c *testvec.Case) {
