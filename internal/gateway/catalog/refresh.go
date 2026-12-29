@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	ModelCatalogRevision       = 45
+	ModelCatalogRevision       = 46
 	AutomaticRefreshIntervalMS = 600000
 	MaxStoredModelErrorLength  = 16384
 )

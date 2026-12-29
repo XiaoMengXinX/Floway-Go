@@ -3,6 +3,7 @@
   {
    "id": 1,
    "username": "u1",
+   "email": null,
    "passwordHash": null,
    "isAdmin": true,
    "deletedAt": null,
@@ -35,6 +36,7 @@
   }
  },
  "siteSettings": {
-  "siteName": null
+  "siteName": null,
+  "offloadLargeRequestFields": null
  }
 }

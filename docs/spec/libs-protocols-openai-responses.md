@@ -66,7 +66,7 @@ Error bodies use either the envelope `{error:{message,type?,code?,param?,…}}` 
 |---|---|---|
 | 1 | Non-object or null (arrays pass this step) | message `OpenAI Responses payload must be an object.` |
 | 2 | `model` is not a nonempty string | message `Missing required parameter: 'model'.`, param `model`, code `missing_required_parameter` |
-| 3 | `input` is neither a string nor an array | message `OpenAI Responses input must be a string or an array.`, param `input` |
+| 3 | `input` is neither a `TextValue` nor an array | message `OpenAI Responses input must be a string or an array.`, param `input` |
 | 4 | `tool_choice` is a separate namespace selector, or `type` is `allowed_tools` and `tools` is an array containing such a selector | message `OpenAI Responses callable tool selectors, including allowed_tools entries, must use a qualified name, not a separate namespace field.`, param `tool_choice` |
 | 5 | Check each input item as below | Indexed param |
 
@@ -74,7 +74,7 @@ A separate namespace selector is an object with `type` equal to `function` or `c
 
 `payload` is a shallow copy of the input without `model`. The `input` key retains its position and receives a new array.
 
-- String input (including an empty string) becomes `[{type:"message",role:"user",content:<string>}]`.
+- Scalar `TextValue` input becomes `[{type:"message",role:"user",content:<original value>}]` without reading blobs.
 - Process array elements individually.
 
 | item | Handling |
@@ -84,12 +84,12 @@ A separate namespace selector is an object with `type` equal to `function` or `c
 | `type` is `web_search_call` and the `results` key exists (any value) | Error `OpenAI Responses input web_search_call items must not include results.`, param `input[<i>].results` |
 | Other items with `type` (including null) | Insert the original reference without validation |
 
-An implicit message must be an object with no `type`, a `role` of user/assistant/system/developer, a missing, null or string `phase` and `content` containing a string or an array of valid parts. Empty arrays are valid. Each part's `type` must be one of the following.
+An implicit message must be an object with absent or undefined `type`, a `role` of user/assistant/system/developer, a missing, null or string `phase` and `content` containing a `TextValue` or an array of valid parts. Empty arrays are valid. Each part's `type` must be one of the following.
 
 | part type | Requirement |
 |---|---|
-| `input_text`, `output_text` | `text` is a string |
-| `input_image` | `image_url` or `file_id` is a string |
+| `input_text`, `output_text` | `text` is a `TextValue` |
+| `input_image` | `image_url` is a `TextValue` or `file_id` is a string (both allowed) |
 | `input_file` | None |
 | `input_audio` | `isCodexAudioReference` |
 
@@ -102,7 +102,7 @@ Every part also requires `prompt_cache_breakpoint` to be absent, null or an obje
 | `WEB_SEARCH_HOSTED_TYPE_NAMES` | `web_search`, `web_search_2025_08_26`, `web_search_preview` and `web_search_preview_2025_03_11` all denote the same hosted tool |
 | `collectOpenAIResponsesToolEntries({tools?, input?})` | Returns a list of `{tool, path}`. Visit `tools` first with path `tools[<i>]`, then traverse `input` in order, visiting `additional_tools` and `tool_search_output` items' `tools` with path `input[<i>].tools[<j>]`. Treat missing or null top-level `tools` or `input` as empty. Missing or null `tools` on either item type throws a native `TypeError` with message `Cannot read properties of undefined (reading 'map')` or `Cannot read properties of null (reading 'map')` respectively. Leave tools inside namespaces unexpanded |
 | `collectOpenAIResponsesTools(payload)` | List of `tool` from the preceding function, with the same errors |
-| `mapOpenAIResponsesTools(payload, transform)` | Returns a new payload without mutating input. `input` is always a new array. Shallow-copy the two item types above and map their `tools`. Retain other item references. Map top-level `tools` only when it is an array, otherwise preserve its value (including null or absence). Call transform only on direct list elements. Missing or null `tools` on either item type raises the same errors as `collectOpenAIResponsesToolEntries` |
+| `mapOpenAIResponsesTools(payload, transform)` | Returns a new payload without mutating input. `input` is always a new array. Shallow-copy the two item types above and map their `tools`. Retain other item references. Map top-level `tools` only when it is an array, otherwise preserve its value (including null or absence). Map input lists before the top-level list. Call `transform(tool, index, array)` on direct elements, preserving lazy fields. Missing or null `tools` on either item type raises the same errors as `collectOpenAIResponsesToolEntries` |
 | `fillEmptyNamespaceDescription(tool)` | If `type` is `namespace` and `description` is exactly `""`, return a shallow copy with description `Tools in the <name> namespace.`. Otherwise return the original reference. Missing `name` becomes `undefined` and raw numbers throw `TypeError` |
 | `fillEmptyNamespaceDescriptions(payload)` | Run `mapOpenAIResponsesTools` with the preceding function for upstreams that still require nonempty descriptions |
 

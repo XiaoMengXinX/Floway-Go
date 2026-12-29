@@ -48,7 +48,7 @@ func (b *replayableBody) ContentLength() int64 { return b.contentLength }
 
 func (b *replayableBody) Open(ctx context.Context) (io.ReadCloser, error) {
 	s := &bodyStream{plan: &b.bodyPlan, store: b.store}
-	s.ctx, s.cancel = context.WithCancel(ctx)
+	s.ctx, s.cancel = context.WithCancelCause(ctx)
 	context.AfterFunc(s.ctx, func() { s.stop(context.Cause(s.ctx)) })
 	return s, nil
 }
@@ -139,7 +139,7 @@ type bodyStream struct {
 	plan   *bodyPlan
 	store  BlobStore
 	ctx    context.Context // done once the stream has ended for any reason
-	cancel context.CancelFunc
+	cancel context.CancelCauseFunc
 
 	// Owned by Read.
 	pending []byte // produced but not yet delivered
@@ -216,7 +216,7 @@ func (s *bodyStream) stop(err error) error {
 		}
 	}
 	s.mu.Unlock()
-	s.cancel()
+	s.cancel(err)
 	var closing sync.WaitGroup
 	for _, stream := range streams {
 		closing.Go(func() { stream.Close() })
@@ -242,6 +242,9 @@ func (s *bodyStream) produce() ([]byte, error) {
 			return s.out, nil
 		case s.blob != nil:
 			chunk, err := s.blob.next(s.out[:0])
+			if ended := s.ended(); ended != nil {
+				return nil, ended
+			}
 			if err == io.EOF {
 				s.finishBlob()
 			} else if err != nil {
@@ -312,8 +315,7 @@ func (s *bodyStream) awaitBlob(ref *BlobRef) (*blobReader, error) {
 	if open.stream == nil {
 		return nil, &bodysource.Error{Message: "External lazy-text blob missing: " + ref.FileKey}
 	}
-	identity := bodysource.BlobIdentity{FileKey: ref.FileKey, ByteLength: ref.RawByteLength, SHA256: ref.SHA256}
-	return &blobReader{ref: ref, source: bodysource.VerifyBlobStream(open.stream, identity)}, nil
+	return &blobReader{ref: ref, source: open.stream}, nil
 }
 
 // finishBlob closes the blob that was read to its end, unless stop has already
@@ -339,6 +341,7 @@ func (s *bodyStream) finishBlob() {
 type blobReader struct {
 	ref     *BlobRef
 	source  io.ReadCloser
+	readEnd error // terminal result returned alongside data
 	buf     []byte
 	carried int    // leading bytes of buf left over from the previous read
 	text    []byte // valid UTF-8 at the start of buf, not yet produced
@@ -352,6 +355,12 @@ func (r *blobReader) next(dst []byte) ([]byte, error) {
 	if len(r.text) > 0 {
 		return r.nextText(dst)
 	}
+	if r.readEnd != nil {
+		if r.readEnd == io.EOF {
+			return r.finish(dst)
+		}
+		return nil, &bodysource.Error{Message: "Failed reading external lazy-text blob stream " + r.ref.FileKey, Cause: r.readEnd}
+	}
 	if r.buf == nil {
 		r.buf = make([]byte, 3+blobBlockBytes)
 	}
@@ -361,11 +370,9 @@ func (r *blobReader) next(dst []byte) ([]byte, error) {
 		limit += 3
 	}
 	n, err := r.source.Read(r.buf[r.carried:limit])
-	if err == io.EOF {
-		return r.finish(dst)
-	}
-	if err != nil {
-		return nil, r.readError(err)
+	r.readEnd = err
+	if n == 0 {
+		return nil, nil
 	}
 	block := r.buf[:r.carried+n]
 	if r.ref.Encoding != BlobUTF8 && r.ref.Encoding != BlobBase64Binary {
@@ -374,7 +381,7 @@ func (r *blobReader) next(dst []byte) ([]byte, error) {
 	if r.ref.Encoding == BlobUTF8 {
 		end := len(block) - incompleteRuneLen(block)
 		if !utf8.Valid(block[:end]) {
-			return nil, &bodysource.Error{Message: "External lazy-text blob contains invalid UTF-8: " + r.ref.FileKey, Cause: errInvalidUTF8()}
+			return nil, invalidUTF8BlobError(r.ref)
 		}
 		r.text, r.tail = block[:end], block[end:]
 		return r.nextText(dst)
@@ -426,14 +433,6 @@ func (r *blobReader) finish(dst []byte) ([]byte, error) {
 
 func invalidUTF8BlobError(ref *BlobRef) error {
 	return &bodysource.Error{Message: "External lazy-text blob contains invalid UTF-8: " + ref.FileKey, Cause: errInvalidUTF8()}
-}
-
-func (r *blobReader) readError(err error) error {
-	var mismatch *bodysource.VerifiedBlobError
-	if errors.As(err, &mismatch) {
-		return &bodysource.Error{Message: mismatch.Message, Cause: err}
-	}
-	return &bodysource.Error{Message: "Failed reading external lazy-text blob stream " + r.ref.FileKey, Cause: err}
 }
 
 func (r *blobReader) lengthError(kind, format string, args ...any) error {

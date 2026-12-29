@@ -65,8 +65,17 @@ func (s source) WriteEvents(payload *jsonx.Object, records composition.Records, 
 	opts := s.options
 	id := opts.newResponseID()
 	opts.ID = &id
-	if tools, _ := payload.Array("tools"); tools.Len() > 0 {
-		opts.EchoedTools = tools
+	tools, _ := payload.Array("tools")
+	echoed := jsonx.NewArray()
+	for _, v := range tools.All() {
+		tool, _ := v.(*jsonx.Object)
+		switch tool.Field("type") {
+		case "function", "custom", "namespace":
+			echoed.Append(tool)
+		}
+	}
+	if echoed.Len() > 0 {
+		opts.EchoedTools = echoed
 	}
 	opts.EchoedToolChoice = payload.Field("tool_choice")
 	return WriteEvents(records, turns, opts)

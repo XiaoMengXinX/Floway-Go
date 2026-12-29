@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/contracts"
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/common/testbody"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dump"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo"
 	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
@@ -151,8 +152,8 @@ func (st *statement) Query(args []driver.Value) (driver.Rows, error) {
 	}
 	return r, nil
 }
-func (*store) PrepareRequestBody(context.Context, []byte) (contracts.PreparedDumpRequestBody, error) {
-	return contracts.PreparedDumpRequestBody{}, nil
+func (*store) CreateSession(string, string, int64) dump.SpillSession {
+	return dump.NewMemorySpillSession()
 }
 func (s *store) Put(_ context.Context, _ string, r contracts.DumpWriteRecord) error {
 	s.record = r
@@ -163,42 +164,6 @@ func (*store) GetByID(_ context.Context, id string) (*repo.StoredUpstream, error
 	return &repo.StoredUpstream{UpstreamRecord: shared.UpstreamRecord{ID: id}}, nil
 }
 
-func dumpBody(body contracts.StoredDumpResponseBody) *j.Object {
-	out := fields("type", body.Type)
-	switch body.Type {
-	case "bytes":
-		out.Set("body", body.Bytes)
-	case "stream":
-		frames := j.NewArray()
-		for _, e := range body.Events {
-			frame := field(e, "frame")
-			if frame.Field("type") == "done" {
-				frames.Append("done")
-			} else {
-				frames.Append(frame.Field("event"))
-			}
-		}
-		out.Set("frames", frames)
-	}
-	return out
-}
-
 func (d *store) value() *j.Object {
-	m := d.record.Meta
-	meta := j.NewObject()
-	for _, k := range []string{"status", "model", "inputTokens", "outputTokens", "ttftMs", "error", "targetApi"} {
-		meta.Set(k, m.Field(k))
-	}
-	id, _ := field(m, "upstream").Get("id")
-	meta.Set("upstreamId", id)
-	response := d.record.Response
-	out := fields("meta", meta, "response", dumpBody(response.Body))
-	if upstream := response.Upstream; upstream != nil {
-		headers := j.NewArray()
-		for _, h := range upstream.Headers {
-			headers.Append(j.NewArray(h.Name, h.Value))
-		}
-		out.Set("upstream", fields("status", coretest.Value(upstream.Status), "headers", headers, "body", dumpBody(upstream.Body)))
-	}
-	return out
+	return testbody.ChatDump(d.record)
 }

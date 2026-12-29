@@ -121,6 +121,13 @@ func prepareHostedToolsRequest(ctx context.Context, req p.Record, services *comm
 			if err != nil {
 				return nil, nil, err
 			}
+			if tool.canonical != nil {
+				value, err := j.UnspillAll(ctx, tool.canonical, services.FileStore, nil)
+				if err != nil {
+					return nil, nil, err
+				}
+				tool.canonical = value.(*j.Object)
+			}
 			r.dispatchers[tool.name] = tool
 		}
 		if tool.originalChoice == nil {

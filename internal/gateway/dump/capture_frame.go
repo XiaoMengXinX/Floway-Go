@@ -2,14 +2,13 @@ package dump
 
 import (
 	"context"
-	"errors"
+	"encoding/base64"
 	"fmt"
 	"io"
 	"strings"
+	"unicode/utf8"
 
-	"github.com/XiaoMengXinX/Floway-Go/internal/bodysource"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/contracts"
-	"github.com/XiaoMengXinX/Floway-Go/internal/httpx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/zodx"
 )
@@ -37,164 +36,144 @@ func captureValue(c *contracts.DumpWriteCapture) *jsonx.Object {
 	return result
 }
 
-type frameBuilder struct {
-	ctx    context.Context
-	bodies []bodysource.Replayable
+type blobRef struct {
+	key   string
+	index int
 }
 
-func (b *frameBuilder) slot(body bodysource.Replayable, contentType string) (*jsonx.Object, error) {
-	enc, err := ChooseBodyEncoding(func() (io.ReadCloser, error) { return body.Open(b.ctx) }, contentType)
-	if err != nil {
-		return nil, err
+func bodyEncoding(b contracts.DumpRequestBody, headers []contracts.DumpHeader) string {
+	if b.Encoding != "" {
+		return b.Encoding
 	}
-	b.bodies = append(b.bodies, body)
-	return object("encoding", enc, "byteLength", jsonx.Int(body.ContentLength())), nil
+	tracker := newEncodingTracker(ContentTypeOf(headers))
+	for len(b.Bytes) > 0 && !tracker.Invalid() {
+		n := min(len(b.Bytes), streamChunkSize)
+		tracker.Write(b.Bytes[:n])
+		b.Bytes = b.Bytes[n:]
+	}
+	return tracker.Finish()
 }
 
-func (b *frameBuilder) message(msg *jsonx.Object, contentType string) (*jsonx.Object, error) {
-	if headers, ok := msg.Array("headers"); ok {
-		contentType = ContentTypeOf(headerPairs(headers))
+func (s *FileDumpStore) storeCapture(ctx context.Context, keyID, id, bucket string, record contracts.DumpWriteRecord, label string) (*jsonx.Object, []blobRef, error) {
+	capture := captureValue(record.Capture)
+	doc := object("capture", capture)
+	type slot struct {
+		msg     *jsonx.Object
+		headers []contracts.DumpHeader
 	}
-	slot, err := b.slot(msg.Field("body").(bodysource.Replayable), contentType)
-	if err != nil {
-		return nil, err
-	}
-	result := msg.ShallowCopy()
-	result.Set("body", slot)
-	return result, nil
-}
-
-func (b *frameBuilder) upstream(u *contracts.StoredDumpUpstreamResponse, label string) (*jsonx.Object, error) {
-	body := object("type", u.Body.Type)
-	switch u.Body.Type {
-	case "stream":
-		events, err := ValidateDumpStreamEvents(eventValues(u.Body.Events), label+" upstream response events")
-		if err != nil {
-			return nil, err
+	var slots []slot
+	exchanges, _ := capture.Array("exchanges")
+	for i, v := range exchanges.All() {
+		x := v.(*jsonx.Object)
+		req, _ := x.Object("request")
+		ex := record.Capture.Exchanges[i]
+		slots = append(slots, slot{req, ex.Headers})
+		if res, ok := x.Object("response"); ok {
+			slots = append(slots, slot{res, ex.Response.Headers})
 		}
-		data, err := jsonx.Encode(events)
-		if err != nil {
-			return nil, err
-		}
-		body.Set("byteLength", jsonx.Int(int64(len(data))))
-		b.bodies = append(b.bodies, httpx.BytesBody(data))
-	case "bytes":
-		slot, err := b.slot(httpx.BytesBody(u.Body.Bytes), ContentTypeOf(u.Headers))
-		if err != nil {
-			return nil, err
-		}
-		body.Set("body", slot)
 	}
-	return object("status", statusValue(u.Status), "headers", headerValues(u.Headers), "body", body), nil
-}
-
-// EncodeCaptureFrame takes a capture object whose body fields are bodysource.Replayable.
-func EncodeCaptureFrame(ctx context.Context, capture *jsonx.Object, contentType string, upstream *contracts.StoredDumpUpstreamResponse, label string) (io.ReadCloser, error) {
-	b := frameBuilder{ctx: ctx}
-	exchanges := jsonx.NewArray()
-	rows, _ := capture.Array("exchanges")
-	for _, v := range rows.All() {
-		x := v.(*jsonx.Object).ShallowCopy()
-		for _, key := range []string{"request", "response"} {
-			if m, ok := x.Object(key); ok {
-				msg, err := b.message(m, "")
-				if err != nil {
-					return nil, err
-				}
-				x.Set(key, msg)
-			}
+	if final, ok := capture.Object("response"); ok {
+		slots = append(slots, slot{final, record.Response.Headers})
+	}
+	if up := record.Response.Upstream; up != nil {
+		body := object("type", up.Body.Type)
+		if up.Body.Type == "bytes" {
+			body.Set("body", up.Body.Body)
+			slots = append(slots, slot{body, up.Headers})
 		}
-		exchanges.Append(x)
+		doc.Set("upstream", object("status", statusValue(up.Status), "headers", headerValues(up.Headers), "body", body))
 	}
-	c := capture.ShallowCopy()
-	c.Set("exchanges", exchanges)
-	if r, ok := capture.Object("response"); ok {
-		msg, err := b.message(r, contentType)
-		if err != nil {
-			return nil, err
+	next := 0
+	for _, slot := range slots {
+		b := slot.msg.Field("body").(contracts.DumpBlobBody)
+		if b.Kind == "spilled" {
+			next = max(next, b.BlobIndex+1)
 		}
-		c.Set("response", msg)
 	}
-	frame := object("capture", c)
-	if upstream != nil {
-		u, err := b.upstream(upstream, label)
-		if err != nil {
-			return nil, err
-		}
-		frame.Set("upstream", u)
-	}
-	header, err := marshal(frame, contracts.DumpCaptureFrameSchema)
-	if err != nil {
-		return nil, err
-	}
-	return b.frameChunks(header), nil
-}
-
-func (b *frameBuilder) frameChunks(header string) io.ReadCloser {
-	ctx, cancel := context.WithCancel(b.ctx)
-	return render(func(out *output) {
-		out.text(header + "\n")
-		for _, body := range b.bodies {
-			if out.err != nil {
-				return
-			}
-			src, err := body.Open(ctx)
+	positions := make(map[string]int)
+	var blobs []blobRef
+	for _, slot := range slots {
+		b := slot.msg.Field("body").(contracts.DumpBlobBody)
+		enc := bodyEncoding(b.DumpRequestBody, slot.headers)
+		if b.Kind != "spilled" && int64(len(b.Bytes)) >= s.threshold {
+			key, err := s.stageBlob(ctx, keyID, id, bucket, next)
 			if err != nil {
-				out.err = err
-				return
+				return nil, nil, err
 			}
-			n, err := io.Copy(out, src)
+			src := BytesToStream(b.Bytes)
+			err = s.putGzipStream(ctx, key, src)
 			src.Close()
 			if err != nil {
-				out.err = err
-				return
+				return nil, nil, err
 			}
-			if n != body.ContentLength() {
-				out.err = fmt.Errorf("dump capture body is %d bytes but its header declares %d", n, body.ContentLength())
-				return
-			}
+			b.Kind, b.FileKey, b.BlobIndex = "spilled", key, next
+			next++
 		}
-	}, cancel)
-}
-
-// CaptureFrame is read once, in capture then upstream order. Cancel releases the source.
-type CaptureFrame struct {
-	reader            *FramedByteReader
-	capture, upstream *jsonx.Object
-}
-
-func OpenCaptureFrame(stream io.ReadCloser) (*CaptureFrame, error) {
-	r := NewFramedByteReader(stream)
-	line, err := r.ReadLine()
-	var v any
-	if err == nil {
-		v, err = zodx.ParseJSON(strings.TrimPrefix(string(line), "\ufeff"))
+		if b.Kind == "spilled" {
+			if pos, ok := positions[b.FileKey]; ok {
+				blobs[pos].index = b.BlobIndex
+			} else {
+				positions[b.FileKey] = len(blobs)
+				blobs = append(blobs, blobRef{b.FileKey, b.BlobIndex})
+			}
+			slot.msg.Set("body", object("fileKey", b.FileKey, "encoding", enc))
+		} else {
+			var data string
+			if enc == "base64" {
+				data = base64.StdEncoding.EncodeToString(b.Bytes)
+			} else {
+				if !utf8.Valid(b.Bytes) {
+					return nil, nil, invalidText
+				}
+				data = string(b.Bytes)
+			}
+			slot.msg.Set("body", object("encoding", enc, "data", data))
+		}
 	}
-	if err == nil {
-		v, err = zodx.Parse(context.Background(), contracts.DumpCaptureFrameSchema, v)
+	if up := record.Response.Upstream; up != nil && up.Body.Type == "stream" {
+		events, err := ValidateDumpStreamEvents(eventValues(up.Body.Events), label+" upstream response events")
+		if err != nil {
+			return nil, nil, err
+		}
+		view, _ := doc.Object("upstream")
+		body, _ := view.Object("body")
+		body.Set("events", events)
 	}
+	result, err := zodx.Parse(ctx, contracts.DumpStoredCaptureSchema, doc)
 	if err != nil {
-		r.Cancel()
+		return nil, nil, fmt.Errorf("Invalid %s capture: %w", label, err)
+	}
+	return result.(*jsonx.Object), blobs, nil
+}
+
+type storedCapture struct {
+	capture, upstream *jsonx.Object
+	open              func(string) (io.ReadCloser, error)
+}
+
+func decodeCapture(data []byte, label string) (*storedCapture, error) {
+	if !utf8.Valid(data) {
+		return nil, invalidText
+	}
+	v, err := parseJSON(strings.TrimPrefix(string(data), "\ufeff"), label+" capture", contracts.DumpStoredCaptureSchema)
+	if err != nil {
 		return nil, err
 	}
-	frame := v.(*jsonx.Object)
-	capture, _ := frame.Object("capture")
-	upstream, _ := frame.Object("upstream")
-	return &CaptureFrame{r, capture, upstream}, nil
+	doc := v.(*jsonx.Object)
+	capture, _ := doc.Object("capture")
+	upstream, _ := doc.Object("upstream")
+	return &storedCapture{capture: capture, upstream: upstream}, nil
 }
 
-func (f *CaptureFrame) Cancel()           { f.reader.Cancel() }
-func (f *CaptureFrame) HasUpstream() bool { return f.upstream != nil }
-
-func (f *CaptureFrame) take(slot *jsonx.Object) io.Reader {
-	n, _ := jsonx.ReadSafeInteger(slot.Field("byteLength"))
-	return f.reader.Take(n)
-}
-
-func (f *CaptureFrame) renderSlot(o *output, msg *jsonx.Object) {
+func (f *storedCapture) renderSlot(o *output, msg *jsonx.Object) {
 	slot, _ := msg.Object("body")
+	key, ref := slot.String("fileKey")
+	if !ref {
+		o.json(slot)
+		return
+	}
 	encoding, _ := slot.String("encoding")
-	o.body(encoding, f.take(slot))
+	o.openBody(func() (io.ReadCloser, error) { return f.open(key) }, "", encoding)
 }
 
 func (o *output) head(msg *jsonx.Object) {
@@ -211,7 +190,7 @@ func (o *output) head(msg *jsonx.Object) {
 	o.text(`"body":`)
 }
 
-func (f *CaptureFrame) response(o *output, r *jsonx.Object) {
+func (f *storedCapture) response(o *output, r *jsonx.Object) {
 	if r == nil {
 		o.text("null")
 		return
@@ -226,7 +205,7 @@ func (f *CaptureFrame) response(o *output, r *jsonx.Object) {
 	o.text("}")
 }
 
-func (f *CaptureFrame) renderCapture(o *output) {
+func (f *storedCapture) renderCapture(o *output) {
 	o.text(`{"exchanges":[`)
 	rows, _ := f.capture.Array("exchanges")
 	for i, v := range rows.All() {
@@ -262,18 +241,14 @@ func (f *CaptureFrame) renderCapture(o *output) {
 	o.text("}")
 }
 
-func (f *CaptureFrame) renderUpstream(o *output) {
-	if f.upstream == nil {
-		o.err = errors.New("dump capture frame has no upstream view")
-		return
-	}
+func (f *storedCapture) renderUpstream(o *output) {
 	o.text("{")
 	o.head(f.upstream)
 	body, _ := f.upstream.Object("body")
 	switch body.Field("type") {
 	case "stream":
 		o.text(`{"type":"stream","events":`)
-		o.copy(f.take(body))
+		o.json(body.Field("events"))
 	case "bytes":
 		o.text(`{"type":"bytes","body":`)
 		f.renderSlot(o, body)
@@ -282,6 +257,3 @@ func (f *CaptureFrame) renderUpstream(o *output) {
 	}
 	o.text("}}")
 }
-
-func (f *CaptureFrame) RenderCapture() io.ReadCloser  { return render(f.renderCapture, nil) }
-func (f *CaptureFrame) RenderUpstream() io.ReadCloser { return render(f.renderUpstream, nil) }

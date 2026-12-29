@@ -13,6 +13,7 @@ import (
 )
 
 const (
+	emailTaken    = "That email address is already in use."
 	usernameTaken = "That username is already taken (usernames are case-insensitive)."
 	invalidUser   = "Invalid user ID"
 	missingUser   = "User not found"
@@ -83,6 +84,47 @@ func (d Deps) getUserDirectory(w http.ResponseWriter, r *http.Request) error {
 	return gwruntime.WriteJSON(w, r, 200, j.NewObject(j.M("users", users), j.M("groups", groups), j.M("memberships", memberships)))
 }
 
+func userEmail(body *j.Object) *string {
+	if email, ok := body.String("email"); ok {
+		return &email
+	}
+	return nil
+}
+
+func (d Deps) emailInUse(ctx context.Context, email *string, id int64) (bool, error) {
+	if email == nil {
+		return false, nil
+	}
+	owner, err := d.Repo.Users.FindByEmail(ctx, *email)
+	return owner != nil && owner.ID != id, err
+}
+
+func (d Deps) updateOwnEmail(w http.ResponseWriter, r *http.Request, body *j.Object) error {
+	ctx := r.Context()
+	method, err := gwruntime.AuthMethodFromContext(ctx)
+	if err != nil {
+		return err
+	}
+	if method == "api-key" {
+		return gwruntime.WriteError(w, r, 401, "Updating your email requires a signed-in dashboard session or admin key")
+	}
+	user, err := gwruntime.UserFromContext(ctx)
+	if err != nil {
+		return err
+	}
+	email := userEmail(body)
+	if taken, err := d.emailInUse(ctx, email, user.ID); err != nil {
+		return err
+	} else if taken {
+		return gwruntime.WriteError(w, r, 400, emailTaken)
+	}
+	user.Email = email
+	if err := d.Repo.Users.Save(ctx, user); err != nil {
+		return err
+	}
+	return gwruntime.WriteJSON(w, r, 200, body)
+}
+
 func (d Deps) createUser(w http.ResponseWriter, r *http.Request, body *j.Object) error {
 	ctx := r.Context()
 	groups := shared.IDs(body, "groupIds")
@@ -101,13 +143,19 @@ func (d Deps) createUser(w http.ResponseWriter, r *http.Request, body *j.Object)
 	if existing != nil {
 		return gwruntime.WriteError(w, r, 400, usernameTaken)
 	}
+	email := userEmail(body)
+	if taken, err := d.emailInUse(ctx, email, 0); err != nil {
+		return err
+	} else if taken {
+		return gwruntime.WriteError(w, r, 400, emailTaken)
+	}
 	password, _ := body.String("password")
 	hash, err := shared.HashPassword(password, d.Random)
 	if err != nil {
 		return err
 	}
 	admin, _ := body.Bool("isAdmin")
-	user, err := d.Repo.Users.CreateNewUser(ctx, repo.User{Username: name, PasswordHash: &hash, IsAdmin: admin, CreatedAt: d.isoNow()})
+	user, err := d.Repo.Users.CreateNewUser(ctx, repo.User{Username: name, Email: email, PasswordHash: &hash, IsAdmin: admin, CreatedAt: d.isoNow()})
 	if err != nil {
 		return err
 	}
@@ -181,6 +229,17 @@ func (d Deps) updateUser(w http.ResponseWriter, r *http.Request, body *j.Object)
 			return gwruntime.WriteError(w, r, 400, usernameTaken)
 		}
 		user.Username = name
+	}
+	if body.Has("email") {
+		email := userEmail(body)
+		if email != nil && (user.Email == nil || *email != *user.Email) {
+			if taken, err := d.emailInUse(ctx, email, id); err != nil {
+				return err
+			} else if taken {
+				return gwruntime.WriteError(w, r, 400, emailTaken)
+			}
+		}
+		user.Email = email
 	}
 	password, reset := body.String("password")
 	if reset {

@@ -1,0 +1,3 @@
+import{b as e,vr as t}from"./fluent-core-cbSf-iI1.js";var n=`var(--winui-system-fill-critical) !important`,r=`Highlight !important`,i=`& .${e.icon}`,a=`&:not(:disabled):not([aria-disabled="true"])`,o=`${a}:hover`,s=`${a}:active`,c=`${a}[data-fui-focus-visible]`,l={color:n,[i]:{color:n}},u={color:r,[i]:{color:r}},d=t({button:{[o]:l,[s]:l,[c]:l,"@media (forced-colors: active)":{[o]:u,[s]:u,[c]:u}},menuItem:{[o]:{color:n},[s]:{color:n},[c]:{color:n},"@media (forced-colors: active)":{[o]:{color:r},[s]:{color:r},[c]:{color:r}}}}),f=()=>d(),p=t({danger:{color:`var(--winui-system-fill-critical)`}}),m=()=>p().danger;export{m as n,f as t};
+//# debugId=dfaa30fd-6b86-42da-9377-4bebfebdf583
+//# sourceMappingURL=danger-DfqjD9a4.js.map

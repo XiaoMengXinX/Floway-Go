@@ -48,6 +48,7 @@ func Register(m *routing.Mux, d Deps) {
 	m.Auth("POST", "/api/keys/:id/rotate", routing.JSON(schemas.RotateKeyBody, d.rotateKey))
 	m.Auth("PATCH", "/api/keys/:id", routing.JSON(schemas.UpdateKeyBody, d.updateKey))
 	m.Auth("DELETE", "/api/keys/:id", d.deleteKey)
+	m.Auth("PATCH", "/api/users/me/email", routing.JSON(schemas.UpdateOwnEmailBody, d.updateOwnEmail))
 	m.Auth("PATCH", "/api/users/me/password", routing.JSON(schemas.ChangeOwnPasswordBody, d.changeOwnPassword))
 	m.Auth("PATCH", "/api/users/me/preferences", routing.JSON(schemas.UpdateOwnPreferencesBody, d.updateOwnPreferences))
 	m.Admin("GET", "/api/users", d.listUsers)

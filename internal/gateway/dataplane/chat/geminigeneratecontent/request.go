@@ -15,7 +15,6 @@ import (
 	im "github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/imagecommon"
 	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	p "github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
-	wire "github.com/XiaoMengXinX/Floway-Go/internal/protocols/common"
 	g "github.com/XiaoMengXinX/Floway-Go/internal/protocols/geminigeneratecontent"
 	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/jsvalue"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core"
@@ -77,8 +76,8 @@ func parseURL(raw string) (model, action, message string) {
 	}
 	return "", "", "Unknown Gemini model action: " + tail
 }
-func parseBody(b wire.HTTPRequestBody) (object, string) {
-	if b.Kind != wire.BodyJSON {
+func parseBody(b c.HTTPRequestBody) (object, string) {
+	if b.Kind != c.BodyJSON {
 		return nil, "Gemini generateContent request body must be valid JSON."
 	}
 	o := as(b.Value)

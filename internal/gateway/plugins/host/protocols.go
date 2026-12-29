@@ -168,8 +168,10 @@ func protocolBindings() *jsonx.Object {
 			"ANTHROPIC_MESSAGES_WEB_SEARCH_ERROR_CODES", am.WebSearchErrorCodes, "parseAnthropicBetaHeader", unary(am.ParseBetaHeader),
 			"buildPromptTooLongBody", callback(func(context.Context, []any) (any, error) { return am.PromptTooLongBody(), nil }),
 			"generateAnthropicId", unary(func(s string) string { return am.GenerateID(am.IDPrefix(s)) })),
-		"openai-chat-completions", object("isOpenAIChatCompletionsErrorEvent", predicate(cc.IsErrorEvent), "isOpenAIChatCompletionsTerminalFinishReason", predicate(cc.IsTerminalFinishReason), "toOpenAIChatCompletionsInputAssistantMessage", callback(func(_ context.Context, a []any) (any, error) { return cc.ToInputMessage(asObject(a[0])), nil })),
-		"openai-responses", object("OPENAI_RESPONSES_MISSING_TERMINAL_MESSAGE", responses.MissingTerminalMessage, "WEB_SEARCH_HOSTED_TYPE_NAMES", responses.WebSearchToolTypes,
+		"openai-chat-completions", object(
+			"isOpenAIChatCompletionsErrorEvent", predicate(cc.IsErrorEvent), "isOpenAIChatCompletionsTerminalFinishReason", predicate(cc.IsTerminalFinishReason), "toOpenAIChatCompletionsInputAssistantMessage", callback(func(_ context.Context, a []any) (any, error) { return cc.ToInputMessage(asObject(a[0])), nil })),
+		"openai-responses", object(
+			"OPENAI_RESPONSES_MISSING_TERMINAL_MESSAGE", responses.MissingTerminalMessage, "WEB_SEARCH_HOSTED_TYPE_NAMES", responses.WebSearchToolTypes,
 			"isCodexAudioReference", objectPredicate(responses.IsCodexAudioReference),
 			"isOpenAIResponsesAssistantInputItem", objectPredicate(responses.IsAssistantItem),
 			"isOpenAIResponsesCompactionItem", objectPredicate(responses.IsCompactionItem),
@@ -207,12 +209,13 @@ func protocolBindings() *jsonx.Object {
 		"openai-alpha-search", object("OPENAI_ALPHA_SEARCH_CONTEXT_SIZES", openaialphasearch.ContextSizes, "OPENAI_ALPHA_SEARCH_RESPONSE_LENGTHS", openaialphasearch.ResponseLengths, "isOpenAIAlphaSearchResponseLength", predicate(openaialphasearch.IsResponseLength)),
 		"openai-completions", object("isOpenAICompletionsErrorEvent", predicate(openaicompletions.IsErrorEvent)),
 		"openai-audio", object("isOpenAIAudioTranscriptionDoneEvent", predicate(openaiaudio.IsDoneEvent)),
-		"openai-images", object("serializeOpenAIImagesEditsJsonPayload", callback(func(_ context.Context, a []any) (any, error) {
-			return openaiimages.EditsJSON(edits(asObject(a[0])), str(a[1])), nil
-		}), "serializeOpenAIImagesEditsRequest", callback(serializeEdits), "isOpenAIImagesCompletedEvent", predicate(openaiimages.IsCompletedEvent), "isOpenAIImagesPartialImageEvent", predicate(openaiimages.IsPartialImageEvent), "isOpenAIImagesErrorEvent", predicate(openaiimages.IsErrorEvent)))
+		"openai-images", object(
+			"serializeOpenAIImagesEditsJsonPayload", callback(func(_ context.Context, a []any) (any, error) {
+				return openaiimages.EditsJSON(edits(asObject(a[0])), str(a[1])), nil
+			}), "serializeOpenAIImagesEditsRequest", callback(serializeEdits), "isOpenAIImagesCompletedEvent", predicate(openaiimages.IsCompletedEvent), "isOpenAIImagesPartialImageEvent", predicate(openaiimages.IsPartialImageEvent), "isOpenAIImagesErrorEvent", predicate(openaiimages.IsErrorEvent)))
 }
 
-const protocolSource = `
+const protocolSource = spillSchemaSource + `
 const protocols=go.protocols;
 for(const [k,ns] of Object.entries(protocols))Object.assign(modules["@floway-dev/protocols/"+k],ns);
 function fromIterator(src){
@@ -263,9 +266,11 @@ const chat=modules["@floway-dev/protocols/openai-chat-completions"];
 chat.reassembleOpenAIChatCompletionsEvents=async events=>{const acc=chat.createOpenAIChatCompletionsEventAccumulator();for await(const e of events)acc.accept(e);return acc.result()};
 const responses=modules["@floway-dev/protocols/openai-responses"];
 responses.mapOpenAIResponsesTools=(payload,f)=>{
- const out={...payload};if(Array.isArray(payload.tools))out.tools=payload.tools.map(x=>f(x));
+ const out={...payload};
  if(payload.input===undefined)throw new TypeError("Cannot read properties of undefined (reading 'map')");
- out.input=payload.input.map(item=>["additional_tools","tool_search_output"].includes(item?.type)?{...item,tools:item.tools.map(x=>f(x))}:item);return out
+ out.input=payload.input.map(item=>["additional_tools","tool_search_output"].includes(item?.type)?{...item,tools:item.tools.map(f)}:item);
+ if(Array.isArray(payload.tools))out.tools=payload.tools.map(f);
+ return out
 };
 const anthropic=modules["@floway-dev/protocols/anthropic-messages"];
 anthropic.decodeAnthropicError=body=>body.kind==="json"&&anthropic.isAnthropicMessagesErrorEvent(body.value)?{error:body.value}:null;

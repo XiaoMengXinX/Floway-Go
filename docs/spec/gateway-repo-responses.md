@@ -32,15 +32,15 @@ See [gateway-repo.md](gateway-repo.md) for shared conventions. All times are Uni
 | `createIncrementalByteHasher(key)` | Return `{create(initial?), finalize(checkpoint)}` as described below |
 | `validateStoredOpenAIResponsesBlobHash(hex, n)` | Call `parsePolyHashDigestHex` solely for validation |
 | `createInternalOpenAIResponsesHasher(serverSecret)` | Full hasher described below |
-| `createOpenAIResponsesContentHasher(serverSecret)` | Expose only `incrementalHasher`, `hashValue` and `assertSameItem` |
+| `createOpenAIResponsesContentHasher(serverSecret)` | Expose `createBlobTextHasher`, `incrementalHasher`, `hashValue` and `assertSameItem` |
 
 The key is `derivePolyHashKey(deriveServerSecretSubkey(serverSecret, 'responses-content'), RESPONSES_POLY_HASH_DOMAIN)`.
 
 On a stream returned by `create`, `writeBytes` and `writeUtf8` append content. `writeBlob(blob)` appends a precomputed digest and throws `ExternalBlobRef <fileKey> has no precomputed textHash` if `textHash` is missing. `writeCheckpoint(c)` appends a digest. `checkpoint()` returns the current digest without ending the stream. `finalize()` returns `v3:` followed by `finalizePolyHashHex`.
 
 - `hashValue(value)` writes the domain prefix, calls `writeValueToHashStream(value)` and finalizes. Key order and undefined properties do not affect the result. `LazyText` hashes identically to a string with the same content without reading files.
-- `assertSameItem(expected, actual)` compares `id`, `apiKeyId`, `itemHash` and the payload's `hashValue`. Any difference throws `OpenAI Responses item id collision: <expected.id>`. It ignores refreshedAt.
-- `digestText(text)` and `digestBytes(bytes)` return the result of `formatPolyHashDigestHex`, the digest in hex before finalization.
+- `assertSameItem(expected, actual)` compares `id`, `apiKeyId`, `itemHash` and the payload's `hashValue`. Any difference throws `OpenAI Responses item id collision: <expected.id>`. It ignores refreshedAt. After checking the three identity fields, identical payload references pass immediately, even when lazy text lacks a textHash. Distinct references require both payload hashes.
+- `createBlobTextHasher()` creates an independent stream under the same key. Append `updateUtf8(text)` and `updateBytes(bytes)` in call order. `digest()` returns raw PolyHash digest hex without canonical framing or finalization. Splice the digest with its text byte length for flat-string equivalence.
 
 ## gateway/repo/src/openai-responses/payload.ts
 
@@ -57,7 +57,7 @@ Convert the payload to skeleton JSON, moving large strings into blob files, then
 | `LAZY_TEXT_SENTINEL_KEY` | `$flowayLazyText` |
 | `ESCAPED_OBJECT_SENTINEL_KEY` | `$flowayEscaped` |
 | `SHA256_HEX_PATTERN` | `/^[0-9a-f]{64}$/` |
-| `NON_SPILLED_KEYS` | `arguments`, `encrypted_content`, `fingerprint` |
+| Spill eligibility | [Responses item schema](libs-protocols-common.md#spill-schemas) relative to `payload.item` |
 | `encoder`, `decoder` | UTF-8. The nonfatal decoder strips the BOM |
 
 ### Format
@@ -74,9 +74,9 @@ Convert the payload to skeleton JSON, moving large strings into blob files, then
 The file keys below use `A = sha256hex(apiKeyId)`, `I = sha256hex(apiKeyId + NUL + itemId)` and `R`, where the last component is 16 random bytes encoded as unpadded base64url (22 characters).
 
 - skeleton: `responses-items/v3/objects/<A>/<I>/<gzip sha256>-<R>.gz`
-- blob: `responses-items/v3/blobs/<A>/<I>/<blob sha256>-<R>.bin` or `.txt`
+- blob: `responses-items/v3/blobs/<A>/<I>/<R>.bin` or `.txt`
 
-Spilled strings appear in the skeleton as `{"$flowayLazyText": [chunk…]}`. Each chunk is an inline string or the following object with key order `k, e, rb, tb, jb, s, ph`.
+Spilled strings appear in the skeleton as `{"$flowayLazyText": [chunk…]}`. Each chunk is an inline string or the following object with key order `k, e, rb, tb, jb, ph`.
 
 | Key | Meaning |
 |---|---|
@@ -85,18 +85,17 @@ Spilled strings appear in the skeleton as `{"$flowayLazyText": [chunk…]}`. Eac
 | `rb` | File size in bytes |
 | `tb` | UTF-8 byte length of the original text |
 | `jb` | Byte length of the original text escaped inside a JSON string, excluding quotes |
-| `s` | SHA-256 of the file |
-| `ph` | `digestText`/`digestBytes` of the original text |
+| `ph` | Blob digest over original base64 text via `updateUtf8` or UTF-8 bytes via `updateBytes` |
 
 ### Encoding
 
-`encodeItemValue(value, ctx, allowSpill)` processes values recursively in depth-first key order, making blob numbering and random draw order deterministic.
+`encodeItemValue` processes values recursively in depth-first key order, making blob numbering and random draw order deterministic.
 
 - Strings remain unchanged when spilling is disallowed. Otherwise call `trySpillStringToChunks` and write a sentinel if it returns a result.
 - For `LazyText` call `encodeLazyText`.
 - Keep raw numbers and other primitives unchanged, preserving the original spelling of raw numbers.
 - Process arrays element by element. Undefined elements become JSON null.
-- Omit undefined object properties. For keys in `NON_SPILLED_KEYS`, disable spilling throughout the subtree. If the resulting object has exactly one key and it is either sentinel key, wrap it as `{"$flowayEscaped": <object>}` to distinguish it from a sentinel.
+- Omit undefined object properties. Match exact leaves independently of item type. A match grants nothing to descendants. If the resulting object has exactly one key and it is either sentinel key, wrap it as `{"$flowayEscaped": <object>}` to distinguish it from a sentinel.
 
 `trySpillStringToChunks(value, ctx)` evaluates these conditions in order.
 
@@ -115,19 +114,17 @@ Spilled strings appear in the skeleton as `{"$flowayLazyText": [chunk…]}`. Eac
 | `spillBase64Bytes(ctx, base64, bytes)` | Store decoded bytes in a file with extension `bin`. Set `tb = jb = base64.length` and compute `ph` over the base64 text |
 | `spillUtf8Text(ctx, bytes)` | Store UTF-8 in a file with extension `txt`. Set `rb = tb` |
 | `jsonEscapedUtf8ByteLength(bytes)` | Start with the byte length. Add 1 for each `"` and `\`, 1 for each 0x08, 0x09, 0x0A, 0x0C or 0x0D, and 5 for each other byte below 0x20 |
-| `makeBlobFileKey(ctx, sha256, encoding)`, `randomFileSuffix()` | See file keys above |
+| `makeBlobFileKey(ctx, encoding)`, `randomFileSuffix()` | See file keys above |
 | `appendSerializedChunk(out, chunk)` | Skip empty strings and merge adjacent strings |
 
-`encodeLazyText(lazy, ctx, allowSpill)` restores a string with `unspillLazyText` when spilling is disallowed. Otherwise pass inline chunks through `trySpillStringToChunks`. For blob chunks read and validate the original file, then register it under a new key with unchanged metadata. Validation failures use these messages.
+`encodeLazyText` restores a string with `unspillLazyText` when spilling is disallowed. Otherwise pass inline chunks through `trySpillStringToChunks`. For each blob occurrence require textHash during preparation and queue a copy to a fresh key. Defer source reads until writing. Preserve encoding, counts and textHash regardless of the actual contents. The source keeps its own ownership. Validation failures use these messages.
 
 - `External lazy-text blob missing while re-staging: <key>`
-- `External lazy-text blob size mismatch while re-staging <key>: expected <n>, got <m>`
-- `External lazy-text blob hash mismatch while re-staging: <key>`
 - `External lazy-text blob missing textHash while re-staging: <key>`
 
-`prepareStoredOpenAIResponsesPayload(id, apiKeyId, payload, spillHasher, fileStore = getFileStore())` returns `{payloadJson, skeletonSha256, file: {key, body} | null, blobs: [{blobIndex, fileKey, body}]}` without writing files. Use inline storage when the inline descriptor fits within 65536 UTF-8 bytes and file storage otherwise. Generate random suffixes for blobs first and the skeleton last. The decision depends on compressed size. At the boundary either result is valid because gzip implementations vary.
+`prepareStoredOpenAIResponsesPayload(id, apiKeyId, payload, hasher, sourceFileStore?)` returns `{payloadJson, skeletonSha256, file: {key, body} | null, blobs}` without writing files. Use inline storage when the inline descriptor fits within 65536 UTF-8 bytes and file storage otherwise. Generate random suffixes for blobs first and the skeleton last. The decision depends on compressed size. At the boundary either result is valid because gzip implementations vary.
 
-`writePreparedStoredOpenAIResponsesPayload(prepared, fileStore = getFileStore())` writes the skeleton file and all blobs in parallel. Any failure fails the operation, leaving written files in place.
+Prepared blobs share a zero-based encounter index. Each carries `blobIndex`, `fileKey` and either `kind: "upload", body` or `kind: "copy", sourceFileKey`. `writePreparedStoredOpenAIResponsesPayload` awaits the optional skeleton and all uploads in parallel, then streams copies serially in order from source `getStream` to destination `putStream`. The source defaults to the destination. A null stream raises the missing-blob error above. Failure leaves staged files collectible and prevents item SQL.
 
 ### Decoding
 
@@ -138,26 +135,23 @@ Spilled strings appear in the skeleton as `{"$flowayLazyText": [chunk…]}`. Eac
 | Condition | Message |
 |---|---|
 | Inline with fileKey | `Inline OpenAI Responses payload unexpectedly owns a file for id=<id>` |
-| Inline hash mismatch | `Stored OpenAI Responses inline payload hash mismatch for id=<id>` |
 | File storage without fileKey | `Stored OpenAI Responses payload file key missing for id=<id>` |
 | Missing file | `Stored OpenAI Responses payload file missing for id=<id>` |
-| File size mismatch | `Stored OpenAI Responses payload file size mismatch for id=<id>` |
-| File hash mismatch | `Stored OpenAI Responses payload file hash mismatch for id=<id>` |
 
-Decode inline base64 with `decodeForgivingBase64`. `ungzipToString(bytes)` decompresses and decodes the bytes.
+Require gzip, a 64-character lowercase hex SHA-256, and a string inline payload or nonnegative safe integer file length. Accept gzip bytes regardless of digest or length mismatch. Decode inline base64 with `decodeForgivingBase64`. `ungzipToString(bytes)` decompresses and decodes the bytes.
 
-`parseSkeletonPayloadJson(id, json)` throws `Malformed stored OpenAI Responses payload JSON for id=<id>: <message>` for syntax errors and `Invalid stored OpenAI Responses payload for id=<id>` for non-objects or a missing `item`. Ordinary `JSON.parse` loses raw number spelling on read (`1.0` becomes 1). When inserting an item with such a number, the row is already written when subsequent validation throws an id collision (vector `raw number spelling is lost in storage`).
+`parseSkeletonPayloadJson(id, json)` throws `Malformed stored OpenAI Responses payload JSON for id=<id>: <message>` for syntax errors and `Invalid stored OpenAI Responses payload for id=<id>` for non-objects or a missing `item`. Ordinary `JSON.parse` loses raw number spelling on read (`1.0` becomes 1). Insert compares stored metadata, so this change in spelling becomes observable on hydration.
 
 `decodeSkeletonValue(id, value)` checks single-key objects for sentinels and recurses otherwise. The value of `$flowayEscaped` must be an object or the decoder throws `Invalid escaped object sentinel in OpenAI Responses payload for id=<id>`. Skip sentinel recognition for the immediate wrapped object and resume at deeper levels.
 
 `decodeLazyTextSentinel(id, chunks)` throws `Invalid lazy-text sentinel in OpenAI Responses payload for id=<id>` unless chunks is a nonempty array and `Lazy-text sentinel contains no external blobs for id=<id>` if it contains no blobs. Return the result of `createLazyText`.
 
-`parseBlobRef(id, value)` validates in the following order. All messages end with ` in OpenAI Responses payload for id=<id>`.
+`parseBlobRef(id, value)` ignores extra fields including legacy `s` and validates in the following order. All messages end with ` in OpenAI Responses payload for id=<id>`.
 
 | Condition | Message prefix |
 |---|---|
 | Value is not an object | `Invalid lazy-text blob entry` |
-| Any requirement fails. `k` must be a nonempty string, `e` valid, `rb`/`tb`/`jb` nonnegative safe integers, `s` a hash and `ph` a string | `Invalid lazy-text blob metadata` |
+| Any requirement fails. `k` must be a nonempty string, `e` valid, `rb`/`tb`/`jb` nonnegative safe integers, and `ph` a string | `Invalid lazy-text blob metadata` |
 | base64-binary: `tb ≠ ceil(rb / 3) * 4` or `jb ≠ tb` | `Inconsistent base64-binary blob lengths` |
 | utf8: `rb ≠ tb` or `jb < tb` | `Inconsistent utf8 blob lengths` |
 | Invalid `ph` | `Invalid lazy-text blob hash` with cause |
@@ -179,11 +173,11 @@ Tables `responses_items`, `responses_item_blobs`, `responses_snapshots` and `spi
 | `OPENAI_RESPONSES_REFRESH_CHUNK_SIZE` | 45 |
 | `mapSequentially(values, fn)` | Await one at a time in order |
 | `requireApiKeyHasher(hashers, item, message)` | Throw `Error(message)` if the key has no hasher |
-| `uniqueOpenAIResponsesItems(items, hashers)` | Round refreshedAt down first and keep the first entry per `(apiKeyId, id)`. Duplicates must pass `assertSameItem` |
+| `uniqueHashedOpenAIResponsesItems(items, hashers)` | For each item, resolve its key before quantizing its timestamp. Keep first-seen order, first payload and maximum day per scoped ID. Save the first payload hash. Check duplicate item hashes first, then hash only distinct payload references and compare with the saved hash. Any conflict aborts before writes |
 | `toStoredOpenAIResponsesItem(row, fileStore?)` | Parse the payload. Return null for descriptor versions other than 3 |
 | `EFFECTIVE_RESPONSES_RETENTION_SQL` | Effective retention in seconds for the key. Take the first non-NULL `openaiResponsesRetentionSeconds` from key, user and global settings in that order, defaulting to 0 |
 
-Chunk sizes reflect D1 parameter limits and affect results only for ties on `refreshed_at`. Go may use different chunks, but all `insertMany` writes must share one transaction.
+Chunk sizes reflect D1 parameter limits and affect results only for ties on `refreshed_at`. Batch up to 14 items per statement, then up to 15 blob adoptions per statement in the same transaction.
 
 ### SqlOpenAIResponsesItemsRepo
 
@@ -194,17 +188,17 @@ Chunk sizes reflect D1 parameter limits and affect results only for ties on `ref
 
 `hydrateCurrentItem(row, cutoff)` parses the payload. On failure reread the row under the same conditions. Return null if the row is no longer visible. If both `payload_json` and `payload_file_key` are unchanged, propagate the original error. Otherwise retry with the new row without a retry limit. This handles replacement and file collection during reads.
 
-`loadHashersByApiKeyId(ids)` reads `api_keys.server_secret` including deleted keys and builds a `Map<id, hasher>`, omitting missing keys.
+`loadHashersByApiKeyId(ids)` reads `api_keys.server_secret` including deleted keys and builds a `Map<id, hasher>`, omitting missing keys. Resolve current secrets for distinct keys on each operation. Each repository caches up to 64 hashers by parsed secret, promoting hits and evicting the least recently used entry. Propagate secret parsing errors.
 
-`insertMany(items, cutoff)`
+`insertMany(items, cutoff, sourceFileStore?)`
 
-1. Return immediately for empty input. Read hashers and existing visible items in parallel.
-2. Run `uniqueOpenAIResponsesItems` and compare against existing items. Differences throw a collision before any writes.
-3. Prepare missing items sequentially with `payload_hash = hashValue(payload)`.
+1. Return immediately for empty input. Read hashers and existing visible item metadata in parallel.
+2. Run `uniqueHashedOpenAIResponsesItems` and compare against existing items. Differences throw a collision before any writes.
+3. Prepare missing items sequentially using the saved payload hashes. Resolve source files from the override, repository store or platform default in that order. Write to the persistent repository store.
 4. Register files with `stageFiles`, then write files one item at a time. Registering first allows collection after interruption.
 5. Write item and blob rows in one atomic batch. Write only for keys present in `api_keys`. Overwrite an existing row with the same id only if `refreshed_at < cutoff` or its descriptor version differs from 3. Insert blob rows only when both `sha256` and `payload_file_key` on the item row match this write. A losing concurrent writer therefore registers no blob rows and its files remain `staged` for later collection.
-6. Reread all unique items and run `assertSameItem`. A missing item throws `OpenAI Responses item disappeared after insert: <id>`.
-7. For items whose stored refreshedAt precedes the input value, group by input timestamp and run `refreshManyWithHashers`.
+6. Reread metadata for pending IDs only. Check the winning row against ID, API key ID, item hash and payload hash. Reuse the initial metadata for previously visible rows. A missing item throws `OpenAI Responses item disappeared after insert: <id>`.
+7. For items whose stored refreshedAt precedes the input value, group by input timestamp and run `refreshHashed`.
 
 Reinserting an identical item can only increase refreshedAt. If the key is missing from the outset, step 2 fails with the step 6 message before any writes. If the key disappears in the meantime, step 6 fails. Registered or written files remain for collection.
 
@@ -217,15 +211,15 @@ Reinserting an identical item can only increase refreshedAt. If the key is missi
 
 Set `state = 'staged'` and `collect_after = Date.now() + SPILLED_FILE_STAGE_GRACE_MS`. `owner_key` is compact JSON that triggers compare as text.
 
-`lookupExistingItems(items, cutoff)` groups items by key, runs `lookupMany` in parallel and returns a Map keyed by `scopedOpenAIResponsesKey`.
+`lookupExistingMetadata(items, cutoff)` groups distinct IDs by API key and queries up to 80 at a time with the same inclusive cutoff and v3 filter as content lookups. Select only ID, API key ID, item hash, payload hash and refresh time. Index by scoped ID. This path never hydrates skeletons or reads files.
 
-`refreshMany(items, refreshedAt, cutoff)` returns immediately for empty input. Otherwise load hashers and run `refreshManyWithHashers`.
+`refreshMany(items, refreshedAt, cutoff)` returns immediately for empty input. Otherwise load hashers and run `refreshHashed`.
 
-`refreshManyWithHashers(items, refreshedAt, cutoff, hashers)`
+`refreshHashed(items, refreshedAt, cutoff, hashers)`
 
-1. Round the timestamp down and deduplicate items by scope, keeping the last occurrence.
-2. In an atomic batch write the new timestamp to visible version 3 rows with a matching `payload_hash` and a lower `refreshed_at`.
-3. Reread the items. For the first missing item in input order, throw `OpenAI Responses item disappeared before retention refresh: <id>`. Then run `assertSameItem` on each item. A missing hasher uses the same message. Step 2 updates have already committed before these checks.
+1. Apply the same scoped deduplication and collision checks as insert before quantizing the explicit target.
+2. Group by API key in batches of up to 45. In an atomic batch write the new timestamp to visible version 3 rows with a matching `payload_hash` and a lower `refreshed_at`.
+3. Reread metadata. For the first missing item in input order, throw `OpenAI Responses item disappeared before retention refresh: <id>`. Then validate both identity fields and both saved hashes for every item. A missing hasher uses the same message. Step 2 updates have already committed before these checks.
 
 `deleteExpiredBatch(apiKeyId, now, limit)` returns the number of deleted items, excluding rows affected by triggers.
 
@@ -260,6 +254,9 @@ Table `upstream_responses_state` has primary key `(upstream_id, api_key_id, pref
 ## gateway/repo/src/spilled-files-sql.ts
 
 `SqlSpilledFilesRepo`
+
+- `stageInboundPack(fileKey, apiKeyId, requestId, collectAfter)` inserts a staged `inbound-json-pack` with owner `json_array(apiKeyId, requestId)`, millisecond deadline and null claim fields. Propagate constraint errors. Memory storage ignores owner identities and rejects duplicates with `Duplicate spilled file key: <fileKey>`.
+- `claimStagedInboundPack(token, fileKey, now)` atomically sets token and time only for an unclaimed staged inbound pack. Return true on acquisition regardless of deadline. Existing claims, even stale or identical ones, fail. Memory checks key existence and null token.
 
 - `claimCollectible(token, now, staleClaimedBefore, limit)` selects rows whose `state` differs from `owned`, with `collect_after <= now` and either no claim or `claimed_at < staleClaimedBefore`. Take the first limit rows in `collect_after, file_key` order and write token and now. Then return all keys held by the token in ascending `file_key` order, including earlier claims by the same token.
 - `acknowledge(token)` deletes rows held by the token and returns the row count. The caller deletes files before acknowledging. If interrupted between these operations, processing resumes after the claim expires.

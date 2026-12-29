@@ -15,6 +15,18 @@ const SpilledFileStageGraceMS = 3600000
 
 type SpilledFileStore struct{ *database }
 
+func (s *SpilledFileStore) StageInboundPack(ctx context.Context, fileKey, apiKeyID, requestID string, collectAfter int64) error {
+	_, err := s.exec(ctx, `INSERT INTO spilled_files(file_key,owner_kind,owner_key,state,collect_after)
+ VALUES(?,'inbound-json-pack',json_array(?,?),'staged',?)`, fileKey, apiKeyID, requestID, collectAfter)
+	return err
+}
+
+func (s *SpilledFileStore) ClaimStagedInboundPack(ctx context.Context, token, fileKey string, now int64) (bool, error) {
+	n, err := s.exec(ctx, `UPDATE spilled_files SET claim_token=?,claimed_at=?
+ WHERE file_key=? AND owner_kind='inbound-json-pack' AND state='staged' AND claim_token IS NULL`, token, now, fileKey)
+	return n != 0, err
+}
+
 func (s *SpilledFileStore) ClaimCollectible(ctx context.Context, token string, now, staleClaimedBefore, limit int64) ([]string, error) {
 	_, err := s.exec(ctx, `UPDATE spilled_files SET claim_token=?, claimed_at=? WHERE file_key IN (
  SELECT file_key FROM spilled_files WHERE state <> 'owned' AND collect_after<=?

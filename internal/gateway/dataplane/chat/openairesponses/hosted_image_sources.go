@@ -62,7 +62,7 @@ func lazySourceKey(lazy j.LazyText) string {
 			key.WriteByte(1)
 		}
 		if b := chunk.Blob; b != nil {
-			fmt.Fprintf(&key, "b:%s\x00%s\x00%d\x00%s", b.FileKey, b.Encoding, b.RawByteLength, b.SHA256)
+			fmt.Fprintf(&key, "b:%s\x00%s\x00%d", b.FileKey, b.Encoding, b.RawByteLength)
 		} else {
 			key.WriteString("i:")
 			key.WriteString(chunk.Text)

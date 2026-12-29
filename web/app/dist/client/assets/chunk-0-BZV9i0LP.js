@@ -1,0 +1,3 @@
+import{pr as e}from"./fluent-core-cbSf-iI1.js";var t=e(`ProhibitedRegular`,`1em`,[`M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0m-1 0c0-1.75-.64-3.36-1.7-4.58l-9.88 9.87A7 7 0 0 0 17 10M4.7 14.58l9.88-9.87a7 7 0 0 0-9.87 9.87`]),n=e(`SearchRegular`,`1em`,[`M13.73 14.44a6.5 6.5 0 1 1 .7-.7l3.42 3.4a.5.5 0 0 1-.63.77l-.07-.06zm-.71-.71A5.5 5.5 0 0 0 15 9.5a5.5 5.5 0 1 0-1.98 4.23`]);export{n,t};
+//# debugId=5957d8b4-2cf6-445d-9b16-a5a1b14e2cb7
+//# sourceMappingURL=chunk-0-BZV9i0LP.js.map

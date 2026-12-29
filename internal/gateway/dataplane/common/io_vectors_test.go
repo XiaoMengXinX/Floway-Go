@@ -78,13 +78,13 @@ func imageVector(c *testvec.Case) {
 		for _, v := range raw.All() {
 			o := asObject(v)
 			if b, ok := o.Object("blob"); ok {
-				chunks = append(chunks, j.BlobChunk(j.BlobRef{FileKey: str(b.Field("fileKey")), RawByteLength: int64(integer(b.Field("rawByteLength"))), Encoding: j.BlobEncoding(str(b.Field("encoding"))), SHA256: str(b.Field("sha256"))}))
+				chunks = append(chunks, j.BlobChunk(j.BlobRef{FileKey: str(b.Field("fileKey")), RawByteLength: int64(integer(b.Field("rawByteLength"))), Encoding: j.BlobEncoding(str(b.Field("encoding")))}))
 			} else {
 				chunks = append(chunks, j.InlineChunk(str(o.Field("text"))))
 			}
 		}
 		if b := common.SingleBinaryBlob(j.NewText(chunks...)); b != nil {
-			c.Check(obj("fileKey", b.FileKey, "rawByteLength", b.RawByteLength, "encoding", b.Encoding, "sha256", b.SHA256), nil)
+			c.Check(obj("fileKey", b.FileKey, "rawByteLength", b.RawByteLength, "encoding", b.Encoding), nil)
 			return
 		}
 	default:

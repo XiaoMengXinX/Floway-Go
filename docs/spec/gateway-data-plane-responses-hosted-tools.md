@@ -37,7 +37,7 @@ Subsequent rounds call `producer.next({...firstRoundRequest, payload})`, running
    - If the name changed, `tool_choice` is an object, and the client does not own the base name (current `tools` contains no tool with that name, no `namespace`, and type `function` or `custom` and `historicalClientCallableUsesName` is false), update `tool_choice` selectors of type `function` that select the base name without a namespace to use the new name. Process `allowed_tools` entry by entry. Retain the original value for echoing.
    - If a hosted declaration exists, apply `rewriteHostedDeclarations`.
    - Set `originalToolChoice` to the original value above, otherwise `hostedToolChoiceToRestore(choice, hosted, toolName)`.
-4. If `tool_choice !== undefined`, apply `rewriteHostedToolChoice`.
+4. Recursively materialize each rewritten declaration’s canonical top-level hosted tool with the request FileStore. Keep other lazy fields in the working payload. If `tool_choice !== undefined`, apply `rewriteHostedToolChoice`.
 5. Set `replayCodec` to `sidecarCodecFactoryFor(auth).codecFor(SidecarDomain.OpenAIResponsesHostedToolCall)`.
 6. Use `expandServerToolHistory(input, active, replayCodec)` as first-round input. Also return the unexpanded `canonicalInput` as the basis for subsequent rounds.
 
@@ -383,7 +383,7 @@ The result of `buildImageGenerationFunctionTool` is independent of declaration c
 | `parseDataUrlHeader(header)` | Require at least six characters, case-insensitive prefix `data:`, and suffix `,`. Otherwise return null. In the middle portion, text before the first `;` gives the MIME type. If the lowercase text after the last `;` equals `base64`, set `isBase64`. Without `;` the flag is false. |
 | `splitLazyDataUrlTail(lazy, first, comma)` | `LazyText` after the comma, omitting an empty initial segment |
 | `tryLazyImageSource(lazy, mime)` | null if `strictBinaryLazyBase64DecodedByteLength` is null, otherwise a lazy source |
-| `lazySourceKey(lazy)` | Each chunk’s `i:<text>` or `b:<fileKey>\0<encoding>\0<rawByteLength>\0<sha256>` joined with U+0001 |
+| `lazySourceKey(lazy)` | Each chunk’s `i:<text>` or `b:<fileKey>\0<encoding>\0<rawByteLength>` joined with U+0001 |
 | `decodeInlineImage(url, fallback = 'image/png', cache?)` | Accept data URLs or raw base64. Return null for `http(s)://`, non-base64 data URLs, or failure of `decodeForgivingBase64`. Cache by `mime\0payload`, including failures. |
 | `decodeInputImageDataUrl(url, cache)` | Require a data URL. Failure reasons are `invalid_format`, `unsupported_mime` (non-image MIME type, including the original text), `missing_base64_separator`, and `invalid_base64`. Check MIME before base64. |
 
@@ -463,7 +463,7 @@ The limit error has type `image_generation_error`, code `tool_call_budget_exhaus
 
 `prepareEditRequest(sources, config, imageProcessor, fileStore)` processes the mask alongside the sources if it is not already among them, mapping results back by object identity. Missing results cause internal errors `Missing prepared image edit source` and `Missing prepared image edit mask`.
 
-`prepareEditSources` processes sources concurrently. For lazy sources read file prefixes for sniffing, deduplicating by `lazySourceKey`. Sniff eager sources directly. Fall back to declared MIME if detection fails. When `editSupportedMime` supports the type, use the original source, keeping lazy sources lazy. Otherwise convert to WebP with `imageProcessor.compressToWebp(bytes, null)`, deduplicating by `effectiveMime\0sha256`. For a single binary blob use its `sha256` directly and verify on read when needed. For other sources unspill before computing the hash.
+`prepareEditSources` processes sources concurrently. For lazy sources read file prefixes for sniffing, deduplicating by `lazySourceKey`. Sniff eager sources directly. Fall back to declared MIME if detection fails. When `editSupportedMime` supports the type, use the original source, keeping lazy sources lazy. Otherwise convert to WebP with `imageProcessor.compressToWebp(bytes, null)`, sharing work by effective MIME and a namespaced digest. A single binary blob requires textHash and shares the conversion before fetching full bytes. Other sources use SHA-256 of the materialized bytes. Preserve input order.
 
 `buildGenerationsPayload(prompt, config, stream)` uses key order `prompt, n: 1, size, quality, output_format, background, moderation, output_compression`, appending `stream: true, partial_images` for streams. Omit `model` and `input_fidelity`.
 

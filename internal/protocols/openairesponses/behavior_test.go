@@ -56,15 +56,44 @@ func TestHistoryUndefinedMembers(t *testing.T) {
 }
 
 func TestMapToolsOrder(t *testing.T) {
+	payload := parse(t, `{
+ "input":[
+  {"type":"additional_tools","tools":[{"name":"nested"},{"name":"second"}]},
+  {"type":"tool_search_output","tools":[{"name":"search"}]}
+ ],
+ "tools":[{"name":"root"}]
+ }`)
+	lazy := jsonx.NewText(jsonx.BlobChunk(jsonx.BlobRef{FileKey: "mask", Encoding: jsonx.BlobUTF8}))
+	tools, _ := payload.Array("tools")
+	tools.At(0).(*jsonx.Object).Set("input_image_mask", jsonx.NewObject(jsonx.M("image_url", lazy)))
+	collected, err := openairesponses.CollectTools(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
 	var names []string
-	transform := func(v jsonx.Value) (jsonx.Value, error) {
+	for _, tool := range collected {
+		name, _ := tool.(*jsonx.Object).String("name")
+		names = append(names, name)
+	}
+	if strings.Join(names, ",") != "root,nested,second,search" {
+		t.Fatal(names)
+	}
+	names = nil
+	transform := func(v jsonx.Value, index int, array *jsonx.Array) (jsonx.Value, error) {
+		if array.At(index) != v {
+			t.Fatalf("unexpected tool at index %d", index)
+		}
 		name, _ := v.(*jsonx.Object).String("name")
 		names = append(names, name)
 		return v, nil
 	}
-	_, err := openairesponses.MapTools(parse(t, `{"input":[{"type":"additional_tools","tools":[{"name":"nested"}]}],"tools":[{"name":"root"}]}`), transform)
-	if err != nil || strings.Join(names, ",") != "nested,root" {
+	mapped, err := openairesponses.MapTools(payload, transform)
+	if err != nil || strings.Join(names, ",") != "nested,second,search,root" {
 		t.Fatalf("%v, %v", names, err)
+	}
+	mappedTools, _ := mapped.Array("tools")
+	if mappedTools.At(0) != collected[0] || !jsonx.ContainsLazyText(mappedTools) {
+		t.Fatal("expected original tool with lazy mask")
 	}
 	_, err = openairesponses.MapTools(parse(t, `{"input":[{"type":"additional_tools","tools":{}}]}`), transform)
 	checkTypeError(t, err, "tools.map is not a function")
@@ -122,6 +151,40 @@ func TestArgumentObjectLength(t *testing.T) {
 		}
 		if err != nil || len(events) != done+3 || events[done].Field("type") != "response.function_call_arguments.done" || (tc.delta && events[3].Field("type") != "response.function_call_arguments.delta") {
 			t.Errorf("length=%v: events=%v, err=%v", tc.length, events, err)
+		}
+	}
+}
+
+func TestCanonicalizeLazyText(t *testing.T) {
+	lazy := jsonx.NewText(jsonx.BlobChunk(jsonx.BlobRef{FileKey: "prompt", Encoding: jsonx.BlobUTF8, RawByteLength: 10, TextByteLength: 10, JSONEscapedByteLength: 10}))
+	message := func(content jsonx.Value) *jsonx.Object {
+		return jsonx.NewObject(jsonx.M("role", "user"), jsonx.M("content", content))
+	}
+	parts := jsonx.NewArray()
+	for _, field := range []struct{ kind, key string }{
+		{"input_text", "text"}, {"output_text", "text"}, {"input_image", "image_url"}, {"input_audio", "audio_url"},
+	} {
+		parts.Append(jsonx.NewObject(jsonx.M(field.key, lazy), jsonx.M("type", field.kind)))
+	}
+	for _, input := range []jsonx.Value{lazy, jsonx.NewArray(message(lazy), message(parts))} {
+		req := jsonx.NewObject(jsonx.M("model", "m"), jsonx.M("instructions", lazy), jsonx.M("input", input))
+		model, payload, err := openairesponses.CanonicalizePayload(req)
+		if err != nil || model != "m" || payload.Has("model") || payload.Field("instructions") != lazy {
+			t.Fatalf("canonicalize: %v, %v", payload, err)
+		}
+		items, _ := payload.Array("input")
+		want := []jsonx.Value{lazy}
+		if input != lazy {
+			want = append(want, parts)
+		}
+		if items.Len() != len(want) {
+			t.Fatalf("got %d messages", items.Len())
+		}
+		for i, content := range want {
+			item := items.At(i).(*jsonx.Object)
+			if item.Field("content") != content || item.Field("type") != "message" || item.Field("role") != "user" {
+				t.Errorf("message %d: %v", i, item)
+			}
 		}
 	}
 }

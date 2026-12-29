@@ -50,7 +50,7 @@ Defer item content conversion until `toIRInputTurns()`. An assistant slot's `ass
 
 `assistantContent(message)` produces one text part for text, including empty strings. In arrays, `input_text` and `output_text` yield text and `refusal` yields refusal. Other values raise `Cannot translate <type> assistant content.`
 
-`unsupportedItem(item)` raises `Invalid input item: <JSON>`. Use compact JSON, preserve raw number spelling and replace `LazyText` with the string `<lazy-text>`.
+`unsupportedItem(item)` raises `Invalid input item: <JSON>`. Use compact JSON, preserve raw number spelling and recursively replace `LazyText` with the string `<lazy-text>`.
 
 ### 1.4 Client item
 
@@ -240,7 +240,7 @@ Version 4, digest `6397fb5de4a7144d`:
 | `read` | `readOpenAIResponsesRequest` |
 | `sidecarRecognition` | inspect, verify and collectCandidates from Section 2 |
 | `writeError(error)` | `{body: openaiResponsesErrorEventOf(error)}`, leaving status unchanged |
-| `writeEvents(payload, records, roundTrip)` | Generate the response ID first, then call the writer with `echoedTools` (for a nonempty `tools` array) and `echoedToolChoice` (when non-null), both by original reference |
+| `writeEvents(payload, records, roundTrip)` | Generate the response ID first, then call the writer with `echoedTools` only for a nonempty filtered list of original top-level function, custom and namespace declarations in order. Pass non-null `echoedToolChoice` independently |
 
 `createRandomOpenAIResponsesResponseId()` concatenates `resp_` with the first 24 characters of `randomUUID` after removing hyphens. Generate the ID when calling `writeEvents`, before any item IDs.
 

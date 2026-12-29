@@ -10,6 +10,7 @@ import (
 	"io"
 	"testing"
 
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/contracts"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
 	"github.com/XiaoMengXinX/Floway-Go/internal/testvec"
@@ -75,7 +76,7 @@ func TestVectors(t *testing.T) {
 	testvec.RunWith(t, testvec.Options{Markers: markers}, testvec.Handlers{
 		"storageCodec": parallel(codecVector), "dumpCodec": parallel(codecVector),
 		"wire": parallel(wireVector), "stream": parallel(streamVector), "ulid": parallel(ulidVector),
-		"captureFrame": parallel(frameVector), "httpCapture": parallel(httpVector),
+		"storedCapture": parallel(captureVector), "httpCapture": parallel(httpVector),
 		"registry":      registryVector,
 		"accumulator":   parallel(func(c *testvec.Case) { accumulatorVector(c, ids[str(c.Raw, "name")]) }),
 		"FileDumpStore": parallel(storeVector),
@@ -178,21 +179,6 @@ func streamVector(c *testvec.Case) {
 	case "readStreamBytes":
 		c.Check(ReadStreamBytes(ChunksToStream(chunks(c.Arg(0).(*jsonx.Array)))))
 		return
-	case "FramedByteReader":
-		r := NewFramedByteReader(ChunksToStream(chunks(c.Arg(0).(*jsonx.Array))))
-		defer r.Cancel()
-		for _, v := range arr(c.Raw, "steps").All() {
-			step := v.(*jsonx.Object)
-			var data []byte
-			var err error
-			if str(step, "op") == "take" {
-				data, err = io.ReadAll(r.Take(num(step.Field("length"))))
-			} else {
-				data, err = r.ReadLine()
-			}
-			checkStep(c, step, data, err)
-		}
-		return
 	default:
 		c.Fatal("unknown stream case")
 	}
@@ -265,5 +251,43 @@ func registryVector(c *testvec.Case) {
 		c.Check(jsonx.Undefined, nil)
 	default:
 		c.Fatal("unknown registry case")
+	}
+}
+
+func captureVector(c *testvec.Case) {
+	var data []byte
+	if str(c.Raw, "symbol") == "decodeCapture" {
+		data = c.Arg(0).([]byte)
+	} else {
+		up, _ := c.Arg(2).(*jsonx.Object)
+		rec := contracts.DumpWriteRecord{Capture: writeCapture(c.Arg(0).(*jsonx.Object))}
+		rec.Response.Headers = []contracts.DumpHeader{{Name: "Content-Type", Value: c.Arg(1).(string)}}
+		rec.Response.Upstream = responseFrom(up)
+		store := NewFileDumpStore(nil, nil)
+		doc, _, err := store.storeCapture(c.Context(), "k", "R", "", rec, c.Arg(3).(string))
+		if err != nil {
+			c.CheckError(err)
+			return
+		}
+		data, err = ReadStreamBytes(JSONToStream(doc))
+		must(c, err)
+		c.Diff("document", c.Raw.Field("result"), string(data))
+	}
+	doc, err := decodeCapture(data, "dump record R")
+	c.CheckError(err)
+	if err != nil {
+		return
+	}
+	opened := obj(c.Raw, "opened")
+	c.Diff("hasUpstream", opened.Field("hasUpstream"), doc.upstream != nil)
+	for _, entry := range arr(opened, "render").All() {
+		pair := entry.(*jsonx.Array)
+		write := doc.renderCapture
+		if pair.At(0) == "upstream" {
+			write = doc.renderUpstream
+		}
+		output, err := ReadStreamBytes(render(write, nil))
+		must(c, err)
+		c.Diff(pair.At(0).(string), pair.At(1), string(output))
 	}
 }

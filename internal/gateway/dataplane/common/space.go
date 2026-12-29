@@ -4,10 +4,28 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/catalog"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/contracts"
 	"github.com/XiaoMengXinX/Floway-Go/internal/httpx"
+	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
 	protocol "github.com/XiaoMengXinX/Floway-Go/internal/protocols/common"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core"
 )
+
+type InboundBodyKind string
+
+const (
+	BodyNone             InboundBodyKind = "none"
+	BodyJSON             InboundBodyKind = "json"
+	BodyMultipart        InboundBodyKind = "multipart"
+	BodyInvalidJSON      InboundBodyKind = "invalid-json"
+	BodyInvalidMultipart InboundBodyKind = "invalid-multipart"
+)
+
+// HTTPRequestBody keeps malformed input local to the gateway.
+type HTTPRequestBody struct {
+	Kind  InboundBodyKind
+	Value jsonx.Value
+	Parts []protocol.HTTPMultipartPart
+}
 
 var (
 	GatewaySpace          = pipeline.DefineSpace()
@@ -15,7 +33,7 @@ var (
 
 	InboundHTTPURL    = pipeline.NewKey[string]("inbound.http.url")
 	InboundHTTPMethod = pipeline.NewKey[string]("inbound.http.method")
-	InboundHTTPBody   = pipeline.NewKey[protocol.HTTPRequestBody]("inbound.http.body")
+	InboundHTTPBody   = pipeline.NewKey[HTTPRequestBody]("inbound.http.body")
 	InboundWSMessages = pipeline.NewKey[pipeline.Stream[httpx.Message]]("inbound.ws.messages")
 	Stream            = pipeline.NewKey[bool]("stream")
 	ModelID           = pipeline.NewKey[string]("modelId")

@@ -22,6 +22,34 @@ const (
 type OpenAIResponsesItemStore struct {
 	responsesTable
 	files platform.FileStore
+	mu    sync.Mutex
+	cache []cachedHasher
+}
+
+type cachedHasher struct {
+	secret string
+	h      *responsesHasher
+}
+
+func (s *OpenAIResponsesItemStore) cachedHasher(secret string) (*responsesHasher, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i, entry := range s.cache {
+		if entry.secret == secret {
+			copy(s.cache[i:], s.cache[i+1:])
+			s.cache[len(s.cache)-1] = entry
+			return entry.h, nil
+		}
+	}
+	h, err := newResponsesHasher(secret)
+	if err != nil {
+		return nil, err
+	}
+	if len(s.cache) == 64 {
+		s.cache = slices.Delete(s.cache, 0, 1)
+	}
+	s.cache = append(s.cache, cachedHasher{secret, h})
+	return h, nil
 }
 
 func (s *OpenAIResponsesItemStore) fileStore() platform.FileStore {
@@ -118,7 +146,7 @@ func (s *OpenAIResponsesItemStore) loadHashers(ctx context.Context, items []Stor
 			if err != nil {
 				return struct{}{}, err
 			}
-			h, err := newResponsesHasher(parsed)
+			h, err := s.cachedHasher(parsed)
 			hashers[id] = h
 			return struct{}{}, err
 		}, "SELECT id,server_secret FROM api_keys WHERE id IN (SELECT value FROM json_each(?))", jsonArray(chunk))
@@ -129,7 +157,18 @@ func (s *OpenAIResponsesItemStore) loadHashers(ctx context.Context, items []Stor
 	return hashers, nil
 }
 
-type storedItems map[string]StoredOpenAIResponsesItem
+type hashedItem struct {
+	StoredOpenAIResponsesItem
+	payloadHash string
+}
+type storedItems map[string]hashedItem
+
+func (item hashedItem) check(other hashedItem) error {
+	if item.ID != other.ID || item.APIKeyID != other.APIKeyID || item.ItemHash != other.ItemHash || item.payloadHash != other.payloadHash {
+		return errorText("OpenAI Responses item id collision: " + item.ID)
+	}
+	return nil
+}
 
 func (s *OpenAIResponsesItemStore) lookupExisting(ctx context.Context, items []StoredOpenAIResponsesItem, cutoff int64) (storedItems, error) {
 	ids := map[string][]string{}
@@ -144,15 +183,20 @@ func (s *OpenAIResponsesItemStore) lookupExisting(ctx context.Context, items []S
 	out := storedItems{}
 	var mu sync.Mutex
 	err := parallel(keys, func(k string) error {
-		rows, err := s.LookupMany(ctx, k, ids[k], cutoff)
-		if err != nil {
-			return err
+		for chunk := range slices.Chunk(uniqueValues(ids[k]), itemQuerySize) {
+			rows, err := queryAll(ctx, s.database, func(scan scanFunc) (hashedItem, error) {
+				var r hashedItem
+				return r, scan(&r.ID, &r.APIKeyID, &r.ItemHash, &r.payloadHash, &r.RefreshedAt)
+			}, "SELECT id,api_key_id,item_hash,payload_hash,refreshed_at FROM responses_items WHERE api_key_id=? AND refreshed_at>=? AND "+itemVersion+"=3 AND id IN (SELECT value FROM json_each(?))", k, cutoff, jsonArray(chunk))
+			if err != nil {
+				return err
+			}
+			mu.Lock()
+			for _, row := range rows {
+				out[row.scopedKey()] = row
+			}
+			mu.Unlock()
 		}
-		mu.Lock()
-		for _, item := range rows {
-			out[item.scopedKey()] = item
-		}
-		mu.Unlock()
 		return nil
 	})
 	return out, err
@@ -171,30 +215,46 @@ func (h keyHashers) require(item StoredOpenAIResponsesItem, message string) (*re
 	return hasher, nil
 }
 
-func uniqueItems(items []StoredOpenAIResponsesItem, hashers keyHashers) ([]StoredOpenAIResponsesItem, error) {
-	result := make([]StoredOpenAIResponsesItem, 0, len(items))
-	seen := storedItems{}
+func uniqueItems(items []StoredOpenAIResponsesItem, hashers keyHashers, missing string) ([]hashedItem, error) {
+	seen := map[string]int{}
+	out := make([]hashedItem, 0, len(items))
 	for _, item := range items {
-		t, err := QuantizeOpenAIResponsesRefreshedAt(item.RefreshedAt)
+		h, err := hashers.require(item, missing)
 		if err != nil {
 			return nil, err
 		}
-		item.RefreshedAt = float64(t)
-		key := item.scopedKey()
-		if prev, ok := seen[key]; ok {
-			h, err := hashers.require(item, afterInsert)
-			if err != nil {
-				return nil, err
+		day, err := QuantizeOpenAIResponsesRefreshedAt(item.RefreshedAt)
+		if err != nil {
+			return nil, err
+		}
+		item.RefreshedAt = float64(day)
+		k := item.scopedKey()
+		i, duplicate := seen[k]
+		if duplicate {
+			prev := &out[i]
+			if prev.ItemHash != item.ItemHash {
+				return nil, errorText("OpenAI Responses item id collision: " + item.ID)
 			}
-			if err := h.AssertSameItem(prev, item); err != nil {
+			prev.RefreshedAt = max(prev.RefreshedAt, item.RefreshedAt)
+			if prev.Payload == item.Payload {
+				continue
+			}
+		}
+		digest, err := h.HashValue(item.Payload)
+		if err != nil {
+			return nil, err
+		}
+		row := hashedItem{item, digest}
+		if duplicate {
+			if err := out[i].check(row); err != nil {
 				return nil, err
 			}
 			continue
 		}
-		seen[key] = item
-		result = append(result, item)
+		seen[k] = len(out)
+		out = append(out, row)
 	}
-	return result, nil
+	return out, nil
 }
 
 type itemWrite struct {
@@ -203,7 +263,7 @@ type itemWrite struct {
 	preparedPayload
 }
 
-func (s *OpenAIResponsesItemStore) InsertMany(ctx context.Context, items []StoredOpenAIResponsesItem, cutoff int64) error {
+func (s *OpenAIResponsesItemStore) InsertMany(ctx context.Context, items []StoredOpenAIResponsesItem, cutoff int64, source ...platform.FileStore) error {
 	if len(items) == 0 {
 		return nil
 	}
@@ -216,62 +276,29 @@ func (s *OpenAIResponsesItemStore) InsertMany(ctx context.Context, items []Store
 	if err != nil {
 		return err
 	}
-	unique, err := uniqueItems(items, hashers)
+	unique, err := uniqueItems(items, hashers, afterInsert)
 	if err != nil {
 		return err
 	}
+	var pending []hashedItem
 	for _, item := range unique {
-		h, err := hashers.require(item, afterInsert)
-		if err != nil {
-			return err
-		}
 		if prev, ok := existing[item.scopedKey()]; ok {
-			if err := h.AssertSameItem(item, prev); err != nil {
+			if err := item.check(prev); err != nil {
 				return err
 			}
+		} else {
+			pending = append(pending, item)
 		}
 	}
-	var writes []itemWrite
-	for _, item := range unique {
-		if _, ok := existing[item.scopedKey()]; ok {
-			continue
-		}
-		h := hashers[item.APIKeyID]
-		p, err := s.preparePayload(ctx, item, h, s.fileStore())
-		if err != nil {
-			return err
-		}
-		hash, err := h.HashValue(item.Payload)
-		if err != nil {
-			return err
-		}
-		writes = append(writes, itemWrite{item, hash, p})
-	}
-	if err := s.stageFiles(ctx, writes); err != nil {
-		return err
-	}
-	for _, w := range writes {
-		if err := w.write(ctx, s.fileStore()); err != nil {
+	if len(pending) > 0 {
+		if err := s.insertPending(ctx, pending, hashers, cutoff, existing, source...); err != nil {
 			return err
 		}
 	}
-	if _, err = s.batch(ctx, itemStatements(writes, cutoff)...); err != nil {
-		return err
-	}
-	stored, err := s.lookupExisting(ctx, unique, cutoff)
-	if err != nil {
-		return err
-	}
-	refresh := map[float64][]StoredOpenAIResponsesItem{}
+	refresh := map[float64][]hashedItem{}
 	var times []float64
 	for _, item := range unique {
-		current, ok := stored[item.scopedKey()]
-		if !ok {
-			return errorText(afterInsert + item.ID)
-		}
-		if err := hashers[item.APIKeyID].AssertSameItem(item, current); err != nil {
-			return err
-		}
+		current := existing[item.scopedKey()]
 		if t := item.RefreshedAt; current.RefreshedAt < t {
 			if refresh[t] == nil {
 				times = append(times, t)
@@ -280,9 +307,51 @@ func (s *OpenAIResponsesItemStore) InsertMany(ctx context.Context, items []Store
 		}
 	}
 	for _, t := range times {
-		if err := s.refreshWithHashers(ctx, refresh[t], t, cutoff, hashers); err != nil {
+		if err := s.refreshHashed(ctx, refresh[t], int64(t), cutoff); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+func (s *OpenAIResponsesItemStore) insertPending(ctx context.Context, pending []hashedItem, hashers keyHashers, cutoff int64, existing storedItems, source ...platform.FileStore) error {
+	files := s.fileStore()
+	input := payloadSource(files, source)
+	writes := make([]itemWrite, 0, len(pending))
+	rows := make([]StoredOpenAIResponsesItem, 0, len(pending))
+	for _, row := range pending {
+		item := row.StoredOpenAIResponsesItem
+		p, err := s.preparePayload(ctx, item, hashers[item.APIKeyID], input)
+		if err != nil {
+			return err
+		}
+		writes = append(writes, itemWrite{item, row.payloadHash, p})
+		rows = append(rows, item)
+	}
+	if err := s.stageFiles(ctx, writes); err != nil {
+		return err
+	}
+	for _, w := range writes {
+		if err := w.write(ctx, files, input); err != nil {
+			return err
+		}
+	}
+	if _, err := s.batch(ctx, itemStatements(writes, cutoff)...); err != nil {
+		return err
+	}
+	stored, err := s.lookupExisting(ctx, rows, cutoff)
+	if err != nil {
+		return err
+	}
+	for _, item := range pending {
+		current, ok := stored[item.scopedKey()]
+		if !ok {
+			return errorText(afterInsert + item.ID)
+		}
+		if err := item.check(current); err != nil {
+			return err
+		}
+		existing[item.scopedKey()] = current
 	}
 	return nil
 }
@@ -335,7 +404,7 @@ func itemStatements(writes []itemWrite, cutoff int64) []Statement {
 		batch = append(batch, statement(`WITH blobs(k,i,n,f,sha,object) AS (VALUES `+valueRows(len(chunk), "(?,?,?,?,?,?)")+`)
  INSERT INTO responses_item_blobs(api_key_id,item_id,blob_index,file_key)
  SELECT k,i,n,f FROM blobs JOIN responses_items ON api_key_id=k AND id=i
- WHERE json_extract(payload_json,'$.sha256')=sha AND payload_file_key IS object`, slices.Concat(chunk...)...))
+ WHERE json_extract(payload_json,'$.version')=3 AND json_extract(payload_json,'$.sha256')=sha AND payload_file_key IS object`, slices.Concat(chunk...)...))
 	}
 	return batch
 }
@@ -348,59 +417,53 @@ func (s *OpenAIResponsesItemStore) RefreshMany(ctx context.Context, items []Stor
 	if err != nil {
 		return err
 	}
-	return s.refreshWithHashers(ctx, items, refreshedAt, cutoff, hashers)
-}
-
-func (s *OpenAIResponsesItemStore) refreshWithHashers(ctx context.Context, items []StoredOpenAIResponsesItem, refreshedAt float64, cutoff int64, hashers keyHashers) error {
+	unique, err := uniqueItems(items, hashers, beforeRefresh)
+	if err != nil {
+		return err
+	}
 	t, err := QuantizeOpenAIResponsesRefreshedAt(refreshedAt)
 	if err != nil {
 		return err
 	}
+	return s.refreshHashed(ctx, unique, t, cutoff)
+}
+
+func (s *OpenAIResponsesItemStore) refreshHashed(ctx context.Context, items []hashedItem, t, cutoff int64) error {
 	var keys []string
-	unique := storedItems{}
+	groups := map[string][]hashedItem{}
+	rows := make([]StoredOpenAIResponsesItem, 0, len(items))
 	for _, item := range items {
-		k := item.scopedKey()
-		if _, ok := unique[k]; !ok {
+		k := item.APIKeyID
+		if groups[k] == nil {
 			keys = append(keys, k)
 		}
-		unique[k] = item
+		groups[k] = append(groups[k], item)
+		rows = append(rows, item.StoredOpenAIResponsesItem)
 	}
 	var batch []Statement
-	for chunk := range slices.Chunk(keys, itemRefreshSize) {
-		var args []any
-		for _, k := range chunk {
-			item := unique[k]
-			h, err := hashers.require(item, beforeRefresh)
-			if err != nil {
-				return err
+	for _, key := range keys {
+		for chunk := range slices.Chunk(groups[key], itemRefreshSize) {
+			args := []any{t, key, cutoff, t}
+			for _, item := range chunk {
+				args = append(args, item.ID, item.payloadHash)
 			}
-			hash, err := h.HashValue(item.Payload)
-			if err != nil {
-				return err
-			}
-			args = append(args, item.APIKeyID, item.ID, hash)
+			batch = append(batch, statement("UPDATE responses_items SET refreshed_at=? WHERE api_key_id=? AND refreshed_at>=? AND refreshed_at<? AND "+itemVersion+"=3 AND (id,payload_hash) IN (VALUES "+valueRows(len(chunk), "(?,?)")+")", args...))
 		}
-		batch = append(batch, statement(`UPDATE responses_items SET refreshed_at=? WHERE refreshed_at>=? AND refreshed_at<? AND `+itemVersion+
-			"=3 AND (api_key_id,id,payload_hash) IN (VALUES "+valueRows(len(chunk), "(?,?,?)")+")", append([]any{t, cutoff, t}, args...)...))
 	}
 	if _, err := s.batch(ctx, batch...); err != nil {
 		return err
 	}
-	stored, err := s.lookupExisting(ctx, items, cutoff)
+	stored, err := s.lookupExisting(ctx, rows, cutoff)
 	if err != nil {
 		return err
 	}
-	for _, k := range keys {
-		if _, ok := stored[k]; !ok {
-			return errorText(beforeRefresh + unique[k].ID)
+	for _, item := range items {
+		if _, ok := stored[item.scopedKey()]; !ok {
+			return errorText(beforeRefresh + item.ID)
 		}
 	}
 	for _, item := range items {
-		h, err := hashers.require(item, beforeRefresh)
-		if err != nil {
-			return err
-		}
-		if err := h.AssertSameItem(item, stored[item.scopedKey()]); err != nil {
+		if err := item.check(stored[item.scopedKey()]); err != nil {
 			return err
 		}
 	}

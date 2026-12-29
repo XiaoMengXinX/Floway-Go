@@ -2,6 +2,8 @@
 
 Contracts shared by the gateway, dashboard, and storage cover client settings, user preferences, aliases, metrics, dump schemas, public paths, and related types. See `gateway-contracts-dump.md` for dump schemas and types and `zod-behavior.md` for Zod behavior.
 
+`defaultOffloadLargeRequestFields(runtimeKind)` returns true exactly for `cloudflare`. A null [site setting](gateway-control-plane-settings.md) selects this default.
+
 Dependencies
 
 - `libs/json/shared` supplies `isJsonObject` (a non-null object other than an array or LazyText).

@@ -112,3 +112,15 @@ func TestMergeGroupErrorOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestMergeChecksRetainedEmails(t *testing.T) {
+	first, second := "K@example.org", "k@example.org"
+	existing := []*repo.User{{ID: 2, Email: &first}, {ID: 3, Email: &second}}
+	err := validateUserEmails([]*repo.User{{ID: 1}}, existing)
+	if err == nil || err.Error() != "active user emails conflict for ids 2 and 3" {
+		t.Fatalf("retained email conflict: %v", err)
+	}
+	if err := validateUserEmails([]*repo.User{{ID: 2}}, existing); err != nil {
+		t.Fatal(err)
+	}
+}

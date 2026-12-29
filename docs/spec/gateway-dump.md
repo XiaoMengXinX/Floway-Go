@@ -4,7 +4,7 @@ Request dumps collect data while a request runs, write it to SQLite and files on
 
 See [gateway-contracts-dump.md](gateway-contracts-dump.md) for types and Zod schemas, `gateway-repo-migrations*.md` and [gateway-repo-responses.md](gateway-repo-responses.md) for tables, triggers, and file collection, [gateway-scheduled.md](gateway-scheduled.md) for cleanup scheduling, and [gateway-runtime.md](gateway-runtime.md#1-vectors) for shared vector markers.
 
-Contents [1. Vectors](#1-vectors), [2. Data flow](#2-data-flow), [3. accumulator.ts](#3-accumulatorts), [4. http-capture.ts](#4-http-capturets), [5. dump-store.ts](#5-dump-storets), [6. capture-frame.ts](#6-capture-framets), [7. record-wire.ts](#7-record-wirets), [8. wire.ts](#8-wirets), [9. storage-codec.ts and codec.ts](#9-storage-codects-and-codects), [10. stream.ts](#10-streamts), [11. ulid.ts](#11-ulidts), [12. registry.ts and broker.ts](#12-registryts-and-brokerts)
+Contents [1. Vectors](#1-vectors), [2. Data flow](#2-data-flow), [3. accumulator.ts](#3-accumulatorts), [4. http-capture.ts](#4-http-capturets), [5. dump-store.ts](#5-dump-storets), [6. Stored capture documents](#6-stored-capture-documents), [7. record-wire.ts](#7-record-wirets), [8. wire.ts](#8-wirets), [9. storage-codec.ts and codec.ts](#9-storage-codects-and-codects), [10. stream.ts](#10-streamts), [11. ulid.ts](#11-ulidts), [12. registry.ts and broker.ts](#12-registryts-and-brokerts)
 
 Dependencies
 
@@ -30,12 +30,12 @@ Vectors live in `internal/gateway/dump/testdata/vectors/`.
 | `registry` | `broker` supplies the `closeChannel` failure message, null for success, or `uninitialized` for an uninitialized broker. `calls` records call arguments and `logs` lists argument lists written to stderr |
 | `ulid` | Start each scenario with fresh module state. `steps[].random` lists individual random bytes in hex in read order for that call |
 | `wire` | `args[0]` lists body chunks. `{"$fill": [byte, n]}` represents n identical bytes. `chunkBytes` describes output chunking solely to check the memory bound. It falls outside the contract |
-| `stream` | `FramedByteReader` uses a sequence of operations. Other cases use chunk lengths or contents |
+| `stream` | Check chunk lengths or contents |
 | `storageCodec`, `dumpCodec` | Ordinary functions |
-| `captureFrame` | `args` contains the capture, final response content-type, upstream view, and error context. `request.declared` supplies a fabricated `byteLength`. `result` contains the first file line and subsequent bytes. `truncateBytes` counts bytes removed from the end. `opened.render` gives successive rendering results |
+| `storedCapture` | Compare the stored JSON document string and the exact rendered output in `opened` |
 | `httpCapture` | `args[0]` supplies requests for successive `capture()` calls. `args[1]` uses `[request index, recorder method, arguments]`. `stream` denotes a streaming request body and `{error}` a read failure. Zero the original buffer after `recordChunk`. Error text consists of `<stack>` plus the first stack line |
 | `accumulator` | `ops` calls the named methods in order. `advance` advances the clock, `capture` creates an exchange, and `respond` takes `[exchange index, status, body]` to record and finish a response. Then pass `response` to `writeCaptured`. `trace` lists store, broker, and repo calls with bodies expanded to `{byteLength, bytes}`. For `failed` and `error`, argument `{error: m}` represents `Error(m)` |
-| `FileDumpStore` | Scenarios follow [gateway-repo.md](gateway-repo.md) for `setup`, `after`, and `filesAfter`. A `now` step changes the clock. `failFiles` fails the specified file operations. Supply bytes directly in the `put` record. With `identity: true` the request body bypasses `prepareRequestBody`. `files` records file operations for the step and `uuids` lists UUIDs in consumption order. `{"$gunzip": bytes}` represents decompressed file contents |
+| `FileDumpStore` | Scenarios follow [gateway-repo.md](gateway-repo.md) for `setup`, `after`, and `filesAfter`. A `now` step changes the clock. `failFiles` fails the specified file operations. Supply bytes directly in the `put` record. `files` records file operations for the step and `uuids` lists UUIDs in consumption order. `{"$gunzip": bytes}` represents decompressed file contents |
 
 IDs in `accumulator` depend on process-wide ULID state (incrementing within the same millisecond). The first uses `random` and each subsequent ID increments by 1. When running cases independently, compare only the timestamp and format.
 
@@ -44,17 +44,15 @@ IDs in `accumulator` depend on process-wide ULID state (incrementing within the 
 When the API key's `dumpRetentionSeconds` is null, skip accumulator creation and incur no dump overhead. Otherwise follow this sequence.
 
 ```
-Request arrives ─► new DumpAccumulator (start compressing the request body immediately)
-During execution ─► record frames, tokens, errors. httpCapture records each upstream HTTP exchange
-Response ends ─► background task waits for host background work to finish ─► writeCaptured
-                 ├─ store.put registers staged files ─► write files ─► write row
-                 └─ broker.publish pushes metadata
+Request arrives ─► assign a ULID and open a spill session
+During execution ─► capture inbound bytes, upstream exchanges, events, usage and errors
+Response ends ─► drain background work and finalize HTTP capture
+              ─► store the record, publish metadata and discard unadopted files
 ```
 
-- Keep all collected content in memory until writing. Retain the compressed request body and keep the response body, upstream requests and responses, and frames in their original form until writing finishes.
-- **No size limit** applies. Keep bodies intact and limit record counts only through retention. Only error reasons are subject to a 500-character truncation threshold.
-- Log write failures without retrying or affecting the client response. See `submitDumpWrite` in [gateway-data-plane-hosts.md](gateway-data-plane-hosts.md).
-- Stream reads in slices of at most 64 KiB so memory usage is independent of record size.
+Each request and blob writer tracks uncompressed length and strict UTF-8 validity across writes, including an incomplete tail at EOF. It ignores empty chunks and writes after termination. Whole-buffer helpers feed slices of at most 64 KiB. Streaming helpers take ownership of a reader, wait for each write, abort on error and release the reader on exit. A failed uploader wakes a blocked producer. Finish returns memory bytes or waits for the active upload to close. Abort drops buffered chunks and waits for the sink to settle. Finish after abort yields empty memory bytes with the tracked encoding.
+
+The spill threshold applies to each body separately. Capture preserves all bytes. Client SSE chunks, event lists and queued response writes can still grow with the request. Archive errors are logged and propagated to the background scheduler.
 
 ### Retention
 
@@ -77,9 +75,9 @@ Read the key's current `dump_retention_seconds` on every query. Changes therefor
 
 ### DumpAccumulator
 
-The constructor takes `apiKey {id}`, a request snapshot `{method, path, headers, bodyByteLength, streamError}`, request body bytes, `startedAt`, and optional `{repo, dumpStore, dumpBroker}` (defaulting to process-wide instances looked up on each use through internal methods `repo()`, `store()`, and `broker()`).
+Construction generates a ULID from `startedAt` and calls `store.createSession(keyId, recordId, startedAt)`. A request snapshot supplies method, path and original headers. The length defaults to the number of eager bytes or zero. The stream error defaults to null. WebSocket turns start capturing the supplied bytes immediately. HTTP requests begin with an empty body and feed the session during parsing.
 
-Construction immediately calls `store.prepareRequestBody(requestBody)` and stores the result in `preparedRequestBody`. Any failure surfaces later in `writeCaptured`.
+An inbound reader failure aborts its writer, discards staged files, resets length and body to zero and saves the formatted error. A capture failure disables the writer while parsing continues. Buffered capture and finish failures also surface during archival. Explicit discard waits for HTTP finalization and request capture to settle before releasing staged files.
 
 `exchanges` lists upstream exchanges. `httpCapture` is the capture function supplied to the upstream layer from the internal `httpCaptureSession`.
 
@@ -106,21 +104,21 @@ The following methods run synchronously without I/O during execution.
 - Repeated `success` calls accumulate non-null results from `sumInputTokenQuantities` and `outputTokenQuantity` separately. Each total stays null until it receives a non-null value.
 - Store frames by reference without copying or serialization. Callers must leave them unchanged afterward.
 
-The corresponding private fields are `events`, `_sentPayloadBytes`, `model`, `upstreamId`, `inputTokens`, `outputTokens`, `ttftMs`, `errorMeta`, `attemptUpstreamErrorId`, `preparedRequestBody`, `upstreamEvents`, `upstreamTargetApi`, and `upstreamApiErrorEnvelope`.
-
 ### writeCaptured(response)
 
-The argument is `{status, headers, rawCaptured, streamed?, bytes, payloadBytes, streamError}`. Run the steps in order, throwing and stopping on the first failure.
+The argument is `{status, headers, rawCaptured, streamed?, bytes, encoding?, payloadBytes, streamError}`. Run the steps in order, throwing and stopping on the first failure.
 
 1. Await `httpCaptureSession.finalize()`.
-2. Set `completedAt = now` and `id = ulid(completedAt)`.
+2. Set `completedAt = now`. Use the ID assigned at construction.
 3. Use `{type: "stream", events}` for response content if frames exist. Otherwise, if bytes are nonempty or `streamError` is present, use `{type: "bytes", body}`. In all other cases use `{type: "none"}`.
 4. Use `upstreamId` or, if absent, the last exchange's `upstreamId`. Resolve a non-null ID through `resolveUpstreamRef`. A deleted upstream yields null.
 5. Assemble metadata as described below.
 6. `buildTranslatedUpstreamView()`.
-7. Await `preparedRequestBody`.
+7. Await the captured request body.
 8. `store.put(apiKey.id, record)`.
 9. Call `broker.publish(apiKey.id, meta)`. Commit the row first so subscribers can read details immediately upon notification. Publication failures throw after the record has been saved.
+
+Always discard unadopted staged files on exit, including failures during lookup, persistence or publication.
 
 Metadata
 
@@ -140,7 +138,7 @@ The record always includes `capture.exchanges`. Include `capture.response` only 
 |---|---|
 | `upstreamApiError` present | Its status and headers. A null body yields `none`, otherwise `bytes`. Even an empty body yields `bytes` |
 | Upstream frames present | Winning response status and headers (default null and `[]`), with body `stream` |
-| Winning response present | Its status and headers. Read the body into memory and use `none` if empty |
+| Winning response present | Its status and headers. Reuse its blob reference or memory bytes and use `none` if empty |
 | Other | undefined |
 
 To select the winning response, use the last exchange if `upstreamId` is null. Otherwise use the last exchange for that upstream, falling back to the last exchange overall if none match. If the selected exchange lacks a response, there is no winning response.
@@ -150,68 +148,45 @@ To select the winning response, use the last exchange if `upstreamId` is null. O
 - `errorText(error)` uses `stack` for an Error, falling back to its message, and `String` for other values. Go writes the error message and its own stack.
 - `redactHeadersAtRest(headers)` replaces Secret values with `[redacted]` and leaves other values unchanged, preserving order, case, and duplicates. Secrets never reach disk. Plain string credentials persist on disk and undergo name-based redaction on read.
 
-`createHttpCapture(exchanges)` returns `{capture, finalize}`.
+Capture appends each exchange in invocation order with empty request bytes, null response and null error. Use the first case-insensitive Content-Type or an empty string. Copy nonempty buffered requests before starting asynchronous blob capture. For streams, acquire the tee branch synchronously and start reading immediately.
 
-`capture(request)` synchronously appends an exchange and returns a recorder. The initial exchange is `{upstreamId, request: {url, method, headers, body}, response: null, error: null}`.
+A response head starts a fresh blob writer with the status, redacted headers, empty bytes, `complete: false` and null error. A later head replaces the response even after a terminal callback. Only the last writer contributes to the record. Ignore empty chunks and chunks before a head or after termination. Copy accepted chunks synchronously and serialize their writes in the background. Stop accepting chunks when a write failure becomes known and retain the first failure.
 
-Request bodies
+The first terminal callback wins. Finish marks an existing response complete. Cancel preserves partial data and records an error only for a supplied reason. Fail always records an error. Before a response head the error belongs to the exchange. After a head it belongs to the response.
 
-| Type | Handling |
-|---|---|
-| Absent | Length 0 |
-| Bytes | Make a copy |
-| stream | Acquire the stream synchronously, gzip while reading in the background, and keep compressed chunks in memory. The exchange body length stays 0 until `finalize` |
-
-`finalize()` waits for all streaming request bodies to finish reading and clears the pending list. On success set the actual length. Each `open()` call returns a fresh decompression stream. On read failure discard collected content, leave the body length at 0, and write the error text to `exchange.error` if null. This leaves `finalize` itself successful.
-
-Recorder
-
-| Method | Behavior |
-|---|---|
-| `recordResponse(head)` | Sets `response` to `{status, headers, body, complete: false, error: null}`. Repeated calls replace the head and retain collected chunks. Works even after termination |
-| `recordChunk(chunk)` | Copies and appends the chunk. Ignores empty chunks |
-| `finish()` | Sets `complete = true` if a response exists |
-| `cancel(reason?)` | Only terminates if reason is undefined. Otherwise also records the error, representing null as `null` |
-| `fail(error)` | Records the error |
-
-The first call to `finish`, `cancel`, or `fail` terminates the recorder. Ignore all subsequent calls except `recordResponse`. Write errors to `response.error` or, if there is no response, `exchange.error`.
+Finalization takes the current pending list once and waits concurrently for requests and responses, including partial responses. After queued writes settle, finish successful writers and abort failed ones. Replace placeholders on success. A capture error fills only a missing error on the corresponding exchange or response and preserves transport completion.
 
 ## 5. dump-store.ts
 
-### Constants and helpers
-
-| Symbol | Description |
-|---|---|
-| `DUMP_FILE_PREFIX` | `dumps/v1/` |
-| `HOUR_MS` | 3600000 |
-| `hourBucket(ms)` | `YYYYMMDDHH` in UTC |
-| `bodyPath(keyId, bucket, recordId, side)` | `dumps/v1/<keyId>/<bucket>/<recordId>-<random UUID>.<side>.gz` with side `req`, `resp`, or `resp.up` |
-| `hydrateUpstream(row)` | Returns null if `upstream_id` or the joined name is NULL. Otherwise validate kind and hue with `parseUpstreamKind` and `parseUpstreamHue` and propagate validation errors |
-| `putGzipStream`, `putRawBody`, `putJsonBody` | Compress and write to `files.putStream`. The last two return `{key, type}` |
-| `putPreparedBody` | For `gzip` call `files.put` directly. For `identity` compress before writing. The descriptor type is `bytes` |
-| `fetchBodyStream(files, descriptor)` | Opens and decompresses the file. A missing file throws `Error("dump body missing for key=<key>")` |
-
 ### FileDumpStore
 
-`FileDumpStore.constructor(db, files)`.
+`FileDumpStore(db, files, options)` uses `spillThresholdBytes` (default 524288) for both session writers and terminal storage. The threshold applies separately to each raw body. Files use streaming gzip compression and decompression. Each allocation gets a fresh UUID, including retries for the same record. Paths have the form `dumps/v1/<keyId>/<YYYYMMDDHH>/<recordId>-<uuid>.<side>.gz`. The hour is UTC. Always open the exact key stored in the descriptor or capture document.
 
-`prepareRequestBody(body)` returns `{encoding: "gzip", bytes, decodedByteLength}`. Compress even an empty body, but skip it at write time because `decodedByteLength` is 0.
-
-`put(keyId, record)`
-
-1. Derive the bucket from `meta.completedAt` and generate keys for required files in request, response, upstream order.
-
-| File | Required when | Descriptor type |
+| Side | Owner kind | Uncompressed data |
 |---|---|---|
-| `req` | `decodedByteLength` is nonzero | `bytes` |
-| `resp` | The body is `stream` or nonempty `bytes` | `events` or `bytes` |
-| `resp.up` | Always with `capture`, otherwise when the upstream body is `stream` or nonempty `bytes` | `capture`, otherwise as above |
+| `req` | `dump-request` | Request bytes |
+| `resp` | `dump-response` | Response bytes or a JSON event array |
+| `resp.up` | `dump-response-upstream` | Capture document, standalone upstream bytes or a JSON event array |
+| `blob.N` | `dump-blob` | Raw bytes of blob N |
 
-2. If files exist, insert all `spilled_files` rows in one statement. Set `owner_kind` to `dump-request`, `dump-response`, or `dump-response-upstream`, `owner_key` to `json_array(keyId, recordId)`, `state` to `staged`, and `collect_after = now + 3600000`.
-3. Write files in the same order. Validate `stream` using `validateDumpStreamEvents` with context `dump record <id> response events` before writing a JSON array. With a capture, merge the upstream view into the capture file as in Section 6 with context `dump record <id>`. For `stream` without a capture, use context `dump record <id> upstream response events`.
-4. Insert into `dump_records`. Set `created_at` to `completedAt` and take `upstream_id` from metadata. `response_headers_json` is NULL for a `none` response. Encode JSON columns as in Section 9. A trigger marks the files `owned` and registers cleanup for the key.
+Stage each file in `spilled_files` before upload. Use SQLite `json_array(keyId, recordId)` for descriptor owners and `json_array(keyId, recordId, N)` for blobs, with an integer index. Set `state` to `staged` and `collect_after` to the current time plus 3600000 ms.
 
-The steps span separate transactions. Any failure propagates immediately without leaving a record row missing its files. Written or registered files remain `staged` for collection after one hour. A duplicate ID raises a SQLite UNIQUE error and leaves the original record unchanged.
+### Session lifecycle
+
+`createSession(keyId, recordId, startedAt)` uses the start hour. Request and blob writers buffer until a nonempty write brings the total to the threshold or above. Start the upload, flush the buffered prefix including that write, then forward chunks with backpressure. Assign zero-based indices to blobs in spill order. Aborts may leave gaps. Memory sessions keep all bytes in memory.
+
+Finish waits for the upload and returns the raw byte length, encoding, file key and applicable index. An upload failure triggers best-effort release and propagates the original error. Discard drains all staged keys independently, including after successful storage. Only the caller that changes an unclaimed staged row to retired with `collect_after = 0` may delete its file, then delete the still-unclaimed retired row. The collector handles cleanup failures.
+
+### Terminal write
+
+`put(keyId, record)` allocates new descriptor files using the completion hour. Stage them together before uploading any, in request, response, upstream order.
+
+1. Reuse a positive-length spilled request. Write nonempty memory requests to a new file. Leave empty request descriptors null.
+2. Store downstream bytes only when nonempty. A stream always stores a validated event array, including an empty array. Only a `none` response has null headers. Byte descriptors include the supplied encoding or the encoding detected from the corresponding headers.
+3. With a capture, always write a capture document as described in Section 6. Otherwise omit a missing or empty upstream body, write nonempty bytes or stream events, and discard standalone upstream status and headers. A nonempty spilled standalone body fails with `Standalone upstream body cannot reference a capture blob: <fileKey>`.
+4. Insert the parent with `created_at = meta.completedAt` and the upstream ID or null. Insert the distinct blob rows into `dump_record_blobs` after the parent in the same SQLite transaction. The triggers adopt staged files and retire them on deletion. Duplicate records fail without replacing the winner's files. Failed writes may leave staged files for collection.
+
+### Queries and expiry
 
 `list(keyId, {before?, q?, failures?, limit})` returns metadata ordered by `created_at` and then `id`, both descending.
 
@@ -225,32 +200,24 @@ The steps span separate transactions. Any failure propagates immediately without
 `openWireStream(keyId, recordId)` returns null for an invisible record. Otherwise parse the row and return a JSON stream of `DumpRecord`.
 
 1. Parse metadata, upstream, and the three descriptors in order. The descriptor contexts are `dump record <id> request body descriptor`, `response body descriptor`, and `upstream response body descriptor`.
-2. For a `capture` upstream descriptor, immediately open the file and parse the first line so missing files or corruption detected here surface before the response begins.
-3. Parse headers with contexts `dump record <id> request headers` and `response headers`.
-4. Return the stream from Section 7. Open other files only when reached. Missing files cause midstream failure.
-
-Go must close open files on every failure path after step 2, including when the caller closes the stream without reading it.
+2. Parse the request and any response headers before opening files.
+3. For a capture, fully decompress, strictly decode UTF-8, parse and validate the JSON document, and close the file before returning. Wrap JSON and schema errors with context `dump record <id> capture`.
+4. Open other files lazily as Section 7 reaches each field. Missing files fail at open with `dump body missing for key=<key>`.
 
 `deleteExpiredBatch(keyId, now, limit)` deletes up to limit records and returns the count for `dump_records` alone. First delete expired records according to retention. If capacity remains and the key is deleted or missing or retention is null, delete up to the remaining allowance. Both statements use ascending `created_at, rowid` order and commit independently. Count with `RETURNING` or an equivalent that excludes trigger writes.
 
 `findOldestCreatedAt(keyId)` returns the earliest `created_at` regardless of retention, or null if none exists.
 
-## 6. capture-frame.ts
+## 6. Stored capture documents
 
-Before gzip, a capture file consists of a single JSON line followed by `\n` and the raw body bytes without separators. The first line follows `dumpCaptureFrameSchema` in schema key order. Write each exchange's request and response bodies in turn, then the final response, then the upstream body.
+The gzip payload is one UTF-8 JSON document validated against `dumpStoredCaptureSchema`. It requires `capture` and optionally includes `upstream`. Preserve exchange order and nullable responses and errors. Omit absent optional fields. A captured upstream stream contains its validated events directly.
 
-`encodeCaptureFrame(capture, responseContentType, upstream, context)`
+Process each exchange request and response, then the final raw response and upstream bytes. Use each message's headers for encoding detection, with downstream headers for the final response. Each body has exactly one of these shapes.
 
-1. Assign `{encoding, byteLength}` to each body. Determine `encoding` through `chooseBodyEncoding` using that message's content-type. This requires a full read.
-2. For an upstream `stream`, validate with context `<context> upstream response events` and serialize, recording only the length in the first line. Handle `bytes` and `none` according to their types.
-3. Validate the first line and throw `ZodError` on failure.
-4. Return a stream. Check each body's length after writing it. A mismatch fails the stream with `Error("dump capture body is <actual> bytes but its header declares <declared>")`.
+- Inline bodies contain `encoding` and string `data`.
+- References contain a nonempty `fileKey` and `encoding`. Reuse pre-spilled references. Spill memory bodies at or above the threshold in traversal order, starting one above the highest pre-spilled index across the document, or zero when none exist. Adopt shared file keys once. Equal byte content alone creates no sharing.
 
-Internal names are `textEncoder`, `text`, `J` (`JSON.stringify`), `slot` (step 1), and `frameChunks` (step 4).
-
-`openCaptureFrame(stream)` reads and validates the first line. On failure cancel the stream before rethrowing the original error, which may be `Error("dump capture frame is truncated")` for truncation, a JSON `SyntaxError`, or `ZodError`. Return `{hasUpstream, renderCapture, renderUpstream, cancel}`.
-
-The file supports forward reads only. Run `renderCapture` to completion before `renderUpstream`, each exactly once.
+Migration 0123 purges earlier capture records once before the first document write. Both formats use the same descriptor discriminator.
 
 `renderCapture()` emits compact `DumpCapture` JSON in the following key order.
 
@@ -258,11 +225,11 @@ The file supports forward reads only. Run `renderCapture` to completion before `
 {"exchanges":[{"upstreamId","request":{"url","method","headers","body"},"response":null or {"status","headers","body","complete","error"},"error"}],"response":{"body","complete","error"}}
 ```
 
-Omit `response` when absent. `renderUpstream()` emits `{"status","headers","body"}` with body `{"type":"stream","events":…}`, `{"type":"bytes","body":…}`, or `{"type":"none"}`. Copy event bytes verbatim without reparsing. A missing upstream throws `Error("dump capture frame has no upstream view")`. Both renderers pass headers through `redactSensitiveHeaders`.
+Omit `response` when absent. `renderUpstream()` emits `{"status","headers","body"}` with body `{"type":"stream","events":…}`, `{"type":"bytes","body":…}`, or `{"type":"none"}`. Both renderers redact sensitive headers and expand every body to `{"encoding":"…","data":"…"}`. Open each referenced blob once per occurrence.
 
 ## 7. record-wire.ts
 
-`renderDumpRecordWire(input)` streams `DumpRecord`. Internal names `textEncoder`, `text`, and `J` are as above. `emptyBody` is an empty stream. Use the following key order.
+`renderDumpRecordWire(input)` streams `DumpRecord`. `emptyBody` is an empty stream. Use the following key order.
 
 ```
 {"capture":…,"meta":…,"request":{"method","path","headers","body"},"response":{"status","headers","body","upstream":…}}
@@ -273,11 +240,11 @@ Omit `response` when absent. `renderUpstream()` emits `{"status","headers","body
 - Emit request and response headers **unredacted** as stored because the key owner sent and received them. Redact only upstream exchange and upstream view headers.
 - `request.body` is a `DumpBody`. With no body, data is an empty string and content-type still determines encoding.
 - Without response headers, `response.headers` is `[]` and the body is `{"type":"none"}`. Headers without a descriptor yield empty `bytes`.
-- For `upstream`, use the upstream view in the capture file if present. Otherwise a separate upstream file yields `{"status":null,"headers":[],"body":…}`. Treat content-type as an empty string, so bytes always use base64. Omit the field if neither source exists.
+- For `upstream`, use the upstream view in the capture file if present. Otherwise a separate upstream file yields `{"status":null,"headers":[],"body":…}`. Use the stored encoding. For legacy standalone bytes without an encoding, use an empty content-type. Omit the field if neither source exists.
 
 `renderStoredBody(body, contentType)` renders `events` as `{"type":"stream","events":<file contents>}` and everything else as `{"type":"bytes","body":<DumpBody>}`.
 
-Close the capture file on completion, failure, or cancellation. A midstream failure delivers truncated JSON to the client.
+Close every active reader on completion, failure, or cancellation. A midstream failure delivers truncated JSON to the client.
 
 ## 8. wire.ts
 
@@ -294,7 +261,7 @@ Close the capture file on completion, failure, or cancellation. A midstream fail
 - `utf8` (`encodeUtf8Data`) escapes content according to `JSON.stringify`. Invalid bytes or a truncated final sequence fail with `TypeError("The encoded data was not valid for encoding utf-8")`.
 - `base64` (`encodeBase64Data`) uses the standard alphabet with padding and encodes continuously across chunks.
 
-`renderOpenBody(open, contentType)` selects the encoding before reopening the body for rendering, so textual bodies open twice.
+`renderOpenBody(open, contentType)` uses a known encoding directly. Legacy text bodies without an encoding require a 64 KiB validation pass before rendering. Defer the rendering open until the consumer has read the encoding and data prefix. Render in slices of at most 48 KiB, carrying up to two trailing bytes across base64 slices.
 
 Output is independent of chunk boundaries. Go can validate UTF-8 directly on bytes and stream escaped output. Memory must stay within a fixed bound.
 
@@ -325,9 +292,7 @@ Internal helpers `parseJson(text, context, schema)` and `encodeJson(value, conte
 | `readStreamBytes(stream)` | Reads all bytes. On read failure cancel the source and rethrow the original error |
 | `concatBytes(parts)` (internal) | Concatenates parts |
 
-For `FramedByteReader`, `FramedByteReader.constructor(stream)` acquires the stream immediately and `pending` stores unconsumed bytes. `readLine()` returns the contents before `\n` and consumes the newline. `take(length)` streams exactly the next length bytes. `cancel()` cancels the source and ignores failures. Private method `next()` reads the next chunk. Premature end of data throws `Error("dump capture frame is truncated")`.
-
-Go uses `bufio.Reader` and `io.LimitReader` and must convert premature EOF to the error above.
+Signal cancellation before waiting for iterator cleanup. Interrupt pending reads immediately. Check cancellation both before opening a file and when the open resolves. Close a late handle without reading it. Stop before any further open, including after an encoding probe. Detach cancellation listeners and preserve the original read error.
 
 ## 11. ulid.ts
 

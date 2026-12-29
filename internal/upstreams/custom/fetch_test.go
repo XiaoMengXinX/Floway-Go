@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -124,5 +125,75 @@ func TestModelsHeaders(t *testing.T) {
 		if (err == nil) != (name == "X-Test") || calls != 1 {
 			t.Fatal(name, err, calls)
 		}
+	}
+}
+
+func TestModelsPaginationBounds(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		requests int
+		cause    string
+	}{
+		{"constant", 2, "Upstream /models pagination repeated cursor pageToken=1"},
+		{"cycle", 3, "Upstream /models pagination repeated cursor pageToken=1"},
+		{"endless", 100, "Upstream /models pagination exceeded 100 pages"},
+		{"terminal", 100, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			fetch := func(_ context.Context, _ string, _ httpx.FetchInit) (*httpx.Response, error) {
+				calls++
+				if calls > tc.requests {
+					t.Fatal("followed extra cursor")
+				}
+				token := strconv.Itoa(calls)
+				switch tc.name {
+				case "constant", "cycle":
+					if calls == tc.requests {
+						token = "1"
+					}
+				case "terminal":
+					if calls == tc.requests {
+						token = ""
+					}
+				}
+				body := `{"models":[{"name":"models/a"}],"nextPageToken":"` + token + `"}`
+				return &httpx.Response{Status: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
+			}
+			config := jsonx.NewObject(jsonx.M("baseUrl", "https://example.com"))
+			got, err := custom.FetchModels(t.Context(), config, fetch)
+			if calls != tc.requests {
+				t.Fatalf("requests = %d, want %d", calls, tc.requests)
+			}
+			if tc.cause == "" {
+				data, _ := got.Array("data")
+				if err != nil || data.Len() != 1 {
+					t.Fatalf("catalog = %v, err = %v", got, err)
+				}
+				return
+			}
+			var failed *core.ModelsUnavailableError
+			if got != nil || !errors.As(err, &failed) || failed.HTTPResponse != nil || failed.Cause == nil || failed.Cause.Error() != tc.cause {
+				t.Fatalf("catalog = %v, failure = %#v", got, err)
+			}
+		})
+	}
+}
+
+func TestModelsCursorQuery(t *testing.T) {
+	config := jsonx.NewObject(jsonx.M("baseUrl", "https://example.com"),
+		jsonx.M("modelsFetch", jsonx.NewObject(jsonx.M("endpoint", "/m??after=z&x=1"))))
+	var urls []string
+	fetch := func(_ context.Context, url string, _ httpx.FetchInit) (*httpx.Response, error) {
+		urls = append(urls, url)
+		body := `{"data":[{"id":"a"}],"has_more":true,"last_id":null}`
+		return &httpx.Response{Status: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
+	}
+	_, err := custom.FetchModels(t.Context(), config, fetch)
+	if len(urls) != 2 || urls[0] != "https://example.com/m??after=z&x=1" || urls[1] != "https://example.com/m?after=z&x=1&after_id=a" {
+		t.Fatal(urls)
+	}
+	if cause := errors.Unwrap(err); cause == nil || cause.Error() != "Upstream /models pagination repeated cursor after_id=a" {
+		t.Fatalf("unexpected failure: %v", cause)
 	}
 }

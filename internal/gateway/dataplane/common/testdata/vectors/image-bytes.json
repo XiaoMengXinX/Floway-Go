@@ -25,9 +25,9 @@
 {"name":"webp truncated","symbol":"sniffImageMimeFromPrefix","args":[{"$bytes":"UklGRhAAAABXRUI="}],"result":null},
 {"name":"empty","symbol":"sniffImageMimeFromPrefix","args":[{"$bytes":""}],"result":null},
 {"name":"unknown","symbol":"sniffImageMimeFromPrefix","args":[{"$bytes":"AAECAwQFBgcICQoL"}],"result":null},
-{"name":"single binary blob","symbol":"singleBinaryBlob","args":[{"chunks":[{"kind":"blob","blob":{"fileKey":"k","rawByteLength":3,"encoding":"base64-binary","sha256":"x"}}]}],"result":{"fileKey":"k","rawByteLength":3,"encoding":"base64-binary","sha256":"x"}},
-{"name":"single non-binary blob","symbol":"singleBinaryBlob","args":[{"chunks":[{"kind":"blob","blob":{"fileKey":"k","rawByteLength":3,"encoding":"utf8","sha256":"x"}}]}],"result":null},
-{"name":"two chunks","symbol":"singleBinaryBlob","args":[{"chunks":[{"kind":"blob","blob":{"fileKey":"k","rawByteLength":3,"encoding":"base64-binary","sha256":"x"}},{"kind":"blob","blob":{"fileKey":"k2","rawByteLength":3,"encoding":"base64-binary","sha256":"x"}}]}],"result":null},
+{"name":"single binary blob","symbol":"singleBinaryBlob","args":[{"chunks":[{"kind":"blob","blob":{"fileKey":"k","rawByteLength":3,"encoding":"base64-binary"}}]}],"result":{"fileKey":"k","rawByteLength":3,"encoding":"base64-binary"}},
+{"name":"single non-binary blob","symbol":"singleBinaryBlob","args":[{"chunks":[{"kind":"blob","blob":{"fileKey":"k","rawByteLength":3,"encoding":"utf8"}}]}],"result":null},
+{"name":"two chunks","symbol":"singleBinaryBlob","args":[{"chunks":[{"kind":"blob","blob":{"fileKey":"k","rawByteLength":3,"encoding":"base64-binary"}},{"kind":"blob","blob":{"fileKey":"k2","rawByteLength":3,"encoding":"base64-binary"}}]}],"result":null},
 {"name":"inline chunk","symbol":"singleBinaryBlob","args":[{"chunks":[{"kind":"inline","text":"abc"}]}],"result":null},
 {"name":"no chunks","symbol":"singleBinaryBlob","args":[{"chunks":[]}],"result":null}
 ]

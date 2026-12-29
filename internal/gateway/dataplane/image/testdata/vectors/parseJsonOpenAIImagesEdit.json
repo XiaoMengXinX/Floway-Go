@@ -1,6 +1,6 @@
 [
 {"name":"{\"kind\":\"none\"}","symbol":"parseJsonOpenAIImagesEdit","args":[{"kind":"none"}],"result":{"type":"invalid","message":"OpenAI Images Edits request body must be valid JSON."}},
-{"name":"{\"kind\":\"text\",\"text\":\"x\"}","symbol":"parseJsonOpenAIImagesEdit","args":[{"kind":"text","text":"x"}],"result":{"type":"invalid","message":"OpenAI Images Edits request body must be valid JSON."}},
+{"name":"{\"kind\":\"invalid-json\"}","symbol":"parseJsonOpenAIImagesEdit","args":[{"kind":"invalid-json"}],"result":{"type":"invalid","message":"OpenAI Images Edits request body must be valid JSON."}},
 {"name":"{\"kind\":\"json\",\"value\":null}","symbol":"parseJsonOpenAIImagesEdit","args":[{"kind":"json","value":null}],"result":{"type":"invalid","message":"OpenAI Images Edits request body must be an object."}},
 {"name":"{\"kind\":\"json\",\"value\":[]}","symbol":"parseJsonOpenAIImagesEdit","args":[{"kind":"json","value":[]}],"result":{"type":"invalid","message":"OpenAI Images Edits request body must be an object."}},
 {"name":"{\"kind\":\"json\",\"value\":{}}","symbol":"parseJsonOpenAIImagesEdit","args":[{"kind":"json","value":{}}],"result":{"type":"invalid","message":"OpenAI Images Edits request body must include a model string."}},

@@ -12,7 +12,6 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
 	"github.com/XiaoMengXinX/Floway-Go/internal/pricing"
-	protocol "github.com/XiaoMengXinX/Floway-Go/internal/protocols/common"
 	wire "github.com/XiaoMengXinX/Floway-Go/internal/protocols/rerank"
 	translate "github.com/XiaoMengXinX/Floway-Go/internal/translate/rerank"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core"
@@ -93,7 +92,7 @@ func extractUsage(result any, ctx common.MeteringUsageContext) ([]common.UsageEn
 func parseRequest(source wire.Protocol, req pipeline.Record) (string, *translate.Request, error) {
 	body := common.InboundHTTPBody.Get(req)
 
-	if body.Kind != protocol.BodyJSON {
+	if body.Kind != common.BodyJSON {
 		return "", nil, errors.New("Rerank request body must be valid JSON")
 	}
 	return translate.ParseRequest(source, body.Value)

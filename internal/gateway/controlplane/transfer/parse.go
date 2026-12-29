@@ -171,7 +171,10 @@ func uniqueIDs[T any](items []T, collection, label string, id func(T) string) er
 	return nil
 }
 
-var siteSettingsSchema = z.StrictObject(z.F("siteName", z.String().Max(schemas.SiteNameMaxLength).Nullable()))
+var siteSettingsSchema = z.StrictObject(
+	z.F("siteName", z.String().Max(schemas.SiteNameMaxLength).Nullable()),
+	z.F("offloadLargeRequestFields", z.Boolean().Nullable()),
+)
 
 // ParseImportData validates references only after parsing the corresponding collections.
 func ParseImportData(ctx context.Context, value j.Value, registry cp.Registry, lease catalog.WithUpstreamKind) (*Data, error) {
@@ -277,6 +280,9 @@ func ParseImportData(ctx context.Context, value j.Value, registry cp.Registry, l
 	name, _ := site.String("siteName")
 	if name = j.Trim(name); name != "" {
 		d.SiteSettings.SiteName = &name
+	}
+	if enabled, ok := site.Bool("offloadLargeRequestFields"); ok {
+		d.SiteSettings.OffloadLargeRequestFields = &enabled
 	}
 	var ok bool
 	d.PerformanceIncluded, ok = o.Bool("performanceIncluded")

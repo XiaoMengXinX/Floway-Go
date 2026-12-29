@@ -83,7 +83,7 @@ func TestResponseFileOwnership(t *testing.T) {
 			if err := r.APIKeys.Save(ctx, &APIKey{ID: "k", Name: "key", Key: "raw", UserID: 1, ServerSecret: GenerateServerSecret(), Enabled: true, CreatedAt: isoTime(opts.Now())}); err != nil {
 				t.Fatal(err)
 			}
-			item := StoredOpenAIResponsesItem{ID: "item", APIKeyID: "k", ItemHash: "h", Payload: jsonx.NewObject(jsonx.M("item", strings.Repeat("x ", 20000)))}
+			item := StoredOpenAIResponsesItem{ID: "item", APIKeyID: "k", ItemHash: "h", Payload: jsonx.NewObject(jsonx.M("item", jsonx.NewObject(jsonx.M("content", strings.Repeat("x ", 20000)))))}
 			done := make(chan error, 1)
 			go func() { done <- r.OpenAIResponsesItems.InsertMany(writeCtx, []StoredOpenAIResponsesItem{item}, 0) }()
 			var staged string
@@ -119,8 +119,8 @@ func TestResponseFileOwnership(t *testing.T) {
 				if len(rows) != 1 {
 					t.Fatalf("got %d items", len(rows))
 				}
-				text, err := jsonx.UnspillText(ctx, rows[0].Payload.Field("item"), files, nil)
-				if err != nil || text != item.Payload.Field("item") {
+				text, err := jsonx.UnspillText(ctx, rows[0].Payload.Field("item").(*jsonx.Object).Field("content"), files, nil)
+				if err != nil || text != item.Payload.Field("item").(*jsonx.Object).Field("content") {
 					t.Fatalf("reading winner: %v", err)
 				}
 			}

@@ -41,11 +41,11 @@ A backing provides `durable`, `lookupItems({apiKeyId, ids, itemHashes})`, `inser
 **`RepoOpenAIResponsesStatefulBacking`** sets `durable` to true. At construction it fixes `earliestVisibleCutoff` using `openaiResponsesStateCutoff(startedAt, retention)`. All subsequent reads and item writes carry this cutoff, keeping visibility consistent throughout the request.
 
 - `lookupItems` runs ID and hash queries concurrently, merges their results and deduplicates by `scopedOpenAIResponsesKey`. Keep the first position and the last value.
-- Forward the remaining operations directly to `openaiResponsesItems.insertMany`, `refreshMany`, `openaiResponsesSnapshots.lookup` and `insert` respectively. `insert` takes no cutoff.
+- Forward the remaining operations directly to `openaiResponsesItems.insertMany`, `refreshMany`, `openaiResponsesSnapshots.lookup` and `insert` respectively. `insert` takes no cutoff. HTTP passes the request’s `services.fileStore` as the third argument to `insertMany` through durable backing so virtual blobs survive pack deletion as persistent copies. WebSocket backing uses the default source.
 
 Each WebSocket connection has one **`MemoryOpenAIResponsesStatefulBacking`** with two ordered maps for items and snapshots. `scoped(hasher)` returns a backing view with `durable: false`. Different API keys share the instance with data partitioned by key. Entries never expire, allowing continuation beyond durable retention.
 
-- `lookupItems` returns copies sorted by freshness for rows matching `apiKeyId` and either an ID or a hash.
+- `lookupItems` returns copies sorted by freshness for rows matching `apiKeyId` and either an ID or a hash. Empty queries return immediately. ID-only queries probe unique scoped keys directly and omit misses.
 - `insertItems(items, hasher)` first quantizes `refreshedAt` for the whole batch and checks collisions via `assertSameItem` against earlier batch entries and stored items. Only after all checks pass does it write copies of new items. Then it raises existing items' `refreshedAt` to the input value if later.
 - `refreshItems(items, refreshedAt, hasher)` looks up all items first. If any are missing, throw `Error('OpenAI Responses item disappeared before retention refresh: <first missing id>')`. Then call `assertSameItem` and advance the timestamp for each item.
 - `lookupSnapshot` returns a copy or null.
@@ -55,7 +55,7 @@ Each WebSocket connection has one **`MemoryOpenAIResponsesStatefulBacking`** wit
 
 ### 2.2 `LayeredOpenAIResponsesStatefulStore`
 
-Each turn has one instance holding `loadedItems` (ID to item), `loadedByItemHash`, `stagedInputItemIds`, `previousSnapshotItemIds`, `committedItemIds` and a hash cache keyed by item object identity.
+Each turn has one instance holding `loadedItems` (ID to item), `loadedByItemHash`, `stagedInputItemIds`, `previousSnapshotItemIds`, a record of canonical row reference and persisted day for each backing and ID and a hash cache keyed by item object identity.
 
 | Member | Behavior |
 |---|---|
@@ -69,13 +69,13 @@ Each turn has one instance holding `loadedItems` (ID to item), `loadedByItemHash
 
 `loadItems({ids, itemHashes})` excludes loaded IDs and queries in `reads` order. Each backing receives the remaining IDs and all hashes. After passing results through `rememberItem`, update the remaining IDs. Stop early when both IDs and hashes are empty.
 
-`rememberItem(row)` makes a copy. Ignore the row if an existing row with the same ID has an equal or later `refreshedAt`. Otherwise replace it. Update the hash index only if it lacks an entry or the new row ranks higher in freshness.
+`rememberItem(row)` makes a copy. Ignore the row if an existing row with the same ID has an equal or later `refreshedAt`. Otherwise clone it into turn ownership and mark it committed for the source backing only. Update the hash index only if it lacks an entry or the new row ranks higher in freshness.
 
 `loadSnapshot(id)` tries each read backing in order.
 
 1. If the snapshot is absent, try the next backing.
 2. Load all its items. If any are missing (for example, expired), try the next backing.
-3. If there are write backings, use `quantize(Date.now())` for `refreshedAt`, call `commitAndRefreshItems` on all items and write `{...snapshot, refreshedAt}` to all write backings concurrently. Reads thus renew retention and bring snapshots read from the repo into connection memory.
+3. If there are write backings, use `quantize(Date.now())` for `refreshedAt`, commit unique items in first-occurrence order and write `{...snapshot, refreshedAt}` concurrently to every other writable backing and to the source only if stale. Preserve the complete ID sequence including repeats. Reads thus renew retention and bring snapshots read from the repo into connection memory.
 4. Record `previousSnapshotItemIds` and return a copy with the renewed `refreshedAt`, preserving any later value.
 
 Return null if none succeeds.
@@ -91,7 +91,7 @@ Return null if none succeeds.
 
 New items stay local until `commitSnapshot` writes them. Two identical items without IDs in the same request share a record and appear twice in `itemIds`.
 
-`persistOutputItem(item)` throws `TypeError('OpenAI Responses <type> output has no id')` for a missing ID. If `writesState` is false, return the ID immediately. Otherwise call `commitItems` immediately, record the item and return its ID.
+`persistOutputItem(item)` throws `TypeError('OpenAI Responses <type> output has no id')` for a missing ID. If `writesState` is false, return the ID immediately. Otherwise clone and hash the output. Compare any loaded or staged row with that ID before writing and persist its canonical reference on equality. For a new output persist the clone before recording it, then return the ID.
 
 `commitSnapshot(responseId, mode, outputItemIds)`
 
@@ -101,9 +101,9 @@ New items stay local until `commitSnapshot` writes them. Two identical items wit
 4. Call `commitAndRefreshItems(rows, quantize(Date.now()))`.
 5. Set snapshot `refreshedAt` to the minimum across items so the snapshot expires no later than any item. Write to all write backings concurrently.
 
-`commitAndRefreshItems(rows, refreshedAt)` returns for empty input. First note older rows already committed. Commit older rows with the new timestamp. For the noted rows call `refreshItems` concurrently across write backings. Finally advance local timestamps, preserving any later values.
+`commitAndRefreshItems(rows, refreshedAt)` plans every backing before writing. Insert unknown rows at the later of the row day and the target. For known rows call `assertSameItem` only when the canonical reference differs. Refresh when the recorded day precedes the target. Skip empty batches.
 
-`commitItems(rows)` checks committed rows against local versions with `assertSameItem` (throw `Error('Committed OpenAI Responses item disappeared from request state: <id>')` if missing locally) and skips rewriting them. Write the rest to each backing in sequence and mark them committed only after all writes succeed. Writes run serially, memory before repo.
+Insert serially in backing order, recording each successful batch. Then refresh concurrently across backings, advancing each successful record. Advance canonical dates only after all item writes succeed. Propagate failures before publishing snapshots.
 
 ### 2.3 Expansion and hydration
 
@@ -255,7 +255,7 @@ In `handleInterruptMessage(message)` all error frames carry the message's `event
 2. Call `parseWebSocketCreateFrame` and send an error frame on failure.
 3. Set `startedAt = Date.now()`, create a graceful interrupt controller, call `createTurnServices({auth, requestBytes, startedAt, gracefulInterrupt: controller.control})` and take its `dump`.
 4. Call `resolveSessionInput(payload, services, wsSession)`. On failure send `normalizeErrorBody(error, status)` and call `persistTurnDump(dump, status)`.
-5. Set `resourceSources = {request: extractResponseResourceRequestDefaults(payload), createdAt: floor(startedAt / 1000), stored: store.writesDurableState}`.
+5. After creating the committer, set `resourceSources = {request: await extractResponseResourceRequestDefaults(payload, turnServices.fileStore), createdAt: floor(startedAt / 1000), stored: store.writesDurableState}`.
 6. Run the turn pipeline with `{'inbound.http.headers': ctx.headers, modelId, payload: hydratedPayload, action: 'generate'}`.
 7. On exception, tear down and stop silently if the connection has aborted. Otherwise send an error frame using `panicHttpStatus(error)` and `serverErrorEnvelope`, call `dump.failed(error)` and persist the dump.
 8. On an error response, tear down. For `aborted` stop silently. For `transport` throw its Error and proceed to step 10. Otherwise send `normalizeErrorBody(errorPayloadFromOperationError(error), status)` with the upstream `retry-after` and persist the dump.

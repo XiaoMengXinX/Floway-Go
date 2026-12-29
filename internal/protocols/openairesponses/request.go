@@ -34,7 +34,7 @@ func CanonicalizePayload(value jsonx.Value) (model string, payload *jsonx.Object
 	}
 	var items *jsonx.Array
 	switch input := request.Field("input").(type) {
-	case string:
+	case string, jsonx.LazyText:
 		items = jsonx.NewArray(jsonx.NewObject(
 			jsonx.M("type", "message"), jsonx.M("role", "user"), jsonx.M("content", input),
 		))
@@ -117,7 +117,7 @@ func isUntypedMessage(item *jsonx.Object) bool {
 			return false
 		}
 	}
-	if _, ok := item.String("content"); ok {
+	if _, ok := item.Text("content"); ok {
 		return true
 	}
 	content, ok := item.Array("content")
@@ -134,10 +134,10 @@ func isUntypedMessagePart(value jsonx.Value) bool {
 	}
 	switch kind, _ := part.String("type"); kind {
 	case "input_text", "output_text":
-		_, ok := part.String("text")
+		_, ok := part.Text("text")
 		return ok
 	case "input_image":
-		_, hasURL := part.String("image_url")
+		_, hasURL := part.Text("image_url")
 		_, hasFile := part.String("file_id")
 		return hasURL || hasFile
 	case "input_file":

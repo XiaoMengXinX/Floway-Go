@@ -210,7 +210,7 @@ type faultHandle struct {
 	reading, resume chan struct{}
 }
 
-func (f *faultHandle) Read(p []byte) (int, error) {
+func (f *faultHandle) ReadAt(p []byte, _ int64) (int, error) {
 	f.log("read")
 	if f.reading != nil {
 		close(f.reading)
@@ -256,7 +256,7 @@ func TestFileFaults(t *testing.T) {
 			}
 			return nil
 		},
-			openRead: func(string) (io.ReadCloser, error) { f.log("open", "r"); return f, nil },
+			openRead: func(string) (readHandle, error) { f.log("open", "r"); return f, nil },
 			openWrite: func(string) (io.WriteCloser, error) {
 				f.log("open", "w")
 				if f.name == "open" {
@@ -441,5 +441,81 @@ func TestFileStoreRegressions(t *testing.T) {
 	_, err = assets.ReadAsset(context.Background(), "huge.tgz")
 	if e, ok := err.(*httpx.SystemError); !ok || e.Name != "RangeError" || e.Code != "ERR_FS_FILE_TOO_LARGE" || e.Message != "File size (2147483648) is greater than 2 GiB" {
 		t.Fatalf("ReadAsset huge error = %#v", err)
+	}
+}
+
+func TestFileStoreRanges(t *testing.T) {
+	ctx := t.Context()
+	s, err := NewFsFileStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := make([]byte, 150<<10)
+	for i := range data {
+		data[i] = byte(i % 251)
+	}
+	if err := s.Put(ctx, "file", data); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		offset, length int64
+		want           []byte
+	}{
+		{30737, 81925, data[30737 : 30737+81925]},
+		{10, 0, []byte{}},
+		{153598, 8, data[153598:]},
+		{153610, 2, []byte{}},
+	} {
+		got, err := s.GetRange(ctx, "file", tc.offset, tc.length)
+		if err != nil || got == nil || !bytes.Equal(got, tc.want) {
+			t.Fatalf("GetRange(%d,%d): %d bytes, %v", tc.offset, tc.length, len(got), err)
+		}
+		r, err := s.GetStreamRange(ctx, "file", tc.offset, tc.length)
+		if err != nil || r == nil {
+			t.Fatalf("GetStreamRange: %v, %v", r, err)
+		}
+		buf := make([]byte, len(data))
+		var all []byte
+		for {
+			n, err := r.Read(buf)
+			if n > 65536 {
+				t.Fatalf("chunk size %d", n)
+			}
+			all = append(all, buf[:n]...)
+			if err == io.EOF {
+				break
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		if !bytes.Equal(all, tc.want) {
+			t.Fatalf("stream(%d,%d): %d bytes", tc.offset, tc.length, len(all))
+		}
+		if err := r.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if b, e := s.GetRange(ctx, "missing", 0, 0); b != nil || e != nil {
+		t.Fatalf("missing: %v %v", b, e)
+	}
+	if r, e := s.GetStreamRange(ctx, "missing", 0, 0); r != nil || e != nil {
+		t.Fatalf("missing stream: %v %v", r, e)
+	}
+	for _, tc := range []struct {
+		offset, length int64
+		msg            string
+	}{
+		{-1, -1, "FileStore: invalid byte range offset (-1)"},
+		{0, -1, "FileStore: invalid byte range length (-1)"},
+		{1 << 53, 0, "FileStore: invalid byte range offset (9007199254740992)"},
+		{0, 1 << 53, "FileStore: invalid byte range length (9007199254740992)"},
+		{1<<53 - 1, 1, "FileStore: byte range exceeds safe integer bounds (9007199254740991+1)"},
+	} {
+		_, e := s.GetRange(ctx, "missing", tc.offset, tc.length)
+		_, se := s.GetStreamRange(ctx, "missing", tc.offset, tc.length)
+		if e == nil || e.Error() != tc.msg || se == nil || se.Error() != tc.msg {
+			t.Fatalf("expected %q, got %v, %v", tc.msg, e, se)
+		}
 	}
 }

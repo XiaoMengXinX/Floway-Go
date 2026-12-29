@@ -9,14 +9,14 @@ The `exportData`, `importData`, `writeFailures` and `groupedValidation` vectors 
 ## 1. File format
 
 ```json
-{"version":36,"exportedAt":"<ISO timestamp>","data":{…}}
+{"version":38,"exportedAt":"<ISO timestamp>","data":{…}}
 ```
 
 The keys in `data` appear in this order — `users`, `userPreferences`, `groups`, `accessRecords`, `apiKeys`, `upstreams`, `proxies`, `usage`, `searchUsage`, `upstreamMetrics`, `performanceIncluded`, `searchConfig`, `siteSettings`, `clientSettings`, `performance` (last and only when included).
 
 | Key | Fields per item in export order |
 |---|---|
-| `users` | `id`, `username`, `passwordHash`, `isAdmin`, `createdAt`, `deletedAt`, including deleted users |
+| `users` | `id`, `username`, `email`, `passwordHash`, `isAdmin`, `createdAt`, `deletedAt`, including deleted users |
 | `userPreferences` | `userId`, `preferences` |
 | `groups` | `id`, `name`, `hue`, `createdAt`, `deletedAt`, `memberIds`, including deleted groups |
 | `accessRecords` | `principal`, `scope`, `sortOrder`, `values`, without ID or timestamps |
@@ -27,7 +27,7 @@ The keys in `data` appear in this order — `users`, `userPreferences`, `groups`
 | `searchUsage` | `backend`, `keyId`, `action`, `hour`, `requests` |
 | `upstreamMetrics` | `upstreamId`, `name`, `timestamp`, `value`, `labels` |
 | `performance` | `hour, keyId, model, upstream, operation, runtimeLocation, requests, ttftSamplesOk, errorsWithOutput, errorsNoOutput, neutral, tpotSamples, ttftMsSum, tpotUsSum, buckets` |
-| `searchConfig`, `siteSettings` | Objects. `siteSettings` has shape `{siteName}` |
+| `searchConfig`, `siteSettings` | Objects. `siteSettings` has shape `{siteName, offloadLargeRequestFields}` in that order, preserving `null` |
 | `clientSettings` | `scope`, `scopeId`, `settings` |
 
 Lists follow the order returned by repository methods such as `listAll` and `listIncludingDeleted`. Exports exclude sessions, agent setup leases, aliases, plugins, dumps, backoffs, the model catalog and stored Responses state.
@@ -48,8 +48,9 @@ The following checks return 400 before any database writes. Report the first err
 
 1. `parseImportData` as described in section 4.
 2. Errors from `validateApiKeyIdentities` prefixed with `invalid apiKeys: `.
-3. Conflicting names among undeleted groups by `groupNameKey` yield `invalid groups: active group names conflict for ids <first> and <second>`. In `merge` mode, consider undeleted database groups untouched by the import first, then imported groups.
-4. Errors from `validateProxyFallbackReferences` prefixed with `invalid upstreams: `.
+3. Check active non-null emails case-insensitively. In merge mode, start with local active users whose IDs are absent from the payload. Then process incoming users in payload order for both modes. Report the first conflict as `invalid users: active user emails conflict for ids <first> and <second>`.
+4. Conflicting names among undeleted groups by `groupNameKey` yield `invalid groups: active group names conflict for ids <first> and <second>`. In `merge` mode, consider undeleted database groups untouched by the import first, then imported groups.
+5. Errors from `validateProxyFallbackReferences` prefixed with `invalid upstreams: `.
 
 Writes proceed in the following order. There is no cross-repository transaction. An exception leaves completed writes intact. Concurrent conflicts in `saveUpstream` yield 409 `Upstream <id> changed concurrently`. Ordinary storage exceptions yield 500.
 
@@ -177,6 +178,7 @@ Upstreams and keys referenced by rules, usage and similar records need not exist
 |---|---|
 | `id` | Positive integer |
 | `username` | Must match `USERNAME_PATTERN` or report `username must match ^[a-zA-Z0-9_.-]{1,64}$` |
+| `email` | Required nullable [emailSchema](gateway-control-plane-schemas.md), normalized even for deleted users |
 | `passwordHash` | Null or a string starting with `pbkdf2-sha256$`. Ignore the remainder. Error message is `passwordHash must be null or start with pbkdf2-sha256$` |
 | `isAdmin` | `isAdmin must be a boolean` |
 | `deletedAt`, `createdAt` | Nullable string and nonempty string respectively |
@@ -205,7 +207,7 @@ Upstreams and keys referenced by rules, usage and similar records need not exist
 
 **`upstreamMetricsSchema`** uses strict `upstreamMetricWireSchema`. Require nonempty `upstreamId`, both `name` and `labels` present with arbitrary values, nonnegative integer `timestamp` and numeric `value`. Use default Zod messages, then call `normalizeUpstreamMetricIdentity(name, labels)`. Output keys in order — `upstreamId`, `name`, `labels`, `timestamp`, `value`. Sort label keys.
 
-**`siteSettingsSchema`** is strict. Require `siteName` as a string of at most 64 characters or null. Use default Zod messages. Map blank strings to null and trim other strings.
+**`siteSettingsSchema`** is strict in both modes. Require `siteName` first (null or a string of at most 64 UTF-16 units before trimming), then `offloadLargeRequestFields` (null or boolean). Trim names and map blanks to null. Use the first default Zod issue, including `Too big: expected string to have <=64 characters` for long names.
 
 **`performanceSchema`** accepts arrays at the boundary (`record is not an object`).
 

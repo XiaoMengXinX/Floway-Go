@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/common/testbody"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/upstreammeta"
 	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
@@ -83,7 +84,7 @@ var shapeCases = map[string]func(*j.Object, *j.Object) *j.Object{
 	"forceOpenAIResponsesStoreFalse":                     forceStoreFalse,
 	"normalizeOpenAIResponsesEmptyToolsToolChoice":       emptyToolsChoice,
 	"stripOpenAIResponsesPromptCacheKey":                 stripPromptCacheKey,
-	"normalizeOpenAIResponsesVendorDeepSeek":             normalizeDeepSeek,
+	"applyOpenAIResponsesModelCompatibility":             applyModelCompatibility,
 	"normalizeOpenAIResponsesVendorQwen":                 normalizeQwen,
 	"nullOpenAIResponsesUnresolvedFunctionCallNamespace": nullUnresolvedNamespace,
 }
@@ -160,7 +161,7 @@ func pureVector(name string, c *tv.Case) (any, error) {
 	case "completeOpenAIResponsesEventResource":
 		return completeEvent(x, sources, now)
 	case "extractResponseResourceRequestDefaults":
-		return extractDefaults(x)
+		return extractDefaults(context.Background(), x, &hostedMock{files: y, trace: func(*j.Array) {}})
 	case "openaiResponsesInputErrorBody":
 		return inputErrorBody(x), nil
 	case "openaiResponsesInputError":
@@ -178,7 +179,7 @@ func pureVector(name string, c *tv.Case) (any, error) {
 	case "openaiResponsesStreamErrorMessage":
 		return StreamErrorMessage(streamError(x)), nil
 	case "parseOpenAIResponsesJsonBody":
-		id, payload, failure := parseJSONBody(coretest.RequestBody(x))
+		id, payload, failure := parseJSONBody(testbody.RequestBody(x))
 		if failure != nil {
 			return j.NewObject(j.M("ok", false), j.M("error", failure)), nil
 		}

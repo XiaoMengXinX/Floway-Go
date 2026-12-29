@@ -29,7 +29,7 @@ function pack(v,seen=new Set(),retain=false,plain=false){
  if(typeof v==="function")return ["fn",hold(v)];
  if(v===null||typeof v!=="object"&&typeof v!=="symbol")return v;
  if(values.has(v))return ["native",values.get(v)];
- if(lazyValues.has(v))return ["lazy",pack(v.chunks,seen)];
+ if(isLazyText(v))return ["lazy",pack(v.chunks,seen)];
  if(secrets.has(v))return ["secret",secrets.get(v)];
  if(JSON.isRawJSON(v))return ["raw",v.rawJSON];
  if(v instanceof Uint8Array)return ["bytes",v.toHex()];

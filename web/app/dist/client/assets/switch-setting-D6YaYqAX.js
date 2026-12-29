@@ -1,0 +1,3 @@
+import{r as e}from"./rolldown-runtime-BLXQ4ufn.js";import{a as t}from"./fluent-form-controls-Ci_MVPkB.js";import{x as n}from"./fluent-dashboard-Cilsf8yS.js";import{t as r}from"./react-runtime-lHWccLu-.js";var i=e(r(),1);function a({checked:e,description:r,disabled:a,label:o,onChange:s}){return(0,i.jsxs)(`span`,{className:`inline-flex items-center gap-1`,children:[(0,i.jsx)(t,{checked:e,disabled:a,label:o,onChange:(e,t)=>s(t.checked)}),r!==void 0&&(0,i.jsx)(n,{info:r})]})}export{a as t};
+//# debugId=fa61a62a-0179-4aca-89f5-7bc07933aced
+//# sourceMappingURL=switch-setting-D6YaYqAX.js.map

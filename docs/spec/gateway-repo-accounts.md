@@ -36,7 +36,7 @@ Changes to `dump_retention_seconds` or `deleted_at` and physical deletions trigg
 
 ## User
 
-In `users`, `username` uses NOCASE collation and is unique among undeleted rows. `USER_COLUMNS` lists `id, username, password_hash, is_admin, created_at, deleted_at`. `toUser` maps each column directly, with `is_admin=1` mapping to true. A migration creates the administrator named `admin` with id 1.
+In `users`, `username` uses NOCASE collation and is unique among undeleted rows. `USER_COLUMNS` lists `id, username, email, password_hash, is_admin, created_at, deleted_at`. `toUser` maps each column directly, with `is_admin=1` mapping to true. Nullable email uses NOCASE. The partial unique index `idx_users_email_active` prevents conflicting creates and saves even under concurrent writes. Soft deletion preserves the address and releases it for reuse. Existing users start with null email. A migration creates the administrator named `admin` with id 1.
 
 `SqlUsersRepo`
 
@@ -45,6 +45,7 @@ In `users`, `username` uses NOCASE collation and is unique among undeleted rows.
 | `list()`, `listIncludingDeleted()` | Undeleted users and all users, respectively, in ascending id order |
 | `getById(id)` | Undeleted row or null |
 | `findByUsername(name)` | Undeleted user, ASCII case-insensitive match (fold A–Z only) |
+| `findByEmail(email)` | Active owner by case-insensitive email or null |
 | `createNewUser(template)` | Allocate `id = max(id) + 1` in one INSERT, starting at 1 for an empty table and counting deleted ids. Return the template plus `id`. A name conflict throws `UNIQUE constraint failed: users.username`. If the insert returns no row, throw `createNewUser: insert returned no rows` |
 | `save(user, groupIds?)` | Upsert by id, preserving `created_at` on conflict. If `groupIds` is supplied (even an empty array), replace the user's memberships with that set in the same atomic batch |
 | `softDelete(id)` | Same as for API keys. Leave memberships, sessions and keys intact |
@@ -137,7 +138,7 @@ Table `sessions`. `SESSION_COLUMNS` lists `id, user_id, created_at, last_seen_at
 | `listAll()` | Return `{userId, preferences}` entries in ascending user id order |
 | `deleteAll()` | Delete all rows |
 
-`SqlSiteSettingsRepo` uses `site_settings` with a single row at id 1. `get()` throws `site_settings singleton row missing` if missing. `save(settings)` only runs UPDATE and silently skips a missing row. It sets `updated_at` to SQL now. A CHECK constraint allows a null siteName or a length of 1 to 64.
+`SqlSiteSettingsRepo` uses `site_settings` with a single row at id 1. `get()` throws `site_settings singleton row missing` if missing. `save(settings)` only runs UPDATE and silently skips a missing row. It sets `updated_at` to UTC SQL now and binds `offload_large_request_fields` as NULL, 1 or 0. Read NULL as null, 1 as true and other non-null values as false. Memory storage starts with both overrides null and snapshots on read and save. A CHECK constraint allows a null siteName or a length of 1 to 64.
 
 `SqlClientSettingsRepo` uses `client_settings` with primary key `(scope, scope_id)`. The global `scope_id` is always `global`. All reads use `parseStoredClientSettingsOverrides` with context `client_settings.<scope>:<scopeId>`.
 

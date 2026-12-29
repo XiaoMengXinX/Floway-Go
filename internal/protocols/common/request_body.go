@@ -8,7 +8,7 @@ type BodyKind string
 const (
 	BodyNone      BodyKind = "none"
 	BodyJSON      BodyKind = "json"
-	BodyText      BodyKind = "text"
+	BodyText      BodyKind = "text"      // only in BufferedHTTPBody
 	BodyBytes     BodyKind = "bytes"     // only in BufferedHTTPBody
 	BodyMultipart BodyKind = "multipart" // only in HTTPRequestBody
 )
@@ -18,7 +18,6 @@ type HTTPRequestBody struct {
 	Kind  BodyKind
 	Value jsonx.Value
 	Parts []HTTPMultipartPart
-	Text  string
 }
 
 // BufferedHTTPBody is a body that has been read completely.

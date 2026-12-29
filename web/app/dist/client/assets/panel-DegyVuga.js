@@ -1,0 +1,3 @@
+import{r as e}from"./rolldown-runtime-BLXQ4ufn.js";import{n as t}from"./fluent-basic-controls-CWyMEQC5.js";import{br as n}from"./fluent-core-cbSf-iI1.js";import{t as r}from"./react-runtime-lHWccLu-.js";var i=e(r(),1),a=`p-[var(--floway-panel-inset)]`,o=`px-[var(--floway-panel-inset)] py-[var(--spacingVerticalSNudge)]`,s={content:`!p-[var(--floway-panel-inset)]`,flush:`!p-0`};function c({className:e,padding:r=`content`,...a}){return(0,i.jsx)(t,{...a,className:n(s[r],e)})}export{a as n,c as r,o as t};
+//# debugId=de83256e-81ac-4281-8388-5cfc44c475e1
+//# sourceMappingURL=panel-DegyVuga.js.map

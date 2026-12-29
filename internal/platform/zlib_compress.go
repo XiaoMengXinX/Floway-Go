@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"hash/crc32"
 	"math/bits"
+	"slices"
 )
 
 const gzipOS = 19
@@ -21,7 +22,9 @@ func GzipBytes(data []byte) []byte {
 	var out bytes.Buffer
 	w := gzip.NewWriter(&out)
 	w.OS = gzipOS
-	w.Write(data)
+	for chunk := range slices.Chunk(data, 64<<10) {
+		w.Write(chunk)
+	}
 	w.Close()
 	return out.Bytes()
 }

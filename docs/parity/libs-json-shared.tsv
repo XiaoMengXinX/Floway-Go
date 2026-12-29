@@ -14,11 +14,12 @@ libs/json/shared/src/json-encode.ts	LITERAL_FLUSH_CHARS	const	local	8	jsonx.flus
 libs/json/shared/src/json-encode.ts	JSON_STRING_SLICE_CHARS	const	local	9	jsonx.largeStringUnits	
 libs/json/shared/src/json-encode.ts	sliceEndOutsideSurrogatePair	function	export	11	jsonx.SliceEndOutsideSurrogatePair,jsonx.CutUTF16	
 libs/json/shared/src/json-encode.ts	jsonEscapedStringUtf8ByteLength	function	export	29	jsonx.EscapedLen	
-libs/json/shared/src/json-encode.ts	encodeEscapedSlice	function	local	63	jsonx.AppendEscaped	
-libs/json/shared/src/json-encode.ts	emitJsonStringContentBytes	function	export	72	jsonx.EscapedChunks	
-libs/json/shared/src/json-encode.ts	replaceJsonValue	function	local	90		the value model has no toJSON methods, functions, symbols or boxed primitives
-libs/json/shared/src/json-encode.ts	jsonByteChunks	function	export	129	jsonx.EncodeChunks	
-libs/json/shared/src/json-encode.ts	encodeJsonBody	function	export	253	jsonx.Encode	
+libs/json/shared/src/json-encode.ts	jsonEscapedUtf8ByteLength	function	export	65	jsonx.JSONEscapedUTF8ByteLength	
+libs/json/shared/src/json-encode.ts	encodeEscapedSlice	function	local	78	jsonx.AppendEscaped	
+libs/json/shared/src/json-encode.ts	emitJsonStringContentBytes	function	export	87	jsonx.EscapedChunks	
+libs/json/shared/src/json-encode.ts	replaceJsonValue	function	local	105		the value model has no toJSON methods, functions, symbols or boxed primitives
+libs/json/shared/src/json-encode.ts	jsonByteChunks	function	export	144	jsonx.EncodeChunks	
+libs/json/shared/src/json-encode.ts	encodeJsonBody	function	export	268	jsonx.Encode	
 libs/json/shared/src/json.ts	jsonWithRawNumbers	const	local	24	jsonx.Number	
 libs/json/shared/src/json.ts	isJsonNumberToken	function	local	29	jsonx.RawNumber	
 libs/json/shared/src/json.ts	rawJsonNumber	function	export	34	jsonx.RawNumber	
@@ -34,41 +35,48 @@ libs/json/shared/src/json.ts	requireSafeJsonInteger	function	export	133	jsonx.Re
 libs/json/shared/src/json.ts	requireNonNegativeSafeJsonInteger	function	export	141	jsonx.RequireNonNegativeSafeInteger	
 libs/json/shared/src/json.ts	parseJsonNumber	function	export	149	jsonx.ParseNumber	
 libs/json/shared/src/json.ts	numberTokenNeedsRaw	function	local	158	jsonx.numberTokenNeedsRaw	
-libs/json/shared/src/json.ts	hasRawNumberToken	function	local	166	jsonx.tokenNumber	
-libs/json/shared/src/json.ts	parseJSONWithRawNumbers	function	export	272	jsonx.Parse	
-libs/json/shared/src/json.ts	tokenizePartialJSON	function	local	308	jsonx.tokenizePartial	
-libs/json/shared/src/json.ts	stripIncompleteJSONSuffix	function	local	403	jsonx.stripIncompleteSuffix	
-libs/json/shared/src/json.ts	closeOpenJSONContainers	function	local	440	jsonx.closeOpenContainers	
-libs/json/shared/src/json.ts	generateJSONFromTokens	function	local	457	jsonx.joinTokens	
-libs/json/shared/src/json.ts	parsePartialJSONWithRawNumbers	function	export	461	jsonx.ParsePartial	
-libs/json/shared/src/json.ts	jsonInteger	function	export	465	jsonx.BigInt,jsonx.Int	
-libs/json/shared/src/json.ts	isJsonObject	function	export	471	jsonx.IsObject	
-libs/json/shared/src/json.ts	cloneJsonValue	function	export	481	jsonx.Clone	
+libs/json/shared/src/json.ts	parseJsonNumberToken	function	export	161	jsonx.tokenNumber	
+libs/json/shared/src/json.ts	hasRawNumberToken	function	local	171	jsonx.tokenNumber	
+libs/json/shared/src/json.ts	parseJSONWithRawNumbers	function	export	277	jsonx.Parse	
+libs/json/shared/src/json.ts	tokenizePartialJSON	function	local	313	jsonx.tokenizePartial	
+libs/json/shared/src/json.ts	stripIncompleteJSONSuffix	function	local	408	jsonx.stripIncompleteSuffix	
+libs/json/shared/src/json.ts	closeOpenJSONContainers	function	local	445	jsonx.closeOpenContainers	
+libs/json/shared/src/json.ts	generateJSONFromTokens	function	local	462	jsonx.joinTokens	
+libs/json/shared/src/json.ts	parsePartialJSONWithRawNumbers	function	export	466	jsonx.ParsePartial	
+libs/json/shared/src/json.ts	jsonInteger	function	export	470	jsonx.BigInt,jsonx.Int	
+libs/json/shared/src/json.ts	isJsonObject	function	export	476	jsonx.IsObject	
+libs/json/shared/src/json.ts	cloneJsonValue	function	export	486	jsonx.Clone	
 libs/json/shared/src/lazy-text.ts	LAZY_TEXT_BRAND	const	local	3	jsonx.LazyText	
-libs/json/shared/src/lazy-text.ts	INLINE_BASE64_DATA_URL_PREFIX	const	local	54	jsonx.inlineBase64DataURLPrefix	
-libs/json/shared/src/lazy-text.ts	fatalUtf8Decoder	const	local	56	jsonx.DecodeUTF8	
-libs/json/shared/src/lazy-text.ts	jsonWithRawCheck	const	local	57	jsonx.IsRawNumber	
-libs/json/shared/src/lazy-text.ts	isOpaqueLeafObject	function	local	59		traversals switch on *Array and *Object, so every other type is a leaf
-libs/json/shared/src/lazy-text.ts	sha256Hex	function	local	62		crypto/sha256 and encoding/hex
-libs/json/shared/src/lazy-text.ts	isLazyText	function	export	70	jsonx.IsLazyText	
-libs/json/shared/src/lazy-text.ts	isTextValue	function	export	75	jsonx.IsText	
-libs/json/shared/src/lazy-text.ts	createLazyText	function	export	78	jsonx.NewText	
-libs/json/shared/src/lazy-text.ts	concatTextValues	function	export	115	jsonx.ConcatText	
-libs/json/shared/src/lazy-text.ts	lazy	function	export	137	jsonx.ConcatText	Go has no tagged templates
-libs/json/shared/src/lazy-text.ts	isTextValueNonEmpty	function	export	172	jsonx.IsTextNonEmpty	
-libs/json/shared/src/lazy-text.ts	CANONICAL_BASE64_INLINE_PATTERN	const	local	178	jsonx.base64Alphabet	
-libs/json/shared/src/lazy-text.ts	VALID_SINGLE_PAD_PREV	const	local	180	jsonx.StrictLazyBase64DecodedLen	checked as bits of the digit
-libs/json/shared/src/lazy-text.ts	VALID_DOUBLE_PAD_PREV	const	local	181	jsonx.StrictLazyBase64DecodedLen	checked as bits of the digit
-libs/json/shared/src/lazy-text.ts	trailingPaddingOfInlineText	function	local	183	jsonx.trailingPadding	
-libs/json/shared/src/lazy-text.ts	canonicalBase64DecodedByteLength	function	export	196	jsonx.CanonicalBase64DecodedLen	
-libs/json/shared/src/lazy-text.ts	strictBinaryLazyBase64DecodedByteLength	function	export	264	jsonx.StrictLazyBase64DecodedLen	
-libs/json/shared/src/lazy-text.ts	matchInlineDataUrlPrefix	function	export	298	jsonx.MatchInlineDataURLPrefix	
-libs/json/shared/src/lazy-text.ts	containsLazyText	function	export	332	jsonx.ContainsLazyText	
-libs/json/shared/src/lazy-text.ts	readVerifiedBlobString	function	local	348	jsonx.readVerifiedBlob	
-libs/json/shared/src/lazy-text.ts	readCachedBlobString	function	local	377	jsonx.BlobCache.start	
-libs/json/shared/src/lazy-text.ts	requireBlobStore	function	local	391	jsonx.BlobCache.start	
-libs/json/shared/src/lazy-text.ts	unspillLazyText	function	export	398	jsonx.UnspillText	
-libs/json/shared/src/lazy-text.ts	unspillAllWithCache	function	local	411	jsonx.unspill	
-libs/json/shared/src/lazy-text.ts	unspillAllLazyText	function	export	448	jsonx.UnspillAll	
-libs/json/shared/src/lazy-text.ts	unspillMatchingFieldsWithCache	function	local	457	jsonx.unspiller.visit	
-libs/json/shared/src/lazy-text.ts	unspillLazyFields	function	export	499	jsonx.UnspillFields	
+libs/json/shared/src/lazy-text.ts	MAX_INLINE_DATA_URL_HEADER_CHARS	const	export	57	jsonx.ExtractInlineURLPrefix	256 UTF-16 units
+libs/json/shared/src/lazy-text.ts	URL_SCHEME_PREFIX	const	local	59	jsonx.urlScheme	
+libs/json/shared/src/lazy-text.ts	INLINE_BASE64_DATA_URL_PREFIX	const	local	67	jsonx.inlineBase64DataURLPrefix	
+libs/json/shared/src/lazy-text.ts	fatalUtf8Decoder	const	local	69	jsonx.DecodeUTF8	
+libs/json/shared/src/lazy-text.ts	jsonWithRawCheck	const	local	70	jsonx.IsRawNumber	
+libs/json/shared/src/lazy-text.ts	isOpaqueLeafObject	function	local	72		traversals switch on *Array and *Object, so every other type is a leaf
+libs/json/shared/src/lazy-text.ts	isLazyText	function	export	75	jsonx.IsLazyText	
+libs/json/shared/src/lazy-text.ts	isTextValue	function	export	80	jsonx.IsText	
+libs/json/shared/src/lazy-text.ts	LAZY_TEXT_PROTO	const	local	86	jsonx.LazyText	a named Go type identifies lazy text
+libs/json/shared/src/lazy-text.ts	createLazyText	function	export	102	jsonx.NewText	
+libs/json/shared/src/lazy-text.ts	concatTextValues	function	export	144	jsonx.ConcatText	
+libs/json/shared/src/lazy-text.ts	lazy	function	export	166	jsonx.ConcatText	Go has no tagged templates
+libs/json/shared/src/lazy-text.ts	isTextValueNonEmpty	function	export	201	jsonx.IsTextNonEmpty	
+libs/json/shared/src/lazy-text.ts	CANONICAL_BASE64_INLINE_PATTERN	const	local	207	jsonx.base64Alphabet	
+libs/json/shared/src/lazy-text.ts	VALID_SINGLE_PAD_PREV	const	local	209	jsonx.StrictLazyBase64DecodedLen	checked as bits of the digit
+libs/json/shared/src/lazy-text.ts	VALID_DOUBLE_PAD_PREV	const	local	210	jsonx.StrictLazyBase64DecodedLen	checked as bits of the digit
+libs/json/shared/src/lazy-text.ts	trailingPaddingOfInlineText	function	local	212	jsonx.trailingPadding	
+libs/json/shared/src/lazy-text.ts	canonicalBase64DecodedByteLength	function	export	225	jsonx.CanonicalBase64DecodedLen	
+libs/json/shared/src/lazy-text.ts	strictBinaryLazyBase64DecodedByteLength	function	export	293	jsonx.StrictLazyBase64DecodedLen	
+libs/json/shared/src/lazy-text.ts	matchInlineDataUrlPrefix	function	export	327	jsonx.MatchInlineDataURLPrefix	
+libs/json/shared/src/lazy-text.ts	extractInlineUrlPrefix	function	export	361	jsonx.ExtractInlineURLPrefix	
+libs/json/shared/src/lazy-text.ts	containsLazyText	function	export	373	jsonx.ContainsLazyText	
+libs/json/shared/src/lazy-text.ts	readBlobString	function	local	389	jsonx.readBlobString	
+libs/json/shared/src/lazy-text.ts	readCachedBlobString	function	local	402	jsonx.BlobCache.start	
+libs/json/shared/src/lazy-text.ts	requireBlobStore	function	local	416	jsonx.BlobCache.start	
+libs/json/shared/src/lazy-text.ts	unspillLazyText	function	export	423	jsonx.UnspillText	
+libs/json/shared/src/lazy-text.ts	unspillAllWithCache	function	local	436	jsonx.unspill	
+libs/json/shared/src/lazy-text.ts	unspillAllLazyText	function	export	473	jsonx.UnspillAll	
+libs/json/shared/src/lazy-text.ts	unspillMatchingFieldsWithCache	function	local	482	jsonx.unspiller.visit	
+libs/json/shared/src/lazy-text.ts	unspillLazyFields	function	export	524	jsonx.UnspillFields	
+libs/json/shared/src/spill-schema.ts	canSpillStringAtSchema	function	export	13	jsonx.SpillSchema.AllowsText	
+libs/json/shared/src/spill-schema.ts	spillSchemaForArrayItem	function	export	16	jsonx.SpillSchema.Item	
+libs/json/shared/src/spill-schema.ts	spillSchemaForObjectField	function	export	19	jsonx.SpillSchema.Field	

@@ -24,8 +24,8 @@ type stageDump struct {
 	record contracts.DumpWriteRecord
 }
 
-func (*stageDump) PrepareRequestBody(context.Context, []byte) (contracts.PreparedDumpRequestBody, error) {
-	return contracts.PreparedDumpRequestBody{}, nil
+func (*stageDump) CreateSession(string, string, int64) dump.SpillSession {
+	return dump.NewMemorySpillSession()
 }
 func (s *stageDump) Put(_ context.Context, _ string, r contracts.DumpWriteRecord) error {
 	s.record = r
@@ -151,7 +151,7 @@ func TestStageFailover(t *testing.T) {
 			meta := saved.record.Meta
 			u, _ := meta.Object("upstream")
 			view := saved.record.Response.Upstream
-			if u.Field("id") != wantID || meta.Field("targetApi") != wantID || view == nil || string(view.Body.Bytes) != wantID {
+			if u.Field("id") != wantID || meta.Field("targetApi") != wantID || view == nil || string(view.Body.Body.Bytes) != wantID {
 				t.Fatalf("dump: %+v", saved.record)
 			}
 			if !got.OK() && stageDumpErrorKind(meta) != "upstream" {

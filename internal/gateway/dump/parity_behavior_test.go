@@ -2,20 +2,19 @@ package dump
 
 import (
 	"io"
-	"strings"
 	"testing"
 	"testing/synctest"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core"
 )
 
-func TestCaptureHeaderBOM(t *testing.T) {
-	frame, err := OpenCaptureFrame(io.NopCloser(strings.NewReader("\ufeff{\"capture\":{\"exchanges\":[]}}\n")))
+func TestCaptureDocumentBOM(t *testing.T) {
+	doc, err := decodeCapture([]byte("\ufeff{\"capture\":{\"exchanges\":[]}}\n"), "dump record R")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer frame.Cancel()
-	if frame.HasUpstream() {
+
+	if doc.upstream != nil {
 		t.Fatal("unexpected upstream")
 	}
 }
@@ -43,7 +42,7 @@ func TestConcurrentFinalize(t *testing.T) {
 		must(t, err)
 		must(t, w.Close())
 		must(t, <-done)
-		if s.Exchanges()[0].Body.ContentLength() != 4 {
+		if s.Exchanges()[0].Body.Length() != 4 {
 			t.Fatal("missing upload")
 		}
 	})
@@ -62,10 +61,20 @@ func TestFinalizePublishesCompletedUploads(t *testing.T) {
 		must(t, err)
 		must(t, w2.Close())
 		synctest.Wait()
-		if s.Exchanges()[1].Body.ContentLength() != 6 {
+		if s.Exchanges()[1].Body.Length() != 6 {
 			t.Error("second upload blocked by first")
 		}
 		must(t, w.Close())
 		must(t, <-done)
+	})
+}
+
+func TestAbandonedResponseCapture(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := CreateHTTPCapture()
+		r := s.Capture(core.CaptureRequest{})
+		r.RecordResponse(core.ResponseHead{Status: 200})
+		r.RecordChunk([]byte("partial"))
+		r.Cancel(nil)
 	})
 }

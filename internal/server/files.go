@@ -14,6 +14,7 @@ import (
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/httpx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
+	"github.com/XiaoMengXinX/Floway-Go/internal/platform"
 )
 
 const (
@@ -174,10 +175,15 @@ func resolveMkdirEEXIST(path string, err error) error {
 	return err
 }
 
+type readHandle interface {
+	io.ReaderAt
+	io.Closer
+}
+
 type FsFileStore struct {
 	root      string
 	mkdir     func(string) error
-	openRead  func(string) (io.ReadCloser, error)
+	openRead  func(string) (readHandle, error)
 	openWrite func(string) (io.WriteCloser, error)
 	remove    func(string) error
 }
@@ -231,7 +237,7 @@ func NewFsFileStore(root string) (*FsFileStore, error) {
 	s := &FsFileStore{
 		root:      path,
 		mkdir:     func(p string) error { return fileError(nodeMkdirAll(p)) },
-		openRead:  func(p string) (io.ReadCloser, error) { return os.Open(p) },
+		openRead:  func(p string) (readHandle, error) { return os.Open(p) },
 		openWrite: func(p string) (io.WriteCloser, error) { return os.Create(p) },
 		remove: func(p string) error {
 			info, err := os.Lstat(p)
@@ -434,14 +440,42 @@ func (s *FsFileStore) PutStream(ctx context.Context, key string, content io.Read
 }
 
 type fileReader struct {
-	mu        sync.Mutex
-	cancelled atomic.Bool
-	file      io.ReadCloser
-	stop      func() bool
-	closeErr  error
+	mu                  sync.Mutex
+	cancelled           atomic.Bool
+	file                readHandle
+	position, remaining int64
+	stop                func() bool
+	closeErr            error
 }
 
-func (s *FsFileStore) GetStream(ctx context.Context, key string) (io.ReadCloser, error) {
+func (s *FsFileStore) GetRange(ctx context.Context, key string, offset, length int64) ([]byte, error) {
+	if err := platform.ValidateByteRange(offset, length); err != nil {
+		return nil, err
+	}
+	file, err := s.openKey(key)
+	if err != nil || file == nil {
+		return nil, err
+	}
+	data := make([]byte, length)
+	filled := 0
+	for filled < len(data) {
+		n, err := file.ReadAt(data[filled:], offset+int64(filled))
+		filled += n
+		if err != nil && err != io.EOF {
+			_ = file.Close()
+			return nil, fileError(err)
+		}
+		if n == 0 {
+			break
+		}
+	}
+	if err := file.Close(); err != nil {
+		return nil, fileError(err)
+	}
+	return data[:filled], nil
+}
+
+func (s *FsFileStore) openKey(key string) (readHandle, error) {
 	path, err := s.pathFor(key)
 	if err != nil {
 		return nil, err
@@ -453,7 +487,33 @@ func (s *FsFileStore) GetStream(ctx context.Context, key string) (io.ReadCloser,
 	if err != nil {
 		return nil, fileError(err)
 	}
-	r := &fileReader{file: file}
+	return file, nil
+}
+
+func (s *FsFileStore) GetStream(ctx context.Context, key string) (io.ReadCloser, error) {
+	return s.openStream(ctx, key, 0, -1)
+}
+
+func (s *FsFileStore) GetStreamRange(ctx context.Context, key string, offset, length int64) (io.ReadCloser, error) {
+	if err := platform.ValidateByteRange(offset, length); err != nil {
+		return nil, err
+	}
+	return s.openStream(ctx, key, offset, length)
+}
+
+func (s *FsFileStore) openStream(ctx context.Context, key string, offset, length int64) (io.ReadCloser, error) {
+	file, err := s.openKey(key)
+	if err != nil || file == nil {
+		return nil, err
+	}
+	r := &fileReader{file: file, position: offset, remaining: length}
+	if length == 0 {
+		if err := file.Close(); err != nil {
+			return nil, fileError(err)
+		}
+		r.file = nil
+		return r, nil
+	}
 	r.mu.Lock()
 	r.stop = context.AfterFunc(ctx, func() { _ = r.Close() })
 	r.mu.Unlock()
@@ -485,11 +545,22 @@ func (r *fileReader) Read(p []byte) (int, error) {
 	if len(p) == 0 {
 		return 0, nil
 	}
-	n, err := r.file.Read(p[:min(len(p), readChunkSize)])
+	size := min(len(p), readChunkSize)
+	if r.remaining >= 0 {
+		size = min(size, int(r.remaining))
+	}
+	n, err := r.file.ReadAt(p[:size], r.position)
+	r.position += int64(n)
+	if r.remaining >= 0 {
+		r.remaining -= int64(n)
+	}
+	if n > 0 && err == io.EOF {
+		err = nil
+	}
 	if r.cancelled.Load() {
 		return 0, io.EOF
 	}
-	if err != nil || n == 0 {
+	if err != nil || n == 0 || r.remaining == 0 {
 		closeErr := r.closeLocked()
 		if err != nil && err != io.EOF {
 			return n, fileError(err)
@@ -497,7 +568,9 @@ func (r *fileReader) Read(p []byte) (int, error) {
 		if closeErr != nil {
 			return n, closeErr
 		}
-		return n, io.EOF
+		if n == 0 {
+			return 0, io.EOF
+		}
 	}
 	return n, nil
 }

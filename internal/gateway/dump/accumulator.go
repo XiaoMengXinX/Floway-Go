@@ -9,7 +9,6 @@ import (
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/contracts"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo"
-	"github.com/XiaoMengXinX/Floway-Go/internal/httpx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/common"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core"
@@ -18,7 +17,7 @@ import (
 type RequestSnapshot struct {
 	Method, Path   string
 	Headers        []contracts.DumpHeader
-	BodyByteLength int64
+	BodyByteLength *int64
 	StreamError    *string
 }
 
@@ -27,6 +26,7 @@ type ResponseSnapshot struct {
 	Headers               []contracts.DumpHeader
 	RawCaptured, Streamed bool
 	Bytes                 []byte
+	Encoding              string
 	PayloadBytes          int64
 	StreamError           *string
 }
@@ -47,10 +47,11 @@ type DumpAccumulator struct {
 	request      RequestSnapshot
 	startedAt    int64
 	options      AccumulatorOptions
-	ids          *ulidGenerator
+	id           string
+	ctx          context.Context
 	session      *HTTPCapture
 	prepared     chan struct{}
-	preparedBody contracts.PreparedDumpRequestBody
+	preparedBody contracts.DumpRequestBody
 	prepareErr   error
 
 	mu      sync.Mutex
@@ -78,12 +79,6 @@ func (a *DumpAccumulator) repo() (UpstreamLookup, error) {
 	return r.Upstreams, nil
 }
 
-func (a *DumpAccumulator) store() (DumpStore, error) {
-	if a.options.Store != nil {
-		return a.options.Store, nil
-	}
-	return GetDumpStore()
-}
 func (a *DumpAccumulator) broker() (DumpBroker, error) {
 	if a.options.Broker != nil {
 		return a.options.Broker, nil
@@ -91,22 +86,102 @@ func (a *DumpAccumulator) broker() (DumpBroker, error) {
 	return GetDumpBroker()
 }
 
-// NewDumpAccumulator starts preparing body immediately. The caller keeps body immutable.
+// NewDumpAccumulator starts eager capture when body is supplied.
 func NewDumpAccumulator(ctx context.Context, keyID string, request RequestSnapshot, body []byte, startedAt int64, opts AccumulatorOptions) (*DumpAccumulator, error) {
+	return newDumpAccumulator(ctx, keyID, request, body, startedAt, opts, &generateULID)
+}
+
+func newDumpAccumulator(ctx context.Context, keyID string, request RequestSnapshot, body []byte, startedAt int64, opts AccumulatorOptions, ids *ulidGenerator) (*DumpAccumulator, error) {
 	if opts.Now == nil {
 		opts.Now = nowMS
 	}
-	a := &DumpAccumulator{keyID: keyID, request: request, startedAt: startedAt, options: opts,
-		session: CreateHTTPCapture(), prepared: make(chan struct{}), ids: &generateULID}
-	store, err := a.store()
+	id, err := ids.next(float64(startedAt))
 	if err != nil {
 		return nil, err
 	}
-	go func() {
-		defer close(a.prepared)
-		a.preparedBody, a.prepareErr = store.PrepareRequestBody(ctx, body)
-	}()
+	if request.BodyByteLength == nil {
+		n := int64(len(body))
+		request.BodyByteLength = &n
+	}
+	if opts.Store == nil {
+		opts.Store, err = GetDumpStore()
+		if err != nil {
+			return nil, err
+		}
+	}
+	a := &DumpAccumulator{
+		keyID: keyID, id: id, ctx: ctx, request: request, startedAt: startedAt, options: opts,
+		prepared: make(chan struct{}),
+		session:  &HTTPCapture{spill: opts.Store.CreateSession(keyID, id, startedAt)},
+	}
+	if body == nil {
+		a.preparedBody.Kind = "bytes"
+		close(a.prepared)
+	} else {
+		go func() {
+			defer close(a.prepared)
+			a.preparedBody, a.prepareErr = a.session.spill.CaptureRequest(ctx, ContentTypeOf(request.Headers), body)
+		}()
+	}
 	return a, nil
+}
+
+// InboundWriter isolates storage failures from request parsing.
+type InboundWriter struct {
+	acc  *DumpAccumulator
+	sink SpillWriter
+}
+
+func (a *DumpAccumulator) NewInboundWriter(ct string) *InboundWriter {
+	return &InboundWriter{a, a.session.spill.NewRequestWriter(ct)}
+}
+
+func (w *InboundWriter) Write(chunk []byte) {
+	if w.sink == nil {
+		return
+	}
+	if err := w.sink.Write(w.acc.ctx, chunk); err != nil {
+		w.acc.prepareErr = err
+		w.sink.Abort()
+		w.sink = nil
+	}
+}
+
+func (w *InboundWriter) Finish(total int64) {
+	a := w.acc
+	a.request.BodyByteLength = &total
+	if w.sink != nil {
+		b, err := w.sink.Finish(a.ctx)
+		if err != nil {
+			w.sink.Abort()
+		}
+		a.preparedBody, a.prepareErr = b.DumpRequestBody, err
+	}
+}
+
+func (w *InboundWriter) Fail(_ error, message string) {
+	if w.sink != nil {
+		w.sink.Abort()
+	}
+	a := w.acc
+	a.session.spill.Discard(context.WithoutCancel(a.ctx))
+	a.request.BodyByteLength = new(int64)
+	a.request.StreamError = &message
+	a.preparedBody, a.prepareErr = contracts.DumpRequestBody{Kind: "bytes"}, nil
+}
+
+func (a *DumpAccumulator) CaptureBuffered(ct string, data []byte, streamError *string) {
+	n := int64(len(data))
+	a.request.BodyByteLength = &n
+	a.request.StreamError = streamError
+	a.preparedBody, a.prepareErr = a.session.spill.CaptureRequest(a.ctx, ct, data)
+}
+
+func (a *DumpAccumulator) Discard(ctx context.Context) error {
+	ctx = context.WithoutCancel(ctx)
+	a.session.Finalize(ctx)
+	<-a.prepared
+	return a.session.spill.Discard(ctx)
 }
 
 func (a *DumpAccumulator) HTTPCapture(req core.CaptureRequest) core.CaptureRecorder {
@@ -256,9 +331,9 @@ func (a *DumpAccumulator) UpstreamAPIError(status int, headers []contracts.DumpH
 	if a.observe != nil {
 		a.observe("UpstreamAPIError", status, headers, body)
 	}
-	result := contracts.StoredDumpResponseBody{Type: "none"}
+	result := contracts.StoredDumpUpstreamBody{Type: "none"}
 	if body != nil {
-		result = contracts.StoredDumpResponseBody{Type: "bytes", Bytes: body}
+		result = contracts.StoredDumpUpstreamBody{Type: "bytes", Body: memoryBlob(body, "")}
 	}
 	a.state.envelope = &contracts.StoredDumpUpstreamResponse{Status: &status, Headers: slices.Clone(headers), Body: result}
 }
@@ -337,12 +412,12 @@ func (a *DumpAccumulator) resolveUpstreamRef(ctx context.Context, id *string) (a
 	return upstreamRef(u.ID, u.Name, u.Kind, u.Hue), nil
 }
 
-func (s accumulatorState) buildTranslatedUpstreamView(ctx context.Context, xs []contracts.DumpWriteExchange) (*contracts.StoredDumpUpstreamResponse, error) {
+func (s accumulatorState) buildTranslatedUpstreamView(xs []contracts.DumpWriteExchange) *contracts.StoredDumpUpstreamResponse {
 	if s.targetAPI == nil {
-		return nil, nil
+		return nil
 	}
 	if s.envelope != nil {
-		return s.envelope, nil
+		return s.envelope
 	}
 	var head *contracts.DumpWriteExchangeResponse
 	if len(xs) > 0 {
@@ -362,18 +437,17 @@ func (s accumulatorState) buildTranslatedUpstreamView(ctx context.Context, xs []
 		view.Headers = head.Headers
 	}
 	if len(s.upstreamEvents) > 0 {
-		view.Body = contracts.StoredDumpResponseBody{Type: "stream", Events: s.upstreamEvents}
-		return view, nil
+		view.Body = contracts.StoredDumpUpstreamBody{Type: "stream", Events: s.upstreamEvents}
+		return view
 	}
 	if head == nil {
-		return nil, nil
+		return nil
 	}
-	data, err := httpx.ReadReplayableBody(ctx, head.Body)
-	if err != nil {
-		return nil, err
+	view.Body.Type = "none"
+	if head.Body.Length() > 0 {
+		view.Body = contracts.StoredDumpUpstreamBody{Type: "bytes", Body: head.Body}
 	}
-	view.Body = storedBody(nil, data, nil)
-	return view, nil
+	return view
 }
 
 func storedBody(events []contracts.DumpStreamEvent, data []byte, streamError *string) contracts.StoredDumpResponseBody {
@@ -394,14 +468,14 @@ func quantity(n *float64) any {
 }
 
 func (a *DumpAccumulator) WriteCaptured(ctx context.Context, response ResponseSnapshot) error {
+	defer func() {
+		<-a.prepared
+		a.session.spill.Discard(context.WithoutCancel(ctx))
+	}()
 	if err := a.session.Finalize(ctx); err != nil {
 		return err
 	}
 	completed := a.options.Now()
-	id, err := a.ids.next(float64(completed))
-	if err != nil {
-		return err
-	}
 	a.mu.Lock()
 	s := a.state
 	a.mu.Unlock()
@@ -425,35 +499,24 @@ func (a *DumpAccumulator) WriteCaptured(ctx context.Context, response ResponseSn
 	if !response.Streamed {
 		s.ttft = nil
 	}
-	meta := object("id", id, "startedAt", jsonx.Int(a.startedAt), "completedAt", jsonx.Int(completed),
+	meta := object("id", a.id, "startedAt", jsonx.Int(a.startedAt), "completedAt", jsonx.Int(completed),
 		"method", req.Method, "path", req.Path, "status", statusValue(response.Status), "upstream", upstream,
 		"model", nullable(s.model), "inputTokens", quantity(s.input), "outputTokens", quantity(s.output),
-		"requestBytes", jsonx.Int(req.BodyByteLength), "responseBytes", jsonx.Int(response.PayloadBytes),
+		"requestBytes", jsonx.Int(*req.BodyByteLength), "responseBytes", jsonx.Int(response.PayloadBytes),
 		"durationMs", jsonx.Int(completed-a.startedAt), "ttftMs", quantity(s.ttft), "error", failure, "targetApi", nullable(s.targetAPI))
 	if response.RawCaptured {
-		capture.Response = &contracts.DumpWriteResponse{Body: httpx.BytesBody(response.Bytes), Complete: response.StreamError == nil, Error: response.StreamError}
+		capture.Response = &contracts.DumpWriteResponse{Body: memoryBlob(response.Bytes, response.Encoding), Complete: response.StreamError == nil, Error: response.StreamError}
 	}
-	view, err := s.buildTranslatedUpstreamView(ctx, capture.Exchanges)
-	if err != nil {
-		return err
-	}
-	select {
-	case <-a.prepared:
-	case <-ctx.Done():
-		return context.Cause(ctx)
-	}
+	view := s.buildTranslatedUpstreamView(capture.Exchanges)
+	<-a.prepared
 	if a.prepareErr != nil {
 		return a.prepareErr
 	}
-	store, err := a.store()
-	if err != nil {
-		return err
-	}
 	record := contracts.DumpWriteRecord{Capture: capture, Meta: meta,
 		Request: contracts.DumpWriteRequest{Method: req.Method, Path: req.Path, Headers: req.Headers, Body: a.preparedBody},
-		Response: contracts.StoredDumpResponse{StoredDumpUpstreamResponse: contracts.StoredDumpUpstreamResponse{
-			Status: response.Status, Headers: response.Headers, Body: body}, Upstream: view}}
-	if err = store.Put(ctx, a.keyID, record); err != nil {
+		Response: contracts.StoredDumpResponse{
+			Status: response.Status, Headers: response.Headers, Body: body, Upstream: view}}
+	if err = a.options.Store.Put(ctx, a.keyID, record); err != nil {
 		return err
 	}
 	broker, err := a.broker()

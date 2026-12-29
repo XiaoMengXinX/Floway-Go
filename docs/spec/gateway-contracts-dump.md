@@ -39,12 +39,12 @@ Missing `ttftMs` and `targetApi` remain absent from the output.
 | Schema | Rules |
 |---|---|
 | `dumpHeadersSchema` | Array of `[string, string]` preserving order and duplicate names |
-| `dumpBodyDescriptorSchema` | `key: string`, `type: 'bytes' \| 'events' \| 'capture'` |
+| `dumpBodyDescriptorSchema` | `key: string`, `type: 'bytes' \| 'events' \| 'capture'`, optional `encoding: 'utf8' \| 'base64'` |
 | `dumpProtocolFrameSchema` (internal) | Discriminated by `type`. `event` also requires `event` with unrestricted content. `done` has no other fields |
 | `dumpStreamEventSchema` | `frame`, `ts: number` |
 | `dumpStreamEventsSchema` | Array of the preceding schema |
 | `rawBodySchema` (internal) | `encoding: 'utf8' \| 'base64'`, `data: string`. Does not validate data as base64 |
-| `frameBodySchema` (internal) | `encoding` as above, `byteLength` is a nonnegative safe integer |
+| `storedBodySchema` (internal) | A strict inline `rawBodySchema` or a strict reference with nonempty string `fileKey` and `encoding` |
 
 A missing `event` key produces `Invalid input: expected nonoptional, received undefined`.
 
@@ -62,9 +62,7 @@ The internal `captureSchema(bodySchema)` generates the same structure for each b
 | `response` | Optional. When present, contains `body`, `complete`, and `error`, excluding `status` and `headers` |
 
 - `dumpCaptureSchema` uses `rawBodySchema` for the wire representation returned to the dashboard.
-- `dumpCaptureFrameSchema` describes the first line of the capture file. `capture` uses `frameBodySchema`. Optional `upstream` contains `status: number | null`, `headers`, and `body`. `body` discriminates on `type`. `stream` adds `byteLength` (a nonnegative safe integer). `bytes` adds `body` (`frameBodySchema`). `none` has no other fields. The `upstream` object itself is non-strict and strips unknown keys.
-
-Raw bytes follow the first line in document order, with each exchange's request and response bodies first, then the final response body, then the upstream body.
+- `dumpStoredCaptureSchema` describes one JSON document. Its required `capture` uses `storedBodySchema`. Optional `upstream` contains `status: number | null`, `headers` and `body`. The body discriminator is `type`. A `stream` includes `events` validated by `dumpStreamEventsSchema`. A `bytes` value includes a nested `body` validated by `storedBodySchema`. A `none` value has only the discriminator. All objects are strict.
 
 `dumpBrokerFrameSchema` requires `event` to be the literal `appended` and `data` to conform to `dumpMetadataSchema`.
 
@@ -76,13 +74,14 @@ Write representations are for in-process use only.
 
 | Type | Fields |
 |---|---|
-| `DumpWriteBody` | `byteLength` and `open()`, which returns a fresh byte stream on each call and supports repeated calls |
-| `DumpWriteExchange`, `DumpWriteCapture` | Same structure as `DumpCapture` with every body replaced by `DumpWriteBody` |
-| `PreparedDumpRequestBody` | `encoding: 'identity' \| 'gzip'`, `bytes`, `decodedByteLength` |
+| `DumpRequestBody` | `kind: 'bytes'` with raw bytes and optional encoding, or `kind: 'spilled'` with file key, uncompressed byte length and encoding |
+| `DumpBlobBody` | Same variants as `DumpRequestBody`. A spill also carries a zero-based `blobIndex` |
+| `DumpWriteExchange`, `DumpWriteCapture` | Same structure as `DumpCapture` with every body replaced by `DumpBlobBody` |
 | `StoredDumpResponseBody` | `{type:'stream', events}`, `{type:'bytes', body: bytes}`, `{type:'none'}` |
-| `StoredDumpUpstreamResponse` | `status: number \| null`, `headers`, `body` |
-| `StoredDumpResponse` | Same as above plus optional `upstream`, present only for requests that undergo protocol conversion and obtain upstream content |
-| `DumpWriteRecord` | Optional `capture`, `meta`, `request {method, path, headers, body: PreparedDumpRequestBody}`, `response: StoredDumpResponse` |
+| `StoredDumpUpstreamBody` | Same variants with `DumpBlobBody` for bytes |
+| `StoredDumpUpstreamResponse` | Nullable status, headers and a `StoredDumpUpstreamBody` |
+| `StoredDumpResponse` | Nullable status, headers, a `StoredDumpResponseBody` and optional translated upstream view |
+| `DumpWriteRecord` | Optional `capture`, `meta`, `request {method, path, headers, body: DumpRequestBody}`, `response: StoredDumpResponse` |
 
 Wire representations follow.
 

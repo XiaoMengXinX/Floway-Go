@@ -2,8 +2,6 @@ package core_test
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"io"
 	"regexp"
 	"strings"
@@ -436,13 +434,11 @@ func (s profileBlobStore) GetStream(context.Context, string) (io.ReadCloser, err
 func TestApplyClaudeCodeMimicryUnspillsLazyText(t *testing.T) {
 	text := "hello world this is a test prompt"
 	data := []byte(text)
-	sum := sha256.Sum256(data)
 	ref := jsonx.BlobRef{
 		FileKey:        "blob-key",
 		Encoding:       jsonx.BlobUTF8,
 		RawByteLength:  int64(len(data)),
 		TextByteLength: int64(len(text)),
-		SHA256:         hex.EncodeToString(sum[:]),
 	}
 	lazy := jsonx.NewText(jsonx.BlobChunk(ref))
 	payload := obj(
@@ -487,13 +483,11 @@ func TestApplyClaudeCodeMimicryUnspillsLazyText(t *testing.T) {
 
 func TestClaudeCodeProfileRejectsSpilledLazyTextWithoutStore(t *testing.T) {
 	data := []byte("hello world this is a test prompt")
-	sum := sha256.Sum256(data)
 	ref := jsonx.BlobRef{
 		FileKey:        "blob-key",
 		Encoding:       jsonx.BlobUTF8,
 		RawByteLength:  int64(len(data)),
 		TextByteLength: int64(len(data)),
-		SHA256:         hex.EncodeToString(sum[:]),
 	}
 	lazy := jsonx.NewText(jsonx.BlobChunk(ref))
 	body := obj("messages", jsonx.NewArray(obj("role", "user", "content", lazy)))

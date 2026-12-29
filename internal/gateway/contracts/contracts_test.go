@@ -239,3 +239,11 @@ func TestPercentileFromBucketsNaNCount(t *testing.T) {
 		t.Errorf("got %v, %v", got, err)
 	}
 }
+
+func TestDefaultOffloadLargeRequestFields(t *testing.T) {
+	for kind, want := range map[string]bool{"cloudflare": true, "node": false, "Cloudflare": false} {
+		if got := contracts.DefaultOffloadLargeRequestFields(kind); got != want {
+			t.Errorf("runtime %q: got %t, want %t", kind, got, want)
+		}
+	}
+}

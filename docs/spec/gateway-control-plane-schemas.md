@@ -21,7 +21,7 @@ Conventions: `?` means `exactOptional`. The key may be absent. The inner schema 
 |---|---|
 | `USERNAME_PATTERN` | `/^[a-zA-Z0-9_.\-]{1,64}$/` |
 | `SITE_NAME_MAX_LENGTH` | 64 |
-| `EXPORT_VERSION` | 36 |
+| `EXPORT_VERSION` | 38 |
 
 ## Accounts
 
@@ -29,8 +29,10 @@ Conventions: `?` means `exactOptional`. The key may be absent. The inner schema 
 |---|---|
 | `passwordSchema` | String of 1 to 1024 characters |
 | `usernameSchema` | String matching `USERNAME_PATTERN` (`username must be 1-64 chars of [A-Za-z0-9_.-]`) |
-| `authLoginBody` | `username` must match `/^[a-zA-Z0-9_.\-]{0,64}$/` (`username must be 0-64 chars of [A-Za-z0-9_.-] (empty for ADMIN_KEY login)`). `password` allows up to 1024 characters and may be empty |
-| `createUserBody` | `username: usernameSchema`, `password: passwordSchema`, `isAdmin?: boolean`, `groupIds?: array of positive integers` (duplicates allowed) |
+| `emailSchema` | Null or a string. Trim and lowercase, then enforce 254 UTF-16 units (`email must be at most 254 characters`) and Zod default email syntax (`email must be a valid email address` for missing, invalid type or syntax). Allow ASCII letters, digits, underscore, plus, hyphen, apostrophe and single internal dots in the local part. It cannot end in an apostrophe. Domain labels start with an alphanumeric and allow alphanumerics and hyphens. Require a dot and a final alphabetic label of at least two letters |
+| `authLoginBody` | Trim the required string `username`. Accept empty, a username or a valid email. Otherwise report `username must be a valid email address, 1-64 chars of [A-Za-z0-9_.-], or empty for ADMIN_KEY login`. The required password string allows up to 1024 characters, including empty, and preserves whitespace |
+| `updateOwnEmailBody` | Required `email: emailSchema` |
+| `createUserBody` | `username: usernameSchema`, `email?: emailSchema`, `password: passwordSchema`, `isAdmin?: boolean`, `groupIds?: array of positive integers` (duplicates allowed) |
 | `updateUserBody` | As above, all optional. An empty object is valid |
 | `changeOwnPasswordBody` | `currentPassword` and `newPassword` both use `passwordSchema` |
 | `updateOwnPreferencesBody` | `quotaDisplay?: QUOTA_DISPLAYS`, `language?: SUPPORTED_LANGUAGES \| null`, `uiTextEditor?: boolean`, `mergeModelVariants?: boolean`, `foldSmallSeries?: boolean`. If no known fields are present (`Provide at least one preference`) |
@@ -126,13 +128,13 @@ The second generation parse only collects issues. The final output retains the r
 
 ## Site settings, import and export
 
-In `siteSettingsBody`, `site_name` may be a string, null or absent. Enforce a maximum of 64 characters (`site_name must be at most 64 characters`), counting code points before trimming. Then convert null, absence or a blank trimmed value to null. Otherwise use the trimmed text. Output always includes `site_name`.
+In `siteSettingsBody`, `site_name` may be a string, null or absent. Enforce a maximum of 64 characters (`site_name must be at most 64 characters`), counting UTF-16 code units before trimming. Then convert null, absence or a blank trimmed value to null. Otherwise use the trimmed text. Then require `offload_large_request_fields` as a boolean or null without coercion. Strip extra keys. Return the first issue verbatim without a path as HTTP 400, e.g. `Invalid input: expected boolean, received undefined` for a missing override.
 
 `importBody`:
 
 | Fields | Content |
 |---|---|
-| `version` | Exactly the number 36 (`version must be 36 — older export formats are not supported; re-export from the current deployment`) |
+| `version` | Exactly the number 38 (`version must be 38 — older export formats are not supported; re-export from the current deployment`) |
 | `mode` | `merge \| replace` (`mode must be 'merge' or 'replace'`) |
 | `data` | Optional, any value |
 

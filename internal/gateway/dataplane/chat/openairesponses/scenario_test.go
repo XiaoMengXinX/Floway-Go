@@ -15,6 +15,7 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/chat/geminigeneratecontent"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/chat/openaichatcompletions"
 	c "github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/common"
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/common/testbody"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dump"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo"
 	runtime "github.com/XiaoMengXinX/Floway-Go/internal/gateway/runtime"
@@ -142,9 +143,9 @@ func (s *scenario) http(turn *j.Object) *j.Object {
 		timer := time.AfterFunc(time.Duration(n)*time.Millisecond, abort)
 		defer timer.Stop()
 	}
-	body := protocol.HTTPRequestBody{Kind: protocol.BodyJSON, Value: s.input(turn.Field("body"))}
+	body := c.HTTPRequestBody{Kind: c.BodyJSON, Value: s.input(turn.Field("body"))}
 	if raw := obj(turn, "rawBody"); raw != nil {
-		body = coretest.RequestBody(raw)
+		body = testbody.RequestBody(raw)
 	}
 	req := p.NewRecord(c.InboundHTTPURL.Of("https://example.test/v1/responses"), c.InboundHTTPMethod.Of("POST"), core.InboundHTTPHeaders.Of(coretest.Headers(turn.Field("headers"))), c.InboundHTTPBody.Of(body))
 	call := host.Run(s.entry, req, s.turn())

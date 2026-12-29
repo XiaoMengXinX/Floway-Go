@@ -157,3 +157,49 @@ func TestReadFailureAfterHeaders(t *testing.T) {
 	}()
 	h.ServeHTTP(w, r)
 }
+
+func TestHeadClosesDetailAndSubscription(t *testing.T) {
+	body := &brokenRecord{}
+	var subscribed context.Context
+	broker := subscription{subscribe: func(ctx context.Context) iter.Seq2[contracts.DumpMetadata, error] {
+		subscribed = ctx
+		return func(func(contracts.DumpMetadata, error) bool) { t.Fatal("HEAD consumed events") }
+	}}
+	listed := false
+	h := routes(t, logStore{body: body, list: func() ([]contracts.DumpMetadata, error) {
+		if subscribed == nil || subscribed.Err() != nil {
+			t.Fatal("snapshot requires live subscription")
+		}
+		listed = true
+		return nil, nil
+	}}, broker)
+	for _, path := range []string{"records/id", "stream"} {
+		r := httptest.NewRequest(http.MethodHead, "/api/dump/keys/k_alice/"+path, nil)
+		r.Header.Set("X-Floway-Session", "sess-alice")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if r.Context().Err() != nil || w.Code != 200 || w.Body.Len() != 0 {
+			t.Fatalf("%s: %d %q %v", path, w.Code, w.Body, r.Context().Err())
+		}
+		if path == "records/id" && !body.closed {
+			t.Fatal("detail stream still open")
+		}
+	}
+	if !listed || subscribed.Err() != context.Canceled {
+		t.Fatal("HEAD did not cancel subscription after snapshot")
+	}
+}
+
+func TestSnapshotFailureCancelsSubscription(t *testing.T) {
+	var subscribed context.Context
+	broker := subscription{subscribe: func(ctx context.Context) iter.Seq2[contracts.DumpMetadata, error] {
+		subscribed = ctx
+		return func(func(contracts.DumpMetadata, error) bool) { t.Fatal("consumed events after snapshot failure") }
+	}}
+	h := routes(t, logStore{list: func() ([]contracts.DumpMetadata, error) { return nil, errors.New("snapshot failed") }}, broker)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", streamPath, nil))
+	if w.Code != 500 || subscribed == nil || subscribed.Err() != context.Canceled {
+		t.Fatalf("status %d, subscription %v", w.Code, subscribed)
+	}
+}

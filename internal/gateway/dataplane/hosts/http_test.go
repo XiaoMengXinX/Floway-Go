@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -17,7 +18,6 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dump"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/runtime"
-	"github.com/XiaoMengXinX/Floway-Go/internal/httpx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
 	"github.com/XiaoMengXinX/Floway-Go/internal/platform"
@@ -30,32 +30,40 @@ func TestRequestBytes(t *testing.T) {
 	data := []byte("--b\nContent-Disposition: form-data; name=f\nContent-Type: image/gif\n\na\n--bX\n--b--")
 	body := ParseHTTPRequestBody(data, "MuLtIpArT/FoRm-Data; boundary=b")
 	data[bytes.Index(data, []byte("a\n--bX"))] = 'z'
-	if body.Kind != protocol.BodyMultipart || len(body.Parts) != 1 || string(body.Parts[0].File.Bytes) != "z\n--bX" {
+	if body.Kind != common.BodyMultipart || len(body.Parts) != 1 || string(body.Parts[0].File.Bytes) != "z\n--bX" {
 		t.Fatal(body)
 	}
-	if b := ParseHTTPRequestBody([]byte("\ufeff\u00a0null\ufeff"), ""); b.Kind != protocol.BodyJSON || b.Value != nil {
+	if b := ParseHTTPRequestBody([]byte("\ufeff\u00a0null\ufeff"), ""); b.Kind != common.BodyJSON || b.Value != nil {
 		t.Fatal(b)
 	}
-	if b := ParseHTTPRequestBody([]byte("\ufeff\xe2\x82x"), ""); b.Text != "�x" {
+	if b := ParseHTTPRequestBody([]byte("\ufeff\xe2\x82x"), ""); b.Kind != common.BodyInvalidJSON {
 		t.Fatal(b)
-	}
-	r := httptest.NewRequest("POST", "/", io.MultiReader(strings.NewReader("partial"), iotest.ErrReader(errors.New("   upload\n\t"+strings.Repeat("🙂", 300)))))
-	got := readRequestBody(r)
-	if len(got.data) != 0 || *got.streamError != "upload "+strings.Repeat("🙂", 245)+"…" {
-		t.Fatal(got)
 	}
 }
 
 type archive struct {
 	dump.DumpStore
 	dump.DumpBroker
-	mu     sync.Mutex
-	writes []contracts.DumpWriteRecord
-	work   sync.WaitGroup
+	mu       sync.Mutex
+	discards int
+	chunks   []int
+	writes   []contracts.DumpWriteRecord
+	work     sync.WaitGroup
 }
 
-func (*archive) PrepareRequestBody(_ context.Context, data []byte) (contracts.PreparedDumpRequestBody, error) {
-	return contracts.PreparedDumpRequestBody{Encoding: "identity", Bytes: data}, nil
+type archiveSession struct {
+	dump.SpillSession
+	owner *archive
+}
+
+func (a *archive) CreateSession(string, string, int64) dump.SpillSession {
+	return archiveSession{dump.NewMemorySpillSession(), a}
+}
+func (s archiveSession) Discard(context.Context) error {
+	s.owner.mu.Lock()
+	defer s.owner.mu.Unlock()
+	s.owner.discards++
+	return nil
 }
 
 func (a *archive) Put(_ context.Context, _ string, r contracts.DumpWriteRecord) error {
@@ -250,6 +258,9 @@ func TestServePipelineHTTP(t *testing.T) {
 			if w.Code != tc.status || w.Body.String() != tc.body {
 				t.Fatal(w.Code, w.Body.String())
 			}
+			if a.discards != 1 {
+				t.Fatal("discard count", a.discards)
+			}
 			if tc.status == 499 {
 				if len(a.writes) != 0 {
 					t.Fatal("unexpected dump")
@@ -261,7 +272,7 @@ func TestServePipelineHTTP(t *testing.T) {
 			}
 			record := a.writes[0]
 			capture := record.Capture.Response
-			if record.Meta.Field("model") != "after response" || record.Request.Path != "/v1/example" || string(record.Request.Body.Bytes) != "true" || string(capture.Body.(httpx.BytesBody)) != tc.body || record.Meta.Field("responseBytes") != jsonx.Int(int64(len(tc.body))) {
+			if record.Meta.Field("model") != "after response" || record.Request.Path != "/v1/example" || string(record.Request.Body.Bytes) != "true" || string(capture.Body.Bytes) != tc.body || record.Meta.Field("responseBytes") != jsonx.Int(int64(len(tc.body))) {
 				t.Fatal(record)
 			}
 			if tc.streamError == "" && !capture.Complete || tc.streamError != "" && (capture.Error == nil || *capture.Error != tc.streamError) {
@@ -293,14 +304,14 @@ func TestWebHeaderConstruction(t *testing.T) {
 func TestMultipartExtendedFilename(t *testing.T) {
 	raw := "--x\r\nContent-Disposition: form-data; name=\"a\"; filename*=UTF-8''hello.txt\r\n\r\nx\r\n--x--\r\n"
 	body := ParseHTTPRequestBody([]byte(raw), "multipart/form-data; boundary=x")
-	if body.Kind != protocol.BodyText || body.Text != raw {
+	if body.Kind != common.BodyInvalidMultipart {
 		t.Fatalf("%+v", body)
 	}
 }
 
 func TestExtendedFileEncoding(t *testing.T) {
 	raw := "--x\r\nContent-Disposition: form-data; name=\"a\"; filename*=ISO-8859-1''caf%E9.txt\r\n\r\ny\r\n--x--\r\n"
-	if b := ParseHTTPRequestBody([]byte(raw), "multipart/form-data; boundary=x"); b.Kind != protocol.BodyText || b.Text != raw {
+	if b := ParseHTTPRequestBody([]byte(raw), "multipart/form-data; boundary=x"); b.Kind != common.BodyInvalidMultipart {
 		t.Fatal(b)
 	}
 	raw = "--BOUND\r\nContent-Disposition: form-data; name=\"file\"; filename*=UTF-8''a.txt\r\nContent-Transfer-Encoding: base64\r\n\r\nYQ==\r\n--BOUND--\r\n"
@@ -313,5 +324,50 @@ func TestResponseHeaderNewline(t *testing.T) {
 	_, err := responseInit(200, [][2]string{{"X-Test", "a\nb"}})
 	if err == nil || err.Error() != "Headers.append: \"a\nb\" is an invalid header value." {
 		t.Fatal(err)
+	}
+}
+
+type inboundTrace struct {
+	dump.SpillWriter
+	owner *archive
+}
+
+func (s archiveSession) NewRequestWriter(ct string) dump.SpillWriter {
+	return inboundTrace{s.SpillSession.NewRequestWriter(ct), s.owner}
+}
+func (w inboundTrace) Write(ctx context.Context, p []byte) error {
+	w.owner.chunks = append(w.owner.chunks, len(p))
+	return w.SpillWriter.Write(ctx, p)
+}
+func TestInboundDump(t *testing.T) {
+	for _, fail := range []bool{false, true} {
+		var store archive
+		ctx := t.Context()
+		d, err := dump.NewDumpAccumulator(ctx, "key", dump.RequestSnapshot{}, nil, 10, dump.AccumulatorOptions{Store: &store, Broker: &store})
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw := []byte(`"😀"`)
+		src := io.MultiReader(bytes.NewReader(raw[:2]), bytes.NewReader(raw[2:]))
+		if fail {
+			src = io.MultiReader(src, iotest.ErrReader(errors.New(" bad\n read ")))
+		}
+		r := httptest.NewRequestWithContext(ctx, "POST", "/", src)
+		r.Header.Set("Content-Type", "application/json")
+		parsed := readRequestBody(r, d)
+		if err := d.WriteCaptured(ctx, dump.ResponseSnapshot{}); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(store.chunks, []int{2, 4}) || len(store.writes) != 1 {
+			t.Fatal(store.chunks, store.writes)
+		}
+		record := store.writes[0]
+		if fail {
+			if parsed.Kind != common.BodyNone || record.Request.Body.Length() != 0 || record.Meta.Field("requestBytes") != jsonx.Int(0) || record.Meta.Field("error").(*jsonx.Object).Field("reason") != "bad read" || store.discards != 2 {
+				t.Fatal(record, store.discards)
+			}
+		} else if parsed.Value != "😀" || !bytes.Equal(record.Request.Body.Bytes, raw) || record.Request.Body.Encoding != "utf8" || store.discards != 1 {
+			t.Fatal(parsed, record, store.discards)
+		}
 	}
 }

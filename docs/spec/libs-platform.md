@@ -16,7 +16,6 @@ See [libs-http.md](libs-http.md) for markers and `transport` conventions. The fi
 | `throwAbort` | The argument is the abort reason. `E:x` represents `Error("x")`, as in sleep |
 | `gunzipBytes` | Decompressed data and errors. For a `TypeError` with an empty message, check only whether an error occurred |
 | `httpContentEncoders` | `reference` is the reference output. Only the decompressed content must match. Encoded bytes may differ |
-| `verifyBlobStream` | Scenarios include source chunks, descriptor, delivered chunks, and the cancellation reason received by the source |
 | `iterateReadableStream` | `locked` indicates whether the source remains locked after completion |
 | `fitWithin`, `dimensionsFromBytes`, `dimensionsFromBytesMutations` | Pure functions |
 
@@ -60,8 +59,22 @@ Clears `current` for testing only. The main entry point does not export it.
 | Method | Meaning |
 |---|---|
 | `put(key, bytes)`, `putStream(key, stream)` | Write, overwriting any existing value under the same key |
-| `get(key)`, `getStream(key)` | Return null if absent |
+| `get(key, range?)`, `getStream(key, range?)` | Return null if absent. Clip byte ranges at EOF |
 | `deleteKeys(keys)` | Delete in bulk |
+
+Validate a supplied range before lookup. Require nonnegative safe integers for offset O and length N in that order, then a safe sum. Raise RangeError with `FileStore: invalid byte range offset (O)`, `FileStore: invalid byte range length (N)` or `FileStore: byte range exceeds safe integer bounds (O+N)`, substituting actual values.
+
+`openFileStoreWriteStream` exposes the key and immediately starts `putStream` with writable/readable high water marks 1/0. Skip empty writes. Upload rejection aborts the writer to unblock writes. Failed writes and finish await upload, preferring its error. Finish closes the writer first. Abort forwards the reason and awaits writer abort and upload settlement, swallowing both errors. Both terminal operations release the lock.
+
+### PackFileStore
+
+Require a nonempty virtual key prefix. Delegate other keys unchanged in all phases. Bulk deletion removes virtual index entries immediately and forwards remaining keys together in order. Physical bytes persist.
+
+- **Writing.** The first virtual write, even empty, allocates one physical streaming upload. Append raw bytes without framing. Reject concurrent or duplicate writes. Index successful entries by start and length. Failed entries leave accepted bytes counted. Stream writes ignore empty byte chunks, require Uint8Array, cancel on failure and release the reader. Reject virtual reads before commit.
+- **Commit.** Only from writing, finish the upload and snapshot total size. Enter readable and return the key or null for an unused pack. Failure closes the pack and propagates.
+- **Reading.** Validate relative ranges before checking for closed or missing entries (null). Clip to the entry. Empty reads avoid physical access. Delegate nonempty `get` with the absolute range. A stream opens on first pull, using the whole pack at zero or the remaining pack otherwise. Reuse one parked reader at its cursor or skip forward up to 65536 bytes. Cancel it for other seeks. Concurrent active readers are independent.
+- **Streaming.** Consume carry first, skip empty chunks and deliver one nonempty slice per pull. Retain unread bytes and advance only by consumption. Missing or truncated physical files fail the stream. At the requested end, park the reader and carry if readable before pack end, cancelling any previous parked reader. Otherwise cancel it. Consumer cancellation also cancels a pending open when it resolves.
+- **Close.** Immediately mark closed, abort the writer and cancel the parked reader in parallel with the reason. Repeated close is safe. Active readers remain independent. Deferred opens fail and new valid lookups return null. The allocated key remains available for cleanup.
 
 ### ImageCacheStore and IMAGE_CACHE_POLICY
 
@@ -119,11 +132,13 @@ The Go equivalent is `iter.Seq2[T, error]`. Stop after an error and close the so
 | Symbol | Behavior |
 |---|---|
 | `createGzipTransform()`, `createGunzipTransform()` | Streaming gzip compression and decompression, respectively |
-| `bytesStream(bytes)` | Single-chunk stream |
-| `collect(stream)` | Read to completion and return bytes |
+| `bytesStream(bytes)` | On each pull, supply a borrowed contiguous view of up to 64 KiB. Use zero read-ahead and close immediately for empty input |
+| `collect(stream)` | Discard empty chunks. Return empty bytes, reuse the sole chunk, or join the chunks in order in one exactly sized allocation |
 | `gzipBytes(bytes)` | Compress. The reference header starts with `1f 8b 08 00`, with mtime 0 and XFL 0. The OS byte varies by platform |
 | `gunzipBytes(bytes)` | Decompress. Empty input, truncation, CRC errors, non-gzip input, trailing data, and a second member all cause errors |
 | `deflateBytes(bytes)` | Compress in zlib format |
+
+Feed the transforms directly from the input bytes. If a read fails, cancel with that error, ignore cleanup failures and propagate the original error. Always release the reader.
 
 Decompression errors are of type `TypeError`, with the same categories as in [libs-http.md §7](libs-http.md).
 
@@ -147,28 +162,6 @@ Builds a response from encoded bytes without re-encoding based on `content-encod
 
 `normalizeDialHost(host)` removes one character at each end only if host starts with `[` and ends with `]`. Otherwise it returns host unchanged. `[]` becomes the empty string. `[::1]:80` and a lone `[` remain unchanged.
 
-## 8. verified-blob.ts
-
-### VerifiedBlobError, VerifiedBlobError.constructor
-
-`name = "VerifiedBlobError"` with only a message.
-
-### verifyBlobStream(stream, {fileKey, byteLength, sha256})
-
-Returns a stream that verifies data as it is read. Creation locks the source immediately and synchronously throws `TypeError` if already locked. A highWaterMark of 0 prevents read-ahead. Each pull follows these steps.
-
-1. Read one chunk, skipping empty chunks.
-2. A non-byte chunk raises `Blob stream yielded a non-Uint8Array chunk: {fileKey}`.
-3. If the running total exceeds `byteLength`, raise `Blob size mismatch for {fileKey}: exceeded expected {byteLength} bytes` and withhold that chunk.
-4. Update SHA-256 and deliver the original chunk.
-5. At EOF, a short read raises `Blob size mismatch for {fileKey}: expected {byteLength}, got {n}`. Then compare the lowercase hex digest. A mismatch raises `Blob hash mismatch for {fileKey}`. End normally only if both checks pass.
-
-Consumers may receive all bytes before an error and must wait for EOF before trusting the content. The errors above are of type `VerifiedBlobError`. Source errors propagate unchanged.
-
-Steps 2 and 3 cancel the source with that error and release the lock, ignoring cancellation failures. At source EOF, release the lock without cancelling. Consumer cancellation cancels the source with the same reason, ignores any cancellation error, and produces no length error.
-
-Go wraps `io.ReadCloser`. On verification failure, the `Read` that would return `io.EOF` returns the verification error instead. Digest comparison uses strict string equality, so uppercase hex never matches.
-
-## 9. JavaScript platform behavior
+## 8. JavaScript platform behavior
 
 Depends on `CompressionStream`, `DecompressionStream`, `AbortSignal.reason`, Web Streams reader semantics, and the handling of NaN by `Math.round` and `Math.min`.

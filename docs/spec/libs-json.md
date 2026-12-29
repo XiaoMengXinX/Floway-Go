@@ -1,10 +1,10 @@
 # libs/json behavior specification
 
-Covers `libs/json/shared` (`base-encoding.ts`, `json.ts`, `json-encode.ts`, `lazy-text.ts`) and `libs/json/runtime` (`lazy-json.ts`), corresponding to the Go package `internal/jsonx`.
+Covers `libs/json/shared` (`base-encoding.ts`, `json.ts`, `json-encode.ts`, `lazy-text.ts`) and `libs/json/runtime` (`lazy-json.ts` and streaming parsing), corresponding to the Go package `internal/jsonx`.
 
 Unless otherwise stated, string lengths, indices and slices use UTF-16 code units, and byte lengths use UTF-8. WS denotes JSON whitespace (U+0020, U+0009, U+000A and U+000D).
 
-Contents — [Golden vector format](#golden-vector-format), [Value model](#value-model), [json.ts](#libsjsonsharedsrcjsonts), [json-encode.ts](#libsjsonsharedsrcjson-encodets), [base-encoding.ts](#libsjsonsharedsrcbase-encodingts), [lazy-text.ts](#libsjsonsharedsrclazy-textts), [lazy-json.ts](#libsjsonruntimesrclazy-jsonts), [Platform dependencies](#platform-dependencies)
+Contents — [Golden vector format](#golden-vector-format), [Value model](#value-model), [json.ts](#libsjsonsharedsrcjsonts), [json-encode.ts](#libsjsonsharedsrcjson-encodets), [base-encoding.ts](#libsjsonsharedsrcbase-encodingts), [lazy-text.ts](#libsjsonsharedsrclazy-textts), [lazy-json.ts](#libsjsonruntimesrclazy-jsonts), [Streaming JSON parser](#streaming-json-parser), [Platform dependencies](#platform-dependencies)
 
 ## Golden vector format
 
@@ -73,8 +73,7 @@ Fields of `ExternalBlobRef`
 | `rawByteLength` | number | Number of stored bytes |
 | `textByteLength` | number | UTF-8 byte count of the text. For `base64-binary` this is `ceil(raw/3)*4` |
 | `jsonEscapedByteLength` | number | UTF-8 byte count after JSON escaping, excluding surrounding quotes |
-| `sha256` | string | SHA-256 of stored bytes in lowercase hex |
-| `textHash` | Optional string | Passed through unchanged |
+| `textHash` | Optional string | Identifies the logical text for consumers that need it. Reading bytes preserves this value |
 
 ### Object key order
 
@@ -134,6 +133,7 @@ Adjacent high and low surrogates always form one character, whether they come fr
 
 | Function | Behavior |
 |---|---|
+| `parseJsonNumberToken(source)` | Convert with JS Number. Return `rawJsonNumber(source)` when `numberTokenNeedsRaw` holds, otherwise return the number regardless of safe integer bounds |
 | `rawJsonNumber(text)` | Converts the argument to a string and requires exactly one JSON scalar token without surrounding WS. A number returns a raw number preserving its text even when a double represents it exactly (for example `1`). See errors below |
 | `isRawNumber(value)` | True for an intrinsic raw value whose token is a number. Other raw values such as `true` return false |
 | `isJsonNumber(value)` | Double (including NaN and Infinity) or raw number |
@@ -296,7 +296,7 @@ In wire data, `toJSON` and `constructor` are ordinary data fields that do not tr
 
 This lazy generator yields UTF-8 JSON chunks in order. Concatenation matches compact `JSON.stringify` with these exceptions.
 
-- A root `undefined`, function or symbol produces `null`.
+- Non-number raw values serialize as ordinary objects. Use `jsonReplayableBody` for values containing lazy text.
 - Non-number raw values and `LazyText` serialize as ordinary objects. `LazyText` yields `{"chunks":[…]}`. Use `jsonReplayableBody` for values containing lazy text.
 
 | Value | Output |
@@ -389,6 +389,8 @@ Equivalently, decoding must succeed and re-encoding must reproduce the input exa
 
 `createLazyText(chunks)` normalizes by discarding empty inline chunks, merging adjacent inline chunks, retaining all blobs (including zero-length and adjacent blobs), and copying and freezing blob references. Without blobs it returns a plain string, or `""` if everything is empty. Thus a `LazyText` always contains at least one blob. Blob fields are not validated.
 
+The frozen rope has a frozen chunk list and shared frozen null-rooted prototype. Its only enumerable string key is `chunks` and its tag is `[object LazyText]`. Native JSON serialization, including nested values and `Response.json`, throws TypeError `Cannot serialize LazyText with JSON.stringify; unspill or serialize via createLazyJsonBody`. Primitive conversion including interpolation throws TypeError `Cannot coerce LazyText to a primitive; unspill it first`.
+
 `concatTextValues(...parts)` yields `""` with no arguments and directly concatenates all-string arguments. Otherwise it flattens all chunks and normalizes them with `createLazyText`. The result is a new value.
 
 `lazy` is a tagged template that interleaves literal segments and arguments under the same rules as `concatTextValues`. It uses decoded (cooked) literals. Go can use `concatTextValues` for this.
@@ -446,19 +448,9 @@ Traverses arrays and enumerable object properties depth first, returning true at
 
 `requireBlobStore(store)` throws `Error` with `Cannot unspill LazyText without a fileStore` if the store is missing.
 
-`readVerifiedBlobString(blob, store)` calls `store.get(fileKey)` and checks in the following order. Store errors propagate unchanged.
+`readBlobString(blob, store)` reads `store.get(fileKey)`. A null result raises `Error` with `External lazy-text blob missing: <key>`. Render the returned bytes as padded standard Base64 for `base64-binary` or decode them with `fatalUtf8Decoder` for `utf8`. Store and decoder errors propagate unchanged. The actual bytes determine the result even when the declared lengths differ.
 
-| Order | Condition | Error |
-|---|---|---|
-| 1 | Returns null | `Error` with `External lazy-text blob missing: <key>` |
-| 2 | Byte count differs from `rawByteLength` | `Error` with `External lazy-text blob size mismatch for <key>: expected <raw>, got <actual>` |
-| 3 | SHA-256 mismatch, case-sensitive | `Error` with `External lazy-text blob hash mismatch for <key>` |
-| 4 | Encoded length for `base64-binary` differs from `textByteLength` | `Error` with `External lazy-text base64 length mismatch for <key>: expected <text>, got <actual>` |
-| 5 | Invalid utf8 content | `fatalUtf8Decoder`'s `TypeError` |
-
-This step skips `textByteLength` for utf8 blobs and `jsonEscapedByteLength` for both encodings.
-
-`readCachedBlobString(blob, store, cache)` forms its cache key by joining `fileKey`, `encoding`, `rawByteLength`, `textByteLength` and `sha256` with NUL. Caching in-flight reads lets concurrent references share one read. Failures are cached too. Only a miss requires a store.
+`readCachedBlobString(blob, store, cache)` keys each read by the pair `(fileKey, encoding)`. References with that pair share in-flight and completed reads, including failures. Only a miss requires a store.
 
 ### Unspill functions
 
@@ -533,7 +525,7 @@ States and transitions
 
 **Prefetch.** At the start of each read and after each blob finishes, call `getStream` in document order until the window contains four streams. The first read starts opening the first four blobs. The fifth opens only after the first finishes. Opens run concurrently and data is consumed in document order. Each occurrence of a repeated key opens separately. Record prefetch failures and report them only when the corresponding blob comes up. Ignore them if the stream ends early.
 
-**Blob content.** Each opened stream first passes through `verifyBlobStream` (`libs/platform`) to verify byte count and SHA-256. Skip empty blocks.
+**Blob content.** Consume each store stream directly, skipping empty blocks.
 
 - For utf8, use a fatal incremental decoder that preserves the BOM and reassembles multibyte sequences across blocks. Emit JSON-escaped output in slices of up to 32768 code units.
 - For `base64-binary`, encode with `emitBase64Chunk`.
@@ -550,7 +542,6 @@ All stream errors are `HttpBodySourceError` instances from `libs/http`.
 | `getStream` yields null | `External lazy-text blob missing: <key>` | None |
 | Cannot acquire a reader, for example because the stream is locked | `Failed to acquire reader for external lazy-text blob stream <key>` | Original error |
 | Read failure | `Failed reading external lazy-text blob stream <key>` | Original error |
-| `VerifiedBlobError` | The error's own message | The error itself |
 | Invalid UTF-8 midstream | `External lazy-text blob contains invalid UTF-8: <key>` | Decoder's `TypeError` |
 | Incomplete final multibyte sequence | `External lazy-text blob contains invalid UTF-8 at EOF: <key>` | Decoder's `TypeError` |
 | utf8 output exceeds declaration | `External lazy-text JSON-escaped length mismatch for <key>: exceeded declared length (<escaped>)` | None |
@@ -559,7 +550,7 @@ All stream errors are `HttpBodySourceError` instances from `libs/http`.
 | base64 mismatch with either declaration at end | `External lazy-text base64 length mismatch for <key>: expected <text>/<escaped>, got <actual>` | None |
 | Other error | Original error message or string representation of a non-Error value | Original error |
 
-Messages for `VerifiedBlobError` come from `libs/platform` and are `Blob size mismatch for <key>: exceeded expected <n> bytes`, `Blob size mismatch for <key>: expected <n>, got <m>` and `Blob hash mismatch for <key>`. Detect excess length as the offending block arrives and withhold that block. Check for short reads and hash mismatches at end of stream before verifying the UTF-8 ending and declared lengths. Skip `textByteLength` for utf8 blobs.
+Count only the emitted string content, excluding quotes. For `utf8` compare the escaped count with `jsonEscapedByteLength`. For `base64-binary` compare with both `textByteLength` and `jsonEscapedByteLength`. Include decoder flush or Base64 padding in the final check before emitting the tail. Equal-length substitutions can pass even when the raw byte count or logical text changes.
 
 **Cancellation and cleanup.** Run cleanup once on consumer cancellation or stream error.
 
@@ -571,6 +562,22 @@ Messages for `VerifiedBlobError` come from `libs/platform` and are `Blob size mi
 Reads after cancellation report normal completion. After an error, each read returns the same error. Blobs already read to completion are never cancelled. Cancelling before any read leaves the store untouched.
 
 The Go equivalent is `io.ReadCloser`. Both `Close` and ctx cancellation trigger this cleanup. Each goroutine opening a stream closes the resulting stream when it finishes after cancellation.
+
+## Streaming JSON parser
+
+`createJsonSpillStreamParser` takes a FileStore, sync or async `allocateFileKey(encoding)`, `spillSchema`, optional `createTextHasher`, signal and a nullish-default `thresholdBytes` of 131072. A `JsonSpillSchema` permits a string only at a true leaf or a node with `text: true`. Descend via `items` for arrays and own `fields` entries for decoded object keys. Keys stay inline. See [protocol paths](libs-protocols-common.md#spill-schemas).
+
+Call async `feed` sequentially, then `finish`. Both check the signal at entry even on empty input. Preserve Error reasons, otherwise raise AbortError with the stringified reason or `aborted`. Decode each feed strictly as UTF-8 before parsing, strip one initial BOM and flush at EOF. Accept one JSON value with JSON whitespace only. Preserve number spellings via `parseJsonNumberToken`, reprocess number delimiters and accept complete numbers at EOF. Duplicate keys overwrite without undoing earlier writes. Define `__proto__` as an ordinary own data property.
+
+Carry an odd trailing backslash, incomplete Unicode escape and any preceding high-surrogate escape needed to preserve pairs across feeds. Validate released slices as JSON string interiors. Split decoded slices at lone surrogates. Feed boundaries can affect blob segmentation.
+
+1. Buffer eligible well-formed runs through the entire run crossing the UTF-8 byte threshold T. Short and empty values stay inline. Try binary at a minimum of max(4, T) characters.
+2. For case-insensitive `data:`, wait for a comma while shorter than 256 units. For a recognized base64 MIME header ending within those 256 units, retain it inline and wait while the payload is a valid short binary prefix. At the minimum length use binary for a valid prefix and UTF-8 otherwise. Otherwise try the whole buffered value for binary.
+3. Use UTF-8 for remaining cases, including unresolved headers at closing quote above threshold. Preserve a strictly shorter `extractInlineUrlPrefix` inline. For `data:` keep through the first comma at index below 256 or just the first five units. Other schemes start with an ASCII letter followed by up to 63 ASCII letters, digits or `+.-`, a colon and optional `//`. Preserve case.
+4. Require canonical standard base64 with zero unused bits on the aligned prefix. Carry up to three alphabet characters or two plus a potentially canonical `=`. Padding ends binary. Decode the initial aligned prefix together, then aligned segments up to 65536 characters. On invalid input buffer from the start of the offending segment as a fresh UTF-8-only tail. Keep final residual carry inline. A lone surrogate ends the blob, drains pending text and carry inline, stays inline itself and starts another UTF-8-only tail.
+5. Stream each blob to a fresh key. Flush UTF-8 runs at 32768 code units or close in slices up to 65536 units, extending by one for a split pair. Hash emitted bytes with `updateBytes`. For binary store decoded bytes and hash original aligned text with `updateUtf8`. Finish the writer before taking the optional digest. Record `fileKey, encoding, rawByteLength, textByteLength, jsonEscapedByteLength, textHash?` in order, excluding inline portions. For escaped length add one byte per quote, backslash, BS, TAB, LF, FF or CR and five per other byte below 32. Normalize with `createLazyText`.
+
+Malformed input raises `JsonStreamParseError`. Preserve causes for invalid or incomplete UTF-8 and invalid string escapes or controls. Propagate allocation and storage failures unchanged. Errors trigger `abort`, which clears pending text and spill state and aborts only the active writer. Completed files remain. Parsing never reads files or commits or closes a pack. Repeated successful finish can return the same root.
 
 ## Platform dependencies
 
@@ -584,4 +591,4 @@ The Go equivalent is `io.ReadCloser`. Both `Close` and ctx cancellation trigger 
 | Web Streams | `highWaterMark: 0`, pulled on demand |
 | `crypto.subtle` | SHA-256 |
 
-Cross-module dependencies include `libs/http`'s `HttpBodySourceError` and `ReplayableBody`, and `libs/platform`'s `VerifiedBlobError` and `verifyBlobStream`. `json-shared` itself has no cross-module dependencies.
+Cross-module dependencies include `libs/http`'s `HttpBodySourceError` and `ReplayableBody`. `json-shared` itself has no cross-module dependencies.

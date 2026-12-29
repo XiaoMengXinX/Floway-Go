@@ -1,1 +1,0 @@
-import{r as e}from"./rolldown-runtime-BLXQ4ufn.js";import{t,z as n}from"./react-runtime-lHWccLu-.js";import{r}from"./fluent-basic-controls-BHSFkZbT.js";import{vr as i}from"./fluent-core-CZXFdVzj.js";var a=e(n(),1),o=e(t(),1),s=`!min-w-[0px] [&_input]:!min-w-[0px]`,c=(0,a.forwardRef)(({className:e,...t},n)=>(0,o.jsx)(r,{...t,className:i(e,s),ref:n}));export{s as n,c as t};

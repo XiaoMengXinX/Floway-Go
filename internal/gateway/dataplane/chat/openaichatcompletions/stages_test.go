@@ -206,3 +206,29 @@ func TestAffinityTerminalDiscardFailure(t *testing.T) {
 		t.Fatalf("got %v, want %v", err, refused)
 	}
 }
+
+func TestLazyChatParse(t *testing.T) {
+	text := j.NewText(j.BlobChunk(j.BlobRef{FileKey: "prompt", Encoding: j.BlobUTF8, RawByteLength: 3, TextByteLength: 3, JSONEscapedByteLength: 3}))
+	messages := j.NewArray(j.NewObject(j.M("role", "user"), j.M("content", text)))
+	prediction := j.NewObject(j.M("type", "content"), j.M("content", text))
+	input := j.NewObject(j.M("model", "m"), j.M("messages", messages), j.M("prediction", prediction))
+	var payload *j.Object
+	var model string
+	tail := p.MustTerminal(p.TerminalDef{Name: "capture", Response: common.InboundHTTPResponse, Execute: func(_ context.Context, req p.Record, _ *p.StageScope) (p.Record, error) {
+		payload = core.ObjectPayload.Get(req)
+		model = common.ModelID.Get(req)
+		return common.JSONErrorHTTPResponse(200, j.NewObject(), nil), nil
+	}})
+	entry, err := p.Compile(p.MustCompose(p.PipelineDef{Name: "parse", Spaces: []*p.Space{common.GatewaySpace, core.UpstreamSpace, op.Space(), openaiStreamUsageSpace}, Request: common.InboundHTTPRequest, Response: common.InboundHTTPResponse, Stages: []p.Stage{ParseHTTPStage, tail}}))
+	check(t, err)
+	host := p.NewHost(t.Context(), p.HostOptions{})
+	req := p.NewRecord(common.InboundHTTPURL.Of("/chat/completions"), common.InboundHTTPMethod.Of("POST"), core.InboundHTTPHeaders.Of(p.Headers{}), common.InboundHTTPBody.Of(common.HTTPRequestBody{Kind: common.BodyJSON, Value: input}))
+	call := host.Run(entry, req, &common.GatewayServices{})
+	_, err = call.Wait()
+	check(t, host.Cancel(call))
+	check(t, host.Close())
+	check(t, err)
+	if model != "m" || payload.Has("model") || payload.Field("messages") != messages || payload.Field("prediction") != prediction {
+		t.Fatal("expected separate model and original lazy messages and prediction")
+	}
+}

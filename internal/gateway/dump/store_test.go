@@ -15,7 +15,6 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/contracts"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo/migrations"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo/sqldb"
-	"github.com/XiaoMengXinX/Floway-Go/internal/httpx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/platform"
 	"github.com/XiaoMengXinX/Floway-Go/internal/testvec"
@@ -23,6 +22,7 @@ import (
 
 type memoryFiles struct {
 	platform.FileStore
+	mu             sync.Mutex
 	blobs          map[string][]byte
 	ops            *jsonx.Array
 	failure        *jsonx.Object
@@ -30,6 +30,8 @@ type memoryFiles struct {
 }
 
 func (f *memoryFiles) record(op, key string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.ops.Append(jsonx.NewArray("files."+op, key))
 	if msg, ok := f.failure.String(op); ok {
 		return errors.New(msg)
@@ -49,9 +51,23 @@ func (f *memoryFiles) PutStream(_ context.Context, key string, src io.Reader) er
 	}
 	data, err := io.ReadAll(src)
 	if err == nil {
+		f.mu.Lock()
 		f.blobs[key] = data
+		f.mu.Unlock()
 	}
 	return err
+}
+
+func (f *memoryFiles) DeleteKeys(_ context.Context, keys []string) error {
+	for _, key := range keys {
+		if err := f.record("delete", key); err != nil {
+			return err
+		}
+		f.mu.Lock()
+		delete(f.blobs, key)
+		f.mu.Unlock()
+	}
+	return nil
 }
 
 type trackedFile struct {
@@ -175,19 +191,33 @@ func snapshot(c *testvec.Case, db *sql.DB) map[string]*jsonx.Array {
 	return data
 }
 
+func responseFrom(o *jsonx.Object) *contracts.StoredDumpUpstreamResponse {
+	if o == nil {
+		return nil
+	}
+	b := obj(o, "body")
+	body := contracts.StoredDumpUpstreamBody{Type: str(b, "type")}
+	data, _ := b.Field("body").([]byte)
+	body.Body = memoryBlob(data, "")
+	for _, e := range arr(b, "events").All() {
+		body.Events = append(body.Events, e.(*jsonx.Object))
+	}
+	return &contracts.StoredDumpUpstreamResponse{Status: ptrStatus(o.Field("status")), Headers: headerPairs(arr(o, "headers")), Body: body}
+}
+
 func writeCapture(o *jsonx.Object) *contracts.DumpWriteCapture {
 	if o == nil {
 		return nil
 	}
 	read := func(r *jsonx.Object) contracts.DumpWriteResponse {
-		return contracts.DumpWriteResponse{Body: httpx.BytesBody(r.Field("body").([]byte)), Complete: flag(r, "complete"), Error: ptrString(r.Field("error"))}
+		return contracts.DumpWriteResponse{Body: memoryBlob(r.Field("body").([]byte), ""), Complete: flag(r, "complete"), Error: ptrString(r.Field("error"))}
 	}
 	result := &contracts.DumpWriteCapture{}
 	for _, v := range arr(o, "exchanges").All() {
 		x := v.(*jsonx.Object)
 		req := obj(x, "request")
 		ex := contracts.DumpWriteExchange{UpstreamID: str(x, "upstreamId"), URL: str(req, "url"), Method: str(req, "method"), Headers: headerPairs(arr(req, "headers")),
-			Body: httpx.BytesBody(req.Field("body").([]byte)), Error: ptrString(x.Field("error"))}
+			Body: memoryBlob(req.Field("body").([]byte), ""), Error: ptrString(x.Field("error"))}
 		if r := obj(x, "response"); r != nil {
 			ex.Response = &contracts.DumpWriteExchangeResponse{DumpWriteResponse: read(r), Status: int(num(r.Field("status"))), Headers: headerPairs(arr(r, "headers"))}
 		}
@@ -209,16 +239,12 @@ func storeCall(c *testvec.Case, s DumpStore, step *jsonx.Object) (any, error) {
 		raw := args.At(1).(*jsonx.Object)
 		req, res := obj(raw, "request"), obj(raw, "response")
 		data := req.Field("body").([]byte)
-		body := contracts.PreparedDumpRequestBody{Encoding: "identity", Bytes: data, DecodedByteLength: int64(len(data))}
-		if !flag(raw, "identity") {
-			var err error
-			body, err = s.PrepareRequestBody(ctx, data)
-			must(c, err)
-		}
+		body := contracts.DumpRequestBody{Kind: "bytes", Bytes: data}
+		downstream := responseFrom(res)
 		record := contracts.DumpWriteRecord{
 			Capture: writeCapture(obj(raw, "capture")), Meta: obj(raw, "meta"),
 			Request:  contracts.DumpWriteRequest{Method: str(req, "method"), Path: str(req, "path"), Headers: headerPairs(arr(req, "headers")), Body: body},
-			Response: contracts.StoredDumpResponse{StoredDumpUpstreamResponse: *responseFrom(res), Upstream: responseFrom(obj(res, "upstream"))},
+			Response: contracts.StoredDumpResponse{Status: downstream.Status, Headers: downstream.Headers, Body: contracts.StoredDumpResponseBody{Type: downstream.Body.Type, Events: downstream.Body.Events, Bytes: downstream.Body.Body.Bytes}, Upstream: responseFrom(obj(res, "upstream"))},
 		}
 		return jsonx.Undefined, s.Put(ctx, key, record)
 	case "openWireStream":

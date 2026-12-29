@@ -16,12 +16,12 @@ import (
 
 const op = core.OpenAIAudioTranscriptions
 
-func parseForm(contentType string, body protocol.HTTPRequestBody) (model string, stream bool, message string) {
+func parseForm(contentType string, body common.HTTPRequestBody) (model string, stream bool, message string) {
 	const prefix = "OpenAI Audio Transcriptions request body must "
 	if !protocol.IsMultipartFormDataMediaType(contentType) {
 		return "", false, prefix + "use multipart/form-data."
 	}
-	if body.Kind != protocol.BodyMultipart {
+	if body.Kind != common.BodyMultipart {
 		return "", false, prefix + "be valid multipart/form-data."
 	}
 	var file, invalidFile bool

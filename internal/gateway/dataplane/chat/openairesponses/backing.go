@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo"
+	"github.com/XiaoMengXinX/Floway-Go/internal/platform"
 )
 
 type storedItem = repo.StoredOpenAIResponsesItem
@@ -23,9 +24,10 @@ type backing interface {
 type repoBacking struct {
 	db     *repo.Repo
 	cutoff int64
+	source platform.FileStore
 }
 
-func durableBacking(db *repo.Repo, startedAt, retention int64) (backing, error) {
+func durableBacking(db *repo.Repo, startedAt, retention int64, source platform.FileStore) (backing, error) {
 	if retention == 0 {
 		return nil, nil
 	}
@@ -33,7 +35,7 @@ func durableBacking(db *repo.Repo, startedAt, retention int64) (backing, error) 
 	if err != nil {
 		return nil, err
 	}
-	return &repoBacking{db, int64(cutoff)}, nil
+	return &repoBacking{db, int64(cutoff), source}, nil
 }
 func (*repoBacking) durable() bool { return true }
 func (b *repoBacking) lookupItems(ctx context.Context, key string, ids, hashes []string) ([]storedItem, error) {
@@ -61,7 +63,7 @@ func (b *repoBacking) lookupItems(ctx context.Context, key string, ids, hashes [
 	return rows, nil
 }
 func (b *repoBacking) insertItems(ctx context.Context, rows []storedItem) error {
-	return b.db.OpenAIResponsesItems.InsertMany(ctx, rows, b.cutoff)
+	return b.db.OpenAIResponsesItems.InsertMany(ctx, rows, b.cutoff, b.source)
 }
 func (b *repoBacking) refreshItems(ctx context.Context, rows []storedItem, now float64) error {
 	return b.db.OpenAIResponsesItems.RefreshMany(ctx, rows, now, b.cutoff)
@@ -91,17 +93,31 @@ func (m *sessionMemory) scoped(h hasher) *memoryBacking { return &memoryBacking{
 func (*memoryBacking) durable() bool                    { return false }
 func itemKey(r storedItem) string                       { return repo.ScopedOpenAIResponsesKey(r.APIKeyID, r.ID) }
 func (m *memoryBacking) lookupItems(_ context.Context, key string, ids, hashes []string) ([]storedItem, error) {
-	wanted, byHash := map[string]bool{}, map[string]bool{}
-	for _, id := range ids {
-		wanted[id] = true
-	}
-	for _, h := range hashes {
-		byHash[h] = true
+	if len(ids) == 0 && len(hashes) == 0 {
+		return nil, nil
 	}
 	var out []storedItem
-	for _, row := range m.items {
-		if row.APIKeyID == key && (wanted[row.ID] || byHash[row.ItemHash]) {
-			out = append(out, row.Clone())
+	wanted := map[string]bool{}
+	for _, id := range ids {
+		if wanted[id] {
+			continue
+		}
+		wanted[id] = true
+		if len(hashes) == 0 {
+			if row, ok := m.items[repo.ScopedOpenAIResponsesKey(key, id)]; ok {
+				out = append(out, row.Clone())
+			}
+		}
+	}
+	if len(hashes) > 0 {
+		byHash := map[string]bool{}
+		for _, h := range hashes {
+			byHash[h] = true
+		}
+		for _, row := range m.items {
+			if row.APIKeyID == key && (wanted[row.ID] || byHash[row.ItemHash]) {
+				out = append(out, row.Clone())
+			}
 		}
 	}
 	slices.SortFunc(out, func(a, b storedItem) int { return cmp.Compare(repo.CompareOpenAIResponsesItemsByFreshness(a, b), 0) })
@@ -127,10 +143,13 @@ func (m *memoryBacking) insertItems(_ context.Context, rows []storedItem) error 
 			old.RefreshedAt = max(old.RefreshedAt, row.RefreshedAt)
 			staged[k] = old
 		} else {
-			staged[k] = row.Clone()
+			staged[k] = row
 		}
 	}
 	for k, v := range staged {
+		if _, exists := m.items[k]; !exists {
+			v = v.Clone()
+		}
 		m.items[k] = v
 	}
 	return nil

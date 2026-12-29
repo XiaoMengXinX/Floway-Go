@@ -80,11 +80,9 @@ func httpVector(c *testvec.Case) {
 		body := ParseHTTPRequestBody(data, contentType)
 		out := jsonx.NewObject(jsonx.M("kind", string(body.Kind)))
 		switch body.Kind {
-		case protocol.BodyText:
-			out.Set("text", body.Text)
-		case protocol.BodyJSON:
+		case common.BodyJSON:
 			out.Set("value", vectorJSON(body.Value))
-		case protocol.BodyMultipart:
+		case common.BodyMultipart:
 			out.Set("parts", vectorParts(body.Parts))
 		}
 		c.Check(out, nil)

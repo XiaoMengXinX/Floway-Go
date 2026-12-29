@@ -203,9 +203,13 @@ Compute the path before acquiring the reader. A locked stream fails before paren
 
 After acquiring the reader, directory creation, open, read, write, or type errors first cancel the source with the original error. Await cancellation, ignore cancellation exceptions, then propagate the original error. In finally, release the reader lock first and always attempt to close an opened handle. On write failure ignore close errors and force-remove the target. If close fails after writing completes, likewise remove the target and throw the close error. Removal failures preserve the original error. Failure before opening leaves the target intact. A mid-overwrite failure can also remove the original file.
 
+### FsFileStore byte ranges
+
+Both read APIs validate [byte ranges](libs-platform.md#filestore) before lookup and open even for zero length. Ranged `get` repeats positional reads until full or EOF, returns only filled bytes and always closes. An offset at or beyond EOF yields empty bytes. Ranged streams start at the offset, cap each read by the remaining length and close immediately on the last requested byte or for zero length.
+
 ### FsFileStore.getStream(key)
 
-Open the file with r first. ENOENT immediately returns null and other open errors propagate. Success returns a ReadableStream with highWaterMark 0. The caller must consume it fully or cancel. Each pull allocates a separate Uint8Array of `READ_CHUNK_SIZE=65536` and reads at the current position. Deliver full chunks directly and copy the valid range of short chunks. On a zero read await close before emitting EOF. On read failure attempt close and fail the stream with the read error. A close failure at normal EOF fails the stream with the close error. Cancellation and reading share a single close operation. Cancellation sets a flag first, waits for activeRead to settle (ignoring its read error), then closes the handle and discards late results. cancel can reject on close failure. A directory may open successfully and report EISDIR only on the first read.
+Open the file with r first. ENOENT immediately returns null and other open errors propagate. Success returns a ReadableStream with highWaterMark 0. The caller must consume it fully or cancel. Each pull allocates a separate Uint8Array of up to `READ_CHUNK_SIZE=65536` bytes and reads at the current position. Deliver full chunks directly and copy the valid range of short chunks. On a zero read await close before emitting EOF. On read failure attempt close and fail the stream with the read error. A close failure at normal EOF fails the stream with the close error. Cancellation and reading share a single close operation. Cancellation sets a flag first, waits for activeRead to settle (ignoring its read error), then closes the handle and discards late results. cancel can reject on close failure. A directory may open successfully and report EISDIR only on the first read.
 
 ## src/node-sqlite-database.ts and src/migrate.ts
 

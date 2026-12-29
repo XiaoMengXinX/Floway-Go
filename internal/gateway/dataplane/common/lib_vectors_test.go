@@ -356,8 +356,8 @@ type dumpRecorder struct {
 	frames []any
 }
 
-func (r *dumpRecorder) PrepareRequestBody(context.Context, []byte) (contracts.PreparedDumpRequestBody, error) {
-	return contracts.PreparedDumpRequestBody{}, nil
+func (r *dumpRecorder) CreateSession(string, string, int64) dump.SpillSession {
+	return dump.NewMemorySpillSession()
 }
 func (r *dumpRecorder) Put(_ context.Context, _ string, record contracts.DumpWriteRecord) error {
 	for _, event := range record.Response.Body.Events {

@@ -9,18 +9,19 @@ import (
 type User struct {
 	ID           int64
 	Username     string
+	Email        *string
 	PasswordHash *string // nil if a password cannot be used
 	IsAdmin      bool
 	CreatedAt    string
 	DeletedAt    *string
 }
 
-const userColumns = "id, username, password_hash, is_admin, created_at, deleted_at"
+const userColumns = "id, username, email, password_hash, is_admin, created_at, deleted_at"
 
 func readUser(scan scanFunc) (*User, error) {
 	var user User
 	var isAdmin int64
-	err := scan(&user.ID, &user.Username, &user.PasswordHash, &isAdmin, &user.CreatedAt, &user.DeletedAt)
+	err := scan(&user.ID, &user.Username, &user.Email, &user.PasswordHash, &isAdmin, &user.CreatedAt, &user.DeletedAt)
 	user.IsAdmin = isAdmin == 1
 	return &user, err
 }
@@ -56,14 +57,19 @@ func (s *UserStore) FindByUsername(ctx context.Context, username string) (*User,
 	return first(s.query(ctx, "WHERE username = ? AND deleted_at IS NULL", username))
 }
 
+// FindByEmail returns the active owner using SQLite NOCASE comparison.
+func (s *UserStore) FindByEmail(ctx context.Context, email string) (*User, error) {
+	return first(s.query(ctx, "WHERE email = ? AND deleted_at IS NULL", email))
+}
+
 // CreateNewUser inserts template with an id above all others and returns it.
 func (s *UserStore) CreateNewUser(ctx context.Context, template User) (*User, error) {
 	if err := s.before(ctx, "users.createNewUser"); err != nil {
 		return nil, err
 	}
 	id, err := queryAll(ctx, s.database, readColumn[int64], "INSERT INTO users ("+userColumns+`)
-		SELECT COALESCE(MAX(id), 0) + 1, ?, ?, ?, ?, ? FROM users RETURNING id`,
-		template.Username, template.PasswordHash, template.IsAdmin, template.CreatedAt, template.DeletedAt)
+		SELECT COALESCE(MAX(id), 0) + 1, ?, ?, ?, ?, ?, ? FROM users RETURNING id`,
+		template.Username, template.Email, template.PasswordHash, template.IsAdmin, template.CreatedAt, template.DeletedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -88,10 +94,10 @@ func (s *UserStore) SaveWithGroups(ctx context.Context, user *User, groupIDs []i
 }
 
 func saveUserStatement(user *User) Statement {
-	return statement("INSERT INTO users ("+userColumns+`) VALUES (?, ?, ?, ?, ?, ?)
-		ON CONFLICT (id) DO UPDATE SET username = excluded.username, password_hash = excluded.password_hash,
+	return statement("INSERT INTO users ("+userColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (id) DO UPDATE SET username = excluded.username, email = excluded.email, password_hash = excluded.password_hash,
 			is_admin = excluded.is_admin, deleted_at = excluded.deleted_at`,
-		user.ID, user.Username, user.PasswordHash, user.IsAdmin, user.CreatedAt, user.DeletedAt)
+		user.ID, user.Username, user.Email, user.PasswordHash, user.IsAdmin, user.CreatedAt, user.DeletedAt)
 }
 
 // SoftDelete marks a user as deleted and reports whether it was not before.

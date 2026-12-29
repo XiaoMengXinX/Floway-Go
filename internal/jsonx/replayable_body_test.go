@@ -11,8 +11,10 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/iotest"
 	"testing/synctest"
 
+	"github.com/XiaoMengXinX/Floway-Go/internal/bodysource"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/testvec"
 )
@@ -317,7 +319,6 @@ func TestReplayableBodyCancelledWhileBlobEnds(t *testing.T) {
 		for i := range chunks {
 			chunks[i] = jsonx.BlobChunk(jsonx.BlobRef{
 				FileKey: "empty", Encoding: jsonx.BlobUTF8,
-				SHA256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 			})
 		}
 		cause := errors.New("client gone")
@@ -400,9 +401,8 @@ func (b *closingBlob) Close() error {
 }
 
 func TestReplayableBodyClosesBlobOnce(t *testing.T) {
-	const emptySHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 	store := &closingStore{}
-	body, err := jsonx.NewReplayableBody(jsonx.NewText(jsonx.BlobChunk(jsonx.BlobRef{FileKey: "k", Encoding: jsonx.BlobUTF8, SHA256: emptySHA256})), store)
+	body, err := jsonx.NewReplayableBody(jsonx.NewText(jsonx.BlobChunk(jsonx.BlobRef{FileKey: "k", Encoding: jsonx.BlobUTF8})), store)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -416,5 +416,51 @@ func TestReplayableBodyClosesBlobOnce(t *testing.T) {
 	}
 	if store.closes != 1 {
 		t.Errorf("blob closed %d times, want 1", store.closes)
+	}
+}
+
+type finalDataStore struct {
+	jsonx.BlobStore
+	ctx context.Context
+}
+
+func (s *finalDataStore) GetStream(ctx context.Context, key string) (io.ReadCloser, error) {
+	s.ctx = ctx
+	return io.NopCloser(iotest.DataErrReader(strings.NewReader("ab"))), nil
+}
+
+func TestReplayableBodyDataWithEOF(t *testing.T) {
+	for _, tc := range []struct {
+		encoding jsonx.BlobEncoding
+		length   int64
+		want     string
+	}{
+		{jsonx.BlobUTF8, 2, `"ab"`},
+		{jsonx.BlobBase64Binary, 4, `"YWI="`},
+		{jsonx.BlobBase64Binary, 5, `"`},
+	} {
+		store := new(finalDataStore)
+		ref := jsonx.BlobRef{FileKey: "data", Encoding: tc.encoding, RawByteLength: 7, TextByteLength: tc.length, JSONEscapedByteLength: tc.length}
+		body, err := jsonx.NewReplayableBody(jsonx.NewText(jsonx.BlobChunk(ref)), store)
+		if err != nil {
+			t.Fatal(err)
+		}
+		stream, err := body.Open(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := io.ReadAll(stream)
+		stream.Close()
+		if string(got) != tc.want {
+			t.Fatalf("%s: got %q, want %q", tc.encoding, got, tc.want)
+		}
+		if tc.length == 5 {
+			var failure *bodysource.Error
+			if !errors.As(err, &failure) || context.Cause(store.ctx) != err {
+				t.Fatalf("tail mismatch: error %v, cause %v", err, context.Cause(store.ctx))
+			}
+		} else if err != nil {
+			t.Fatal(err)
+		}
 	}
 }

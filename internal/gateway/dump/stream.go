@@ -1,10 +1,7 @@
 package dump
 
 import (
-	"bufio"
-	"bytes"
 	"context"
-	"errors"
 	"io"
 	"iter"
 	"sync"
@@ -112,42 +109,6 @@ func ReadStreamBytes(stream io.ReadCloser) ([]byte, error) {
 	return io.ReadAll(stream)
 }
 
-var errTruncated = errors.New("dump capture frame is truncated")
-
-type FramedByteReader struct {
-	reader *bufio.Reader
-	cancel func()
-}
-
-func NewFramedByteReader(stream io.ReadCloser) *FramedByteReader {
-	return &FramedByteReader{bufio.NewReaderSize(stream, streamChunkSize), sync.OnceFunc(func() { stream.Close() })}
-}
-func (r *FramedByteReader) Cancel() { r.cancel() }
-func (r *FramedByteReader) ReadLine() ([]byte, error) {
-	line, err := r.reader.ReadBytes('\n')
-	if err == io.EOF {
-		return nil, errTruncated
-	}
-	if err != nil {
-		return nil, err
-	}
-	return bytes.TrimSuffix(line, []byte{'\n'}), nil
-}
-
-type section struct{ io.LimitedReader }
-
-func (s *section) Read(p []byte) (int, error) {
-	n, err := s.LimitedReader.Read(p)
-	if err == io.EOF && s.N > 0 {
-		err = errTruncated
-	}
-	return n, err
-}
-
-func (r *FramedByteReader) Take(length int64) io.Reader {
-	return &section{io.LimitedReader{R: r.reader, N: length}}
-}
-
 // output suspends the renderer on every write until the consumer asks for more.
 type output struct {
 	ctx     context.Context
@@ -157,7 +118,11 @@ type output struct {
 }
 
 func render(write func(*output), cleanup func()) io.ReadCloser {
-	ctx, cancel := context.WithCancel(context.Background())
+	return renderContext(context.Background(), write, cleanup)
+}
+
+func renderContext(parent context.Context, write func(*output), cleanup func()) io.ReadCloser {
+	ctx, cancel := context.WithCancel(parent)
 	source := func(yield func([]byte, error) bool) {
 		out := &output{ctx: ctx, yield: yield}
 		write(out)
@@ -175,6 +140,9 @@ func render(write func(*output), cleanup func()) io.ReadCloser {
 }
 
 func (o *output) Write(p []byte) (int, error) {
+	if o.err == nil {
+		o.err = context.Cause(o.ctx)
+	}
 	if o.err != nil {
 		return 0, o.err
 	}

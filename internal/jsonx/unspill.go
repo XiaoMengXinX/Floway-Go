@@ -2,11 +2,8 @@ package jsonx
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"errors"
-	"fmt"
 	"io"
 	"sync"
 )
@@ -35,10 +32,8 @@ type BlobCache struct {
 
 // blobIdentity holds the fields that determine the outcome of a read.
 type blobIdentity struct {
-	fileKey                       string
-	encoding                      BlobEncoding
-	rawByteLength, textByteLength int64
-	sha256                        string
+	fileKey  string
+	encoding BlobEncoding
 }
 
 type blobRead struct {
@@ -80,7 +75,7 @@ func (s startedStore) Get(ctx context.Context, key string) ([]byte, error) {
 
 // start returns the read of blob, beginning it unless it is already cached.
 func (c *BlobCache) start(ctx context.Context, blob *BlobRef, store BlobStore, batch *readBatch) *blobRead {
-	id := blobIdentity{blob.FileKey, blob.Encoding, blob.RawByteLength, blob.TextByteLength, blob.SHA256}
+	id := blobIdentity{blob.FileKey, blob.Encoding}
 	if read := batch.reads[id]; read != nil {
 		return read
 	}
@@ -112,7 +107,7 @@ func (c *BlobCache) start(ctx context.Context, blob *BlobRef, store BlobStore, b
 	c.reads[id] = read
 	c.mu.Unlock()
 	go func() {
-		text, err := readVerifiedBlob(ctx, blob, startedStore{store, read.started})
+		text, err := readBlobString(ctx, blob, startedStore{store, read.started})
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		read.text, read.err, read.done = text, err, true
@@ -131,7 +126,7 @@ func (c *BlobCache) start(ctx context.Context, blob *BlobRef, store BlobStore, b
 	return read
 }
 
-func readVerifiedBlob(ctx context.Context, blob *BlobRef, store BlobStore) (string, error) {
+func readBlobString(ctx context.Context, blob *BlobRef, store BlobStore) (string, error) {
 	data, err := store.Get(ctx, blob.FileKey)
 	if err != nil {
 		return "", err
@@ -139,20 +134,10 @@ func readVerifiedBlob(ctx context.Context, blob *BlobRef, store BlobStore) (stri
 	if data == nil {
 		return "", errors.New("External lazy-text blob missing: " + blob.FileKey)
 	}
-	if int64(len(data)) != blob.RawByteLength {
-		return "", fmt.Errorf("External lazy-text blob size mismatch for %s: expected %d, got %d", blob.FileKey, blob.RawByteLength, len(data))
+	if blob.Encoding == BlobBase64Binary {
+		return base64.StdEncoding.EncodeToString(data), nil
 	}
-	if digest := sha256.Sum256(data); hex.EncodeToString(digest[:]) != blob.SHA256 {
-		return "", errors.New("External lazy-text blob hash mismatch for " + blob.FileKey)
-	}
-	if blob.Encoding != BlobBase64Binary {
-		return DecodeUTF8(data)
-	}
-	text := base64.StdEncoding.EncodeToString(data)
-	if int64(len(text)) != blob.TextByteLength {
-		return "", fmt.Errorf("External lazy-text base64 length mismatch for %s: expected %d, got %d", blob.FileKey, blob.TextByteLength, len(text))
-	}
-	return text, nil
+	return DecodeUTF8(data)
 }
 
 // UnspillText returns a text value as a string, reading its blobs concurrently.

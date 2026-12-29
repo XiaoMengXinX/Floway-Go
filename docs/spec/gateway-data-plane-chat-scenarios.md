@@ -117,7 +117,7 @@ For `collect-stream`, check `inbound.response` and verify that the stage consume
 | `aliases` | `[]` | `[{name, targets: [{target_model_id, rules}]}]` with `first-available` |
 | `settings` | All defaults | Override resolved client settings. Apply `earlyStreamResponse` to all protocols |
 | `files` | None | File store contents |
-| `request` | Required | `{url?, headers?, body}`. The URL defaults to the route's public path. `body` is a JSON value. `{"$body": …}` supplies `HttpRequestBody` directly |
+| `request` | Required | `{url?, headers?, body}`. The URL defaults to the route's public path. `body` is a JSON value. `{"$body": …}` supplies `InboundHttpRequestBody` directly |
 | `exchanges` | `[]` | Outbound HTTP exchanges follow [upstreams-core-scenarios.md](upstreams-core-scenarios.md) and must be consumed exactly. An additional `sleep` specifies a delay before responding. Body elements can be `{sleep}` |
 | `abort` | None | `"start"` means already aborted before execution |
 | `consume` | Read to end | Stop after N frames. `0` leaves the stream unopened |

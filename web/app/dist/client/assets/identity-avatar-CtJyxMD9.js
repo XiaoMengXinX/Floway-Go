@@ -1,0 +1,3 @@
+import{r as e}from"./rolldown-runtime-BLXQ4ufn.js";import{n as t}from"./fluent-controls-D_8irhys.js";import{t as n}from"./react-runtime-lHWccLu-.js";var r=e(n(),1),i=({children:e})=>(0,r.jsx)(`span`,{className:`floway-avatar-initials`,children:e}),a=(e,t)=>(0,r.jsx)(e,{...t,children:(0,r.jsx)(i,{children:t.children})});function o({initials:e,...n}){return(0,r.jsx)(t,{...n,initials:{children:e===void 0?a:(0,r.jsx)(i,{children:e})}})}export{o as t};
+//# debugId=ad272c4c-0fd7-42d2-8c4e-bb373f52176f
+//# sourceMappingURL=identity-avatar-CtJyxMD9.js.map

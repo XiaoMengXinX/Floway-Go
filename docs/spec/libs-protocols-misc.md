@@ -138,7 +138,7 @@ Dependencies: `common` supplies `decodeTargetStreamFrames`, `abortedProtocolStre
 | Type | Fields |
 |---|---|
 | `OpenAIImagesGenerationsPayload` | `prompt` string, optional `n`, `output_compression`, `partial_images` num, `size`, `quality`, `user` string, `output_format` png/jpeg/webp, `background` transparent/opaque/auto, `moderation` low/auto, `response_format` url/b64_json, `stream` bool, open |
-| `OpenAIImageEditReference` | Exactly one of `{image_url: string\|LazyText}` or `{file_id: string}`, open |
+| `OpenAIImageEditReference<T = string>` | For JSON edits T may be TextValue. Exactly one of `{image_url: T}` or `{file_id: string}`, open |
 | `OpenAIImage` | `b64_json?`, `url?`, `revised_prompt?` string, open |
 | `OpenAIImagesUsage` | `total_tokens`, `input_tokens`, `output_tokens` num, `input_tokens_details`, `output_tokens_details?`, open |
 | `OpenAIImagesUsageTokensDetails` | `text_tokens`, `image_tokens` num, open |

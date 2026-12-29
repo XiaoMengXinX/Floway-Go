@@ -6,7 +6,6 @@ import (
 	c "github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/common"
 	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	p "github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
-	protocol "github.com/XiaoMengXinX/Floway-Go/internal/protocols/common"
 	api "github.com/XiaoMengXinX/Floway-Go/internal/protocols/openairesponses"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core"
 )
@@ -102,10 +101,10 @@ func operationErrorEvent(e *core.OperationError) *j.Object {
 	failure.Set("message", message)
 	return errorEvent(0, failure)
 }
-func parseJSONBody(body protocol.HTTPRequestBody) (string, *j.Object, *j.Object) {
-	if body.Kind != protocol.BodyJSON || !j.IsObject(body.Value) {
+func parseJSONBody(body c.HTTPRequestBody) (string, *j.Object, *j.Object) {
+	if body.Kind != c.BodyJSON || !j.IsObject(body.Value) {
 		message := "OpenAI Responses request body must be a JSON object."
-		if body.Kind == protocol.BodyText || body.Kind == protocol.BodyMultipart {
+		if body.Kind == c.BodyInvalidJSON || body.Kind == c.BodyInvalidMultipart || body.Kind == c.BodyMultipart {
 			message = "OpenAI Responses request body must be valid JSON."
 		}
 		return "", nil, inputErrorBody(j.NewObject(j.M("message", message), j.M("param", nil), j.M("code", "invalid_json")))

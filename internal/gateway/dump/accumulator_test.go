@@ -29,9 +29,25 @@ func (m *archiveMock) failure(key string) error {
 	return nil
 }
 
-func (m *archiveMock) PrepareRequestBody(_ context.Context, body []byte) (contracts.PreparedDumpRequestBody, error) {
-	m.trace.Append(jsonx.NewArray("prepareRequestBody", len(body)))
-	return contracts.PreparedDumpRequestBody{Encoding: "identity", Bytes: body, DecodedByteLength: int64(len(body))}, m.failure("prepareFails")
+type archiveSession struct {
+	SpillSession
+	mock *archiveMock
+}
+
+func (m *archiveMock) CreateSession(key, id string, startedAt int64) SpillSession {
+	m.trace.Append(jsonx.NewArray("createSession", key, id, startedAt))
+	return archiveSession{NewMemorySpillSession(), m}
+}
+func (s archiveSession) CaptureRequest(ctx context.Context, ct string, data []byte) (contracts.DumpRequestBody, error) {
+	s.mock.trace.Append(jsonx.NewArray("captureRequest", len(data)))
+	if err := s.mock.failure("captureFails"); err != nil {
+		return contracts.DumpRequestBody{}, err
+	}
+	return s.SpillSession.CaptureRequest(ctx, ct, data)
+}
+func (s archiveSession) Discard(context.Context) error {
+	s.mock.trace.Append(jsonx.NewArray("discard"))
+	return nil
 }
 
 func (m *archiveMock) GetByID(_ context.Context, id string) (*repo.StoredUpstream, error) {
@@ -45,7 +61,7 @@ func (m *archiveMock) GetByID(_ context.Context, id string) (*repo.StoredUpstrea
 	return u, nil
 }
 
-func responseValue(res contracts.StoredDumpUpstreamResponse) *jsonx.Object {
+func responseValue(res contracts.StoredDumpResponse) *jsonx.Object {
 	body := object("type", res.Body.Type)
 	switch res.Body.Type {
 	case "stream":
@@ -57,12 +73,13 @@ func responseValue(res contracts.StoredDumpUpstreamResponse) *jsonx.Object {
 }
 
 func (m *archiveMock) Put(_ context.Context, key string, r contracts.DumpWriteRecord) error {
-	response := responseValue(r.Response.StoredDumpUpstreamResponse)
+	response := responseValue(r.Response)
 	if r.Response.Upstream != nil {
-		response.Set("upstream", responseValue(*r.Response.Upstream))
+		u := r.Response.Upstream
+		response.Set("upstream", responseValue(contracts.StoredDumpResponse{Status: u.Status, Headers: u.Headers, Body: contracts.StoredDumpResponseBody{Type: u.Body.Type, Events: u.Body.Events, Bytes: u.Body.Body.Bytes}}))
 	}
 	req := r.Request
-	body := object("encoding", req.Body.Encoding, "bytes", req.Body.Bytes, "decodedByteLength", req.Body.DecodedByteLength)
+	body := object("kind", req.Body.Kind, "encoding", req.Body.Encoding, "bytes", req.Body.Bytes)
 	request := object("method", req.Method, "path", req.Path, "headers", headerValues(req.Headers), "body", body)
 	m.trace.Append(jsonx.NewArray("put", key, object("capture", expandCapture(m.c, r.Capture), "meta", r.Meta, "request", request, "response", response)))
 	return m.failure("putFails")
@@ -87,16 +104,8 @@ func accumulatorClocks(t *testing.T) map[string]*ulidGenerator {
 	for _, v := range raw.(*jsonx.Array).All() {
 		step := v.(*jsonx.Object)
 		states[str(step, "name")] = &ulidGenerator{lastTimestamp: g.lastTimestamp, lastGenerated: g.lastGenerated, digits: g.digits}
-		now := startMS
-		input := arr(step, "args").At(0).(*jsonx.Object)
-		for _, item := range arr(input, "ops").All() {
-			op := item.(*jsonx.Array)
-			if op.At(0) == "advance" {
-				now += num(op.At(1))
-			}
-		}
 		g.random = randomBytes(t, step)
-		_, err = g.next(float64(now))
+		_, err = g.next(float64(startMS))
 		must(t, err)
 	}
 	return states
@@ -107,14 +116,14 @@ func accumulatorVector(c *testvec.Case, ids *ulidGenerator) {
 	req, res := obj(input, "request"), obj(input, "response")
 	m := &archiveMock{c: c, opts: obj(input, "options"), trace: jsonx.NewArray()}
 	now := startMS
-	a, err := NewDumpAccumulator(c.Context(), "key1", RequestSnapshot{
+	ids.random = randomBytes(c, c.Raw)
+	length := num(req.Field("bodyByteLength"))
+	a, err := newDumpAccumulator(c.Context(), "key1", RequestSnapshot{
 		Method: str(req, "method"), Path: str(req, "path"), Headers: headerPairs(arr(req, "headers")),
-		BodyByteLength: num(req.Field("bodyByteLength")), StreamError: ptrString(req.Field("streamError")),
-	}, []byte("abc"), now, AccumulatorOptions{Store: m, Broker: m, Upstreams: m, Now: func() int64 { return now }})
+		BodyByteLength: &length, StreamError: ptrString(req.Field("streamError")),
+	}, []byte("abc"), now, AccumulatorOptions{Store: m, Broker: m, Upstreams: m, Now: func() int64 { return now }}, ids)
 	must(c, err)
 	<-a.prepared
-	ids.random = randomBytes(c, c.Raw)
-	a.ids = ids
 	returned := jsonx.NewArray()
 	var recorders []core.CaptureRecorder
 	for _, v := range arr(input, "ops").All() {

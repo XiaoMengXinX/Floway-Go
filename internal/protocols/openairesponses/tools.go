@@ -88,15 +88,15 @@ func toolDeclaringItem(value jsonx.Value) (*jsonx.Object, error) {
 }
 
 // MapTools returns a copy of a canonical payload in which transform has replaced
-// each tool that [CollectToolEntries] finds. transform must not modify its
-// argument. An item that should have tools but has none is a TypeError.
-func MapTools(payload *jsonx.Object, transform func(tool jsonx.Value) (jsonx.Value, error)) (*jsonx.Object, error) {
+// each tool declared by input items, then by the payload. The callback receives
+// the tool, its index and its original tools array and must not mutate them.
+func MapTools(payload *jsonx.Object, transform func(tool jsonx.Value, index int, tools *jsonx.Array) (jsonx.Value, error)) (*jsonx.Object, error) {
 	payload = payload.ShallowCopy()
 	input, err := arrayMember(payload, "payload", "input", "map")
 	if err != nil {
 		return nil, err
 	}
-	mapped, err := mapArray(input, func(value jsonx.Value) (jsonx.Value, error) {
+	mapped, err := mapArray(input, func(value jsonx.Value, _ int, _ *jsonx.Array) (jsonx.Value, error) {
 		item, err := toolDeclaringItem(value)
 		if err != nil {
 			return nil, err
@@ -130,10 +130,10 @@ func MapTools(payload *jsonx.Object, transform func(tool jsonx.Value) (jsonx.Val
 	return payload, nil
 }
 
-func mapArray(array *jsonx.Array, transform func(jsonx.Value) (jsonx.Value, error)) (*jsonx.Array, error) {
+func mapArray(array *jsonx.Array, transform func(jsonx.Value, int, *jsonx.Array) (jsonx.Value, error)) (*jsonx.Array, error) {
 	mapped := array.ShallowCopy()
 	for i, value := range array.All() {
-		value, err := transform(value)
+		value, err := transform(value, i, array)
 		if err != nil {
 			return nil, err
 		}
@@ -148,7 +148,7 @@ func FillEmptyNamespaceDescriptions(payload *jsonx.Object) (*jsonx.Object, error
 	return MapTools(payload, fillEmptyNamespaceDescription)
 }
 
-func fillEmptyNamespaceDescription(tool jsonx.Value) (jsonx.Value, error) {
+func fillEmptyNamespaceDescription(tool jsonx.Value, _ int, _ *jsonx.Array) (jsonx.Value, error) {
 	object, err := common.ReadableObject(tool, "type")
 	if err != nil {
 		return nil, err

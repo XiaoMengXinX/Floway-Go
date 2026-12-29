@@ -45,10 +45,10 @@ var (
 	serializeStage    = chat.NewSerializeStreamItemsStage(op)
 )
 var completeStage = p.MustStep(p.StepDef{Name: baseName + ":complete-response-resource", Request: p.Edge{Needs: payloadSpec}, Response: responseEdge,
-	Execute: func(_ context.Context, req p.Record, s *p.StepScope) (p.Record, error) {
+	Execute: func(ctx context.Context, req p.Record, s *p.StepScope) (p.Record, error) {
 		services := p.ServicesOf[*c.GatewayServices](s)
 		payload := core.ObjectPayload.Get(req)
-		defaults, err := extractDefaults(payload)
+		defaults, err := extractDefaults(ctx, payload, services.FileStore)
 		if err != nil {
 			return p.Record{}, err
 		}

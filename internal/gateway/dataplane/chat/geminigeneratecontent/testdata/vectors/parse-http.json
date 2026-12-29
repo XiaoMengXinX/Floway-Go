@@ -23,6 +23,6 @@
 {"name":"{\"kind\":\"json\",\"value\":{\"a\":1}}","symbol":"parseGeminiJsonObjectBody","args":[{"kind":"json","value":{"a":1}}],"result":{"ok":true,"value":{"a":1}}},
 {"name":"{\"kind\":\"json\",\"value\":[]}","symbol":"parseGeminiJsonObjectBody","args":[{"kind":"json","value":[]}],"result":{"ok":false,"message":"Gemini generateContent request body must be a JSON object."}},
 {"name":"{\"kind\":\"json\",\"value\":null}","symbol":"parseGeminiJsonObjectBody","args":[{"kind":"json","value":null}],"result":{"ok":false,"message":"Gemini generateContent request body must be a JSON object."}},
-{"name":"{\"kind\":\"text\",\"text\":\"{\"}","symbol":"parseGeminiJsonObjectBody","args":[{"kind":"text","text":"{"}],"result":{"ok":false,"message":"Gemini generateContent request body must be valid JSON."}},
+{"name":"{\"kind\":\"invalid-json\"}","symbol":"parseGeminiJsonObjectBody","args":[{"kind":"invalid-json"}],"result":{"ok":false,"message":"Gemini generateContent request body must be valid JSON."}},
 {"name":"{\"kind\":\"none\"}","symbol":"parseGeminiJsonObjectBody","args":[{"kind":"none"}],"result":{"ok":false,"message":"Gemini generateContent request body must be valid JSON."}}
 ]

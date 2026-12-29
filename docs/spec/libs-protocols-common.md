@@ -76,7 +76,7 @@ The vectors come from running the baseline on Node.js 26.15.1. The text of `Synt
 | `LazyUploadedFile` | `name: string`, `mediaType: string`, `lazyBase64: LazyText`, `byteLength: number` |
 | `UploadedFile` | Either of the two above |
 | `HttpMultipartPart` | `name: string`, `value: string or UploadedFile`, `contentType?: string`. `contentType` exists only if the part declares Content-Type on the wire. `UploadedFile.mediaType` defaults to `text/plain`. These have distinct meanings |
-| `HttpRequestBody` | Discriminated by `kind` into `json` (`value`), `multipart` (`parts`), `text` (`text`), `none` |
+| `HttpRequestBody` | Discriminated by `kind` into `json` (`value`), `multipart` (`parts`), `none` |
 | `BufferedHttpBody` | Discriminated by `kind` into `json` (`value`), `text` (`text`), `bytes` (`bytes`), `none` |
 
 ### OpenWire (open-wire.ts)
@@ -357,3 +357,17 @@ Store the first chunk's Array unchanged, preserving order and duplicate indices.
 - Enumerate array index keys first in ascending order, then other keys in insertion order. This affects `captureExtras` and all `JSON.stringify` output.
 - `JSON.stringify` preserves raw number text, emits `\udXXX` for lone surrogates and leaves `<`, `>`, `&`, U+2028 and U+2029 unescaped. Go's `encoding/json` defaults differ.
 - See the corresponding sections for the `trim()` whitespace set, WHATWG UTF-8 replacement rules and case-insensitive regex matching.
+
+## Spill schemas
+
+The [stream parser](libs-json.md#streaming-json-parser) admits `TextValue` at these exact string leaves. Each row names a public constant without its `_SPILL_SCHEMA` suffix. Braces denote alternatives and `[]` consumes one array element. Sibling discriminants, role and key order have no effect. Function arguments, metadata, IDs and `encrypted_content` remain eager.
+
+| Root | Paths |
+|---|---|
+| `OPENAI_RESPONSES_ITEM` | `content`, `output`, `output.image_url`, `input`, `summary[].text`, `results[].text`, `tools[].input_image_mask.image_url`, `code`, `result`, `revised_prompt`, `outputs[].{logs,url}`, `operation.diff`, `error`, `{content,output}[].{text,refusal,image_url,file_data,file_url,audio_url}`, `output[].{stdout,stderr}` |
+| `OPENAI_RESPONSES_PAYLOAD` | `instructions`, `input`, `tools[].input_image_mask.image_url` and all item paths beneath `input[]` |
+| `OPENAI_CHAT_COMPLETIONS_PAYLOAD` | `prediction.content`, `prediction.content[].text`, `messages[].{content,refusal,reasoning,reasoning_text,reasoning_content,tool_calls[].custom.input}`, `messages[].content[].{text,refusal,image_url.url,input_audio.data,file.file_data}` |
+| `OPENAI_IMAGES_EDITS_PAYLOAD` | `images[].image_url`, `mask.image_url` |
+| `GEMINI_GENERATE_CONTENT_PAYLOAD` | Under `contents[].parts[]` and `systemInstruction.parts[]`, allow `text`, `inlineData.data`, `fileData.fileUri`, `functionResponse.parts[].inlineData.data` |
+| `GEMINI_COUNT_TOKENS_PAYLOAD` | Generate Content paths under `generateContentRequest` plus only the `contents[].parts[]` paths at root |
+| `ANTHROPIC_MESSAGES_PAYLOAD` | `system`, `system[].text`, `messages[].content`. For B = `messages[].content[]` and R = `B.content[]`, allow `B.{text,thinking,content}`, `R.{text,content[].text}` and `{B,R}.source.{data,url,content,content[].text,content[].source.data,content[].source.url}` |

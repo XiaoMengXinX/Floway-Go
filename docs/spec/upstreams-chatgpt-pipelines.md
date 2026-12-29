@@ -165,17 +165,17 @@ The second row corresponds to `CHATGPT_OPENAI_RESPONSES_COMPACTION_V2_TURN_METAD
 
 `chatgptOpenAIResponsesLiteMembraneStage` (`chatgpt:openai-responses:apply-responses-lite`) applies only to Lite models.
 
-1. If `instructions` is LazyText or `tools` contains LazyText, expand both with parallel reads. Leave LazyText in input unchanged.
+1. Recursively materialize top-level `instructions` and `tools` concurrently with separate caches. Reattach defined fields, preserving null. Leave input, including positional tools, unchanged.
 2. `encodeChatGPTResponsesLiteRequest(payload, threadId)`.
 3. If `action` is `generate`, the response succeeds, and fields were moved, apply `projectMovedChatGPTResponsesFields` to each event.
 
 `encodeChatGPTResponsesLiteRequest(body, threadId)` returns `{body, movedFields}`:
 
-- LazyText instructions throw `TypeError` with message `Responses Lite requires unspilled instructions before encoding`.
+- Only string instructions contribute a message or moved field. A direct call with lazy instructions skips both.
 - `threadNamespace` is the UUID v5 of threadId in the OID namespace (`UUID_NAMESPACE_OID`, `6ba7b812-9dad-11d1-80b4-00c04fd430c8`).
 - If `tools` is an array or input lacks a `additional_tools` item (`isAdditionalToolsItem` requires `role` equal to `developer`, an array `tools`, and a missing, null, or string `id`), prepend `{type: "additional_tools", role: "developer", tools, id: "at_{uuid}"}` (`makeAdditionalToolsItem`) to input. Its uuid is the UUID v5 of `JSON.stringify(tools)` under threadNamespace.
 - Convert a nonempty string `instructions` to a message immediately after that item, or first if the item is absent: `{type: "message", role: "developer", content: [{type: "input_text", text}], id: "msg_{uuid}", internal_chat_message_metadata_passthrough: {content_item_kinds: ["model.base_instructions"]}}` (`makeBaseInstructionsMessage`). Its uuid is the UUID v5 of the instructions text.
-- Delete top-level `tools` if it is an array or null. Delete `instructions` if it is a string, null, or absent.
+- Always omit top-level `tools` and `instructions`.
 - Apply `removeLiteImageDetail` to each item. In message content arrays and the output arrays of `function_call_output` and `custom_tool_call_output`, strip each `input_image` of its `detail` key (`removeInputImageDetails`, `removeInputImageDetail`). Leave other items unchanged.
 - `parallel_tool_calls: false`. Set `reasoning` to the original object (empty for a non-object) plus `context: "all_turns"`.
 - `movedFields` (`extractMovedFields`) contains the original `tools` if an array (including an empty array) and any nonempty string `instructions`.

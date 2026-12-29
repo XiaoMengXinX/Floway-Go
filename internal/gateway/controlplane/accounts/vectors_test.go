@@ -13,7 +13,7 @@ func TestVectors(t *testing.T) {
 	for _, file := range []string{
 		"authLogin", "authLogout", "authMe", "changeOwnPassword", "createKey", "createUser",
 		"deleteKey", "deleteUser", "getUserDirectory", "listKeys", "listUsers", "rotateKey",
-		"updateKey", "updateOwnPreferences", "updateUser", "writeFailures",
+		"updateKey", "updateOwnEmail", "updateOwnPreferences", "updateUser", "writeFailures",
 	} {
 		handlers[file] = func(c *testvec.Case) {
 			s := cptest.New(c)

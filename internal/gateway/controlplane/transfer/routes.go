@@ -73,6 +73,39 @@ func validateAPIKeyIdentities(records, existing []*repo.APIKey, merge bool) erro
 	return nil
 }
 
+func validateUserEmails(records, existing []*repo.User) error {
+	replaced := make(map[int64]bool, len(records))
+	for _, u := range records {
+		replaced[u.ID] = true
+	}
+	owners := map[string]int64{}
+	add := func(u *repo.User) error {
+		if u.DeletedAt != nil || u.Email == nil {
+			return nil
+		}
+		email := j.LowerCase(*u.Email)
+		if id, ok := owners[email]; ok {
+			return fmt.Errorf("active user emails conflict for ids %s and %s", idText(id), idText(u.ID))
+		}
+		owners[email] = u.ID
+		return nil
+	}
+	for _, u := range existing {
+		if replaced[u.ID] {
+			continue
+		}
+		if err := add(u); err != nil {
+			return err
+		}
+	}
+	for _, u := range records {
+		if err := add(u); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func validateGroupNames(records []repo.GroupWithMembers, existing []*repo.Group) error {
 	replaced := map[int64]bool{}
 	for _, g := range records {
@@ -131,6 +164,16 @@ func (d Deps) importData(w http.ResponseWriter, r *http.Request, body *j.Object)
 	}
 	if err = validateAPIKeyIdentities(data.APIKeys, keys, merge); err != nil {
 		return gw.WriteError(w, r, 400, "invalid apiKeys: "+err.Error())
+	}
+	var users []*repo.User
+	if merge {
+		users, err = db.Users.List(ctx)
+		if err != nil {
+			return err
+		}
+	}
+	if err = validateUserEmails(data.Users, users); err != nil {
+		return gw.WriteError(w, r, 400, "invalid users: "+err.Error())
 	}
 	var groups []*repo.Group
 	if merge {

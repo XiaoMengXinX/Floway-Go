@@ -83,7 +83,7 @@ func TestVectors(t *testing.T) {
 		"collectOpenAIResponsesTools": func(c *testvec.Case) { c.Check(openairesponses.CollectTools(openaitest.Object(c.Arg(0)))) },
 		"mapOpenAIResponsesTools": func(c *testvec.Case) {
 			payload := openaitest.Object(c.Arg(0))
-			c.Check(openairesponses.MapTools(payload, func(tool jsonx.Value) (jsonx.Value, error) {
+			c.Check(openairesponses.MapTools(payload, func(tool jsonx.Value, _ int, _ *jsonx.Array) (jsonx.Value, error) {
 				tagged := tool.(*jsonx.Object).ShallowCopy()
 				tagged.Set("tagged", true)
 				return tagged, nil

@@ -62,7 +62,7 @@ var ParseHTTPStage = p.MustStep(p.StepDef{
 		o := object(body.Value)
 		id := text(o, "model")
 		switch {
-		case body.Kind != protocol.BodyJSON:
+		case body.Kind != common.BodyJSON:
 			return badRequestResponse(scope, "OpenAI Chat Completions request body must be valid JSON.", nil)
 		case o == nil:
 			return badRequestResponse(scope, "OpenAI Chat Completions request body must be an object.", nil)

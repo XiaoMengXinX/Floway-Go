@@ -12,7 +12,7 @@ var DefaultOptions = j.NewObject(
 	j.M("openaiChatCompletionsCustomTools", "native"),
 	j.M("openaiResponsesCompaction", "shim"),
 	j.M("openaiResponsesWebSearch", "native"),
-	j.M("openaiResponsesImageGeneration", "native"),
+	j.M("openaiResponsesImageGeneration", "shim"),
 	j.M("openaiResponsesCollaboration", "shim"),
 	j.M("openaiResponsesCustomTools", "native"),
 	j.M("openaiResponsesAgentMessages", "native"),

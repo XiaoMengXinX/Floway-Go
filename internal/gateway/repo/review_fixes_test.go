@@ -462,7 +462,8 @@ func TestReviewBatchValidation(t *testing.T) {
 		t.Fatalf("empty batch: %v %v", changes, err)
 	}
 	r := New(openMigrated(t), Options{})
-	err := r.OpenAIResponsesItems.InsertMany(t.Context(), []StoredOpenAIResponsesItem{{ID: "a", APIKeyID: "k"}, {ID: "b", APIKeyID: "k", RefreshedAt: -1}}, 0)
+	reviewAPIKey(t, r, "k")
+	err := r.OpenAIResponsesItems.InsertMany(t.Context(), []StoredOpenAIResponsesItem{{ID: "a", APIKeyID: "k", Payload: reviewPayload("x")}, {ID: "b", APIKeyID: "k", RefreshedAt: -1}}, 0)
 	if err == nil || err.Error() != "OpenAI Responses refresh timestamp must be a non-negative safe integer" {
 		t.Fatal(err)
 	}
@@ -475,7 +476,7 @@ func TestReviewBatchValidation(t *testing.T) {
 
 func TestReviewPayloadProperties(t *testing.T) {
 	item := jsonx.NewObject(jsonx.M("__proto__", jsonx.Int(1)), jsonx.M("x", jsonx.Int(2)))
-	encoded, err := new(payloadEncoder).encodeItemValue(t.Context(), item, false)
+	encoded, err := new(payloadEncoder).encodeItemValue(t.Context(), item, nil)
 	if err != nil || encodeJSON(encoded) != "{\"x\":2}" {
 		t.Fatalf("encode: %v %v", encoded, err)
 	}

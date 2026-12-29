@@ -108,6 +108,11 @@ type RuntimeInfo struct {
 	RuntimeLocation string
 }
 
+// DefaultOffloadLargeRequestFields applies when the site has no override.
+func DefaultOffloadLargeRequestFields(runtimeKind string) bool {
+	return runtimeKind == "cloudflare"
+}
+
 // oneOf returns v as a string if it is one of values.
 func oneOf[S ~string](v jsonx.Value, values []S) (S, bool) {
 	text, ok := v.(string)

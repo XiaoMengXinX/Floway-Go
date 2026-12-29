@@ -91,7 +91,7 @@ Individual refreshes have no dedicated timeout. The dial layer and upstream dete
 
 | Symbol | Value |
 |---|---|
-| `MODEL_CATALOG_REVISION` | 45 |
+| `MODEL_CATALOG_REVISION` | 46 |
 | `AUTOMATIC_REFRESH_INTERVAL_MS` | 600000 |
 | `MAX_STORED_MODEL_ERROR_LENGTH` | 16384 |
 
@@ -143,7 +143,7 @@ When no network access is required, step 6 uses `localOnlyModelsFetcher` without
 3. If recording itself fails, throw `AggregateError([original error, recording error], modelsRefreshErrorMessage(original error))`.
 4. Rethrow the original error.
 
-**Success**. After `tagModelEntries`, call `publishModelsRefresh({id, version, revision: 45, fetchedAt: current time, models})`. Return the corresponding result below.
+**Success**. After `tagModelEntries`, call `publishModelsRefresh({id, version, revision: 46, fetchedAt: current time, models})`. Return the corresponding result below.
 
 - Successful publication yields `{kind: "discovered", entries, publication: "published", version: new version}`.
 - A version change yields `{kind: "discovered", entries, publication: "lost-race"}`.

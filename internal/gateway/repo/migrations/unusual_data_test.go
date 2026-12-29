@@ -270,3 +270,89 @@ func TestMalformedRates(t *testing.T) {
 		})
 	}
 }
+
+func TestDumpBlobOwnership(t *testing.T) {
+	db := databaseAt(t, "0122_replace_reasoning_mandatory_with_can_disable.sql")
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := db.Exec(query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	assertRows := func(query string, want ...row) {
+		t.Helper()
+		if got := queryRows(t, db, query); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: got %s, want %s", query, dump(got), dump(want))
+		}
+	}
+	const add = `INSERT INTO dump_records
+		(key_id, id, created_at, meta_json, request_headers_json, response_upstream_body_descriptor)
+		VALUES ('k', ?, 0, '{}', '[]', ?)`
+	exec(add, "plain", nil)
+	exec(add, "old", `{"type":"capture","key":"dumps/v1/k/1970010100/old.resp.up.gz"}`)
+	exec(add, "keep", `{"type":"bytes","key":"dumps/v1/k/1970010100/keep.resp.up.gz"}`)
+	const target = "0123_dump_record_blobs.sql"
+	if err := applyThrough(db, target); err != nil {
+		t.Fatal(err)
+	}
+	assertRows("SELECT id FROM dump_records ORDER BY id", row{"id": "keep"}, row{"id": "plain"})
+	assertRows("SELECT state FROM spilled_files ORDER BY file_key", row{"state": "owned"}, row{"state": "retired"})
+
+	exec(add, "new", `{"type":"capture","key":"dumps/v1/k/1970010100/new.resp.up.gz"}`)
+	exec(`INSERT INTO spilled_files (file_key, owner_kind, owner_key, state, collect_after)
+		VALUES ('blob', 'dump-blob', json_array('k', 'new', 1), 'staged', 123)`)
+	const link = "INSERT INTO dump_record_blobs VALUES ('k', 'new', ?, 'blob')"
+	if _, err := db.Exec(link, 0); err == nil {
+		t.Fatal("adopted a blob staged for a different index")
+	}
+	exec(link, 1)
+	if err := applyThrough(db, target); err != nil {
+		t.Fatal(err)
+	}
+	const state = "SELECT state, collect_after FROM spilled_files WHERE file_key = 'blob'"
+	assertRows(state, row{"state": "owned", "collect_after": nil})
+	exec("DELETE FROM dump_records WHERE id = 'new'")
+	assertRows(state, row{"state": "retired", "collect_after": int64(0)})
+	assertRows("SELECT count(*) AS n FROM dump_record_blobs", row{"n": int64(0)})
+}
+
+func TestActiveUserEmail(t *testing.T) {
+	db := databaseAt(t, "0123_dump_record_blobs.sql")
+	const insert = "INSERT INTO users (id, username, created_at) VALUES (31, 'alice', ?), (32, 'bob', ?)"
+	if _, err := db.Exec(insert, stamp, stamp); err != nil {
+		t.Fatal(err)
+	}
+	if err := applyThrough(db, "0124_user_email.sql"); err != nil {
+		t.Fatal(err)
+	}
+	if got := queryRows(t, db, "SELECT email FROM users WHERE email IS NOT NULL"); len(got) != 0 {
+		t.Fatalf("unexpected email after migration: %v", got)
+	}
+	if _, err := db.Exec("UPDATE users SET email = 'Alice@example.org' WHERE id = 31"); err != nil {
+		t.Fatal(err)
+	}
+	const claim = "UPDATE users SET email = 'alice@example.org' WHERE id = 32"
+	if _, err := db.Exec(claim); err == nil {
+		t.Fatal("duplicate email accepted")
+	}
+	if _, err := db.Exec("UPDATE users SET deleted_at = ? WHERE id = 31", stamp); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(claim); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSiteSettingsUpgrade(t *testing.T) {
+	db := databaseAt(t, "0124_user_email.sql")
+	if _, err := db.Exec("UPDATE site_settings SET site_name = 'Acme', updated_at = ?", stamp); err != nil {
+		t.Fatal(err)
+	}
+	if err := applyThrough(db, "0125_site_settings_offload_large_request_fields.sql"); err != nil {
+		t.Fatal(err)
+	}
+	want := []row{{"id": int64(1), "site_name": "Acme", "updated_at": stamp, "offload_large_request_fields": nil}}
+	if got := queryRows(t, db, "SELECT * FROM site_settings"); !reflect.DeepEqual(got, want) {
+		t.Fatalf("site settings after upgrade: %v", got)
+	}
+}

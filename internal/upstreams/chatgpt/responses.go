@@ -206,13 +206,9 @@ var liteMembrane = p.StepDef{
 		if !rc.lite {
 			return scope.Next(req).Wait()
 		}
-		body := c.ObjectPayload.Get(req)
-		if j.IsLazyText(body.Field("instructions")) || j.ContainsLazyText(body.Field("tools")) {
-			v, err := j.UnspillFields(ctx, body, c.ServicesOf(scope).FileStore, func(parent *j.Object, k string) bool { return parent == body && (k == "instructions" || k == "tools") })
-			if err != nil {
-				return p.Record{}, err
-			}
-			body = v.(*j.Object)
+		body, err := unspillLiteFields(ctx, c.ObjectPayload.Get(req), c.ServicesOf(scope).FileStore)
+		if err != nil {
+			return p.Record{}, err
 		}
 		out, moved, err := EncodeResponsesLite(body, rc.identity.ThreadID)
 		if err != nil {

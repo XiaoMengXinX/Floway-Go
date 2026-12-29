@@ -1,6 +1,8 @@
 package chatgpt
 
 import (
+	"context"
+
 	"github.com/google/uuid"
 
 	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
@@ -140,10 +142,40 @@ func movedFields(body *j.Object) *j.Object {
 	return moved
 }
 
-func EncodeResponsesLite(body *j.Object, threadID string) (out, moved *j.Object, err error) {
-	if j.IsLazyText(body.Field("instructions")) {
-		return nil, nil, j.TypeErrorf("Responses Lite requires unspilled instructions before encoding")
+func unspillLiteFields(ctx context.Context, body *j.Object, store j.BlobStore) (*j.Object, error) {
+	type field struct {
+		key   string
+		value any
+		err   error
 	}
+	results := make(chan field, 2)
+	pending := 0
+	for _, key := range []string{"instructions", "tools"} {
+		value := body.Field(key)
+		if !j.ContainsLazyText(value) {
+			continue
+		}
+		pending++
+		go func() {
+			resolved, err := j.UnspillAll(ctx, value, store, nil)
+			results <- field{key, resolved, err}
+		}()
+	}
+	if pending == 0 {
+		return body, nil
+	}
+	out := body.ShallowCopy()
+	for range pending {
+		f := <-results
+		if f.err != nil {
+			return nil, f.err
+		}
+		out.Set(f.key, f.value)
+	}
+	return out, nil
+}
+
+func EncodeResponsesLite(body *j.Object, threadID string) (out, moved *j.Object, err error) {
 	ns := uuid.NewSHA1(uuid.NameSpaceOID, []byte(j.ToWellFormed(threadID)))
 	moved = movedFields(body)
 	out = body.ShallowCopy()
@@ -178,12 +210,8 @@ func EncodeResponsesLite(body *j.Object, threadID string) (out, moved *j.Object,
 		items.Append(item)
 	}
 	out.Set("input", items)
-	if hasTools || body.Field("tools") == nil {
-		out.Delete("tools")
-	}
-	if _, ok := body.String("instructions"); ok || first(body.Field("instructions")) == nil {
-		out.Delete("instructions")
-	}
+	out.Delete("tools")
+	out.Delete("instructions")
 	out.Set("parallel_tool_calls", false)
 	reasoning := object(body, "reasoning").ShallowCopy()
 	reasoning.Set("context", "all_turns")

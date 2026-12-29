@@ -129,15 +129,29 @@ func buildGraph(_ context.Context, args []any) (result any, err error) {
 				return core.HTTPRequest{}, err
 			}
 			req := asObject(v)
-			body, _ := req.Object("body")
+			body := requestBody(obj(req, "body"))
 			return core.HTTPRequest{URL: str(req.Field("url")), Method: str(req.Field("method")), Headers: headers(req.Field("headers")),
-				Body: common.HTTPRequestBody{Kind: common.BodyKind(str(body.Field("kind"))), Value: body.Field("value"), Text: str(body.Field("text"))}}, nil
+				Body: body}, nil
 		}}), nil
 	case "filter":
 		f := o.Field("match")
 		return core.NewFilterInboundHeadersStage(name, func(key string) bool { return mustValue[bool](Call(context.Background(), f, jsonx.Undefined, key)) }), nil
 	}
 	return nil, fmt.Errorf("Unknown pipeline operation %q", op)
+}
+
+func requestBody(body *jsonx.Object) common.HTTPRequestBody {
+	if body == nil {
+		return common.HTTPRequestBody{Kind: common.BodyNone}
+	}
+	b := common.HTTPRequestBody{Kind: common.BodyKind(textField(body, "kind"))}
+	switch b.Kind {
+	case common.BodyJSON:
+		b.Value = body.Field("value")
+	case common.BodyMultipart:
+		b.Parts = multipartParts(array(body, "parts"))
+	}
+	return b
 }
 
 func snapshot(s *shared.UpstreamSnapshot) *jsonx.Object {

@@ -66,8 +66,8 @@ WebCrypto integer conversion truncates fractional iterations. The salt may be em
 
 | Function | Keys in order |
 |---|---|
-| `userToSessionWire(user, capabilities, preferences)` | `id`, `username`, `isAdmin`, `preferences`, `canViewPermissions`, `canViewUpstreams` |
-| `userToDirectoryWire(user, preferences)` | `id`, `username`, `isAdmin`, `preferences`, `createdAt` |
+| `userToSessionWire(user, capabilities, preferences)` | `id`, `username`, `email` (explicit null when unset), `isAdmin`, `preferences`, `canViewPermissions`, `canViewUpstreams` |
+| `userToDirectoryWire(user, preferences)` | `id`, `username`, `email` (explicit null when unset), `isAdmin`, `preferences`, `createdAt` |
 | `userToAdminWire(user, groupIds, preferences)` | As above plus `groupIds` |
 
 `preferences` is a complete object with keys `quotaDisplay, language, uiTextEditor, mergeModelVariants, foldSmallSeries` in that order. All three functions create new objects retaining the supplied preferences and groupIds references.
@@ -81,9 +81,9 @@ WebCrypto integer conversion truncates fractional iterations. The salt may be em
 `resolveLoginUser(c)`:
 
 - For an empty `username`, call `resolveAuthenticatedAdminKey(c, repo, password)` for ADMIN_KEY login. Success yields user 1. A missing user 1 throws (500).
-- Otherwise call `users.findByUsername(username)` case-insensitively. For a missing user or password, perform an equivalent-cost verification with `dummyPasswordHash()` before failing. Otherwise verify the password.
+- Trim the identifier before dispatch. An identifier containing `@` selects `users.findByEmail`. Other nonempty identifiers select `users.findByUsername`. Both lookups ignore case and exclude deleted rows. For a missing user or password, perform an equivalent-cost verification with `dummyPasswordHash()` before failing. Otherwise verify the password.
 
-All authentication failures yield 401 `{"error":"Invalid username or password"}`. Existing credentials in the request have no effect.
+All authentication failures yield 401 `{"error":"Invalid email, username, or password"}`. Existing credentials in the request have no effect.
 
 On success, start session creation, capability computation and preference retrieval in parallel. Any failure returns 500 and leaves any created session intact. Success returns `{token, user}` with `user` from `userToSessionWire`. Existing sessions remain unchanged. Login attempts are unlimited.
 
@@ -113,7 +113,7 @@ Proceed in order.
 
 1. Unknown group IDs yield 400.
 2. A username taken by a non-deleted user (case-insensitive) yields 400 `That username is already taken (usernames are case-insensitive).`.
-3. Hash the password and call `users.createNewUser`. `isAdmin` defaults to false.
+3. Email defaults to null. If another active user owns the normalized email, return 400 `That email address is already in use.`. Hash the password and call `users.createNewUser`. `isAdmin` defaults to false.
 4. Create an enabled API key named `Default` with a random UUID, generated token, random server secret, unrestricted upstreams and no retention period.
 5. Replace memberships if `groupIds` is supplied.
 
@@ -129,12 +129,19 @@ Return 201 `{"user": userToAdminWire}`. The response omits the API key. Create n
 | 4 | ID is 1 and `isAdmin` is false | 400 `Cannot remove administrator access from the primary administrator.` |
 | 5 | Current user's ID and `isAdmin` is false | 400 `You cannot remove your own administrator access.` |
 | 6 | Username changes to another user's name | 400 as on creation |
+| 7 | Another active user owns the requested email | 400 `That email address is already in use.` |
+
+Omitting email preserves it. Explicit null clears it. Repeating the current address succeeds. Email changes alone preserve sessions.
 
 After validation, call `users.save(next, groupIds)`. `groupIds` replaces memberships in the same transaction. Case-only renames are allowed. Even an empty body triggers a save and returns 200.
 
 When `password` is supplied, delete all sessions for that user except the requesting session under session authentication. An administrator resetting another user's password logs them out everywhere. An administrator resetting their own password stays signed in. API keys remain unchanged.
 
 Return `userToAdminWire` directly without a wrapper. Session cleanup failure after saving returns 500 and preserves account and membership changes.
+
+### PATCH /api/users/me/email
+
+Validate the required nullable email first. API keys yield 401 `Updating your email requires a signed-in dashboard session or admin key` for every role. A session or admin key updates the current account with the same uniqueness check as an admin edit. Return only `{"email":<normalized address or null>}`. The current session sees the saved value on `/auth/me`.
 
 ### DELETE /api/users/:id: deleteUser
 

@@ -31,7 +31,7 @@ type DumpListOptions struct {
 }
 
 type DumpStore interface {
-	PrepareRequestBody(context.Context, []byte) (contracts.PreparedDumpRequestBody, error)
+	CreateSession(keyID, recordID string, startedAt int64) SpillSession
 	Put(context.Context, string, contracts.DumpWriteRecord) error
 	List(context.Context, string, DumpListOptions) ([]contracts.DumpMetadata, error)
 	OpenWireStream(context.Context, string, string) (io.ReadCloser, error)
@@ -39,22 +39,29 @@ type DumpStore interface {
 	FindOldestCreatedAt(context.Context, string) (*int64, error)
 }
 
+type FileDumpStoreOptions struct{ SpillThresholdBytes int64 }
+
 type FileDumpStore struct {
-	db    *sql.DB
-	files platform.FileStore
-	now   func() int64
-	uuid  func() string
+	threshold int64
+	db        *sql.DB
+	files     platform.FileStore
+	now       func() int64
+	uuid      func() string
 }
 
 func nowMS() int64 { return time.Now().UnixMilli() }
 
-func NewFileDumpStore(db *sql.DB, files platform.FileStore) *FileDumpStore {
-	return NewFileDumpStoreWithClock(db, files, nowMS)
+func NewFileDumpStore(db *sql.DB, files platform.FileStore, options ...FileDumpStoreOptions) *FileDumpStore {
+	return NewFileDumpStoreWithClock(db, files, nowMS, options...)
 }
 
 // NewFileDumpStoreWithClock uses now (Unix milliseconds) for retention and staging.
-func NewFileDumpStoreWithClock(db *sql.DB, files platform.FileStore, now func() int64) *FileDumpStore {
-	return &FileDumpStore{db: db, files: files, now: now, uuid: uuid.NewString}
+func NewFileDumpStoreWithClock(db *sql.DB, files platform.FileStore, now func() int64, options ...FileDumpStoreOptions) *FileDumpStore {
+	threshold := int64(DefaultSpillThresholdBytes)
+	if len(options) > 0 {
+		threshold = options[0].SpillThresholdBytes
+	}
+	return &FileDumpStore{threshold: threshold, db: db, files: files, now: now, uuid: uuid.NewString}
 }
 
 const dumpFilePrefix = "dumps/v1/"
@@ -64,12 +71,7 @@ func (s *FileDumpStore) bodyPath(keyID, bucket, id, side string) string {
 	return dumpFilePrefix + keyID + "/" + bucket + "/" + id + "-" + s.uuid() + "." + side + ".gz"
 }
 
-func (s *FileDumpStore) PrepareRequestBody(ctx context.Context, data []byte) (contracts.PreparedDumpRequestBody, error) {
-	return contracts.PreparedDumpRequestBody{Encoding: "gzip", Bytes: platform.GzipBytes(data), DecodedByteLength: int64(len(data))}, nil
-}
-
-func (s *FileDumpStore) putGzipStream(ctx context.Context, key string, src io.ReadCloser) error {
-	defer src.Close()
+func (s *FileDumpStore) putGzipStream(ctx context.Context, key string, src io.Reader) error {
 	stream := render(func(o *output) {
 		gz := gzip.NewWriter(o)
 		if _, err := io.Copy(gz, src); err != nil {
@@ -82,37 +84,9 @@ func (s *FileDumpStore) putGzipStream(ctx context.Context, key string, src io.Re
 	return s.files.PutStream(ctx, key, stream)
 }
 
-func (s *FileDumpStore) putPreparedBody(ctx context.Context, key string, body contracts.PreparedDumpRequestBody) error {
-	if body.Encoding == "gzip" {
-		return s.files.Put(ctx, key, body.Bytes)
-	}
-	return s.putGzipStream(ctx, key, BytesToStream(body.Bytes))
-}
-
-func (s *FileDumpStore) putResponseBody(ctx context.Context, key string, body contracts.StoredDumpResponseBody, label string) error {
-	if body.Type == "stream" {
-		events, err := ValidateDumpStreamEvents(eventValues(body.Events), label+" events")
-		if err != nil {
-			return err
-		}
-		return s.putGzipStream(ctx, key, JSONToStream(events))
-	}
-	return s.putGzipStream(ctx, key, BytesToStream(body.Bytes))
-}
-
 var sides = [...]string{"req", "resp", "resp.up"}
 var owners = [...]string{"dump-request", "dump-response", "dump-response-upstream"}
 var labels = [...]string{" request", " response", " upstream response"}
-
-func bodyType(body contracts.StoredDumpResponseBody) string {
-	if body.Type == "stream" {
-		return "events"
-	}
-	if body.Type == "bytes" && len(body.Bytes) > 0 {
-		return "bytes"
-	}
-	return ""
-}
 
 // Stage every key in one autocommitted statement. The record insert takes ownership.
 func (s *FileDumpStore) stage(ctx context.Context, keyID, id, bucket string, kinds [3]string) ([3]string, error) {
@@ -140,43 +114,87 @@ func (s *FileDumpStore) Put(ctx context.Context, keyID string, record contracts.
 	id, _ := meta.String("id")
 	completed, _ := meta.Number("completedAt")
 	label := "dump record " + id
+	bucket := hourBucket(int64(completed.Float64()))
 	var kinds [3]string
-	if req.Body.DecodedByteLength != 0 {
+	if len(req.Body.Bytes) > 0 {
 		kinds[0] = "bytes"
 	}
-	kinds[1] = bodyType(res.Body)
+	if res.Body.Type == "stream" {
+		kinds[1] = "events"
+	} else if res.Body.Type == "bytes" && len(res.Body.Bytes) > 0 {
+		kinds[1] = "bytes"
+	}
+	up := res.Upstream
 	if record.Capture != nil {
 		kinds[2] = "capture"
-	} else if res.Upstream != nil {
-		kinds[2] = bodyType(res.Upstream.Body)
+	} else if up != nil {
+		if up.Body.Type == "stream" {
+			kinds[2] = "events"
+		} else if up.Body.Type == "bytes" && up.Body.Body.Length() > 0 {
+			kinds[2] = "bytes"
+		}
 	}
-	keys, err := s.stage(ctx, keyID, id, hourBucket(int64(completed.Float64())), kinds)
+	keys, err := s.stage(ctx, keyID, id, bucket, kinds)
 	if err != nil {
 		return err
 	}
 	var descriptors [3]any
-	for i, key := range keys {
-		if key == "" {
+	var blobs []blobRef
+	if req.Body.Kind == "spilled" && req.Body.ByteLength > 0 {
+		keys[0], kinds[0] = req.Body.FileKey, "bytes"
+	}
+	for i, kind := range kinds {
+		if kind == "" {
 			continue
 		}
-		switch {
-		case i == 0:
-			err = s.putPreparedBody(ctx, key, req.Body)
-		case i == 1:
-			err = s.putResponseBody(ctx, key, res.Body, label+labels[i])
-		case record.Capture != nil:
-			stream, e := EncodeCaptureFrame(ctx, captureValue(record.Capture), ContentTypeOf(res.Headers), res.Upstream, label)
+		key := keys[i]
+		d := object("key", key, "type", kind)
+		var src io.ReadCloser
+		switch kind {
+		case "capture":
+			var doc *jsonx.Object
+			doc, blobs, err = s.storeCapture(ctx, keyID, id, bucket, record, label)
+			if err != nil {
+				return err
+			}
+			src = JSONToStream(doc)
+		case "events":
+			events := res.Body.Events
+			if i == 2 {
+				events = up.Body.Events
+			}
+			validated, e := ValidateDumpStreamEvents(eventValues(events), label+labels[i]+" events")
 			if e != nil {
 				return e
 			}
-			err = s.putGzipStream(ctx, key, stream)
-		default:
-			err = s.putResponseBody(ctx, key, res.Upstream.Body, label+labels[i])
+			src = JSONToStream(validated)
+		case "bytes":
+			var b contracts.DumpRequestBody
+			var headers []contracts.DumpHeader
+			switch i {
+			case 0:
+				b, headers = req.Body, req.Headers
+			case 1:
+				b.Bytes, headers = res.Body.Bytes, res.Headers
+			case 2:
+				b, headers = up.Body.Body.DumpRequestBody, up.Headers
+				if b.Kind == "spilled" {
+					return fmt.Errorf("Standalone upstream body cannot reference a capture blob: %s", b.FileKey)
+				}
+			}
+			d.Set("encoding", bodyEncoding(b, headers))
+			if b.Kind != "spilled" {
+				src = BytesToStream(b.Bytes)
+			}
 		}
-		if err != nil {
-			return err
+		if src != nil {
+			err = s.putGzipStream(ctx, key, src)
+			src.Close()
+			if err != nil {
+				return err
+			}
 		}
-		descriptors[i], err = EncodeDumpBodyDescriptor(object("key", key, "type", kinds[i]), label+labels[i]+" body descriptor")
+		descriptors[i], err = EncodeDumpBodyDescriptor(d, label+labels[i]+" body descriptor")
 		if err != nil {
 			return err
 		}
@@ -200,10 +218,28 @@ func (s *FileDumpStore) Put(ctx context.Context, keyID string, record contracts.
 	if u, ok := meta.Object("upstream"); ok {
 		upstreamID = u.Field("id")
 	}
-	_, err = s.db.ExecContext(ctx, `INSERT INTO dump_records(key_id,id,created_at,upstream_id,meta_json,
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return sqldb.AsError(err)
+	}
+	defer tx.Rollback()
+	_, err = tx.ExecContext(ctx, `INSERT INTO dump_records(key_id,id,created_at,upstream_id,meta_json,
  request_headers_json,response_headers_json,request_body_descriptor,response_body_descriptor,response_upstream_body_descriptor)
  VALUES(?,?,?,?,?,?,?,?,?,?)`, keyID, id, completed.Float64(), upstreamID, metadata, headers, responseHeaders, descriptors[0], descriptors[1], descriptors[2])
-	return sqldb.AsError(err)
+	if err != nil {
+		return sqldb.AsError(err)
+	}
+	if len(blobs) > 0 {
+		args := make([]any, 0, 4*len(blobs))
+		for _, blob := range blobs {
+			args = append(args, keyID, id, blob.index, blob.key)
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO dump_record_blobs(key_id,record_id,blob_index,file_key) VALUES `+strings.TrimSuffix(strings.Repeat("(?,?,?,?),", len(blobs)), ","), args...)
+		if err != nil {
+			return sqldb.AsError(err)
+		}
+	}
+	return sqldb.AsError(tx.Commit())
 }
 
 func fetchBodyStream(ctx context.Context, files platform.FileStore, key string) (io.ReadCloser, error) {
@@ -214,7 +250,11 @@ func fetchBodyStream(ctx context.Context, files platform.FileStore, key string) 
 	if stream == nil {
 		return nil, fmt.Errorf("dump body missing for key=%s", key)
 	}
-	return httpx.NewGzipReader(stream), nil
+	// readBody owns the handle, including when the decoder closes on corruption.
+	return struct {
+		io.Reader
+		io.Closer
+	}{httpx.NewGzipReader(io.NopCloser(stream)), stream}, nil
 }
 
 type metadataRow struct {

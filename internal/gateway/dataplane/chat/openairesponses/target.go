@@ -130,10 +130,7 @@ var shapeStage = p.MustStep(p.StepDef{Name: baseName + ":shape-request", Request
 			}
 			payload = next
 		}
-		payload = nullUnresolvedNamespace(payload, opts)
-		payload = roleCompatibility(payload, opts)
-		payload = normalizeDeepSeek(payload, opts)
-		payload = normalizeQwen(payload, opts)
+		payload = applyModelCompatibility(payload, opts)
 		if core.Action.Get(req) == core.ActionCompact {
 			if payload.Has("store") || payload.Has("stream") {
 				payload = without(payload, "store", "stream")

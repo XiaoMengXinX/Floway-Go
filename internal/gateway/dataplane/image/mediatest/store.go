@@ -143,8 +143,8 @@ func (st *statement) Query(args []driver.Value) (driver.Rows, error) {
 	return r, nil
 }
 
-func (*store) PrepareRequestBody(context.Context, []byte) (contracts.PreparedDumpRequestBody, error) {
-	return contracts.PreparedDumpRequestBody{}, nil
+func (*store) CreateSession(string, string, int64) dump.SpillSession {
+	return dump.NewMemorySpillSession()
 }
 
 func (s *store) Put(_ context.Context, _ string, r contracts.DumpWriteRecord) error {
@@ -197,7 +197,7 @@ func (s *store) dumpValue() *j.Object {
 		case "stream":
 			body.Set("frames", frames(up.Body.Events))
 		case "bytes":
-			body.Set("body", up.Body.Bytes)
+			body.Set("body", up.Body.Body.Bytes)
 		}
 		out.Set("upstream", Obj("status", up.Status, "headers", headers, "body", body))
 	}

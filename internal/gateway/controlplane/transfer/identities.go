@@ -89,6 +89,7 @@ const usernameError = "username must match ^[a-zA-Z0-9_.-]{1,64}$"
 
 var userSchema = z.Object(
 	z.F("username", z.String().Message(usernameError).Regex(schemas.UsernamePattern, usernameError)),
+	z.F("email", schemas.EmailSchema),
 	z.F("passwordHash", z.Custom(func(v j.Value) bool {
 		s, _ := v.(string)
 		return v == nil || strings.HasPrefix(s, common.PasswordHashScheme+"$")
@@ -107,7 +108,7 @@ func (p *identityParser) user(v j.Value) (*repo.User, error) {
 		return nil, err
 	}
 	return &repo.User{
-		ID: id, Username: o.Field("username").(string), PasswordHash: optionalString(o.Field("passwordHash")),
+		ID: id, Username: o.Field("username").(string), Email: optionalString(o.Field("email")), PasswordHash: optionalString(o.Field("passwordHash")),
 		IsAdmin: o.Field("isAdmin").(bool), CreatedAt: o.Field("createdAt").(string), DeletedAt: optionalString(o.Field("deletedAt")),
 	}, nil
 }

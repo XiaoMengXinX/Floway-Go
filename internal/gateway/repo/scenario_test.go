@@ -314,7 +314,7 @@ func runScenario(c *testvec.Case) {
 	for i, step := range steps.All() {
 		// The damaged-file vector records the reads and final digest, but
 		// the external file changes between calls are not SQL steps.
-		if c.Raw.Field("name") == "restaging a missing or damaged blob fails" && i >= 2 {
+		if c.Raw.Field("name") == "restaging missing and substituted blob bytes" && i >= 2 {
 			keys := step.(*jsonx.Object).Field("fileGets").(*jsonx.Array)
 			key := keys.At(0).(string)
 			switch i {
@@ -526,7 +526,11 @@ func (s *scenario) dispatch(name string, args []any) (any, error) {
 		return nil, fmt.Errorf("no method for %s", name)
 	}
 	in := []reflect.Value{reflect.ValueOf(ctx)}
-	for i := 1; i < function.Type().NumIn(); i++ {
+	n := function.Type().NumIn()
+	if function.Type().IsVariadic() {
+		n--
+	}
+	for i := 1; i < n; i++ {
 		var arg any = jsonx.Undefined
 		if i <= len(args) {
 			arg = args[i-1]

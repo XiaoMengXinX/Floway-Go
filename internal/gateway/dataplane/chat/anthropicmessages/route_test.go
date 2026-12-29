@@ -9,6 +9,7 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/chat/geminigeneratecontent"
 	chat "github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/chatcommon"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/common"
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/common/testbody"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dump"
 	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	p "github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
@@ -90,11 +91,9 @@ func runRoute(t *testing.T, raw *j.Object, targets map[core.ProtocolOp]*p.Pipeli
 	if url == "" {
 		url = "https://gw.example" + path
 	}
-	body := protocol.HTTPRequestBody{Kind: protocol.BodyJSON, Value: request.Field("body")}
+	body := common.HTTPRequestBody{Kind: common.BodyJSON, Value: request.Field("body")}
 	if direct, ok := object(body.Value).Object("$body"); ok {
-		var err error
-		body, err = coretest.DecodeRequestBody(direct)
-		check(t, err)
+		body = testbody.RequestBody(direct)
 	}
 	req := p.NewRecord(core.InboundHTTPHeaders.Of(coretest.Headers(request.Field("headers"))), common.InboundHTTPURL.Of(url),
 		common.InboundHTTPMethod.Of("POST"), common.InboundHTTPBody.Of(body))

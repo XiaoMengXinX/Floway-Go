@@ -230,11 +230,10 @@ Routes appear in registration order. Access levels are public, authenticated (an
 | `GET /api/health` | Public | | Constant `{"status":"ok","service":"floway"}` |
 | `GET /favicon.ico` | Public | | 204, no body |
 | `POST /auth/login` | Public | `authLoginBody` | `authLogin` |
-| `GET /api/site-settings` | Public | | `getSiteSettings` |
+| `GET /api/bootstrap` | Public | | Site name and runtime |
 | `/api/plugins/sdk/…` | Public | | `createPluginSdkRoutes` |
 | `POST /auth/logout` | Authenticated | | `authLogout` |
 | `GET /auth/me` | Authenticated | | `authMe` |
-| `GET /api/runtime-info` | Authenticated | | Result of `getRuntimeInfo` |
 | `/api/plugins/…` | See plugin specification | | `createPluginRoutes` |
 | `GET /api/client-settings` | Authenticated | | `getClientSettings` |
 | `GET /api/keys` | Authenticated | | `listKeys` |
@@ -259,6 +258,7 @@ Routes appear in registration order. Access levels are public, authenticated (an
 | `GET /api/upstream-options` | Authenticated | `upstreamOptionsQuery` | `listUpstreamOptions` |
 | `/api/dump/…` | Authenticated | | `dumpRoutes` |
 | `POST /api/setup`, `PUT /api/setup`, `POST /api/setup/heartbeat` | Authenticated | | `agentSetupControlRoutes` |
+| `PATCH /api/users/me/email` | Authenticated | `updateOwnEmailBody` | `updateOwnEmail` |
 | `PATCH /api/users/me/password` | Authenticated | `changeOwnPasswordBody` | `changeOwnPassword` |
 | `PATCH /api/users/me/preferences` | Authenticated | `updateOwnPreferencesBody` | `updateOwnPreferences` |
 | `PUT /api/users/me/client-settings` | Authenticated | `clientSettingsOverridesBody` | `putOwnClientSettings` |
@@ -292,6 +292,7 @@ Routes appear in registration order. Access levels are public, authenticated (an
 | `POST /api/aliases` | Administrator | `createAliasBody` | `createAlias` |
 | `PUT /api/aliases/:id` | Administrator | `updateAliasBody` | `updateAlias` |
 | `DELETE /api/aliases/:id` | Administrator | | `deleteAlias` |
+| `GET /api/site-settings` | Administrator | | `getSiteSettings` |
 | `PUT /api/site-settings` | Administrator | `siteSettingsBody` | `putSiteSettings` |
 | `PUT /api/client-settings/global` | Administrator | `clientSettingsOverridesBody` | `putGlobalClientSettings` |
 | `GET /api/search-config` | Administrator | | `getWebSearchConfigRoute` |

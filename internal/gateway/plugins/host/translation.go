@@ -12,19 +12,23 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/translate/rerank"
 )
 
+func multipartParts(values *jsonx.Array) []common.HTTPMultipartPart {
+	var parts []common.HTTPMultipartPart
+	for _, v := range values.All() {
+		o := asObject(v)
+		part := common.HTTPMultipartPart{Name: textField(o, "name"), Value: textField(o, "value"), ContentType: optional(o, "contentType")}
+		if f := obj(o, "value"); f != nil {
+			part.File = uploadedFile(f)
+		}
+		parts = append(parts, part)
+	}
+	return parts
+}
+
 func translations() *jsonx.Object {
 	return object("decision", object(
 		"parseSystemOneMultipartRequest", callback(func(_ context.Context, a []any) (any, error) {
-			var parts []common.HTTPMultipartPart
-			for _, v := range asArray(a[0]).All() {
-				o := asObject(v)
-				part := common.HTTPMultipartPart{Name: textField(o, "name"), Value: textField(o, "value"), ContentType: optional(o, "contentType")}
-				if f := obj(o, "value"); f != nil {
-					part.File = uploadedFile(f)
-				}
-				parts = append(parts, part)
-			}
-			return decisionRequestValue(decision.ParseSystemOneMultipartRequest(parts))
+			return decisionRequestValue(decision.ParseSystemOneMultipartRequest(multipartParts(asArray(a[0]))))
 		}),
 		"parseDecisionRequest", callback(func(_ context.Context, a []any) (any, error) {
 			return decisionRequestValue(decision.ParseRequest(decision.Protocol(str(a[0])), a[1]))

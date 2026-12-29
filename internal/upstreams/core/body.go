@@ -6,7 +6,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/bodysource"
-	"github.com/XiaoMengXinX/Floway-Go/internal/httpx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
 	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/common"
@@ -151,8 +150,6 @@ func SerializeRequestBody(body common.HTTPRequestBody, headers pipeline.Headers,
 			return nil, nil, err
 		}
 		return encoded, headers.With(pipeline.Plain("content-type", contentType)), nil
-	case common.BodyText:
-		return httpx.BytesBody(jsonx.ToWellFormed(body.Text)), headers, nil
 	}
 	return nil, headers, nil
 }

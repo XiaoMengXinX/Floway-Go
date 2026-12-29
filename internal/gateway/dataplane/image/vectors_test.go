@@ -3,10 +3,10 @@ package image
 import (
 	"testing"
 
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/common/testbody"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/image/mediatest"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/testvec"
-	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/coretest"
 )
 
 func TestEditParsing(t *testing.T) {
@@ -16,7 +16,7 @@ func TestEditParsing(t *testing.T) {
 			if name == "parseMultipartOpenAIImagesEdit" {
 				parse = ParseMultipartOpenAIImagesEdit
 			}
-			id, request, msg := parse(coretest.RequestBody(c.JSArg(0).(*jsonx.Object)))
+			id, request, msg := parse(testbody.RequestBody(c.JSArg(0).(*jsonx.Object)))
 			if msg != "" {
 				c.Check(mediatest.Obj("type", "invalid", "message", msg), nil)
 				return

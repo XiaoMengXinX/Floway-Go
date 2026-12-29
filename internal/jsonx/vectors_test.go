@@ -274,3 +274,27 @@ func (s *memoryStore) checkGets(c *testvec.Case) {
 		c.Errorf("read blobs %q, want %q", s.gets, want)
 	}
 }
+
+func TestUnspillCacheByKeyAndEncoding(t *testing.T) {
+	store := &memoryStore{blobs: jsonx.NewObject(jsonx.M("k", []byte("ab")))}
+	cache := new(jsonx.BlobCache)
+	ref := jsonx.BlobRef{FileKey: "k", Encoding: jsonx.BlobUTF8}
+	for _, tc := range []struct {
+		encoding jsonx.BlobEncoding
+		want     string
+	}{
+		{jsonx.BlobUTF8, "ab"},
+		{jsonx.BlobBase64Binary, "YWI="},
+		{jsonx.BlobUTF8, "ab"},
+	} {
+		ref.Encoding = tc.encoding
+		ref.RawByteLength++
+		got, err := jsonx.UnspillText(t.Context(), jsonx.NewText(jsonx.BlobChunk(ref)), store, cache)
+		if err != nil || got != tc.want {
+			t.Fatalf("%s: got %q, %v", tc.encoding, got, err)
+		}
+	}
+	if len(store.gets) != 2 {
+		t.Fatalf("reads %v", store.gets)
+	}
+}

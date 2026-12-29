@@ -25,7 +25,7 @@ func stringsArray(ss []string) *j.Array {
 	return a
 }
 
-func nullable[T string | float64 | int64](p *T) j.Value {
+func nullable[T string | float64 | int64 | bool](p *T) j.Value {
 	if p == nil {
 		return nil
 	}
@@ -108,7 +108,7 @@ func (d *Data) wire(exportedUpstreams *j.Array) *j.Object {
 	}
 	o := j.NewObject()
 	o.Set("users", array(d.Users, func(u *repo.User) *j.Object {
-		user := j.NewObject(j.M("id", id(u.ID)), j.M("username", u.Username), j.M("passwordHash", nullable(u.PasswordHash)), j.M("isAdmin", u.IsAdmin))
+		user := j.NewObject(j.M("id", id(u.ID)), j.M("username", u.Username), j.M("email", nullable(u.Email)), j.M("passwordHash", nullable(u.PasswordHash)), j.M("isAdmin", u.IsAdmin))
 		if export {
 			user.Set("createdAt", u.CreatedAt)
 		}
@@ -175,7 +175,10 @@ func (d *Data) wire(exportedUpstreams *j.Array) *j.Object {
 		o.Set("performanceIncluded", d.PerformanceIncluded)
 	}
 	o.Set("searchConfig", d.SearchConfig.Object())
-	o.Set("siteSettings", j.NewObject(j.M("siteName", nullable(d.SiteSettings.SiteName))))
+	o.Set("siteSettings", j.NewObject(
+		j.M("siteName", nullable(d.SiteSettings.SiteName)),
+		j.M("offloadLargeRequestFields", nullable(d.SiteSettings.OffloadLargeRequestFields)),
+	))
 	o.Set("clientSettings", array(d.ClientSettings, func(r repo.ClientSettingsRecord) *j.Object {
 		return j.NewObject(j.M("scope", string(r.Scope)), j.M("scopeId", r.ScopeID), j.M("settings", r.Settings.Object()))
 	}))

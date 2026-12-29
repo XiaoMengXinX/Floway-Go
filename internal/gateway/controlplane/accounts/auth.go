@@ -3,6 +3,7 @@ package accounts
 import (
 	"context"
 	"net/http"
+	"strings"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/contracts"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/controlplane/access"
@@ -57,7 +58,12 @@ func (d Deps) resolveLoginUser(ctx context.Context, username, password string) (
 	if username == "" {
 		return gwruntime.ResolveAuthenticatedAdminKey(ctx, d.Repo, password)
 	}
-	user, err := d.Repo.Users.FindByUsername(ctx, username)
+	lookup := d.Repo.Users.FindByUsername
+	if strings.Contains(username, "@") {
+		lookup = d.Repo.Users.FindByEmail
+		username = j.LowerCase(username)
+	}
+	user, err := lookup(ctx, username)
 	if err != nil {
 		return nil, err
 	}
@@ -85,7 +91,7 @@ func (d Deps) authLogin(w http.ResponseWriter, r *http.Request, body *j.Object) 
 		return err
 	}
 	if user == nil {
-		return gwruntime.WriteError(w, r, 401, "Invalid username or password")
+		return gwruntime.WriteError(w, r, 401, "Invalid email, username, or password")
 	}
 	// SQLite commits the session before the preference reads start. A read
 	// failure leaves that session in place, and a write error takes precedence.

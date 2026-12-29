@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/common"
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/common/testbody"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/runtime"
 	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	protocol "github.com/XiaoMengXinX/Floway-Go/internal/protocols/common"
@@ -76,7 +77,7 @@ func functionVector(c *testvec.Case) {
 	var err error
 	switch symbol {
 	case "parseAnthropicMessagesHttpBody":
-		r, bad, e := parseBody(coretest.RequestBody(o), coretest.Headers(b))
+		r, bad, e := parseBody(testbody.RequestBody(o), coretest.Headers(b))
 		check(c, e)
 		if bad != nil {
 			got = fields("ok", false, "status", j.Int(400), "body", bad)
@@ -163,4 +164,17 @@ func functionVector(c *testvec.Case) {
 		}
 	}
 	c.Check(testvec.AnyOrder(got), err)
+}
+
+func TestLazyMessagesParse(t *testing.T) {
+	text := j.NewText(j.BlobChunk(j.BlobRef{FileKey: "prompt", Encoding: j.BlobUTF8, RawByteLength: 3, TextByteLength: 3, JSONEscapedByteLength: 3}))
+	messages := j.NewArray(j.NewObject(j.M("role", "user"), j.M("content", text)))
+	input := j.NewObject(j.M("model", "m"), j.M("system", text), j.M("messages", messages))
+	parsed, bad, err := parseBody(common.HTTPRequestBody{Kind: common.BodyJSON, Value: input}, nil)
+	if err != nil || bad != nil {
+		t.Fatalf("parse: %v %v", bad, err)
+	}
+	if parsed.model != "m" || parsed.payload.Field("model") != j.Undefined || parsed.payload.Field("system") != text || parsed.payload.Field("messages") != messages {
+		t.Fatal("expected separate model and original lazy system and messages")
+	}
 }

@@ -1,0 +1,3 @@
+import{r as e}from"./rolldown-runtime-BLXQ4ufn.js";import{u as t}from"./fluent-core-cbSf-iI1.js";import{t as n}from"./react-runtime-lHWccLu-.js";var r=e(n(),1);function i({label:e}){return(0,r.jsx)(`main`,{className:`floway-loading floway-loading-app`,children:(0,r.jsx)(t,{label:e})})}function a({label:e}){return(0,r.jsx)(`div`,{className:`floway-loading`,children:(0,r.jsx)(t,{label:e})})}export{a as n,i as t};
+//# debugId=63b7746c-c64f-4df3-b05c-008d029a69aa
+//# sourceMappingURL=loading-screen-Bjt3Rsxk.js.map

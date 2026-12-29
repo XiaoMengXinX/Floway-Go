@@ -1,26 +1,16 @@
 package dump
 
 import (
-	"bytes"
 	"errors"
 	"io"
 	"strings"
 
-	"github.com/XiaoMengXinX/Floway-Go/internal/bodysource"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/contracts"
-	"github.com/XiaoMengXinX/Floway-Go/internal/httpx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
 	"github.com/XiaoMengXinX/Floway-Go/internal/testvec"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core"
 )
-
-type declaredBody struct {
-	httpx.BytesBody
-	length int64
-}
-
-func (b declaredBody) ContentLength() int64 { return b.length }
 
 func eachMessage(capture *jsonx.Object, visit func(*jsonx.Object)) {
 	for _, v := range arr(capture, "exchanges").All() {
@@ -35,84 +25,11 @@ func eachMessage(capture *jsonx.Object, visit func(*jsonx.Object)) {
 	}
 }
 
-func responseFrom(o *jsonx.Object) *contracts.StoredDumpUpstreamResponse {
-	if o == nil {
-		return nil
-	}
-	b := obj(o, "body")
-	body := contracts.StoredDumpResponseBody{Type: str(b, "type")}
-	body.Bytes, _ = b.Field("body").([]byte)
-	for _, e := range arr(b, "events").All() {
-		body.Events = append(body.Events, e.(*jsonx.Object))
-	}
-	return &contracts.StoredDumpUpstreamResponse{Status: ptrStatus(o.Field("status")), Headers: headerPairs(arr(o, "headers")), Body: body}
-}
-
-func frameVector(c *testvec.Case) {
-	var data []byte
-	if str(c.Raw, "symbol") == "openCaptureFrame" {
-		data = c.Arg(0).([]byte)
-	} else {
-		capture := c.Arg(0).(*jsonx.Object)
-		eachMessage(capture, func(msg *jsonx.Object) {
-			body := httpx.BytesBody(msg.Field("body").([]byte))
-			if n, ok := msg.Get("declared"); ok {
-				msg.Set("body", declaredBody{body, num(n)})
-				msg.Delete("declared")
-			} else {
-				msg.Set("body", body)
-			}
-		})
-		upstream, _ := c.Arg(2).(*jsonx.Object)
-		src, err := EncodeCaptureFrame(c.Context(), capture, c.Arg(1).(string), responseFrom(upstream), c.Arg(3).(string))
-		if err == nil {
-			data, err = ReadStreamBytes(src)
-		}
-		if err != nil {
-			c.CheckError(err)
-			return
-		}
-		header, bodies, found := bytes.Cut(data, []byte{'\n'})
-		if !found {
-			c.Fatal("missing header")
-		}
-		result := obj(c.Raw, "result")
-		c.Diff("header", obj(result, "header").Field("$json"), string(header))
-		c.Diff("bodies", result.Field("bodies"), bodies)
-		data = data[:int64(len(data))-num(c.Raw.Field("truncateBytes"))]
-	}
-	frame, err := OpenCaptureFrame(BytesToStream(data))
-	c.CheckError(err)
-	if err != nil {
-		return
-	}
-	defer frame.Cancel()
-	opened := obj(c.Raw, "opened")
-	c.Diff("hasUpstream", opened.Field("hasUpstream"), frame.HasUpstream())
-	for _, entry := range arr(opened, "render").All() {
-		pair := entry.(*jsonx.Array)
-		var src io.ReadCloser
-		if pair.At(0) == "capture" {
-			src = frame.RenderCapture()
-		} else {
-			src = frame.RenderUpstream()
-		}
-		output, err := ReadStreamBytes(src)
-		var got any = string(output)
-		if err != nil {
-			got = err
-		}
-		c.Diff(pair.At(0).(string), pair.At(1), got)
-	}
-}
-
 func expandCapture(c *testvec.Case, capture *contracts.DumpWriteCapture) *jsonx.Object {
 	result := captureValue(capture)
 	eachMessage(result, func(msg *jsonx.Object) {
-		body := msg.Field("body").(bodysource.Replayable)
-		data, err := httpx.ReadReplayableBody(c.Context(), body)
-		must(c, err)
-		msg.Set("body", object("byteLength", jsonx.Int(body.ContentLength()), "bytes", data))
+		body := msg.Field("body").(contracts.DumpBlobBody)
+		msg.Set("body", object("byteLength", jsonx.Int(body.Length()), "bytes", body.Bytes))
 	})
 	for _, v := range arr(result, "exchanges").All() {
 		x := v.(*jsonx.Object)

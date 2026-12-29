@@ -1,10 +1,12 @@
 package geminigeneratecontent
 
 import (
-	p "github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
 	"testing"
 
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/common"
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/common/testbody"
 	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
+	p "github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
 	protocol "github.com/XiaoMengXinX/Floway-Go/internal/protocols/common"
 	"github.com/XiaoMengXinX/Floway-Go/internal/testvec"
 	translation "github.com/XiaoMengXinX/Floway-Go/internal/translate/shared"
@@ -67,7 +69,7 @@ func functionVector(c *testvec.Case) {
 			got = fields("ok", true, "value", fields("model", m, "action", action))
 		}
 	case "parseGeminiJsonObjectBody":
-		v, msg := parseBody(coretest.RequestBody(o))
+		v, msg := parseBody(testbody.RequestBody(o))
 		if msg != "" {
 			got = fields("ok", false, "message", msg)
 		} else {
@@ -141,4 +143,22 @@ func functionVector(c *testvec.Case) {
 		}
 	}
 	c.Check(testvec.AnyOrder(got), err)
+}
+
+func TestLazyCountTokensParse(t *testing.T) {
+	text := j.NewText(j.BlobChunk(j.BlobRef{FileKey: "prompt", Encoding: j.BlobUTF8, RawByteLength: 3, TextByteLength: 3, JSONEscapedByteLength: 3}))
+	parts := j.NewArray(j.NewObject(j.M("text", text)))
+	contents := j.NewArray(content("user", parts))
+	system := content("system", parts)
+	request := j.NewObject(j.M("model", "m"), j.M("systemInstruction", system), j.M("contents", contents))
+	for _, input := range []*j.Object{request, j.NewObject(j.M("contents", j.NewArray()), j.M("generateContentRequest", request))} {
+		body, msg := parseBody(common.HTTPRequestBody{Kind: common.BodyJSON, Value: input})
+		if msg != "" {
+			t.Fatal(msg)
+		}
+		payload := extractCountTokensPayload(body)
+		if payload.Has("model") || payload.Field("contents") != contents || payload.Field("systemInstruction") != system {
+			t.Fatal("expected selected request's lazy parts without model")
+		}
+	}
 }

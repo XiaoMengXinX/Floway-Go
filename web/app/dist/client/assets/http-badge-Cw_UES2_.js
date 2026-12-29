@@ -1,0 +1,3 @@
+import{r as e}from"./rolldown-runtime-BLXQ4ufn.js";import{t}from"./status-badge-B2exIoca.js";import{vr as n}from"./fluent-core-cbSf-iI1.js";import{t as r}from"./react-runtime-lHWccLu-.js";var i=e(r(),1),a=n({root:{fontFamily:`var(--fontFamilyMonospace)`,minWidth:`48px`,paddingTop:`1.5px`}});function o({children:e,tone:n}){let r=a();return(0,i.jsx)(t,{className:r.root,tone:n,children:(0,i.jsx)(`span`,{translate:`no`,children:e})})}function s({method:e}){return(0,i.jsx)(o,{tone:e===`GET`?`accent`:e===`POST`?`success`:`neutral`,children:e})}function c({children:e,severity:t}){return(0,i.jsx)(o,{tone:t===`error`?`danger`:t,children:e})}export{c as n,s as t};
+//# debugId=b0fd4112-dbf5-432f-938b-a169cf09d401
+//# sourceMappingURL=http-badge-Cw_UES2_.js.map

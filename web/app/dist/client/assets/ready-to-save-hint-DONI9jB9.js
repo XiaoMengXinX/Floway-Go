@@ -1,0 +1,3 @@
+import{r as e}from"./rolldown-runtime-BLXQ4ufn.js";import{t}from"./translation-BZN92pzt.js";import{n}from"./upstream-kind-icon-CfSm7TCx.js";import{t as r}from"./outcome-message-bar-Ce9Sg1bC.js";import{t as i}from"./react-runtime-lHWccLu-.js";var a=e(i(),1);function o({kind:e}){let{t:i}=t();return(0,a.jsx)(r,{intent:`info`,title:i(`upstreamWeb.editor.readyToSave.title`),children:i(`upstreamWeb.editor.readyToSave.description`,{kind:n(e)})})}export{o as t};
+//# debugId=ce348f63-07dd-4938-ae63-247da6fcd9b1
+//# sourceMappingURL=ready-to-save-hint-DONI9jB9.js.map

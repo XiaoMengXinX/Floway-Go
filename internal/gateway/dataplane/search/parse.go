@@ -50,7 +50,7 @@ var ParseAlphaSearchHTTPStage = pipeline.MustStep(pipeline.StepDef{
 	Execute: func(ctx context.Context, req pipeline.Record, scope *pipeline.StepScope) (pipeline.Record, error) {
 		body := common.InboundHTTPBody.Get(req)
 		message := "Malformed JSON in request body"
-		if body.Kind == protocol.BodyJSON {
+		if body.Kind == common.BodyJSON {
 			payload, err := zodx.Parse(ctx, alphaSearchRequestSchema, body.Value)
 			if err == nil {
 				next := req.Without(common.InboundHTTPURL, common.InboundHTTPMethod, common.InboundHTTPBody)

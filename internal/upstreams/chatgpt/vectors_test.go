@@ -114,8 +114,11 @@ func TestVectors(tb *testing.T) {
 		"chatgptPlanSupportsImages":         func(c *t.Case) { c.Check(g.PlanSupportsImages(c.Arg(0)), nil) },
 		"pricingForChatGPTPublicModelId":    func(c *t.Case) { c.Check(g.PricingForModelID(str(c, 0)), nil) },
 		"GPT_IMAGE_2_PRICING":               func(c *t.Case) { c.Check(g.ImagePricing, nil) },
-		"CHATGPT_DEFAULT_OPTIONS":           func(c *t.Case) { c.Check(g.DefaultOptions, nil) },
-		"constants":                         constants,
+		"CHATGPT_DEFAULT_OPTIONS": func(c *t.Case) {
+			c.Check(g.DefaultOptions, nil)
+			c.Diff("registration defaults", c.Raw.Field("result"), g.Registration.DefaultOptions)
+		},
+		"constants": constants,
 	}
 	for _, name := range []string{
 		"importChatGPTFromManual",

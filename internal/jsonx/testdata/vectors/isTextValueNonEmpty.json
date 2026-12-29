@@ -1,7 +1,7 @@
 [
 {"name":"empty string","symbol":"isTextValueNonEmpty","args":[""],"result":false},
 {"name":"string","symbol":"isTextValueNonEmpty","args":["a"],"result":true},
-{"name":"zero blob","symbol":"isTextValueNonEmpty","args":[{"$lazyText":[{"kind":"blob","blob":{"fileKey":"b0","encoding":"base64-binary","rawByteLength":0,"textByteLength":0,"jsonEscapedByteLength":0,"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}}]}],"result":false},
-{"name":"blob","symbol":"isTextValueNonEmpty","args":[{"$lazyText":[{"kind":"blob","blob":{"fileKey":"u4","encoding":"utf8","rawByteLength":4,"textByteLength":4,"jsonEscapedByteLength":4,"sha256":"63c1dd951ffedf6f7fd968ad4efa39b8ed584f162f46e715114ee184f8de9201"}}]}],"result":true},
-{"name":"zero blob + inline","symbol":"isTextValueNonEmpty","args":[{"$lazyText":[{"kind":"blob","blob":{"fileKey":"b0","encoding":"base64-binary","rawByteLength":0,"textByteLength":0,"jsonEscapedByteLength":0,"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}},{"kind":"inline","text":"a"}]}],"result":true}
+{"name":"zero blob","symbol":"isTextValueNonEmpty","args":[{"$lazyText":[{"kind":"blob","blob":{"fileKey":"b0","encoding":"base64-binary","rawByteLength":0,"textByteLength":0,"jsonEscapedByteLength":0}}]}],"result":false},
+{"name":"blob","symbol":"isTextValueNonEmpty","args":[{"$lazyText":[{"kind":"blob","blob":{"fileKey":"u4","encoding":"utf8","rawByteLength":4,"textByteLength":4,"jsonEscapedByteLength":4}}]}],"result":true},
+{"name":"zero blob + inline","symbol":"isTextValueNonEmpty","args":[{"$lazyText":[{"kind":"blob","blob":{"fileKey":"b0","encoding":"base64-binary","rawByteLength":0,"textByteLength":0,"jsonEscapedByteLength":0}},{"kind":"inline","text":"a"}]}],"result":true}
 ]

@@ -14,7 +14,11 @@ type Capabilities struct {
 }
 
 func userWire(user *repo.User, preferences *jsonx.Object) *jsonx.Object {
-	return jsonx.NewObject(jsonx.M("id", jsonx.Int(user.ID)), jsonx.M("username", user.Username), jsonx.M("isAdmin", user.IsAdmin), jsonx.M("preferences", preferences))
+	var email jsonx.Value
+	if user.Email != nil {
+		email = *user.Email
+	}
+	return jsonx.NewObject(jsonx.M("id", jsonx.Int(user.ID)), jsonx.M("username", user.Username), jsonx.M("email", email), jsonx.M("isAdmin", user.IsAdmin), jsonx.M("preferences", preferences))
 }
 
 func UserToSessionWire(user *repo.User, caps Capabilities, preferences *jsonx.Object) *jsonx.Object {

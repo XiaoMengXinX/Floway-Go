@@ -165,10 +165,10 @@ Field names match JSON keys. `timestamp string` denotes an ISO 8601 string with 
 |---|---|
 | `ApiKey` | `id: string`, `userId: number`, `name`, `key`, `serverSecret`, `createdAt` timestamp string, `lastUsedAt?` timestamp string (key absent if never used), `upstreamIds: string[] \| null` (null imposes no further restriction), `enabled: boolean`, `deletedAt \| null`, `dumpRetentionSeconds: number \| null` (null disables retention) |
 | `ApiKeyUpdate` | Any subset of `name`, `key`, `enabled`, `upstreamIds`, `dumpRetentionSeconds` |
-| `User` | `id: number`, `username`, `passwordHash \| null` (null disables password login), `isAdmin`, `createdAt`, `deletedAt \| null` |
+| `User` | `id: number`, `username`, `email \| null`, `passwordHash \| null` (null disables password login), `isAdmin`, `createdAt`, `deletedAt \| null` |
 | `Group` | `id: number`, `name`, `hue: 0..359`, `createdAt`, `deletedAt \| null`. `GroupWithMembers` also has `memberIds: number[]` |
 | `Session` | `id`, `userId`, `createdAt`, `lastSeenAt` |
-| `SiteSettings` | `siteName: string \| null` |
+| `SiteSettings` | `siteName: string \| null, offloadLargeRequestFields: boolean \| null` |
 | `ClientSettingsRecord` | `scope: 'global' \| 'user' \| 'key'`, `scopeId`, `settings` |
 | `ProxyRecord` | `id`, `name`, `url`, `createdAt`, `updatedAt`, `dialTimeoutSeconds: number \| null` |
 | `BackoffRow` | `proxyId`, `upstreamId`, `failCount`, `expiresAt` (Unix seconds), `lastError \| null`, `lastErrorAt \| null` (Unix seconds) |

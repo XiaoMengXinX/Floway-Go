@@ -17,12 +17,25 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/imagecommon"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/rerank"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/search"
+	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
+	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/anthropicmessages"
+	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/geminigeneratecontent"
+	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/openaichatcompletions"
+	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/openaiimages"
+	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/openairesponses"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core"
 )
 
 // New returns the process-wide graph backed by core.Registry.
 func New() *DataPlane { return sharedPlane() }
+
+// GenerateContent and CountTokens share one HTTP action route.
+var geminiRouteSpillSchema = &jsonx.SpillSchema{Fields: map[string]*jsonx.SpillSchema{
+	"contents":               geminigeneratecontent.PayloadSpillSchema.Field("contents"),
+	"systemInstruction":      geminigeneratecontent.PayloadSpillSchema.Field("systemInstruction"),
+	"generateContentRequest": geminigeneratecontent.PayloadSpillSchema,
+}}
 
 var sharedPlane = sync.OnceValue(func() *DataPlane {
 	targets := map[core.ProtocolOp]*pipeline.Pipeline{
@@ -51,16 +64,16 @@ var sharedPlane = sync.OnceValue(func() *DataPlane {
 		}),
 		HTTPRoutes: map[string]common.GatewayHTTPRoute{
 			"alphaSearch":                  search.AlphaSearchRoute,
-			"openaiChatCompletions":        chat.NewRoute(targets),
-			"openaiResponses":              responses.NewRoute(targets),
-			"openaiResponsesCompact":       responses.NewCompactRoute(targets),
-			"anthropicMessages":            anthropic.NewRoute(targets),
-			"anthropicMessagesCountTokens": anthropic.NewCountTokensRoute(targets),
-			"geminiGenerateContent":        gemini.NewRoute(targets),
+			"openaiChatCompletions":        chat.NewRoute(targets).WithSpillSchema(openaichatcompletions.PayloadSpillSchema),
+			"openaiResponses":              responses.NewRoute(targets).WithSpillSchema(openairesponses.PayloadSpillSchema),
+			"openaiResponsesCompact":       responses.NewCompactRoute(targets).WithSpillSchema(openairesponses.PayloadSpillSchema),
+			"anthropicMessages":            anthropic.NewRoute(targets).WithSpillSchema(anthropicmessages.PayloadSpillSchema),
+			"anthropicMessagesCountTokens": anthropic.NewCountTokensRoute(targets).WithSpillSchema(anthropicmessages.PayloadSpillSchema),
+			"geminiGenerateContent":        gemini.NewRoute(targets).WithSpillSchema(geminiRouteSpillSchema),
 			"openaiEmbeddings":             embeddings.OpenAIEmbeddingsRoute,
 			"openaiCompletions":            completions.OpenAICompletionsRoute,
 			"openaiImagesGenerations":      images.Generations,
-			"openaiImagesEdits":            images.Edits,
+			"openaiImagesEdits":            images.Edits.WithSpillSchema(openaiimages.EditsSpillSchema),
 			"openaiAudioTranscriptions":    audio.OpenAIAudioTranscriptionsRoute,
 			"cohereV1Rerank":               rerank.CohereV1RerankRoute,
 			"cohereV2Rerank":               rerank.CohereV2RerankRoute,

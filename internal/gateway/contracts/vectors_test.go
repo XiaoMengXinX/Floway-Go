@@ -269,7 +269,7 @@ func TestVectors(t *testing.T) {
 		"dumpStreamEventSchema":       zodtest.SafeParse(contracts.DumpStreamEventSchema),
 		"dumpStreamEventsSchema":      zodtest.SafeParse(contracts.DumpStreamEventsSchema),
 		"dumpCaptureSchema":           zodtest.SafeParse(contracts.DumpCaptureSchema),
-		"dumpCaptureFrameSchema":      zodtest.SafeParse(contracts.DumpCaptureFrameSchema),
+		"dumpStoredCaptureSchema":     zodtest.SafeParse(contracts.DumpStoredCaptureSchema),
 		"dumpBrokerFrameSchema":       zodtest.SafeParse(contracts.DumpBrokerFrameSchema),
 
 		"isGatewayPath": func(c *testvec.Case) { c.Check(contracts.IsGatewayPath(text(c, 0)), nil) },

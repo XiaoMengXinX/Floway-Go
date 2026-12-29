@@ -214,7 +214,7 @@ func contractTrace(rows *j.Array, turns bool) *j.Array {
 			if turns {
 				a.Append(r)
 			}
-		case "repo.items.insert", "repo.snapshots.insert", "upstream.request", "upstream.aborted", "upstream.interrupt", "upstream.eof", "search", "fetchPage", "fetch", "file.get", "file.getStream", "frame", "image.compressToWebp", "abort":
+		case "repo.items.refresh", "repo.items.insert", "repo.snapshots.insert", "upstream.request", "upstream.aborted", "upstream.interrupt", "upstream.eof", "search", "fetchPage", "fetch", "file.get", "file.getStream", "frame", "image.compressToWebp", "abort":
 			if !turns {
 				a.Append(r)
 			}

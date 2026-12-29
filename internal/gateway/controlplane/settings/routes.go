@@ -17,6 +17,7 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/websearch"
 	"github.com/XiaoMengXinX/Floway-Go/internal/httpx"
 	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
+	"github.com/XiaoMengXinX/Floway-Go/internal/platform"
 )
 
 type Deps struct {
@@ -33,7 +34,8 @@ func Register(m *routing.Mux, d Deps) {
 	if d.UUID == nil {
 		d.UUID = uuid.NewString
 	}
-	m.Public("GET", "/api/site-settings", d.getSiteSettings)
+	m.Public("GET", "/api/bootstrap", d.bootstrap)
+	m.Admin("GET", "/api/site-settings", d.getSiteSettings)
 	m.Auth("GET", "/api/client-settings", d.getClientSettings)
 	m.Auth("PUT", "/api/users/me/client-settings", routing.JSON(schemas.ClientSettingsOverridesBody, d.putOwnClientSettings))
 	m.Admin("GET", "/api/aliases", d.listAliases)
@@ -102,12 +104,30 @@ func (d Deps) saveClientSettings(w http.ResponseWriter, r *http.Request, body *j
 	return gwruntime.WriteJSON(w, r, 200, j.NewObject(j.M(string(scope), settings.Object())))
 }
 
+func (d Deps) bootstrap(w http.ResponseWriter, r *http.Request) error {
+	site, err := d.Repo.SiteSettings.Get(r.Context())
+	if err != nil {
+		return err
+	}
+	info := gwruntime.GetRuntimeInfo()
+	runtime := j.NewObject(j.M("kind", info.Kind), j.M("runtimeLocation", info.RuntimeLocation))
+	return gwruntime.WriteJSON(w, r, 200, j.NewObject(j.M("site_name", nullable(site.SiteName)), j.M("runtime", runtime)))
+}
+
+func siteSettingsResponse(site repo.SiteSettings) *j.Object {
+	return j.NewObject(
+		j.M("site_name", nullable(site.SiteName)),
+		j.M("offload_large_request_fields", nullable(site.OffloadLargeRequestFields)),
+		j.M("offload_large_request_fields_default", contracts.DefaultOffloadLargeRequestFields(string(platform.GetRuntimeKind()))),
+	)
+}
+
 func (d Deps) getSiteSettings(w http.ResponseWriter, r *http.Request) error {
 	site, err := d.Repo.SiteSettings.Get(r.Context())
 	if err != nil {
 		return err
 	}
-	return gwruntime.WriteJSON(w, r, 200, j.NewObject(j.M("site_name", nullable(site.SiteName))))
+	return gwruntime.WriteJSON(w, r, 200, siteSettingsResponse(site))
 }
 
 func (d Deps) putSiteSettings(w http.ResponseWriter, r *http.Request, body *j.Object) error {
@@ -115,10 +135,13 @@ func (d Deps) putSiteSettings(w http.ResponseWriter, r *http.Request, body *j.Ob
 	if name, ok := body.String("site_name"); ok {
 		site.SiteName = &name
 	}
+	if enabled, ok := body.Bool("offload_large_request_fields"); ok {
+		site.OffloadLargeRequestFields = &enabled
+	}
 	if err := d.Repo.SiteSettings.Save(r.Context(), site); err != nil {
 		return err
 	}
-	return gwruntime.WriteJSON(w, r, 200, body)
+	return gwruntime.WriteJSON(w, r, 200, siteSettingsResponse(site))
 }
 
 func (d Deps) getWebSearchConfigRoute(w http.ResponseWriter, r *http.Request) error {

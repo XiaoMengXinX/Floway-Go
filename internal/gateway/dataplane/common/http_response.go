@@ -23,15 +23,22 @@ type HostErrorRenderer func(HostError) pipeline.Record
 type GatewayHTTPRoute struct {
 	Pipeline        *pipeline.Pipeline
 	RenderHostError HostErrorRenderer
+	SpillSchema     *jsonx.SpillSchema
 }
 
 type CompiledGatewayHTTPRoute struct {
 	Entry           *pipeline.Compiled
 	RenderHostError HostErrorRenderer
+	SpillSchema     *jsonx.SpillSchema
 }
 
 func DefineHTTPRoute(p *pipeline.Pipeline, render HostErrorRenderer) GatewayHTTPRoute {
-	return GatewayHTTPRoute{p, render}
+	return GatewayHTTPRoute{Pipeline: p, RenderHostError: render}
+}
+
+func (r GatewayHTTPRoute) WithSpillSchema(schema *jsonx.SpillSchema) GatewayHTTPRoute {
+	r.SpillSchema = schema
+	return r
 }
 
 func PanicHTTPStatus(value any) int {

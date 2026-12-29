@@ -3,7 +3,6 @@ package common_test
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -238,7 +237,7 @@ func TestLazyImageReads(t *testing.T) {
 	t.Parallel()
 	data := []byte("image-data")
 	store := &blobStore{data: data}
-	ref := j.BlobRef{FileKey: "k", Encoding: j.BlobBase64Binary, RawByteLength: int64(len(data)), SHA256: fmt.Sprintf("%x", sha256.Sum256(data))}
+	ref := j.BlobRef{FileKey: "k", Encoding: j.BlobBase64Binary, RawByteLength: int64(len(data))}
 	lazy := j.NewText(j.BlobChunk(ref)).(j.LazyText)
 	prefix, err := common.ReadLazyImageHeaderPrefix(t.Context(), lazy, 3, store)
 	if err != nil || string(prefix) != "ima" || store.reader.Len() != len(data)-3 || !store.closed {
@@ -254,15 +253,19 @@ func TestLazyImageReads(t *testing.T) {
 		t.Fatal(full, err)
 	}
 	store.data = []byte("short")
-	if _, err := common.ReadLazyImageHeaderPrefix(t.Context(), lazy, 8, store); err == nil || err.Error() != "External lazy-text blob size mismatch for k: expected 10, got 5" {
-		t.Fatal(err)
+	if prefix, err := common.ReadLazyImageHeaderPrefix(t.Context(), lazy, 8, store); err != nil || string(prefix) != "short" || !store.closed {
+		t.Fatal(prefix, err)
 	}
-	store.data = []byte("IMAGE-DATA")
-	if _, err := common.UnspillLazyImageBytes(t.Context(), lazy, store); err == nil || err.Error() != "External lazy-text blob hash mismatch for k" {
-		t.Fatal(err)
+	full, err = common.UnspillLazyImageBytes(t.Context(), lazy, store)
+	if err != nil || string(full) != "short" {
+		t.Fatal(full, err)
+	}
+	full[0] = 'S'
+	if string(store.data) != "short" {
+		t.Fatal("shared file bytes")
 	}
 	store.data = nil
-	if _, err := common.ReadVerifiedBinaryBlobBytes(t.Context(), &ref, store); err == nil || err.Error() != "External lazy-text blob missing: k" {
+	if _, err := common.ReadBinaryBlobBytes(t.Context(), &ref, store); err == nil || err.Error() != "External lazy-text blob missing: k" {
 		t.Fatal(err)
 	}
 }

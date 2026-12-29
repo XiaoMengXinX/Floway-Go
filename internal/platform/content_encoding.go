@@ -12,7 +12,9 @@ import (
 // GunzipBytes decompresses a single gzip member with the strictness of
 // [httpx.NewGzipReader], which is its streaming counterpart.
 func GunzipBytes(data []byte) ([]byte, error) {
-	decoded, err := io.ReadAll(httpx.NewGzipReader(io.NopCloser(bytes.NewReader(data))))
+	reader := httpx.NewGzipReader(io.NopCloser(bytes.NewReader(data)))
+	defer reader.Close()
+	decoded, err := io.ReadAll(reader)
 	if err != nil {
 		return nil, err
 	}

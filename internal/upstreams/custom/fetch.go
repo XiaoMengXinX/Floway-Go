@@ -9,6 +9,7 @@ import (
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/httpx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
+	proxy "github.com/XiaoMengXinX/Floway-Go/internal/proxy/shared"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/shared"
 )
 
@@ -73,21 +74,37 @@ func replaceHeaderLine(lines []httpx.HeaderLine, name, value string) []httpx.Hea
 
 // FetchModelsPage sends one catalog request. A nil token denotes the first page.
 func FetchModelsPage(ctx context.Context, config *jsonx.Object, init httpx.FetchInit, fetch httpx.Fetcher, token *string) (*httpx.Response, error) {
+	var cursor modelsCursor
+	if token != nil {
+		cursor = modelsCursor{"pageToken", *token}
+	}
+	return fetchModelsPage(ctx, config, init, fetch, cursor)
+}
+
+func DefaultModelsEndpoint(authStyle string) string {
+	if authStyle == "x-goog-api-key" {
+		return "/v1beta/models"
+	}
+	return "/v1/models"
+}
+
+func fetchModelsPage(ctx context.Context, config *jsonx.Object, init httpx.FetchInit, fetch httpx.Fetcher, cursor modelsCursor) (*httpx.Response, error) {
 	settings, _ := config.Object("modelsFetch")
+	style, _ := settings.String("authStyle")
 	path, ok := settings.String("endpoint")
 	if !ok {
-		path = "/v1/models"
+		path = DefaultModelsEndpoint(style)
 	}
-	if token != nil {
-		encoded, err := encodeComponent(*token)
-		if err != nil {
-			return nil, err
+	if cursor.name != "" {
+		if prefix, query, hasQuery := strings.Cut(path, "?"); hasQuery {
+			path = prefix + "?" + proxy.SetQueryParam(strings.TrimPrefix(query, "?"), cursor.name, cursor.value)
+		} else {
+			encoded, err := encodeComponent(cursor.value)
+			if err != nil {
+				return nil, err
+			}
+			path += "?" + cursor.name + "=" + encoded
 		}
-		sep := "?"
-		if strings.Contains(path, "?") {
-			sep = "&"
-		}
-		path += sep + "pageToken=" + encoded
 	}
 	if err := httpx.ValidateRequestHeaders(init.Headers); err != nil {
 		return nil, err
@@ -98,7 +115,7 @@ func FetchModelsPage(ctx context.Context, config *jsonx.Object, init httpx.Fetch
 	}
 	lines := headers.Lines()
 	if key, _ := config.String("apiKey"); key != "" {
-		switch settings.Field("authStyle") {
+		switch style {
 		case "x-api-key":
 			lines = replaceHeaderLine(lines, "x-api-key", key)
 			if !headers.Has("anthropic-version") {

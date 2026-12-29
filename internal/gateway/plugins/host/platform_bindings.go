@@ -3,8 +3,6 @@ package host
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"io"
 	"sync"
 	"time"
@@ -51,6 +49,32 @@ func fetchResponse(ctx context.Context, res *httpx.Response) *jsonx.Object {
 	return object("status", res.Status, "statusText", res.StatusText, "headers", pairs, "reader", streamReader(ctx, res.Body), "url", res.URL, "redirected", res.Redirected)
 }
 
+// fileUpload pulls the next JS chunk only after the store consumes the last one.
+type fileUpload struct {
+	ctx     context.Context
+	pull    *Function
+	pending []byte
+}
+
+func (r *fileUpload) Read(dst []byte) (int, error) {
+	if len(dst) == 0 {
+		return 0, nil
+	}
+	for len(r.pending) == 0 {
+		chunk, err := Call(r.ctx, r.pull, nil)
+		if err != nil {
+			return 0, err
+		}
+		if chunk == nil {
+			return 0, io.EOF
+		}
+		r.pending = chunk.([]byte)
+	}
+	n := copy(dst, r.pending)
+	r.pending = r.pending[n:]
+	return n, nil
+}
+
 type bytesStore interface {
 	Get(context.Context, string) ([]byte, error)
 	Put(context.Context, string, []byte) error
@@ -58,7 +82,13 @@ type bytesStore interface {
 
 func storage(s bytesStore) *jsonx.Object {
 	result := object("get", asyncCallback(func(ctx context.Context, a []any) (any, error) {
-		b, err := s.Get(ctx, str(a[0]))
+		var b []byte
+		var err error
+		if files, ok := s.(platform.FileStore); ok && len(a) > 1 {
+			b, err = platform.GetRange(ctx, files, str(a[0]), int64(integer(a[1])), int64(integer(a[2])))
+		} else {
+			b, err = s.Get(ctx, str(a[0]))
+		}
 		if b == nil {
 			return nil, err
 		}
@@ -68,14 +98,20 @@ func storage(s bytesStore) *jsonx.Object {
 	}))
 	if files, ok := s.(platform.FileStore); ok {
 		result.Set("getStream", asyncCallback(func(ctx context.Context, a []any) (any, error) {
-			r, err := files.GetStream(ctx, str(a[0]))
+			var r io.ReadCloser
+			var err error
+			if len(a) > 1 {
+				r, err = platform.GetStreamRange(ctx, files, str(a[0]), int64(integer(a[1])), int64(integer(a[2])))
+			} else {
+				r, err = files.GetStream(ctx, str(a[0]))
+			}
 			if err != nil {
 				return nil, err
 			}
 			return streamReader(ctx, r), nil
 		}))
 		result.Set("putStream", asyncCallback(func(ctx context.Context, a []any) (any, error) {
-			return jsonx.Undefined, files.PutStream(ctx, str(a[0]), bytes.NewReader(a[1].([]byte)))
+			return jsonx.Undefined, files.PutStream(ctx, str(a[0]), &fileUpload{ctx: ctx, pull: a[1].(*Function)})
 		}))
 		result.Set("deleteKeys", asyncCallback(func(ctx context.Context, a []any) (any, error) {
 			return jsonx.Undefined, files.DeleteKeys(ctx, stringsOf(asArray(a[0])))
@@ -127,18 +163,10 @@ func platformDependencies() *jsonx.Object {
 				}))
 			}
 			return out, nil
-		}),
-		"sha", callback(func(context.Context, []any) (any, error) {
-			h := sha256.New()
-			return object("update", callback(func(_ context.Context, a []any) (any, error) {
-				_, err := h.Write(a[0].([]byte))
-				return jsonx.Undefined, err
-			}),
-				"digest", callback(func(context.Context, []any) (any, error) { return hex.EncodeToString(h.Sum(nil)), nil })), nil
 		}))
 }
 
-const dependencySource = `
+const dependencySource = fileStoreSource + `
 function iterateReadableStream(stream){
  const reader=stream.getReader(),pending=new Set();
  let done=false,closing;
@@ -169,29 +197,6 @@ function readBody(reader){
   cancel:reason=>reader.cancel(reason)
  },{highWaterMark:0})
 }
-function verifyBlobStream(source,{fileKey,byteLength,sha256}){
- const hash=go.deps.sha(),reader=source.getReader();let count=0;
- async function cancel(reason){try{await reader.cancel(reason)}catch{}finally{reader.releaseLock()}}
- return new ReadableStream({cancel,async pull(c){
-  for(;;){
-   let r;
-   try{r=await reader.read()}catch(e){reader.releaseLock();throw e}
-   if(r.done){
-    reader.releaseLock();
-    if(count!==byteLength)throw new VerifiedBlobError("Blob size mismatch for "+fileKey+": expected "+byteLength+", got "+count);
-    if(hash.digest()!==sha256)throw new VerifiedBlobError("Blob hash mismatch for "+fileKey);
-    c.close();return
-   }
-   const v=r.value;
-   let error;
-   if(!(v instanceof Uint8Array))error=new VerifiedBlobError("Blob stream yielded a non-Uint8Array chunk: "+fileKey);
-   else if(count+v.byteLength>byteLength)error=new VerifiedBlobError("Blob size mismatch for "+fileKey+": exceeded expected "+byteLength+" bytes");
-   if(error){await cancel(error);throw error}
-   if(!v.byteLength)continue;
-   count+=v.byteLength;hash.update(v);c.enqueue(v);return
-  }
- }},{highWaterMark:0})
-}
 function sleep(ms,signal){
  return new Promise((resolve,reject)=>{
   const abort=()=>{clearTimeout(timer);reject(signal.reason??new DOMException("Aborted","AbortError"))};
@@ -203,9 +208,26 @@ const deps={};
 const portableEncoders=new Map(["gzip","deflate"].map(format=>[format,async value=>web.compress(format,value,false)]));
 function nativeFiles(){
  const files=go.deps.files();
- const {getStream,putStream}=files;
- files.getStream=async key=>readBody(await getStream(key));
- files.putStream=async(key,stream)=>putStream(key,await new Response(stream).bytes());
+ const {get,getStream,putStream}=files;
+ function read(fn,key,range){
+  if(range===undefined)return fn(key);
+  const {offset,length}=validateFileStoreByteRange(range);
+  return fn(key,offset,length)
+ }
+ files.get=async(key,range)=>read(get,key,range);
+ files.getStream=async(key,range)=>readBody(await read(getStream,key,range));
+ files.putStream=async(key,stream)=>{
+  const reader=stream.getReader();
+  try{
+   await putStream(key,async()=>{
+    const {value,done}=await reader.read();
+    if(done)return null;
+    if(!(value instanceof Uint8Array))throw new TypeError("FsFileStore: putStream yielded a non-Uint8Array chunk");
+    return value
+   })
+  }catch(e){await reader.cancel(e).catch(()=>{});throw e}
+  finally{reader.releaseLock()}
+ };
  return files
 }
 function nativeExternal(){
@@ -217,7 +239,7 @@ function nativeDecoders(){
  }]))
 }
 Object.assign(PF,{
- IMAGE_CACHE_POLICY:go.deps.policy,verifyBlobStream,sleep,throwAbort:s=>{throw H.signalAbortReason(s)},
+ IMAGE_CACHE_POLICY:go.deps.policy,sleep,throwAbort:s=>{throw H.signalAbortReason(s)},
  initEnv:fn=>{deps.env=fn},getEnvOptional:(k,def)=>deps.env?deps.env(k)??def:go.platform.getEnvOptional(k,def),
  initRuntimeKind:kind=>{deps.kind=kind},getRuntimeKind:()=>deps.kind??go.platform.getRuntimeKind(),
  initTimingSafeEqual:fn=>{deps.equal=fn},timingSafeEqual:(a,b)=>(deps.equal??go.platform.timingSafeEqual)(a,b),

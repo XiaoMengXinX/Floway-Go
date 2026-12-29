@@ -1,6 +1,7 @@
 package openairesponses
 
 import (
+	"context"
 	"time"
 
 	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
@@ -74,14 +75,12 @@ func completeUsageOrNull(u any) any {
 	}
 	return completeUsage(u)
 }
-func extractDefaults(payload *j.Object) (*j.Object, error) {
-	v := payload.Field("instructions")
-	if j.IsLazyText(v) {
-		return nil, j.TypeErrorf("Response resource request defaults cannot retain spilled LazyText instructions")
+func extractDefaults(ctx context.Context, payload *j.Object, store j.BlobStore) (*j.Object, error) {
+	value, err := j.UnspillAll(ctx, without(payload, "input"), store, nil)
+	if err != nil {
+		return nil, err
 	}
-	out := without(payload, "input", "instructions")
-	out.Set("instructions", v)
-	return out, nil
+	return value.(*j.Object), nil
 }
 func completeResource(up *j.Object, s resourceSources, terminal bool, now time.Time) (*j.Object, error) {
 	r := up.ShallowCopy()

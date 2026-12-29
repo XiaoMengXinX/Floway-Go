@@ -43,7 +43,7 @@ func TestItemsWithoutTools(t *testing.T) {
 	t.Parallel()
 	calls := map[string]func(*jsonx.Object) error{
 		"MapTools": func(payload *jsonx.Object) error {
-			_, err := openairesponses.MapTools(payload, func(tool jsonx.Value) (jsonx.Value, error) { return tool, nil })
+			_, err := openairesponses.MapTools(payload, func(tool jsonx.Value, _ int, _ *jsonx.Array) (jsonx.Value, error) { return tool, nil })
 			return err
 		},
 		"CollectTools": func(payload *jsonx.Object) error {

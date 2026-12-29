@@ -3,6 +3,7 @@ package schemas
 
 import (
 	"regexp"
+	"strings"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/accesscontrol"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/contracts"
@@ -14,13 +15,38 @@ import (
 var passwordSchema = z.String().Min(1).Max(1024)
 var UsernamePattern = regexp.MustCompile(`^[a-zA-Z0-9_.\-]{1,64}$`)
 var usernameSchema = z.String().Regex(UsernamePattern, "username must be 1-64 chars of [A-Za-z0-9_.-]")
+
+const invalidEmail = "email must be a valid email address"
+const emailLimit = 254
+
+var emailPattern = regexp.MustCompile(`^[a-z0-9_+'-]+(\.[a-z0-9_+'-]+)*@([a-z0-9][a-z0-9-]*\.)+[a-z]{2,}$`)
+
+func validEmail(v j.Value) bool {
+	email := v.(string)
+	return emailPattern.MatchString(email) && !strings.Contains(email, "'@")
+}
+
+var EmailSchema = z.String().Message(invalidEmail).Trim().Transform(func(v j.Value) (j.Value, error) {
+	return j.LowerCase(v.(string)), nil
+}).Pipe(z.String().Max(emailLimit, "email must be at most 254 characters").Refine(validEmail, invalidEmail)).Nullable()
+var UpdateOwnEmailBody = z.Object(z.F("email", EmailSchema))
+
+func validIdentifier(v j.Value) bool {
+	name := v.(string)
+	if name == "" || UsernamePattern.MatchString(name) {
+		return true
+	}
+	email := j.LowerCase(name)
+	return j.UTF16Len(email) <= emailLimit && validEmail(email)
+}
+
 var AuthLoginBody = z.Object(
-	z.F("username", z.String().Regex(regexp.MustCompile(`^[a-zA-Z0-9_.\-]{0,64}$`), "username must be 0-64 chars of [A-Za-z0-9_.-] (empty for ADMIN_KEY login)")),
+	z.F("username", z.String().Trim().Refine(validIdentifier, "username must be a valid email address, 1-64 chars of [A-Za-z0-9_.-], or empty for ADMIN_KEY login")),
 	z.F("password", z.String().Max(1024)),
 )
 var positiveID = z.Number().Int().Positive()
 var CreateUserBody = z.Object(
-	z.F("username", usernameSchema), z.F("password", passwordSchema),
+	z.F("username", usernameSchema), z.F("email", EmailSchema.ExactOptional()), z.F("password", passwordSchema),
 	z.F("isAdmin", z.Boolean().ExactOptional()), z.F("groupIds", z.Array(positiveID).ExactOptional()),
 )
 var UpdateUserBody = CreateUserBody.Extend(z.F("username", usernameSchema.ExactOptional()), z.F("password", passwordSchema.ExactOptional()))

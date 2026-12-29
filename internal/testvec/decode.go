@@ -415,7 +415,6 @@ func BlobRef(raw *jsonx.Object) (jsonx.BlobRef, error) {
 	}{
 		{"fileKey", &blob.FileKey},
 		{"encoding", (*string)(&blob.Encoding)},
-		{"sha256", &blob.SHA256},
 		{"textHash", &blob.TextHash},
 	} {
 		text, ok := raw.String(field.key)

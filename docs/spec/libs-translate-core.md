@@ -630,7 +630,7 @@ The reference implementation uses a cursor to skip known occupied suffixes. This
 
 `composeTranslation(source, target)` returns a translator. Calling `translator(payload, options)` performs these steps.
 
-1. Run `source.read(payload)`.
+1. When provided, await `source.unspillLazyPayload` with the payload and file store. Use its result for both `source.read(payload)` and `source.writeEvents`. Otherwise use the original payload.
 2. Run `resolveReading` with `roundTripAssistantTurn(source.name, target.name, slot.assistantTurn, options.sidecarCodec, source.sidecarRecognition, options.fileStore)` as `resolve`.
 3. If the target has `unspillLazy`, run `unspillIRLazyTurns`.
 4. Run `target.write`.

@@ -1,6 +1,6 @@
 [
 {"name":"[{\"input\":[],\"model\":\"m\"}]","symbol":"extractResponseResourceRequestDefaults","args":[{"input":[],"model":"m"}],"result":{"model":"m"}},
-{"name":"[{\"instructions\":\"i\",\"input\":[],\"a\":1}]","symbol":"extractResponseResourceRequestDefaults","args":[{"instructions":"i","input":[],"a":1}],"result":{"a":1,"instructions":"i"}},
+{"name":"[{\"instructions\":\"i\",\"input\":[],\"a\":1}]","symbol":"extractResponseResourceRequestDefaults","args":[{"instructions":"i","input":[],"a":1}],"result":{"instructions":"i","a":1}},
 {"name":"[{\"instructions\":null,\"input\":[]}]","symbol":"extractResponseResourceRequestDefaults","args":[{"instructions":null,"input":[]}],"result":{"instructions":null}},
-{"name":"LazyText instructions","symbol":"extractResponseResourceRequestDefaults","args":[{"input":[],"instructions":{"$lazyText":[{"kind":"inline","text":"x"},{"kind":"blob","blob":{"fileKey":"k","encoding":"utf8","rawByteLength":1,"textByteLength":1,"jsonEscapedByteLength":1,"sha256":"00"}}]}}],"error":{"name":"TypeError","message":"Response resource request defaults cannot retain spilled LazyText instructions"}}
+{"name":"LazyText instructions","symbol":"extractResponseResourceRequestDefaults","args":[{"input":[],"instructions":{"$lazyText":[{"kind":"inline","text":"x"},{"kind":"blob","blob":{"fileKey":"k","encoding":"utf8","rawByteLength":1,"textByteLength":1,"jsonEscapedByteLength":1}}]}},{"k":"eQ=="}],"result":{"instructions":"xy"}}
 ]

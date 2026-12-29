@@ -1,0 +1,3 @@
+import{r as e}from"./rolldown-runtime-BLXQ4ufn.js";import{l as t}from"./fluent-controls-D_8irhys.js";import{br as n,vr as r}from"./fluent-core-cbSf-iI1.js";import{t as i}from"./react-runtime-lHWccLu-.js";var a=e(i(),1),o=r({root:{maxWidth:`100%`},text:{minWidth:0,overflowX:`clip`,overflowY:`visible`,textOverflow:`ellipsis`}});function s({children:e,className:r,icon:i,style:s,textRef:c,...l}){let u=o();return(0,a.jsx)(t,{appearance:`outline`,shape:`circular`,size:`small`,className:n(u.root,r),icon:i,primaryText:{className:u.text,ref:c},style:s,...l,children:e})}export{s as t};
+//# debugId=29d83b9a-efd4-4ecd-b793-065a32c3a012
+//# sourceMappingURL=chip-p2Dua79R.js.map

@@ -102,12 +102,12 @@ func parseRequest(source wire.Protocol, req pipeline.Record) (string, *translate
 		return "", nil, err
 	}
 	if source == wire.TypesafeSystemOne && protocol.IsMultipartFormDataMediaType(mime) {
-		if body.Kind != protocol.BodyMultipart {
+		if body.Kind != common.BodyMultipart {
 			return "", nil, errors.New("System One multipart/form-data request body is malformed")
 		}
 		return translate.ParseSystemOneMultipartRequest(body.Parts)
 	}
-	if body.Kind != protocol.BodyJSON {
+	if body.Kind != common.BodyJSON {
 		return "", nil, errors.New("Decision request body must be valid JSON")
 	}
 	return translate.ParseRequest(source, body.Value)

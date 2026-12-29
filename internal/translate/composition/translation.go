@@ -32,6 +32,10 @@ type SourceProtocol interface {
 	WriteEvents(payload *jsonx.Object, records Records, turns roundtrip.TurnWriter, options Options) Frames
 }
 
+type lazySource interface {
+	UnspillLazyPayload(context.Context, *jsonx.Object, jsonx.BlobStore) (*jsonx.Object, error)
+}
+
 // SourceError is an error response in the client's protocol.
 type SourceError struct {
 	Body   *jsonx.Object
@@ -126,6 +130,13 @@ func Compose(source SourceProtocol, target TargetProtocol) Translator {
 	return func(ctx context.Context, payload *jsonx.Object, options Options) (*Trip, error) {
 		if options.Logger == nil {
 			options.Logger = slog.Default()
+		}
+		if lazy, ok := source.(lazySource); ok {
+			var err error
+			payload, err = lazy.UnspillLazyPayload(ctx, payload, options.FileStore)
+			if err != nil {
+				return nil, err
+			}
 		}
 		reading, err := source.Read(payload)
 		if err != nil {

@@ -3,9 +3,8 @@ package core_test
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
+	"encoding/base64"
 	"errors"
-	"fmt"
 	"io"
 	"testing"
 	"testing/synctest"
@@ -49,7 +48,7 @@ func (s *blobStore) GetStream(ctx context.Context, key string) (io.ReadCloser, e
 
 func lazyPart(text string, length int64) common.HTTPMultipartPart {
 	size := int64(len(text))
-	blob := jsonx.BlobRef{FileKey: "k", Encoding: jsonx.BlobUTF8, RawByteLength: size, TextByteLength: size, SHA256: fmt.Sprintf("%x", sha256.Sum256([]byte(text)))}
+	blob := jsonx.BlobRef{FileKey: "k", Encoding: jsonx.BlobUTF8, RawByteLength: size, TextByteLength: size}
 	file := &common.LazyFileContent{ByteLength: length, Base64: jsonx.NewText(jsonx.BlobChunk(blob)).(jsonx.LazyText)}
 	return common.HTTPMultipartPart{Name: "f", File: &common.UploadedFile{Name: "n", Lazy: file}}
 }
@@ -112,9 +111,7 @@ func serializeVector(c *testvec.Case) {
 	}
 	result := obj("headers", headers)
 	if body != nil {
-		if _, plain := body.(httpx.BytesBody); !plain {
-			result.Set("contentLength", body.ContentLength())
-		}
+		result.Set("contentLength", body.ContentLength())
 		stream, err := body.Open(c.Context())
 		if err != nil {
 			c.Fatal(err)
@@ -217,5 +214,81 @@ func TestMultipartPaddingAtStepBoundary(t *testing.T) {
 	data, err := io.ReadAll(reader)
 	if err == nil || err.Error() != "Invalid canonical base64 in lazy multipart file: unexpected characters after padding" || !bytes.HasSuffix(data, []byte("\r\n\r\n")) {
 		t.Fatalf("sent %d bytes: %v", len(data), err)
+	}
+}
+
+func TestMultipartReplay(t *testing.T) {
+	core.UseVectorBoundary(t)
+	part := lazyPart("YWJj", 3)
+	store := &blobStore{files: obj()}
+	body, _, err := core.EncodeMultipartBody([]common.HTTPMultipartPart{part}, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	length := body.ContentLength()
+	read := func(r io.ReadCloser, err error) []byte {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Close()
+		b, err := io.ReadAll(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	for _, value := range []string{"abc", "xyz"} {
+		store.files.Set("k", base64.StdEncoding.AppendEncode(nil, []byte(value)))
+		eager := common.HTTPMultipartPart{Name: "f", File: &common.UploadedFile{Name: "n", Bytes: []byte(value)}}
+		want, _, err := core.EncodeMultipartBody([]common.HTTPMultipartPart{eager}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wire := read(body.Open(t.Context()))
+		if int64(len(wire)) != length || !bytes.Equal(wire, read(want.Open(t.Context()))) {
+			t.Fatalf("replay %q: length %d, wire %q", value, length, wire)
+		}
+	}
+}
+
+func TestMultipartSendBlobLength(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		encoding   jsonx.BlobEncoding
+		data, want string
+	}{
+		{"short UTF-8", jsonx.BlobUTF8, "YWJ", "Blob size mismatch for k: expected 4, got 3"},
+		{"long UTF-8", jsonx.BlobUTF8, "YWJjZ", "Blob size mismatch for k: exceeded expected 4 bytes"},
+		{"short binary", jsonx.BlobBase64Binary, "abc", "Blob size mismatch for k: expected 4, got 3"},
+		{"long binary", jsonx.BlobBase64Binary, "abcde", "Blob size mismatch for k: exceeded expected 4 bytes"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			blob := jsonx.BlobRef{FileKey: "k", Encoding: tc.encoding, RawByteLength: 4, TextByteLength: 4}
+			file := &common.LazyFileContent{ByteLength: 6}
+			if tc.encoding == jsonx.BlobBase64Binary {
+				blob.TextByteLength = 8
+				file.ByteLength = 7
+			}
+			file.Base64 = jsonx.NewText(jsonx.InlineChunk("ZGVm"), jsonx.BlobChunk(blob)).(jsonx.LazyText)
+			part := common.HTTPMultipartPart{Name: "f", File: &common.UploadedFile{Lazy: file}}
+			req := core.HTTPRequest{Body: common.HTTPRequestBody{Kind: common.BodyMultipart, Parts: []common.HTTPMultipartPart{part}}}
+			store := &blobStore{files: obj("k", obj("chunks", jsonx.NewArray([]byte{}, []byte(tc.data))))}
+			result, err := core.SendHTTP(t.Context(), "up", req, core.SendOptions{Store: store, Fetcher: func(ctx context.Context, _ string, init httpx.FetchInit) (*httpx.Response, error) {
+				r, err := init.Body.Open(ctx)
+				if err != nil {
+					return nil, err
+				}
+				defer r.Close()
+				_, err = io.Copy(io.Discard, r)
+				if err == nil {
+					t.Fatal("upload unexpectedly succeeded")
+				}
+				return nil, err
+			}})
+			if result.Failure != nil || httpx.FindBodySourceError(err) == nil || err.Error() != tc.want {
+				t.Fatalf("transport failure %v, error %v", result.Failure, err)
+			}
+		})
 	}
 }

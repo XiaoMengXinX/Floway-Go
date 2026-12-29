@@ -1,14 +1,19 @@
 # gateway-repo-migrations: SQLite migrations
 
-These specifications cover the migration runner, the ledger, and the schema and data transformations for all 122 migrations.
+These specifications cover the migration runner, the ledger, and the schema and data transformations for all 125 migrations.
 
 | File | Contents |
 |---|---|
 | This file | Runner, ledger, transactions and PRAGMAs, SQLite semantics, notation, vector format |
 | [gateway-repo-migrations-0001-0065.md](gateway-repo-migrations-0001-0065.md) | `0001_init.sql` through `0065_responses_state.sql` |
-| [gateway-repo-migrations-0066-0122.md](gateway-repo-migrations-0066-0122.md) | `0066_expiration_sweeps.sql` through `0122_replace_reasoning_mandatory_with_can_disable.sql` |
+| [gateway-repo-migrations-0066-0124.md](gateway-repo-migrations-0066-0124.md) | `0066_expiration_sweeps.sql` through `0124_user_email.sql` |
+| [Migration 0125](#migration-0125) | `0125_site_settings_offload_large_request_fields.sql` |
 
 Dependencies: `SqlDatabase` (`libs/platform`, provides `exec` and `prepare(...).bind(...).run()/all()`) and `createNodeSqliteDatabase` (`platforms/node`, opens the database).
+
+## Migration 0125
+
+`0125_site_settings_offload_large_request_fields.sql` appends `offload_large_request_fields INTEGER CHECK (offload_large_request_fields IS NULL OR offload_large_request_fields IN (0, 1))` to `site_settings` after `id, site_name, updated_at`. Existing rows, including the seeded singleton, receive NULL. All defaults remain absent. Only `updated_at` has PRAGMA `notnull = 1`.
 
 ## Compatibility requirements
 
@@ -61,12 +66,12 @@ Errors come directly from SQLite, e.g. `near "NOT": syntax error`. Startup waits
 
 ### Filenames
 
-The 122 files are numbered `0001` through `0122`. Numbers `0012` and `0095` are absent. Both `0011` and `0025` have two files each, sorted by full filename:
+The 125 files are numbered `0001` through `0125`. Numbers `0012` and `0095` are absent. Both `0011` and `0025` have two files each, sorted by full filename:
 
 - `0011_drop_models_cache_v2.sql` precedes `0011_usage_cost_snapshot.sql`
 - `0025_drop_messages_count_tokens.sql` precedes `0025_responses_item_metadata.sql`
 
-All filenames appear as subsection headings in the other two specifications and in `schema.json` as `levels[].migration` values. Cloudflare D1 deployments use a separate `d1_migrations` table that the runner ignores. A database exported from D1 without `_migrations` is treated as level 0 and fails at the first `CREATE TABLE`.
+The two linked ranges cover filenames through 0124. See [migration 0125](#migration-0125) above. The schema vectors identify each migration by `levels[].migration`. Cloudflare D1 deployments use a separate `d1_migrations` table that the runner ignores. A database exported from D1 without `_migrations` is treated as level 0 and fails at the first `CREATE TABLE`.
 
 ## Connection and PRAGMAs
 
@@ -159,7 +164,7 @@ Two seed steps are available. `{"insert":table,"rows":[row]}` inserts the suppli
 
 ### schema.json
 
-`definitions` stores deduplicated table definitions keyed by 12-character hashes. `levels[i].tables` maps each table present at that level (including `_migrations`, excluding `sqlite_%`) to its definition. The file covers all 122 levels. Definition fields:
+`definitions` stores deduplicated table definitions keyed by 12-character hashes. `levels[i].tables` maps each table present at that level (including `_migrations`, excluding `sqlite_%`) to its definition. Definition fields:
 
 | Field | Contents |
 |---|---|

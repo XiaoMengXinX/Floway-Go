@@ -34,10 +34,6 @@ func New(opts Options) *Mux {
 		return gwruntime.WriteJSON(w, r, 200, jsonx.NewObject(jsonx.M("status", "ok"), jsonx.M("service", "floway")))
 	})
 	m.Public("GET", "/favicon.ico", func(w http.ResponseWriter, r *http.Request) error { w.WriteHeader(204); return nil })
-	m.Auth("GET", "/api/runtime-info", func(w http.ResponseWriter, r *http.Request) error {
-		info := gwruntime.GetRuntimeInfo()
-		return gwruntime.WriteJSON(w, r, 200, jsonx.NewObject(jsonx.M("kind", info.Kind), jsonx.M("runtimeLocation", info.RuntimeLocation)))
-	})
 	return m
 }
 

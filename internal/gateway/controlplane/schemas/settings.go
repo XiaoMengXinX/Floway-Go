@@ -103,21 +103,23 @@ var UpdateAliasBody = aliasBodyCore.SuperRefine(aliasBodyRulesRefinement)
 
 const SiteNameMaxLength = 64
 
-var SiteSettingsBody = z.Object(z.F("site_name", z.String().Max(SiteNameMaxLength, "site_name must be at most 64 characters").Nullish())).Transform(func(v j.Value) (j.Value, error) {
+var SiteSettingsBody = z.Object(
+	z.F("site_name", z.String().Max(SiteNameMaxLength, "site_name must be at most 64 characters").Nullish()),
+	z.F("offload_large_request_fields", z.Boolean().Nullable()),
+).Transform(func(v j.Value) (j.Value, error) {
 	o := v.(*j.Object)
 	name, _ := o.String("site_name")
+	var normalized j.Value
 	if name = j.Trim(name); name != "" {
-		o.Set("site_name", name)
-	} else {
-		o.Set("site_name", nil)
+		normalized = name
 	}
-	return o, nil
+	return j.NewObject(j.M("site_name", normalized), j.M("offload_large_request_fields", o.Field("offload_large_request_fields"))), nil
 })
 
-const ExportVersion = 36
+const ExportVersion = 38
 
 var ImportBody = z.Object(
-	z.F("version", z.Literal(ExportVersion).Message("version must be 36 — older export formats are not supported; re-export from the current deployment")),
+	z.F("version", z.Literal(ExportVersion).Message("version must be 38 — older export formats are not supported; re-export from the current deployment")),
 	z.F("mode", z.Enum("merge", "replace").Message("mode must be 'merge' or 'replace'")),
 	z.F("data", z.Unknown().ExactOptional()),
 )

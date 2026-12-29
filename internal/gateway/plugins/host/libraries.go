@@ -134,6 +134,18 @@ func jsonBindings() *jsonx.Object {
 		}
 	}
 	return object(
+		"MAX_INLINE_DATA_URL_HEADER_CHARS", 256,
+		"extractInlineUrlPrefix", callback(func(_ context.Context, a []any) (any, error) {
+			prefix := jsonx.ExtractInlineURLPrefix(str(a[0]))
+			if prefix == "" {
+				return nil, nil
+			}
+			return prefix, nil
+		}),
+		"jsonEscapedUtf8ByteLength", callback(func(_ context.Context, a []any) (any, error) {
+			return jsonx.JSONEscapedUTF8ByteLength(a[0].([]byte)), nil
+		}),
+		"encodeJsonBody", callback(func(_ context.Context, a []any) (any, error) { return jsonx.Encode(a[0]) }),
 		"canonicalBase64DecodedByteLength", base64Length(jsonx.CanonicalBase64DecodedLen),
 		"strictBinaryLazyBase64DecodedByteLength", base64Length(jsonx.StrictLazyBase64DecodedLen),
 		"matchInlineDataUrlPrefix", callback(func(_ context.Context, a []any) (any, error) {
@@ -217,9 +229,8 @@ Object.assign(PR,go.pricing,{tokenPricingEntry,
  modelPricing(...entries){const model={entries};PR.validateModelPricing(model);return model},
  parseBillingMetric:(value,label="billing metric")=>go.pricing.parseBillingMetric(value,label),parseDecimalString:(x,label="decimal")=>go.pricing.parseDecimalString(x,label),
  parseNonNegativeDecimalString:(x,label="decimal")=>go.pricing.parseNonNegativeDecimalString(x,label)});
-class VerifiedBlobError extends Error{constructor(message){super(message);this.name="VerifiedBlobError"}}
 async function sha256Hex(b){return go.platform.sha256Hex(b)}
-Object.assign(PF,go.platform,{WEBP_QUALITY:go.webp,createGunzipTransform:()=>new DecompressionStream("gzip"),createGzipTransform:()=>new CompressionStream("gzip"),sha256Hex,VerifiedBlobError,
+Object.assign(PF,go.platform,{WEBP_QUALITY:go.webp,createGunzipTransform:()=>new DecompressionStream("gzip"),createGzipTransform:()=>new CompressionStream("gzip"),sha256Hex,
  iterateReadableStream});
 class HttpTransportError extends Error{
  constructor(cause,message){super(message??(cause instanceof Error?cause.message:String(cause)),{cause});this.name="HttpTransportError";this[H.HTTP_TRANSPORT_FAILURE]=true}
@@ -232,8 +243,13 @@ Object.assign(H,{HttpTransportError,HttpBodySourceError,HTTP_TRANSPORT_FAILURE:S
  isReplayableBody:v=>typeof v?.open==="function",
  signalAbortReason:s=>s.reason instanceof Error?s.reason:new DOMException(String(s.reason??"aborted"),"AbortError"),
  toWebSocketMessage:x=>typeof x==="string"?{kind:"text",text:x}:{kind:"binary",bytes:bytes(x)}});
-function encodeJsonBody(v){return web.encode(JSON.stringify(v))}
-const lazyValues=new WeakSet();
+const lazyPrototype=Object.freeze(Object.create(null,{
+ [Symbol.toStringTag]:{value:"LazyText"},
+ [Symbol.toPrimitive]:{value(){throw new TypeError("Cannot coerce LazyText to a primitive; unspill it first")}},
+ toJSON:{value(){throw new TypeError("Cannot serialize LazyText with JSON.stringify; unspill or serialize via createLazyJsonBody")}}
+}));
+const lazyBrand=Symbol("floway.lazyText");
+function isLazyText(x){return x?.[lazyBrand]===true}
 function createLazyText(chunks){
  const result=[];let external=false;
  for(const c of chunks){
@@ -241,23 +257,36 @@ function createLazyText(chunks){
   else if(c.text){if(result.at(-1)?.kind==="inline")result.at(-1).text+=c.text;else result.push({kind:"inline",text:c.text})}
  }
  if(!external)return result[0]?.text??"";
- const t={chunks:result};lazyValues.add(t);return t
+ for(const c of result)Object.freeze(c);
+ const t=Object.create(lazyPrototype,{chunks:{value:Object.freeze(result),enumerable:true}});
+ t[lazyBrand]=true;return Object.freeze(t)
 }
 function concatTextValues(...parts){return createLazyText(parts.flatMap(x=>typeof x==="string"?[{kind:"inline",text:x}]:x.chunks??[]))}
 function lazy(strings,...parts){const out=[strings[0]];parts.forEach((v,i)=>out.push(v,strings[i+1]));return concatTextValues(...out)}
-function containsLazyText(x){return lazyValues.has(x)||!!(x&&typeof x==="object"&&!JSON.isRawJSON(x)&&!ArrayBuffer.isView(x)&&Object.values(x).some(containsLazyText))}
+function containsLazyText(x){return isLazyText(x)||!!(x&&typeof x==="object"&&!JSON.isRawJSON(x)&&!ArrayBuffer.isView(x)&&Object.values(x).some(containsLazyText))}
 ` + lazySource + `
 const readNumber=x=>typeof x==="number"?x:JSON.isRawJSON(x)?Number(x.rawJSON):undefined;
 Object.assign(J,go.json,{unspillLazyFields,
  emitJsonStringContentBytes(value,onBytes){for(const b of go.json.emitJsonStringContentBytes(value))onBytes(b)},
  parseJSONWithRawNumbers:go.parse,parsePartialJSONWithRawNumbers:go.partial,rawJsonNumber:go.raw,
- encodeJsonBody,encodeBase64:web.base64,encodeHex:b=>b.toHex(),isRawNumber:x=>JSON.isRawJSON(x),
+ canSpillStringAtSchema:s=>s===true||s!==undefined&&s.text===true,
+ spillSchemaForArrayItem:s=>s===undefined||s===true?undefined:s.items,
+ spillSchemaForObjectField(s,key){
+  if(s===undefined||s===true)return undefined;
+  const fields=s.fields;
+  return fields&&Object.hasOwn(fields,key)?fields[key]:undefined
+ },
+ parseJsonNumberToken(token){
+  const n=Number(token);
+  return Number.isFinite(n)&&String(n)===token?n:go.raw(token)
+ },
+ encodeBase64:web.base64,encodeHex:b=>b.toHex(),isRawNumber:x=>JSON.isRawJSON(x),
  isJsonNumber:x=>typeof x==="number"||JSON.isRawJSON(x),jsonNumberText:x=>x.rawJSON??String(x),jsonInteger:x=>go.parse(String(x)),
- isJsonObject:x=>cp.isRecord(x)&&!JSON.isRawJSON(x)&&!lazyValues.has(x),
+ isJsonObject:x=>cp.isRecord(x)&&!JSON.isRawJSON(x)&&!isLazyText(x),
  readFiniteJsonNumber:x=>Number.isFinite(readNumber(x))?readNumber(x):undefined,
  readSafeJsonInteger:x=>Number.isSafeInteger(readNumber(x))?readNumber(x):undefined,
- lazy,createLazyText,concatTextValues,containsLazyText,isLazyText:x=>lazyValues.has(x),unspillAllLazyText,unspillLazyText,
- isTextValue:x=>typeof x==="string"||lazyValues.has(x),isTextValueNonEmpty:x=>typeof x==="string"?!!x:x?.chunks?.some(c=>c.text||c.blob?.textByteLength>0)??false,
+ lazy,createLazyText,concatTextValues,containsLazyText,isLazyText,unspillAllLazyText,unspillLazyText,
+ isTextValue:x=>typeof x==="string"||isLazyText(x),isTextValueNonEmpty:x=>typeof x==="string"?!!x:x?.chunks?.some(c=>c.text||c.blob?.textByteLength>0)??false,
  jsonByteChunks:function* jsonByteChunks(v){yield* go.json.jsonByteChunks(v)}});
 function btoa(s){const b=Uint8Array.from(String(s),c=>{if(c.charCodeAt(0)>255)throw new DOMException("Invalid character","InvalidCharacterError");return c.charCodeAt(0)});return web.base64(b)}
 function atob(s){const b=go.json.decodeForgivingBase64(String(s));if(!b)throw new DOMException(/^[A-Za-z0-9+/\s]+$/.test(s)?"The string to be decoded is not correctly encoded.":"Invalid character","InvalidCharacterError");return Array.from(b,n=>String.fromCharCode(n)).join("")}

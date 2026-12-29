@@ -42,6 +42,7 @@ const (
 
 type OpenAIResponsesContentHasher interface {
 	protocol.Hasher
+	NewBlobTextHasher() jsonx.TextHasher
 	HashValue(jsonx.Value) (string, error)
 	AssertSameItem(StoredOpenAIResponsesItem, StoredOpenAIResponsesItem) error
 }
@@ -67,6 +68,15 @@ func newResponsesHasher(secret string) (*responsesHasher, error) {
 	}
 	return &responsesHasher{key}, nil
 }
+
+type blobTextHasher struct{ *polyhash.Hasher }
+
+func (h *responsesHasher) NewBlobTextHasher() jsonx.TextHasher {
+	return blobTextHasher{h.key.NewHasher(polyhash.Digest{})}
+}
+
+func (h blobTextHasher) UpdateUTF8(text string) error { return h.UpdateString(text) }
+func (h blobTextHasher) Digest() string               { return h.Hasher.Digest().HashHex() }
 
 type hashStream struct {
 	*responsesHasher
@@ -125,6 +135,9 @@ func (h *responsesHasher) HashValue(v jsonx.Value) (string, error) {
 
 func (h *responsesHasher) AssertSameItem(expected, actual StoredOpenAIResponsesItem) error {
 	if expected.ID == actual.ID && expected.APIKeyID == actual.APIKeyID && expected.ItemHash == actual.ItemHash {
+		if expected.Payload == actual.Payload {
+			return nil
+		}
 		a, err := h.HashValue(expected.Payload)
 		if err != nil {
 			return err

@@ -1,7 +1,6 @@
 package contracts
 
 import (
-	"github.com/XiaoMengXinX/Floway-Go/internal/bodysource"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 )
 
@@ -36,26 +35,49 @@ type DumpWriteRequest struct {
 	Method  string
 	Path    string
 	Headers []DumpHeader
-	Body    PreparedDumpRequestBody
+	Body    DumpRequestBody
 }
 
-// PreparedDumpRequestBody is a body, possibly compressed for storage.
-type PreparedDumpRequestBody struct {
-	Encoding          string // "identity" or "gzip"
-	Bytes             []byte
-	DecodedByteLength int64
+// DumpRequestBody holds raw bytes or a staged request file.
+type DumpRequestBody struct {
+	Kind       string // "bytes" or "spilled"
+	Bytes      []byte
+	Encoding   string // "utf8" or "base64"
+	FileKey    string
+	ByteLength int64
+}
+
+func (b DumpRequestBody) Length() int64 {
+	if b.Kind == "spilled" {
+		return b.ByteLength
+	}
+	return int64(len(b.Bytes))
+}
+
+// DumpBlobBody identifies a staged blob by its index in the capture session.
+type DumpBlobBody struct {
+	DumpRequestBody
+	BlobIndex int
+}
+
+type StoredDumpUpstreamBody struct {
+	Type   string
+	Events []DumpStreamEvent
+	Body   DumpBlobBody
 }
 
 // StoredDumpUpstreamResponse is a response in the protocol of its sender.
 type StoredDumpUpstreamResponse struct {
 	Status  *int // nil if there was none
 	Headers []DumpHeader
-	Body    StoredDumpResponseBody
+	Body    StoredDumpUpstreamBody
 }
 
 // StoredDumpResponse is the response to a client.
 type StoredDumpResponse struct {
-	StoredDumpUpstreamResponse
+	Status  *int
+	Headers []DumpHeader
+	Body    StoredDumpResponseBody
 	// Upstream is set if the response was translated from another protocol and
 	// the upstream sent something.
 	Upstream *StoredDumpUpstreamResponse
@@ -68,7 +90,7 @@ type StoredDumpResponseBody struct {
 	Bytes  []byte
 }
 
-// DumpWriteCapture is the form of [DumpCapture] in which bodies are streams.
+// DumpWriteCapture is the form of [DumpCapture] with raw or spilled bodies.
 type DumpWriteCapture struct {
 	Exchanges []DumpWriteExchange
 	Response  *DumpWriteResponse // may be nil
@@ -80,14 +102,14 @@ type DumpWriteExchange struct {
 	URL        string
 	Method     string
 	Headers    []DumpHeader
-	Body       bodysource.Replayable
+	Body       DumpBlobBody
 	Response   *DumpWriteExchangeResponse // nil if there was none
 	Error      *string
 }
 
 // DumpWriteResponse is a body as far as it was received.
 type DumpWriteResponse struct {
-	Body     bodysource.Replayable
+	Body     DumpBlobBody
 	Complete bool
 	Error    *string
 }

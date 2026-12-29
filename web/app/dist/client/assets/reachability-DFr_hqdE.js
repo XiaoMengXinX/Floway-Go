@@ -1,1 +1,3 @@
 import{t as e}from"./catalog-index-CMD-Tu6P.js";var t=(e,t)=>t===null||e.upstreams.some(e=>t.includes(e.id)),n=(e,n,r)=>e.aliasedFrom===void 0?[]:e.aliasedFrom.targets.flatMap(e=>{let i=n.get(e.target_model_id);return i!==void 0&&t(i,r)?[i]:[]}),r=(e,r,i)=>e.aliasedFrom===void 0?t(e,i):n(e,r,i).length>0,i=(t,n,i=()=>!0)=>{let a=e(t);return t.filter(e=>i(e)&&r(e,a,n))};export{n,i as t};
+//# debugId=c5aff86a-7448-454f-a7f2-227c05b38f24
+//# sourceMappingURL=reachability-DFr_hqdE.js.map

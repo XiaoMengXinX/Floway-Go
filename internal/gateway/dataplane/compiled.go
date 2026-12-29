@@ -31,7 +31,7 @@ var httpRouteKeys = []string{
 
 func compileHTTPRoute(route common.GatewayHTTPRoute) (common.CompiledGatewayHTTPRoute, error) {
 	entry, err := pipeline.Compile(route.Pipeline)
-	return common.CompiledGatewayHTTPRoute{Entry: entry, RenderHostError: route.RenderHostError}, err
+	return common.CompiledGatewayHTTPRoute{Entry: entry, RenderHostError: route.RenderHostError, SpillSchema: route.SpillSchema}, err
 }
 
 func compileAllDataPlanePipelines(p Pipelines) (*CompiledDataPlane, error) {

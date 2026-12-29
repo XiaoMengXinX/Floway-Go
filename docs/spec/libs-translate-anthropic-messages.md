@@ -150,7 +150,7 @@ A `tool_result` item has keys in the order `type`, `call_id` (from `tool_use_id`
 | `text` | text |
 | `image` | Image via `imageMedia` |
 | `document` | Document via `documentFromBlock` |
-| Consecutive `search_result` blocks | One text part containing compact JSON for the array of blocks. Emit at the next different block or at the end |
+| Consecutive `search_result` blocks | One text part containing compact JSON for the array of blocks. Before reading, recursively materialize only direct `search_result` children in array content of user `tool_result` blocks, including extensions. Share a request promise cache, resolve siblings concurrently in order, reuse unchanged objects and propagate failures. Sibling text and `mcp_tool_result` stay untouched. Emit at the next different block or at the end |
 | Other | Text containing compact JSON for the block |
 
 `userContentPart(block, at)` converts `text`, `image` and `document` to the corresponding parts, dropping `cache_control` and `citations`. For other types, `throw input` with `messages.<i>.content.<j>.type: '<type>' content blocks are not supported in user content.`

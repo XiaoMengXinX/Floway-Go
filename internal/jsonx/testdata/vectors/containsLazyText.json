@@ -1,11 +1,11 @@
 [
 {"name":"string","symbol":"containsLazyText","args":["x"],"result":false},
 {"name":"nul","symbol":"containsLazyText","args":[null],"result":false},
-{"name":"lazy","symbol":"containsLazyText","args":[{"$lazyText":[{"kind":"inline","text":"x"},{"kind":"blob","blob":{"fileKey":"u4","encoding":"utf8","rawByteLength":4,"textByteLength":4,"jsonEscapedByteLength":4,"sha256":"63c1dd951ffedf6f7fd968ad4efa39b8ed584f162f46e715114ee184f8de9201"}},{"kind":"inline","text":"y"}]}],"result":true},
+{"name":"lazy","symbol":"containsLazyText","args":[{"$lazyText":[{"kind":"inline","text":"x"},{"kind":"blob","blob":{"fileKey":"u4","encoding":"utf8","rawByteLength":4,"textByteLength":4,"jsonEscapedByteLength":4}},{"kind":"inline","text":"y"}]}],"result":true},
 {"name":"bytes","symbol":"containsLazyText","args":[{"$bytes":"AAA="}],"result":false},
 {"name":"raw","symbol":"containsLazyText","args":[{"$rawNumber":"1.0"}],"result":false},
-{"name":"deep array","symbol":"containsLazyText","args":[[1,[{"a":[{"$lazyText":[{"kind":"inline","text":"x"},{"kind":"blob","blob":{"fileKey":"u4","encoding":"utf8","rawByteLength":4,"textByteLength":4,"jsonEscapedByteLength":4,"sha256":"63c1dd951ffedf6f7fd968ad4efa39b8ed584f162f46e715114ee184f8de9201"}},{"kind":"inline","text":"y"}]}]}]]],"result":true},
-{"name":"deep object","symbol":"containsLazyText","args":[{"a":{"b":{"$lazyText":[{"kind":"inline","text":"x"},{"kind":"blob","blob":{"fileKey":"u4","encoding":"utf8","rawByteLength":4,"textByteLength":4,"jsonEscapedByteLength":4,"sha256":"63c1dd951ffedf6f7fd968ad4efa39b8ed584f162f46e715114ee184f8de9201"}},{"kind":"inline","text":"y"}]}}}],"result":true},
+{"name":"deep array","symbol":"containsLazyText","args":[[1,[{"a":[{"$lazyText":[{"kind":"inline","text":"x"},{"kind":"blob","blob":{"fileKey":"u4","encoding":"utf8","rawByteLength":4,"textByteLength":4,"jsonEscapedByteLength":4}},{"kind":"inline","text":"y"}]}]}]]],"result":true},
+{"name":"deep object","symbol":"containsLazyText","args":[{"a":{"b":{"$lazyText":[{"kind":"inline","text":"x"},{"kind":"blob","blob":{"fileKey":"u4","encoding":"utf8","rawByteLength":4,"textByteLength":4,"jsonEscapedByteLength":4}},{"kind":"inline","text":"y"}]}}}],"result":true},
 {"name":"none","symbol":"containsLazyText","args":[{"a":[1,"x",null,{"b":{"$rawNumber":"1.0"}}]}],"result":false},
 {"name":"undef","symbol":"containsLazyText","args":[{"$undefined":true}],"result":false},
 {"name":"undefined entries","symbol":"containsLazyText","args":[{"a":{"$undefined":true}}],"result":false}

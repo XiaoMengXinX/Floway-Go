@@ -15,6 +15,7 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dump"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo"
 	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
+	"github.com/XiaoMengXinX/Floway-Go/internal/platform"
 	protocol "github.com/XiaoMengXinX/Floway-Go/internal/protocols/common"
 )
 
@@ -38,8 +39,8 @@ func (s *scenarioDB) Close() error                                 { return nil 
 func (s *scenarioDB) Begin() (driver.Tx, error)                    { return s, nil }
 func (s *scenarioDB) Commit() error                                { return nil }
 func (s *scenarioDB) Rollback() error                              { return nil }
-func (s *scenarioDB) PrepareRequestBody(context.Context, []byte) (contracts.PreparedDumpRequestBody, error) {
-	return contracts.PreparedDumpRequestBody{}, nil
+func (s *scenarioDB) CreateSession(string, string, int64) dump.SpillSession {
+	return dump.NewMemorySpillSession()
 }
 
 type scenarioStatement struct {
@@ -158,7 +159,7 @@ type scenarioState struct {
 	trace     func(*j.Array)
 }
 
-func (s *scenarioState) create(_ *repo.Repo, started, retention int64) (backing, error) {
+func (s *scenarioState) create(_ *repo.Repo, started, retention int64, _ platform.FileStore) (backing, error) {
 	if retention == 0 {
 		return nil, nil
 	}
@@ -191,6 +192,11 @@ func (b *scenarioBacking) insertItems(ctx context.Context, rows []storedItem) er
 	return b.state.insertItems(ctx, rows)
 }
 func (b *scenarioBacking) refreshItems(ctx context.Context, rows []storedItem, now float64) error {
+	ids := j.NewArray()
+	for _, row := range rows {
+		ids.Append(row.ID)
+	}
+	b.state.trace(j.NewArray("repo.items.refresh", ids, j.Float(now)))
 	return b.state.refreshItems(ctx, rows, now)
 }
 func (b *scenarioBacking) lookupSnapshot(_ context.Context, key, id string) (*snapshot, error) {

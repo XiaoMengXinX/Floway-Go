@@ -78,7 +78,7 @@ func New(db *sql.DB, options Options) *Repo {
 		Usage:                    &UsageStore{d},
 		UpstreamResponsesState:   &UpstreamResponsesStateStore{d},
 		OpenAIResponsesSnapshots: &OpenAIResponsesSnapshotStore{responsesTable{d, "responses_snapshots"}},
-		OpenAIResponsesItems:     &OpenAIResponsesItemStore{responsesTable{d, "responses_items"}, options.FileStore},
+		OpenAIResponsesItems:     &OpenAIResponsesItemStore{responsesTable: responsesTable{d, "responses_items"}, files: options.FileStore},
 		SpilledFiles:             &SpilledFileStore{d},
 		ExpirationSweeps:         &ExpirationSweepStore{d},
 		Users:                    &UserStore{d},
@@ -123,24 +123,24 @@ func (r *Repo) ReadUserDirectory(ctx context.Context) (*UserDirectory, error) {
 	_, err := queryAll(ctx, r.database, func(scan scanFunc) (struct{}, error) {
 		var part, isAdminOrHue int64
 		var id, memberID int64
-		var name, passwordHash *string
+		var name, email, passwordHash *string
 		var createdAt string
-		err := scan(&part, &id, &memberID, &name, &passwordHash, &isAdminOrHue, &createdAt)
+		err := scan(&part, &id, &memberID, &name, &email, &passwordHash, &isAdminOrHue, &createdAt)
 		if err != nil {
 			return struct{}{}, err
 		}
 		switch part {
 		case 0:
-			directory.Users = append(directory.Users, &User{ID: id, Username: *name, PasswordHash: passwordHash, IsAdmin: isAdminOrHue == 1, CreatedAt: createdAt})
+			directory.Users = append(directory.Users, &User{ID: id, Username: *name, Email: email, PasswordHash: passwordHash, IsAdmin: isAdminOrHue == 1, CreatedAt: createdAt})
 		case 1:
 			directory.Groups = append(directory.Groups, &Group{ID: id, Name: *name, Hue: isAdminOrHue, CreatedAt: createdAt})
 		case 2:
 			directory.Memberships = append(directory.Memberships, Membership{id, memberID, createdAt})
 		}
 		return struct{}{}, nil
-	}, `SELECT 0 AS part, id, 0 AS member_id, username, password_hash, is_admin, created_at FROM users WHERE deleted_at IS NULL
-		UNION ALL SELECT 1, id, 0, name, NULL, hue, created_at FROM groups WHERE deleted_at IS NULL
-		UNION ALL SELECT 2, group_id, user_id, NULL, NULL, 0, group_members.created_at FROM group_members
+	}, `SELECT 0 AS part, id, 0 AS member_id, username, email, password_hash, is_admin, created_at FROM users WHERE deleted_at IS NULL
+		UNION ALL SELECT 1, id, 0, name, NULL, NULL, hue, created_at FROM groups WHERE deleted_at IS NULL
+		UNION ALL SELECT 2, group_id, user_id, NULL, NULL, NULL, 0, group_members.created_at FROM group_members
 			JOIN groups ON groups.id = group_id AND groups.deleted_at IS NULL
 			JOIN users ON users.id = user_id AND users.deleted_at IS NULL
 		ORDER BY part, id, member_id`)

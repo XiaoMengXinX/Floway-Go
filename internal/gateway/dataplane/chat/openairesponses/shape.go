@@ -130,14 +130,12 @@ func stripPromptCacheKey(payload, opts *j.Object) *j.Object {
 	}
 	return payload
 }
-func normalizeDeepSeek(payload, opts *j.Object) *j.Object {
-	if opts.Field("vendorDialect") == "deepseek" && obj(payload, "reasoning").Field("effort") == "none" {
-		out := without(payload, "reasoning")
-		out.Set("thinking", j.NewObject(j.M("type", "disabled")))
-		return out
-	}
-	return payload
+func applyModelCompatibility(payload, opts *j.Object) *j.Object {
+	payload = nullUnresolvedNamespace(payload, opts)
+	payload = roleCompatibility(payload, opts)
+	return normalizeQwen(payload, opts)
 }
+
 func normalizeQwen(payload, opts *j.Object) *j.Object {
 	if opts.Field("vendorDialect") == "qwen" && obj(payload, "reasoning").Field("effort") == "none" {
 		out := without(payload, "reasoning")

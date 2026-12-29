@@ -1,6 +1,6 @@
 # Floway-Go architecture
 
-Floway-Go is a clean-room implementation of the server in [Menci/Floway at `4ae8297f`](https://github.com/Menci/Floway/commit/4ae8297f637f0e34cde7678f79f66a85b7f7b80b). The target is the standalone Node deployment. The Go server reports the same `node` runtime kind. Cloudflare Workers is outside the scope of this port.
+Floway-Go is a clean-room implementation of the server in [Menci/Floway at `44436f24`](https://github.com/Menci/Floway/commit/44436f24b20ab60ea4cb24fc394212dda6ae14d0). The target is the standalone Node deployment. The Go server reports the same `node` runtime kind. Cloudflare Workers is outside the scope of this port.
 
 The [configuration guide](configuration.md) covers deployment. The [behavior specifications](spec/README.md) describe the reference contract. The [SDK metadata](../web/app/dist/client/api/plugins/sdk/meta.json) records the upstream commit and tarball digest. [Compatibility notes](known-quirks.md) distinguish differences in the Go runtime from behavior shared with the reference.
 
@@ -41,13 +41,15 @@ ChatGPT, Copilot and Claude Code keep client versions, editor and device identif
 
 **Storage.** `modernc.org/sqlite` runs with a single connection and foreign keys enabled. Release rows, connections and transactions before reusing the pool. The migration runner records applied files in `_migrations`. File contents, including plugin archives, live in the file store. Back up both stores together.
 
+**Large requests.** On routes with a spill schema, the HTTP host checks the site setting `offload_large_request_fields` when the declared or observed body size reaches 4 MiB. The setting defaults to off for the standalone server. When enabled, the parser can store eligible JSON strings of at least 128 KiB in a temporary pack. It measures the decoded string in UTF-8 bytes. The pack stays available until background work and dump capture finish.
+
 **Plugins.** The plugin manager validates archives, persists their metadata and activates upstream contributions. The [host](../internal/gateway/plugins/host) runs server entries with `modernc.org/quickjs` and exposes gateway modules and selected Web APIs. The browser runs web entries. `internal/jsregexp` uses QuickJS for JavaScript regular expressions.
 
 **Networking.** The direct fetch path controls request header order and HTTP framing. Platform sockets use `httpx.StartNodeTLS` with `crypto/tls`. The separate userspace path uses uTLS to configure the ClientHello. The trust store uses embedded Mozilla roots plus certificates supplied through `NODE_EXTRA_CA_CERTS`. See [TLS identity checks](spec/libs-http-tls.md).
 
 **Images.** The server reads the first frame, scales down with Lanczos3 when requested, converts to sRGB and encodes WebP at quality 82. It uses goimgtools, gav1d for AVIF and a JPEG-in-TIFF path for shared tables and strips. Outputs up to 16,384 pixels use the Go port of libwebp. Larger outputs use the context-aware go-webp/v2 encoder. Cache keys incorporate the source digest, dimensions and quality.
 
-**Compression.** The server uses Go implementations of gzip, zlib, Brotli and zstd. For whole-buffer gzip inputs up to 32 bytes, it chooses a stored or fixed Huffman block. Responses storage hashes the compressed bytes and checks that digest before decompression.
+**Compression.** The server uses Go implementations of gzip, zlib, Brotli and zstd. For whole-buffer gzip inputs up to 32 bytes, it chooses a stored or fixed Huffman block. Responses storage records the SHA-256 digest of the compressed bytes. The reader validates the descriptor format and decompresses the payload without recomputing that digest.
 
 ## Verification
 

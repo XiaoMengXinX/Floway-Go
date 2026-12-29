@@ -1,9 +1,9 @@
 {
-  "version": "0.0.0-4ae8297f",
-  "commit": "4ae8297f637f0e34cde7678f79f66a85b7f7b80b",
-  "sha256": "e2cbc8ee9574d86cad8bd197cd767e15a490b96daab4ea5967d5bd70dad06be8",
-  "filename": "floway-plugin-sdk-4ae8297f-e2cbc8ee.tgz",
+  "version": "0.0.0-44436f24",
+  "commit": "44436f24b20ab60ea4cb24fc394212dda6ae14d0",
+  "sha256": "ca1a7a9e8e01c0f7b6f0478625da4e50e9908304f169e3461330e05ed9327ff5",
+  "filename": "floway-plugin-sdk-44436f24-ca1a7a9e.tgz",
   "hostContractEpoch": 1,
-  "generatedAt": "2026-12-28T08:44:41.266Z",
-  "sizeBytes": 284000
+  "generatedAt": "2026-12-29T11:38:27.776Z",
+  "sizeBytes": 288475
 }

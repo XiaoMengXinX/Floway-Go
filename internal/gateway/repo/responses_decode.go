@@ -13,7 +13,6 @@ import (
 
 type payloadDescriptor struct {
 	storage, sha, payload string
-	size                  int64
 }
 
 func parseDescriptor(id, raw string) (*payloadDescriptor, error) {
@@ -42,7 +41,7 @@ func parseDescriptor(id, raw string) (*payloadDescriptor, error) {
 	if encoding != "gzip" || !sha256Pattern.MatchString(sha) || !(storage == "inline" && inline || storage == "file" && file && size >= 0) {
 		return nil, fmt.Errorf("Invalid responses_items.payload_json for id=%s (storage=%s, encoding=%s)", id, storage, encoding)
 	}
-	return &payloadDescriptor{storage, sha, payload, size}, nil
+	return &payloadDescriptor{storage, sha, payload}, nil
 }
 
 func parseStoredPayload(ctx context.Context, id, raw string, key *string, files platform.FileStore) (*jsonx.Object, error) {
@@ -59,9 +58,6 @@ func parseStoredPayload(ctx context.Context, id, raw string, key *string, files 
 		if err != nil {
 			return nil, err
 		}
-		if sha256Hex(data) != d.sha {
-			return nil, fmt.Errorf("Stored OpenAI Responses inline payload hash mismatch for id=%s", id)
-		}
 	} else {
 		if key == nil {
 			return nil, fmt.Errorf("Stored OpenAI Responses payload file key missing for id=%s", id)
@@ -72,12 +68,6 @@ func parseStoredPayload(ctx context.Context, id, raw string, key *string, files 
 		}
 		if data == nil {
 			return nil, fmt.Errorf("Stored OpenAI Responses payload file missing for id=%s", id)
-		}
-		if int64(len(data)) != d.size {
-			return nil, fmt.Errorf("Stored OpenAI Responses payload file size mismatch for id=%s", id)
-		}
-		if sha256Hex(data) != d.sha {
-			return nil, fmt.Errorf("Stored OpenAI Responses payload file hash mismatch for id=%s", id)
 		}
 	}
 	text, err := ungzipToString(data)
@@ -188,10 +178,9 @@ func parseBlobRef(id string, v jsonx.Value) (jsonx.BlobRef, error) {
 	tb, t := jsonx.ReadSafeInteger(o.Field("tb"))
 	jb, j := jsonx.ReadSafeInteger(o.Field("jb"))
 	b.RawByteLength, b.TextByteLength, b.JSONEscapedByteLength = rb, tb, jb
-	b.SHA256, _ = o.String("s")
 	b.TextHash, ok = o.String("ph")
 	b.TextHashPresent = ok
-	if b.FileKey == "" || b.Encoding != jsonx.BlobUTF8 && b.Encoding != jsonx.BlobBase64Binary || !r || !t || !j || min(rb, tb, jb) < 0 || !sha256Pattern.MatchString(b.SHA256) || !ok {
+	if b.FileKey == "" || b.Encoding != jsonx.BlobUTF8 && b.Encoding != jsonx.BlobBase64Binary || !r || !t || !j || min(rb, tb, jb) < 0 || !ok {
 		return b, errorText("Invalid lazy-text blob metadata" + suffix)
 	}
 	if b.Encoding == jsonx.BlobBase64Binary {

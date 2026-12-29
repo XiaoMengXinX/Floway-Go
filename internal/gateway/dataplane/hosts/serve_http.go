@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"strings"
 	"time"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/contracts"
@@ -37,10 +36,10 @@ func requestAuth(ctx context.Context) (*common.GatewayAuth, error) {
 	return &common.GatewayAuth{User: user, APIKey: key, UpstreamIDs: gwruntime.EffectiveUpstreamIDsFromContext(ctx), ClientSettings: settings}, nil
 }
 
-func newDump(ctx context.Context, b *gwruntime.Bindings, key *repo.APIKey, method, path string, headers []contracts.DumpHeader, body requestBody, start time.Time) (*dump.DumpAccumulator, error) {
+func newDump(ctx context.Context, b *gwruntime.Bindings, key *repo.APIKey, method, path string, headers []contracts.DumpHeader, body []byte, start time.Time) (*dump.DumpAccumulator, error) {
 	return dump.NewDumpAccumulator(context.WithoutCancel(ctx), key.ID, dump.RequestSnapshot{
-		Method: method, Path: path, Headers: headers, BodyByteLength: int64(len(body.data)), StreamError: body.streamError,
-	}, body.data, start.UnixMilli(), dump.AccumulatorOptions{Upstreams: b.Repo.Upstreams, Store: b.DumpStore, Broker: b.DumpBroker})
+		Method: method, Path: path, Headers: headers,
+	}, body, start.UnixMilli(), dump.AccumulatorOptions{Upstreams: b.Repo.Upstreams, Store: b.DumpStore, Broker: b.DumpBroker})
 }
 
 func concatChunks(chunks [][]byte, total int) []byte {
@@ -53,10 +52,27 @@ func concatChunks(chunks [][]byte, total int) []byte {
 	return bytes.Join(chunks, nil)
 }
 
-func submitDumpWrite(ctx context.Context, d *dump.DumpAccumulator, snapshot dump.ResponseSnapshot, host *pipeline.Host, waitUntil platform.BackgroundScheduler) {
+func discardDump(ctx context.Context, d *dump.DumpAccumulator) {
+	if err := d.Discard(ctx); err != nil {
+		fmt.Fprintln(os.Stderr, "[dump] discard failed:", err)
+	}
+}
+
+func (o *inboundOffload) schedulePostRequestWork(ctx context.Context, host *pipeline.Host, waitUntil platform.BackgroundScheduler, d *dump.DumpAccumulator, snapshot *dump.ResponseSnapshot) {
+	if d == nil && o.pack == nil {
+		return
+	}
 	gwruntime.RunBackground(ctx, waitUntil, func(ctx context.Context) error {
 		host.DrainBackground()
-		err := d.WriteCaptured(ctx, snapshot)
+		defer o.discard(ctx, nil)
+		if d == nil {
+			return nil
+		}
+		if snapshot == nil {
+			discardDump(ctx, d)
+			return nil
+		}
+		err := d.WriteCaptured(ctx, *snapshot)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "[dump] archive write failed:", err)
 		}
@@ -64,20 +80,29 @@ func submitDumpWrite(ctx context.Context, d *dump.DumpAccumulator, snapshot dump
 	})
 }
 
-func launchInboundHTTPCall(host *pipeline.Host, entry *pipeline.Compiled, r *http.Request, body *requestBody, services *common.GatewayServices) *pipeline.Call {
-	data := body.data
-	body.data = nil
-	parsed := ParseHTTPRequestBody(data, strings.Join(r.Header.Values("Content-Type"), ", "))
+func (o *inboundOffload) launchInboundHTTPCall(host *pipeline.Host, entry *pipeline.Compiled, r *http.Request, d *dump.DumpAccumulator, start time.Time, options Options) (*pipeline.Call, error) {
+	parsed, err := o.readRequestBody(r, d)
+	if err != nil {
+		return nil, err
+	}
+	b := o.bindings
+	if o.pack != nil {
+		local := *b
+		local.FileStore = o.pack
+		b = &local
+	}
+	services := common.NewGatewayServices(common.GatewayServicesOptions{
+		Auth: o.auth, Now: options.Now, StartedAt: start, RuntimeLocation: gwruntime.GetRuntimeLocation(), Bindings: b, Dump: d, WithUpstreamKind: options.bind(o.bindings),
+	})
 	return host.Run(entry, pipeline.NewRecord(
 		common.InboundHTTPURL.Of(requestURL(r)), common.InboundHTTPMethod.Of(r.Method),
 		core.InboundHTTPHeaders.Of(StripFlowayAuthHeaders(pipeline.HeadersFromHTTP(requestHeaders(r)))),
 		common.InboundHTTPBody.Of(parsed),
-	), services)
+	), services), nil
 }
 
 func ServePipelineHTTP(w http.ResponseWriter, r *http.Request, route common.CompiledGatewayHTTPRoute, options Options) error {
 	start := common.RequestTime(options.Now)
-	body := readRequestBody(r)
 	ctx := r.Context()
 	auth, err := requestAuth(ctx)
 	if err != nil {
@@ -93,23 +118,33 @@ func ServePipelineHTTP(w http.ResponseWriter, r *http.Request, route common.Comp
 	}
 	var d *dump.DumpAccumulator
 	if auth.APIKey.DumpRetentionSeconds != nil {
-		d, err = newDump(ctx, b, auth.APIKey, r.Method, gwruntime.RequestPath(r), WebHeaderPairs(requestHeaders(r)), body, start)
+		d, err = newDump(ctx, b, auth.APIKey, r.Method, gwruntime.RequestPath(r), WebHeaderPairs(requestHeaders(r)), nil, start)
 		if err != nil {
 			return err
 		}
 	}
-	services := common.NewGatewayServices(common.GatewayServicesOptions{
-		Auth: auth, Now: options.Now, StartedAt: start, RuntimeLocation: gwruntime.GetRuntimeLocation(), Bindings: b, Dump: d, WithUpstreamKind: options.bind(b),
-	})
 	host := pipeline.NewHost(ctx, pipeline.HostOptions{Assertions: options.Assertions, WaitUntil: func(t *pipeline.Task) error {
 		waitUntil(func() { <-t.Done() })
 		return nil
 	}})
-	call := launchInboundHTTPCall(host, route.Entry, r, &body, services)
-	res, callErr := call.Wait()
+	offload := inboundOffload{schema: route.SpillSchema, bindings: b, auth: auth, now: options.Now}
+	call, callErr := offload.launchInboundHTTPCall(host, route.Entry, r, d, start, options)
+	var res pipeline.Record
+	var captured *dump.ResponseSnapshot
+	if callErr != nil {
+		if d != nil {
+			discardDump(ctx, d)
+			d = nil
+		}
+	} else {
+		defer func() { offload.schedulePostRequestWork(ctx, host, waitUntil, d, captured) }()
+		res, callErr = call.Wait()
+	}
 	var reader *pipeline.Reader[protocol.SSEFrame]
 	closeHost := func() {
-		host.Cancel(call)
+		if call != nil {
+			host.Cancel(call)
+		}
 		if reader != nil {
 			reader.Discard()
 		}
@@ -159,7 +194,7 @@ func ServePipelineHTTP(w http.ResponseWriter, r *http.Request, route common.Comp
 			}
 			snapshot.Bytes = data
 			snapshot.PayloadBytes = int64(len(data))
-			submitDumpWrite(ctx, d, snapshot, host, waitUntil)
+			captured = &snapshot
 		}
 		response, err := bufferedResponse(status, lines, data)
 		if err != nil {
@@ -173,7 +208,7 @@ func ServePipelineHTTP(w http.ResponseWriter, r *http.Request, route common.Comp
 		closeHost()
 		if d != nil && snapshot.Streamed {
 			snapshot.Bytes = concatChunks(tap.chunks, int(snapshot.PayloadBytes))
-			submitDumpWrite(ctx, d, snapshot, host, waitUntil)
+			captured = &snapshot
 		}
 	}()
 	init, err := responseInit(status, lines)
@@ -189,6 +224,7 @@ func ServePipelineHTTP(w http.ResponseWriter, r *http.Request, route common.Comp
 	}
 	w.WriteHeader(status)
 	snapshot.Streamed = true
+	snapshot.Encoding = "utf8"
 	return tap.writeSSE(ctx, w, reader)
 }
 

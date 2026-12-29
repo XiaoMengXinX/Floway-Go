@@ -14,8 +14,8 @@ import (
 
 const editsPrefix = "OpenAI Images Edits "
 
-func jsonRequest(body protocol.HTTPRequestBody, prefix string) (string, *jsonx.Object, string) {
-	if body.Kind != protocol.BodyJSON {
+func jsonRequest(body common.HTTPRequestBody, prefix string) (string, *jsonx.Object, string) {
+	if body.Kind != common.BodyJSON {
 		return "", nil, prefix + "request body must be valid JSON."
 	}
 	o, ok := body.Value.(*jsonx.Object)
@@ -36,11 +36,11 @@ func editSource(value any, path string) (openaiimages.EditsSource, string) {
 	if !ok {
 		return openaiimages.EditsSource{}, path + " must be an object."
 	}
-	url, hasURL := o.String("image_url")
+	url := o.Field("image_url")
 	_, hasID := o.String("file_id")
 	source := openaiimages.EditsSource{Kind: openaiimages.EditsReference, Reference: o}
 	switch {
-	case hasURL && !o.Has("file_id"):
+	case jsonx.IsText(url) && !o.Has("file_id"):
 		if isBase64, _ := protocol.IsBase64ImageDataURL(url); isBase64 {
 			source.Kind = openaiimages.EditsInline
 		}
@@ -52,7 +52,7 @@ func editSource(value any, path string) (openaiimages.EditsSource, string) {
 }
 
 // ParseJSONOpenAIImagesEdit returns a model and request or a validation message.
-func ParseJSONOpenAIImagesEdit(body protocol.HTTPRequestBody) (string, *openaiimages.EditsRequest, string) {
+func ParseJSONOpenAIImagesEdit(body common.HTTPRequestBody) (string, *openaiimages.EditsRequest, string) {
 	model, rest, message := jsonRequest(body, editsPrefix)
 	if message != "" {
 		return "", nil, message
@@ -82,8 +82,8 @@ func ParseJSONOpenAIImagesEdit(body protocol.HTTPRequestBody) (string, *openaiim
 }
 
 // ParseMultipartOpenAIImagesEdit preserves image order and the final mask.
-func ParseMultipartOpenAIImagesEdit(body protocol.HTTPRequestBody) (string, *openaiimages.EditsRequest, string) {
-	if body.Kind != protocol.BodyMultipart {
+func ParseMultipartOpenAIImagesEdit(body common.HTTPRequestBody) (string, *openaiimages.EditsRequest, string) {
+	if body.Kind != common.BodyMultipart {
 		return "", nil, editsPrefix + "request body must be valid multipart/form-data."
 	}
 	var model string

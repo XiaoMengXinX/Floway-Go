@@ -11,7 +11,6 @@ import (
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/contracts"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
-	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/common"
 )
 
 const sliceBytes = 49152
@@ -60,7 +59,7 @@ func encodeUTF8Data(dst io.Writer, src io.Reader) error {
 		if !utf8.Valid(data[:end]) {
 			return invalidText
 		}
-		if dst != nil && end > 0 {
+		if end > 0 {
 			escaped = jsonx.AppendEscaped(escaped[:0], data[:end])
 			if _, e := dst.Write(escaped); e != nil {
 				return e
@@ -81,6 +80,9 @@ func encodeUTF8Data(dst io.Writer, src io.Reader) error {
 
 // Close must also interrupt a read in progress during encoding selection.
 func readBody(ctx context.Context, open OpenBody, read func(io.Reader) error) error {
+	if err := context.Cause(ctx); err != nil {
+		return err
+	}
 	stream, err := open()
 	if err != nil {
 		return err
@@ -89,6 +91,9 @@ func readBody(ctx context.Context, open OpenBody, read func(io.Reader) error) er
 	stop := context.AfterFunc(ctx, closeStream)
 	defer stop()
 	defer closeStream()
+	if err := context.Cause(ctx); err != nil {
+		return err
+	}
 	return read(stream)
 }
 
@@ -97,29 +102,57 @@ func ChooseBodyEncoding(open OpenBody, contentType string) (string, error) {
 }
 
 func chooseBodyEncoding(ctx context.Context, open OpenBody, contentType string) (string, error) {
-	if !common.IsTextualMediaType(contentType) {
+	tracker := newEncodingTracker(contentType)
+	if tracker.Invalid() {
 		return "base64", nil
 	}
-	err := readBody(ctx, open, func(src io.Reader) error { return encodeUTF8Data(nil, src) })
-	if err == invalidText {
-		return "base64", nil
-	}
+	err := readBody(ctx, open, func(src io.Reader) error {
+		buf := make([]byte, streamChunkSize)
+		for {
+			n, err := src.Read(buf)
+			tracker.Write(buf[:n])
+			if tracker.Invalid() || err == io.EOF {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+		}
+	})
 	if err != nil {
 		return "", err
 	}
-	return "utf8", nil
+	return tracker.Finish(), nil
 }
 
 func encodeBase64Data(dst io.Writer, src io.Reader) error {
-	encoder := base64.NewEncoder(base64.StdEncoding, dst)
-	if _, err := io.CopyBuffer(encoder, src, make([]byte, sliceBytes)); err != nil {
-		return err
+	raw := make([]byte, sliceBytes)
+	encoded := make([]byte, base64.StdEncoding.EncodedLen(sliceBytes))
+	pending := 0
+	for {
+		n, err := src.Read(raw[pending:])
+		n += pending
+		end := n
+		if err != io.EOF {
+			end -= n % 3
+		}
+		if end > 0 {
+			base64.StdEncoding.Encode(encoded, raw[:end])
+			if _, e := dst.Write(encoded[:base64.StdEncoding.EncodedLen(end)]); e != nil {
+				return e
+			}
+		}
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		pending = copy(raw, raw[end:n])
 	}
-	return encoder.Close()
 }
 
-func (o *output) body(encoding string, src io.Reader) {
-	o.text(`{"encoding":"` + encoding + `","data":"`)
+func (o *output) bodyData(encoding string, src io.Reader) {
 	if o.err != nil {
 		return
 	}
@@ -132,24 +165,34 @@ func (o *output) body(encoding string, src io.Reader) {
 }
 
 func RenderBody(encoding string, src io.ReadCloser) io.ReadCloser {
-	return render(func(o *output) { o.body(encoding, src) }, sync.OnceFunc(func() { src.Close() }))
+	return render(func(o *output) {
+		o.text(`{"encoding":"` + encoding + `","data":"`)
+		o.bodyData(encoding, src)
+	}, func() { src.Close() })
 }
 
-func (o *output) openBody(open OpenBody, contentType string) {
+func (o *output) openBody(open OpenBody, contentType, encoding string) {
 	if o.err != nil {
 		return
 	}
-	encoding, err := chooseBodyEncoding(o.ctx, open, contentType)
-	if err != nil {
-		o.err = err
+	if encoding == "" {
+		var err error
+		encoding, err = chooseBodyEncoding(o.ctx, open, contentType)
+		if err != nil {
+			o.err = err
+			return
+		}
+	}
+	o.text(`{"encoding":"` + encoding + `","data":"`)
+	if o.err != nil {
 		return
 	}
 	o.err = readBody(o.ctx, open, func(src io.Reader) error {
-		o.body(encoding, src)
+		o.bodyData(encoding, src)
 		return o.err
 	})
 }
 
 func RenderOpenBody(open OpenBody, contentType string) io.ReadCloser {
-	return render(func(o *output) { o.openBody(open, contentType) }, nil)
+	return render(func(o *output) { o.openBody(open, contentType, "") }, nil)
 }

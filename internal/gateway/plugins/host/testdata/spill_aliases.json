@@ -1,0 +1,8 @@
+{
+  "root.ANTHROPIC_MESSAGES_PAYLOAD_SPILL_SCHEMA.fields.messages.items.fields.content.items.fields.content.items.fields.source": "root.ANTHROPIC_MESSAGES_PAYLOAD_SPILL_SCHEMA.fields.messages.items.fields.content.items.fields.source",
+  "root.GEMINI_COUNT_TOKENS_PAYLOAD_SPILL_SCHEMA.fields.generateContentRequest.fields.contents.items": "root.GEMINI_COUNT_TOKENS_PAYLOAD_SPILL_SCHEMA.fields.contents.items",
+  "root.GEMINI_COUNT_TOKENS_PAYLOAD_SPILL_SCHEMA.fields.generateContentRequest.fields.systemInstruction": "root.GEMINI_COUNT_TOKENS_PAYLOAD_SPILL_SCHEMA.fields.contents.items",
+  "root.GEMINI_GENERATE_CONTENT_PAYLOAD_SPILL_SCHEMA": "root.GEMINI_COUNT_TOKENS_PAYLOAD_SPILL_SCHEMA.fields.generateContentRequest",
+  "root.OPENAI_RESPONSES_PAYLOAD_SPILL_SCHEMA.fields.input.items": "root.OPENAI_RESPONSES_ITEM_SPILL_SCHEMA",
+  "root.OPENAI_RESPONSES_PAYLOAD_SPILL_SCHEMA.fields.tools.items": "root.OPENAI_RESPONSES_ITEM_SPILL_SCHEMA.fields.tools.items"
+}

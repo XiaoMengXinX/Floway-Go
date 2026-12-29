@@ -68,5 +68,5 @@
 {"name":"{\"rawJSON\":\"1.0\"}","symbol":"isJsonObject","args":[{"rawJSON":"1.0"}],"result":true},
 {"name":"bigint 5","symbol":"isJsonObject","args":[{"$bigint":"5"}],"result":false},
 {"name":"bytes","symbol":"isJsonObject","args":[{"$bytes":"AQ=="}],"result":true},
-{"name":"lazy text","symbol":"isJsonObject","args":[{"$lazyText":[{"kind":"inline","text":"x"},{"kind":"blob","blob":{"fileKey":"u4","encoding":"utf8","rawByteLength":4,"textByteLength":4,"jsonEscapedByteLength":4,"sha256":"63c1dd951ffedf6f7fd968ad4efa39b8ed584f162f46e715114ee184f8de9201"}},{"kind":"inline","text":"y"}]}],"result":false}
+{"name":"lazy text","symbol":"isJsonObject","args":[{"$lazyText":[{"kind":"inline","text":"x"},{"kind":"blob","blob":{"fileKey":"u4","encoding":"utf8","rawByteLength":4,"textByteLength":4,"jsonEscapedByteLength":4}},{"kind":"inline","text":"y"}]}],"result":false}
 ]

@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -17,7 +16,6 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/runtime"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
-	protocol "github.com/XiaoMengXinX/Floway-Go/internal/protocols/common"
 	"github.com/XiaoMengXinX/Floway-Go/internal/proxy/shared"
 	"golang.org/x/net/http/httpguts"
 )
@@ -64,57 +62,12 @@ func requestHeaders(r *http.Request) http.Header {
 	return h
 }
 
-type requestBody struct {
-	data        []byte
-	streamError *string
-}
-
-func readRequestBody(r *http.Request) requestBody {
-	if r.Body == nil || r.Method == http.MethodGet || r.Method == http.MethodHead {
-		return requestBody{}
-	}
-	data, err := io.ReadAll(r.Body)
-	if err == nil {
-		return requestBody{data: data}
-	}
-	msg := strings.Join(strings.FieldsFunc(err.Error(), jsonx.IsSpace), " ")
-	if jsonx.UTF16Len(msg) > 500 {
-		msg = jsonx.Slice(msg, 0, 497) + "…"
-	}
-	return requestBody{streamError: &msg}
-}
-
 func fatalUTF8(data []byte) (string, error) {
 	return jsonx.DecodeUTF8(bytes.TrimPrefix(data, []byte("\ufeff")))
 }
 
 func forgivingUTF8(data []byte) string {
 	return shared.DecodeUTF8Lossy(bytes.TrimPrefix(data, []byte("\ufeff")))
-}
-
-func ParseHTTPRequestBody(data []byte, contentType string) protocol.HTTPRequestBody {
-	if len(data) == 0 {
-		return protocol.HTTPRequestBody{Kind: protocol.BodyNone}
-	}
-	if protocol.IsMultipartFormDataMediaType(contentType) {
-		result := ParseMultipartZeroCopy(data, contentType)
-		switch result.Kind {
-		case "ok":
-			return protocol.HTTPRequestBody{Kind: protocol.BodyMultipart, Parts: result.Parts}
-		case "fallback":
-			if parts, ok := parseFormData(data, contentType); ok {
-				return protocol.HTTPRequestBody{Kind: protocol.BodyMultipart, Parts: parts}
-			}
-		}
-	} else if text, err := fatalUTF8(data); err == nil {
-		if trimmed := jsonx.Trim(text); trimmed != "" {
-			if value, err := jsonx.Parse(trimmed); err == nil {
-				return protocol.HTTPRequestBody{Kind: protocol.BodyJSON, Value: value}
-			}
-		}
-		return protocol.HTTPRequestBody{Kind: protocol.BodyText, Text: text}
-	}
-	return protocol.HTTPRequestBody{Kind: protocol.BodyText, Text: forgivingUTF8(data)}
 }
 
 var flowayAuthHeaders = map[string]bool{

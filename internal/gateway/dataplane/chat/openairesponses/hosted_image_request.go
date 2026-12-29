@@ -48,7 +48,10 @@ func prepareEditSources(ctx context.Context, sources []*imageSource, services *c
 		if source.lazy != nil {
 			lazy := source.lazy.Base64
 			if b := common.SingleBinaryBlob(lazy); b != nil {
-				digest = b.SHA256
+				if b.TextHash == "" && !b.TextHashPresent {
+					return nil, fmt.Errorf("ExternalBlobRef %s has no precomputed textHash", b.FileKey)
+				}
+				digest = "textHash:" + b.TextHash
 			} else {
 				var err error
 				data, err = common.UnspillLazyImageBytes(ctx, lazy, services.FileStore)
@@ -58,7 +61,7 @@ func prepareEditSources(ctx context.Context, sources []*imageSource, services *c
 			}
 		}
 		if digest == "" {
-			digest = fmt.Sprintf("%x", sha256.Sum256(data))
+			digest = fmt.Sprintf("sha256:%x", sha256.Sum256(data))
 		}
 		convert, _ := compressed.LoadOrStore(mime+"\x00"+digest, sync.OnceValues(func() (*imageSource, error) {
 			if data == nil && source.lazy != nil {

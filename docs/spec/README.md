@@ -1,6 +1,6 @@
 # Behavior specifications
 
-These documents describe the observable behavior of [Floway at `4ae8297f`](https://github.com/Menci/Floway/tree/4ae8297f637f0e34cde7678f79f66a85b7f7b80b). References to TypeScript symbols, Node.js, V8, Sharp and other upstream libraries identify the source of a contract. For the current Go dependencies and deployment requirements, see [Architecture](../architecture.md) and [Configuration](../configuration.md). See [Compatibility notes](../known-quirks.md) for differences observed in the port.
+These documents describe the observable behavior of [Floway at `44436f24`](https://github.com/Menci/Floway/tree/44436f24b20ab60ea4cb24fc394212dda6ae14d0). References to TypeScript symbols, Node.js, V8, Sharp and other upstream libraries identify the source of a contract. For the current Go dependencies and deployment requirements, see [Architecture](../architecture.md) and [Configuration](../configuration.md). See [Compatibility notes](../known-quirks.md) for differences observed in the port.
 
 ## Where to start
 
@@ -9,6 +9,7 @@ These documents describe the observable behavior of [Floway at `4ae8297f`](https
 | Startup and routing | [Node platform](platforms-node.md), [app](gateway-app.md), [runtime](gateway-runtime.md), [contracts](gateway-contracts.md) |
 | Administration | [Control plane](gateway-control-plane.md), [access control](gateway-access-control.md), [Agent Setup](gateway-agent-setup.md) |
 | Model requests | [Routes and hosts](gateway-data-plane-hosts.md), [shared stages](gateway-data-plane-common.md), [Codex](gateway-data-plane-codex.md), [Responses](gateway-data-plane-responses.md), [Chat Completions](gateway-data-plane-chat-completions.md), [Anthropic](gateway-data-plane-anthropic.md), [Gemini](gateway-data-plane-gemini.md) |
+| Large request fields | [HTTP selection](gateway-data-plane-hosts.md#large-request-fields), [spill schemas](libs-protocols-common.md#spill-schemas), [stream parser](libs-json.md#streaming-json-parser), [pack storage](libs-platform.md#packfilestore) |
 | Upstreams | [Shared types](upstreams-core-shared.md), [services](upstreams-core-services.md), [stages](upstreams-core-stages.md), [scenarios](upstreams-core-scenarios.md) |
 | Providers | [Azure](upstreams-azure.md), [ChatGPT](upstreams-chatgpt.md), [Claude Code](upstreams-claude-code.md), [Copilot](upstreams-copilot-auth.md), [Custom](upstreams-custom.md), [Kimi Code](upstreams-kimi-code.md), [Ollama](upstreams-ollama.md), [Vertex](upstreams-vertex.md) |
 | Plugins | [Archives](gateway-plugins.md), [manager](gateway-plugins-manager.md), [host](gateway-plugins-host.md), [extensions](gateway-plugins-extension.md) |

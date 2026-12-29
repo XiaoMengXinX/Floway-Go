@@ -14,6 +14,7 @@ import (
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/contracts"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/common"
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/common/testbody"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dump"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo"
 	"github.com/XiaoMengXinX/Floway-Go/internal/httpx"
@@ -62,7 +63,7 @@ func request(o *j.Object, route string) pipeline.Record {
 		headers = pipeline.Headers{pipeline.Plain("content-type", "application/json")}
 	}
 	body, _ := o.Object("body")
-	return pipeline.NewRecord(common.InboundHTTPURL.Of("https://gateway.example/"), common.InboundHTTPMethod.Of("POST"), core.InboundHTTPHeaders.Of(headers), common.InboundHTTPBody.Of(coretest.RequestBody(body)))
+	return pipeline.NewRecord(common.InboundHTTPURL.Of("https://gateway.example/"), common.InboundHTTPMethod.Of("POST"), core.InboundHTTPHeaders.Of(headers), common.InboundHTTPBody.Of(testbody.RequestBody(body)))
 }
 
 func run(c *testvec.Case, route common.GatewayHTTPRoute) {

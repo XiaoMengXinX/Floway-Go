@@ -1,0 +1,3 @@
+import{r as e}from"./rolldown-runtime-BLXQ4ufn.js";import{c as t,l as n,t as r}from"./react-runtime-lHWccLu-.js";import{t as i}from"./data-store-BemGaDI6.js";import{c as a,o,r as s}from"./boot-runtime-DTjtHvla.js";var c=e(r(),1),l=`/dashboard/services/api-keys`,u=a(l);async function d(){return o(),await i()}var f=s(l),p=n(function(){return(0,c.jsx)(t,{})});export{d as clientLoader,p as default,u as handle,f as shouldRevalidate};
+//# debugId=db631e41-47b2-46cf-bd6c-979f9ca4e193
+//# sourceMappingURL=dashboard-services-api-keys-layout-DbYx5BR7.js.map

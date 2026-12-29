@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"iter"
 	"strings"
@@ -243,6 +244,9 @@ func (d *lazyBase64Decoder) lengthError(got string) error {
 func base64Text(ctx context.Context, store jsonx.BlobStore, text jsonx.LazyText) iter.Seq2[string, error] {
 	return func(yield func(string, error) bool) {
 		for _, chunk := range text.Chunks() {
+			if ctx.Err() != nil {
+				return
+			}
 			pieces := func(yield func(string, error) bool) { yield(chunk.Text, nil) }
 			if blob := chunk.Blob; blob != nil {
 				pieces = utf8BlobText(ctx, store, blob)
@@ -330,8 +334,8 @@ func binaryBlobText(ctx context.Context, store jsonx.BlobStore, blob *jsonx.Blob
 	}
 }
 
-// blobChunks reads a blob and verifies it. A chunk is valid until the next one
-// is requested.
+// blobChunks checks the raw length of one blob. Each chunk is valid until
+// the next read.
 func blobChunks(ctx context.Context, store jsonx.BlobStore, blob *jsonx.BlobRef) iter.Seq2[[]byte, error] {
 	return func(yield func([]byte, error) bool) {
 		blobCtx, cancel := context.WithCancelCause(ctx)
@@ -345,30 +349,37 @@ func blobChunks(ctx context.Context, store jsonx.BlobStore, blob *jsonx.BlobRef)
 			yield(nil, sourceError("External lazy-text blob missing: "+blob.FileKey))
 			return
 		}
-		verified := bodysource.VerifyBlobStreamWithCancel(source, bodysource.BlobIdentity{
-			FileKey: blob.FileKey, ByteLength: blob.RawByteLength, SHA256: blob.SHA256,
-		}, cancel)
-		stop := context.AfterFunc(ctx, func() { verified.Close() })
+		stop := context.AfterFunc(ctx, func() { source.Close() })
 		defer func() {
 			if stop() {
-				verified.Close()
+				source.Close()
 			}
 		}()
 		buffer := make([]byte, blobReadBytes)
-		for {
-			n, err := verified.Read(buffer)
+		var size int64
+		for ctx.Err() == nil {
+			n, err := source.Read(buffer)
+			if ctx.Err() != nil {
+				return
+			}
+			size += int64(n)
+			if size > blob.RawByteLength {
+				mismatch := sourceError(fmt.Sprintf("Blob size mismatch for %s: exceeded expected %d bytes", blob.FileKey, blob.RawByteLength))
+				cancel(mismatch)
+				yield(nil, mismatch)
+				return
+			}
 			if n > 0 && !yield(buffer[:n], nil) {
 				return
 			}
-			var mismatch *bodysource.VerifiedBlobError
-			switch {
-			case err == io.EOF:
+			switch err {
+			case nil:
+			case io.EOF:
+				if size != blob.RawByteLength {
+					yield(nil, sourceError(fmt.Sprintf("Blob size mismatch for %s: expected %d, got %d", blob.FileKey, blob.RawByteLength, size)))
+				}
 				return
-			case errors.As(err, &mismatch):
-				cancel(mismatch)
-				yield(nil, &bodysource.Error{Message: mismatch.Message, Cause: mismatch})
-				return
-			case err != nil:
+			default:
 				yield(nil, &bodysource.Error{Message: "Failed reading external lazy-text blob stream " + blob.FileKey, Cause: err})
 				return
 			}

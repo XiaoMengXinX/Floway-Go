@@ -43,32 +43,28 @@ func base64Length(f func(any) (int64, bool)) callback {
 
 const lazySource = `
 async function readBlob(blob,store){
- if(!store)throw new Error("Cannot unspill LazyText without a fileStore");
- const {fileKey:key,rawByteLength,textByteLength}=blob;
+ const key=blob.fileKey;
  const data=await store.get(key);
  if(data==null)throw new Error("External lazy-text blob missing: "+key);
- if(data.byteLength!==rawByteLength)throw new Error("External lazy-text blob size mismatch for "+key+": expected "+rawByteLength+", got "+data.byteLength);
- if(await sha256Hex(data)!==blob.sha256)throw new Error("External lazy-text blob hash mismatch for "+key);
- if(blob.encoding==="base64-binary"){
-  const text=web.base64(data);
-  if(text.length!==textByteLength)throw new Error("External lazy-text base64 length mismatch for "+key+": expected "+textByteLength+", got "+text.length);
-  return text
- }
+ if(blob.encoding==="base64-binary")return web.base64(data);
  return new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(data)
 }
 async function unspillLazyText(x,store,cache=new Map()){
- if(!lazyValues.has(x))return x;
+ if(!isLazyText(x))return x;
  const chunks=await Promise.all(x.chunks.map(({kind,text,blob})=>{
   if(kind==="inline")return text;
-  const key=[blob.fileKey,blob.encoding,blob.rawByteLength,blob.textByteLength,blob.sha256].join("\0");
-  if(!cache.has(key))cache.set(key,readBlob(blob,store));
+  const key=blob.fileKey+"\0"+blob.encoding;
+  if(!cache.has(key)){
+   if(!store)throw new Error("Cannot unspill LazyText without a fileStore");
+   cache.set(key,readBlob(blob,store))
+  }
   return cache.get(key)
  }));
  return chunks.join("")
 }
 async function expandLazy(x,store,match,cache){
  if(x===null||typeof x!=="object"||JSON.isRawJSON(x)||ArrayBuffer.isView(x))return x;
- if(lazyValues.has(x))return match?x:unspillLazyText(x,store,cache);
+ if(isLazyText(x))return match?x:unspillLazyText(x,store,cache);
  const keys=Object.keys(x),isArray=Array.isArray(x);
  const items=await Promise.all(keys.map(k=>{
   const v=x[k];
@@ -76,7 +72,9 @@ async function expandLazy(x,store,match,cache){
   return expandLazy(v,store,match&&!isArray&&match(x,k)?undefined:match,cache)
  }));
  if(items.every((v,i)=>Object.is(v,x[keys[i]])))return x;
- return isArray?items:Object.fromEntries(keys.map((k,i)=>[k,items[i]]))
+ const out=isArray?new Array(x.length):{};
+ keys.forEach((k,i)=>Object.defineProperty(out,k,{value:items[i],enumerable:true,writable:true,configurable:true}));
+ return out
 }
 async function unspillAllLazyText(x,store,cache=new Map()){
  return containsLazyText(x)?expandLazy(x,store,undefined,cache):x
@@ -91,12 +89,12 @@ func blobRef(blob *jsonx.Object) jsonx.BlobRef {
 	return jsonx.BlobRef{
 		FileKey: textField(blob, "fileKey"), Encoding: jsonx.BlobEncoding(textField(blob, "encoding")),
 		RawByteLength: int64(integer(blob.Field("rawByteLength"))), TextByteLength: int64(integer(blob.Field("textByteLength"))),
-		JSONEscapedByteLength: int64(integer(blob.Field("jsonEscapedByteLength"))), SHA256: textField(blob, "sha256"), TextHash: textField(blob, "textHash"),
+		JSONEscapedByteLength: int64(integer(blob.Field("jsonEscapedByteLength"))), TextHash: textField(blob, "textHash"),
 		TextHashPresent: textHashPresent,
 	}
 }
 func blobValue(b jsonx.BlobRef) *jsonx.Object {
-	ref := object("fileKey", b.FileKey, "encoding", string(b.Encoding), "rawByteLength", b.RawByteLength, "textByteLength", b.TextByteLength, "jsonEscapedByteLength", b.JSONEscapedByteLength, "sha256", b.SHA256)
+	ref := object("fileKey", b.FileKey, "encoding", string(b.Encoding), "rawByteLength", b.RawByteLength, "textByteLength", b.TextByteLength, "jsonEscapedByteLength", b.JSONEscapedByteLength)
 	if b.TextHash != "" || b.TextHashPresent {
 		ref.Set("textHash", b.TextHash)
 	}

@@ -4,13 +4,20 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"sync"
 	"time"
 
 	c "github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/common"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo"
 	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
+	"github.com/XiaoMengXinX/Floway-Go/internal/platform"
 	protocol "github.com/XiaoMengXinX/Floway-Go/internal/protocols/common"
 )
+
+type persistedItem struct {
+	row *storedItem
+	day float64
+}
 
 type stateStore struct {
 	key              string
@@ -19,14 +26,14 @@ type stateStore struct {
 	loaded           map[string]*storedItem
 	byHash           map[string]*storedItem
 	staged, previous []string
-	committed        map[string]bool
+	committed        map[backing]map[string]persistedItem
 	hashes           map[*j.Object]string
 	now              func() time.Time
 }
 
 func httpSessionWritesState(retention int64, store any) bool { return retention != 0 && store != false }
 func newStateStore(key string, h hasher, memory *sessionMemory, durable backing, store any) *stateStore {
-	s := &stateStore{key: key, hasher: h, loaded: map[string]*storedItem{}, byHash: map[string]*storedItem{}, committed: map[string]bool{}, hashes: map[*j.Object]string{}, now: time.Now}
+	s := &stateStore{key: key, hasher: h, loaded: map[string]*storedItem{}, byHash: map[string]*storedItem{}, committed: map[backing]map[string]persistedItem{}, hashes: map[*j.Object]string{}, now: time.Now}
 	if memory != nil {
 		b := memory.scoped(h)
 		s.reads = append(s.reads, b)
@@ -38,6 +45,9 @@ func newStateStore(key string, h hasher, memory *sessionMemory, durable backing,
 			s.writes = append(s.writes, durable)
 		}
 	}
+	for _, b := range s.reads {
+		s.committed[b] = map[string]persistedItem{}
+	}
 	return s
 }
 func createStore(ctx context.Context, services *c.GatewayServices, memory *sessionMemory, store any) (*stateStore, error) {
@@ -46,11 +56,15 @@ func createStore(ctx context.Context, services *c.GatewayServices, memory *sessi
 	if err != nil {
 		return nil, err
 	}
-	factory, ok := ctx.Value(backingFactoryKey{}).(func(*repo.Repo, int64, int64) (backing, error))
+	factory, ok := ctx.Value(backingFactoryKey{}).(func(*repo.Repo, int64, int64, platform.FileStore) (backing, error))
 	if !ok {
 		factory = durableBacking
 	}
-	b, err := factory(services.GatewayRepo, services.StartedAt.UnixMilli(), auth.ClientSettings.OpenAIResponsesRetentionSeconds.Value)
+	var source platform.FileStore
+	if memory == nil {
+		source = services.FileStore
+	}
+	b, err := factory(services.GatewayRepo, services.StartedAt.UnixMilli(), auth.ClientSettings.OpenAIResponsesRetentionSeconds.Value, source)
 	if err != nil {
 		return nil, err
 	}
@@ -84,14 +98,10 @@ func (s *stateStore) hashInputItem(item *j.Object) (string, error) {
 	}
 	return h, err
 }
-func (s *stateStore) rememberItem(row storedItem) {
-	if old := s.loaded[row.ID]; old != nil && old.RefreshedAt >= row.RefreshedAt {
-		return
-	}
-	copy := row.Clone()
-	s.loaded[row.ID] = &copy
-	if old := s.byHash[row.ItemHash]; old == nil || repo.CompareOpenAIResponsesItemsByFreshness(row, *old) < 0 {
-		s.byHash[row.ItemHash] = &copy
+func (s *stateStore) rememberItem(row *storedItem) {
+	s.loaded[row.ID] = row
+	if old := s.byHash[row.ItemHash]; old == nil || repo.CompareOpenAIResponsesItemsByFreshness(*row, *old) < 0 {
+		s.byHash[row.ItemHash] = row
 	}
 }
 func (s *stateStore) loadItems(ctx context.Context, ids, hashes []string) error {
@@ -106,7 +116,12 @@ func (s *stateStore) loadItems(ctx context.Context, ids, hashes []string) error 
 			return err
 		}
 		for _, row := range rows {
-			s.rememberItem(row)
+			if old := s.loaded[row.ID]; old != nil && old.RefreshedAt >= row.RefreshedAt {
+				continue
+			}
+			owned := row.Clone()
+			s.rememberItem(&owned)
+			s.committed[b][row.ID] = persistedItem{&owned, row.RefreshedAt}
 		}
 	}
 	return nil
@@ -120,7 +135,6 @@ func (s *stateStore) loadSnapshot(ctx context.Context, id string) (*snapshot, er
 		if row == nil {
 			continue
 		}
-		row = new(row.Clone())
 		rawIDs, ok := row.ItemIDs.(*j.Array)
 		if !ok {
 			if row.ItemIDs == nil {
@@ -132,15 +146,11 @@ func (s *stateStore) loadSnapshot(ctx context.Context, id string) (*snapshot, er
 		if err = s.loadItems(ctx, ids, nil); err != nil {
 			return nil, err
 		}
-		var rows []storedItem
-		for _, id := range ids {
-			if r := s.loaded[id]; r != nil {
-				rows = append(rows, r.Clone())
-			}
-		}
-		if len(rows) != rawIDs.Len() {
+		rows, err := s.resolveItems(ids)
+		if len(ids) != rawIDs.Len() || err != nil {
 			continue
 		}
+		result := row.Clone()
 		if s.writesState() {
 			now := s.timestamp()
 			if err = s.commitAndRefreshItems(ctx, rows, now); err != nil {
@@ -148,13 +158,18 @@ func (s *stateStore) loadSnapshot(ctx context.Context, id string) (*snapshot, er
 			}
 			renewed := *row
 			renewed.RefreshedAt = now
-			if err = s.writeAll(func(b backing) error { return b.insertSnapshot(ctx, renewed) }); err != nil {
+			if err = s.writeAll(func(dest backing) error {
+				if dest == b && row.RefreshedAt >= now {
+					return nil
+				}
+				return dest.insertSnapshot(ctx, renewed)
+			}); err != nil {
 				return nil, err
 			}
-			row.RefreshedAt = max(row.RefreshedAt, now)
+			result.RefreshedAt = max(row.RefreshedAt, now)
 		}
-		s.previous = slices.Clone(ids)
-		return new(row.Clone()), nil
+		s.previous = ids
+		return &result, nil
 	}
 	return nil, nil
 }
@@ -223,7 +238,8 @@ func (s *stateStore) stageInputItem(item *j.Object) error {
 			}
 		}
 		if s.loaded[id] == nil {
-			s.rememberItem(s.row(id, item, h))
+			row := s.row(id, item, h).Clone()
+			s.rememberItem(&row)
 		}
 	}
 	s.staged = append(s.staged, id)
@@ -241,17 +257,46 @@ func (s *stateStore) persistOutputItem(ctx context.Context, item *j.Object) (str
 	if !s.writesState() {
 		return id, nil
 	}
-	h, err := s.hashInputItem(item)
+	item = j.Clone(item).(*j.Object)
+	h, err := s.hasher.HashValue(item)
 	if err != nil {
 		return "", err
 	}
-	row := s.row(id, item, h)
-	if err = s.commitItems(ctx, []storedItem{row}); err != nil {
+	candidate := s.row(id, item, h)
+	row := s.loaded[id]
+	if row != nil {
+		if err := s.hasher.AssertSameItem(*row, candidate); err != nil {
+			return "", err
+		}
+	} else {
+		row = &candidate
+	}
+	if err := s.commitAndRefreshItems(ctx, []*storedItem{row}, candidate.RefreshedAt); err != nil {
 		return "", err
 	}
-	s.rememberItem(row)
+	if row == &candidate {
+		s.rememberItem(row)
+	}
 	return id, nil
 }
+
+func (s *stateStore) resolveItems(ids []string) ([]*storedItem, error) {
+	seen := map[string]bool{}
+	var rows []*storedItem
+	for _, id := range ids {
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		r := s.loaded[id]
+		if r == nil {
+			return nil, fmt.Errorf("OpenAI Responses snapshot item disappeared before commit: %s", id)
+		}
+		rows = append(rows, r)
+	}
+	return rows, nil
+}
+
 func (s *stateStore) commitSnapshot(ctx context.Context, id string, replace bool, output []string) error {
 	if !s.writesState() {
 		return nil
@@ -263,25 +308,16 @@ func (s *stateStore) commitSnapshot(ctx context.Context, id string, replace bool
 	if len(ids) == 0 {
 		return nil
 	}
-	seen := map[string]bool{}
-	var rows []storedItem
-	for _, k := range ids {
-		if seen[k] {
-			continue
-		}
-		seen[k] = true
-		r := s.loaded[k]
-		if r == nil {
-			return fmt.Errorf("OpenAI Responses snapshot item disappeared before commit: %s", k)
-		}
-		rows = append(rows, r.Clone())
+	rows, err := s.resolveItems(ids)
+	if err != nil {
+		return err
 	}
 	if err := s.commitAndRefreshItems(ctx, rows, s.timestamp()); err != nil {
 		return err
 	}
-	at := s.loaded[ids[0]].RefreshedAt
-	for _, k := range ids {
-		at = min(at, s.loaded[k].RefreshedAt)
+	at := rows[0].RefreshedAt
+	for _, item := range rows[1:] {
+		at = min(at, item.RefreshedAt)
 	}
 	row := snapshot{ID: id, APIKeyID: s.key, ItemIDs: snapshotItemIDs(ids), RefreshedAt: at}
 	return s.writeAll(func(b backing) error { return b.insertSnapshot(ctx, row) })
@@ -298,57 +334,75 @@ func (s *stateStore) writeAll(fn func(backing) error) error {
 	_, err := concurrentMap(s.writes, func(b backing) (struct{}, error) { return struct{}{}, fn(b) })
 	return err
 }
-func (s *stateStore) commitAndRefreshItems(ctx context.Context, rows []storedItem, now float64) error {
-	if len(rows) == 0 {
-		return nil
-	}
-	var older []storedItem
-	for i, r := range rows {
-		if r.RefreshedAt < now {
-			if s.committed[r.ID] {
-				older = append(older, r)
-			}
-			rows[i].RefreshedAt = now
-		}
-	}
-	if err := s.commitItems(ctx, rows); err != nil {
-		return err
-	}
-	if len(older) != 0 {
-		if err := s.writeAll(func(b backing) error { return b.refreshItems(ctx, older, now) }); err != nil {
-			return err
-		}
-	}
-	for _, r := range rows {
-		s.loaded[r.ID].RefreshedAt = r.RefreshedAt
-	}
-	return nil
+
+type itemPlan struct {
+	backing            backing
+	saved              map[string]persistedItem
+	inserts, refreshes []storedItem
+	inserted           []*storedItem
 }
-func (s *stateStore) commitItems(ctx context.Context, rows []storedItem) error {
-	var fresh []storedItem
-	for _, r := range rows {
-		if !s.committed[r.ID] {
-			fresh = append(fresh, r)
+
+func (s *stateStore) commitAndRefreshItems(ctx context.Context, rows []*storedItem, now float64) error {
+	plans := make([]itemPlan, len(s.writes))
+	for i, b := range s.writes {
+		plan := &plans[i]
+		plan.backing = b
+		plan.saved = s.committed[b]
+		for _, row := range rows {
+			old, ok := plan.saved[row.ID]
+			if !ok {
+				insert := *row
+				insert.RefreshedAt = max(insert.RefreshedAt, now)
+				plan.inserts = append(plan.inserts, insert)
+				plan.inserted = append(plan.inserted, row)
+				continue
+			}
+			if old.row != row {
+				if err := s.hasher.AssertSameItem(*old.row, *row); err != nil {
+					return err
+				}
+			}
+			if old.day < now {
+				plan.refreshes = append(plan.refreshes, row.Clone())
+			}
+		}
+	}
+	for _, plan := range plans {
+		if len(plan.inserts) == 0 {
 			continue
 		}
-		old := s.loaded[r.ID]
-		if old == nil {
-			return fmt.Errorf("Committed OpenAI Responses item disappeared from request state: %s", r.ID)
+		if err := plan.backing.insertItems(ctx, plan.inserts); err != nil {
+			return err
 		}
-		if err := s.hasher.AssertSameItem(*old, r); err != nil {
+		for i, r := range plan.inserts {
+			row := plan.inserted[i]
+			plan.saved[r.ID] = persistedItem{row, r.RefreshedAt}
+		}
+	}
+	var wg sync.WaitGroup
+	errs := make([]error, len(plans))
+	for i, plan := range plans {
+		if len(plan.refreshes) == 0 {
+			continue
+		}
+		wg.Go(func() {
+			if err := plan.backing.refreshItems(ctx, plan.refreshes, now); err != nil {
+				errs[i] = err
+				return
+			}
+			for _, r := range plan.refreshes {
+				plan.saved[r.ID] = persistedItem{s.loaded[r.ID], now}
+			}
+		})
+	}
+	wg.Wait()
+	for _, err := range errs {
+		if err != nil {
 			return err
 		}
 	}
-	if len(fresh) == 0 {
-		return nil
-	}
-	for _, b := range s.writes {
-		if err := b.insertItems(ctx, fresh); err != nil {
-			return err
-		}
-	}
-	for _, r := range fresh {
-		s.committed[r.ID] = true
+	for _, row := range rows {
+		row.RefreshedAt = max(row.RefreshedAt, now)
 	}
 	return nil
 }

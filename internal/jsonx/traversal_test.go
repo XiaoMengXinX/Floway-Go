@@ -75,7 +75,7 @@ func (s *eventStore) Get(_ context.Context, k string) ([]byte, error) {
 }
 
 func emptyChunk(k string) LazyChunk {
-	return BlobChunk(BlobRef{FileKey: k, Encoding: BlobUTF8, SHA256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"})
+	return BlobChunk(BlobRef{FileKey: k, Encoding: BlobUTF8})
 }
 
 func TestRepeatedBlobReads(t *testing.T) {
@@ -106,8 +106,8 @@ func (s dependentStream) Close() error { close(s.closed); <-s.other; return nil 
 func TestClosePrefetchedTogether(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		a, b := make(chan struct{}), make(chan struct{})
-		ctx, cancel := context.WithCancel(t.Context())
-		defer cancel()
+		ctx, cancel := context.WithCancelCause(t.Context())
+		defer cancel(nil)
 		s := bodyStream{ctx: ctx, cancel: cancel, opened: []*blobOpen{{stream: dependentStream{nil, a, b}}, {stream: dependentStream{nil, b, a}}}}
 		s.Close()
 		<-a

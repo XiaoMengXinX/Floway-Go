@@ -14,8 +14,8 @@ type capture struct {
 	saved contracts.DumpWriteRecord
 }
 
-func (*capture) PrepareRequestBody(context.Context, []byte) (contracts.PreparedDumpRequestBody, error) {
-	return contracts.PreparedDumpRequestBody{}, nil
+func (*capture) CreateSession(string, string, int64) dump.SpillSession {
+	return dump.NewMemorySpillSession()
 }
 func (c *capture) Put(_ context.Context, _ string, record contracts.DumpWriteRecord) error {
 	c.saved = record

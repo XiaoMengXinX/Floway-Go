@@ -42,7 +42,7 @@ Scenarios compile the actual route pipeline and run it from `inbound.http.*` thr
 | `settings` | All defaults | The value of `earlyStreamResponse` applies to all protocols |
 | `files`, `resources`, `compressError`, `webSearch` | None | See 2.3 |
 | `dump` | true | Provide a real `DumpAccumulator` |
-| `request` | required | `{headers?, body}` with `body` of type `HttpRequestBody`. Headers default to `[["content-type", "application/json"]]`. For `sub:` scenarios use `{headers?, modelId?, payload}` with headers defaulting to `[]` |
+| `request` | required | `{headers?, body}` with `body` of type `InboundHttpRequestBody`. Headers default to `[["content-type", "application/json"]]`. For `sub:` scenarios use `{headers?, modelId?, payload}` with headers defaulting to `[]` |
 | `exchanges` | `[]` | Outbound HTTP replies consumed in order, with exactly as many replies as requests |
 | `abort` | None | `"start"` means the external signal has already aborted before execution |
 | `abortAfterItem` | None | Abort after reading item N |
@@ -415,11 +415,11 @@ An empty `images` is valid. `parameters` contains the remaining fields.
 | Condition | Result |
 |---|---|
 | Null, non-object or array | `<path> must be an object.` |
-| String `image_url` with `file_id` absent | `{type: "inline", reference}` if `isBase64ImageDataUrl` is true, otherwise `{type: "reference", reference}` |
+| `TextValue` `image_url` with `file_id` absent | `{type: "inline", reference}` if `isBase64ImageDataUrl` is true, otherwise `{type: "reference", reference}` |
 | String `file_id` with `image_url` absent | `{type: "reference", reference}` |
 | Other cases, including null in the other field | `<path> must contain exactly one string field: image_url or file_id.` |
 
-`reference` is the input object itself, including extra fields. Empty strings are valid.
+`reference` is the input object itself, including extra fields. Empty strings are valid. For lazy URLs, classify a recognized base64 data URL with an image MIME essence from the inline header as inline. Other lazy URLs are references.
 
 `parseMultipartOpenAIImagesEdit(rawBody)`
 
@@ -545,12 +545,12 @@ Detect MIME from the first 12 bytes and use `raw.mimeType` if detection fails. I
 | `raw.data` | Handling |
 |---|---|
 | string | `prepareEagerUploadedImage` (local) applies `decodeBase64InputBytes` and then the rules above |
-| `LazyText` with a value for `strictBinaryLazyBase64DecodedByteLength` | Read only the prefix. For supported MIME return `{name, mediaType, lazyBase64, byteLength}` without reading the rest or checking the hash. Otherwise call `unspillLazyImageBytes` and transcode |
+| `LazyText` with a value for `strictBinaryLazyBase64DecodedByteLength` | Read only the prefix. For supported MIME return `{name, mediaType, lazyBase64, byteLength}` without reading the rest. Otherwise call `unspillLazyImageBytes` and transcode |
 | Other `LazyText` | Apply `unspillLazyText` and handle as a string |
 
 - `inputError(message, options?)` (local) yields `{type: "input-error", message, ...options}`.
 - On failure, `decodeBase64InputBytes(base64)` and `transcodeInputImageToWebp(bytes, index, imageProcessor)` (local) return `Failed to decode input image: <original message>` with `param` set to `contents` and `code` to `invalid_value`. For base64 errors the original message comes from `decodeForgivingBase64`. See the vectors.
-- File store errors (missing file, size mismatch or hash mismatch) propagate directly as 500.
+- Missing files and file store errors propagate directly as 500. Transcoding uses the bytes returned by the store.
 
 ### 9.3 resolveOpenAIImagesEditsSourcesToInline(sources, services, signal)
 

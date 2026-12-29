@@ -86,3 +86,29 @@ func decodeForm(text string) string {
 	}
 	return DecodeUTF8Lossy(decoded)
 }
+
+// SetQueryParam applies URLSearchParams.set to a raw query, preserving pair order.
+func SetQueryParam(query, name, value string) string {
+	var pairs []string
+	found := false
+	for pair := range strings.SplitSeq(jsonx.ToWellFormed(query), "&") {
+		if pair == "" {
+			continue
+		}
+		k, v, _ := strings.Cut(pair, "=")
+		key := decodeForm(k)
+		if key == name {
+			if found {
+				continue
+			}
+			found = true
+			pairs = append(pairs, encodeForm(name)+"="+encodeForm(value))
+		} else {
+			pairs = append(pairs, encodeForm(key)+"="+encodeForm(decodeForm(v)))
+		}
+	}
+	if !found {
+		pairs = append(pairs, encodeForm(name)+"="+encodeForm(value))
+	}
+	return strings.Join(pairs, "&")
+}

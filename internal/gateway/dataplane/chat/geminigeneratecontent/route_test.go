@@ -11,6 +11,7 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/chat/openairesponses"
 	chat "github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/chatcommon"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/common"
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/common/testbody"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/imagecommon"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dump"
 	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
@@ -96,11 +97,9 @@ func runRoute(t *testing.T, raw *j.Object, targets map[core.ProtocolOp]*p.Pipeli
 	if url == "" {
 		url = "https://gw.example" + path
 	}
-	body := protocol.HTTPRequestBody{Kind: protocol.BodyJSON, Value: request.Field("body")}
+	body := common.HTTPRequestBody{Kind: common.BodyJSON, Value: request.Field("body")}
 	if direct, ok := as(body.Value).Object("$body"); ok {
-		var err error
-		body, err = coretest.DecodeRequestBody(direct)
-		check(t, err)
+		body = testbody.RequestBody(direct)
 	}
 	req := p.NewRecord(core.InboundHTTPHeaders.Of(coretest.Headers(request.Field("headers"))), common.InboundHTTPURL.Of(url),
 		common.InboundHTTPMethod.Of("POST"), common.InboundHTTPBody.Of(body))

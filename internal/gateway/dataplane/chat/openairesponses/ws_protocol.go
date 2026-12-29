@@ -58,7 +58,7 @@ func parseCreateFrame(text string) createFrame {
 		return fail(fmt.Sprintf("Unsupported WebSocket event type '%s'.", typ))
 	}
 	var failure *j.Object
-	f.model, f.payload, failure = parseJSONBody(protocol.HTTPRequestBody{Kind: protocol.BodyJSON, Value: with(createPayloadSource(o), "stream", true)})
+	f.model, f.payload, failure = parseJSONBody(c.HTTPRequestBody{Kind: c.BodyJSON, Value: with(createPayloadSource(o), "stream", true)})
 	if failure != nil {
 		details := obj(failure, "error")
 		code := str(details, "code")

@@ -62,7 +62,7 @@ type platformFactories struct {
 	cache       func(*sql.DB) *SQLiteImageCacheStore
 	setCache    func(platform.ImageCacheStore)
 	images      func(platform.ImageCacheStore) platform.ImageProcessor
-	store       func(*sql.DB, platform.FileStore) *dump.FileDumpStore
+	store       func(*sql.DB, platform.FileStore, ...dump.FileDumpStoreOptions) *dump.FileDumpStore
 	setStore    func(dump.DumpStore)
 	broker      func() dump.DumpBroker
 	setBroker   func(dump.DumpBroker)

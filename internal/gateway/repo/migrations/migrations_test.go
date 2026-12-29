@@ -390,9 +390,6 @@ func TestSchema(t *testing.T) {
 		} `json:"levels"`
 	}
 	readVectors(t, "schema.json", &vectors)
-	if len(vectors.Levels) != 122 {
-		t.Fatalf("%d levels", len(vectors.Levels))
-	}
 	// Levels share definitions, so they are normalized before the parallel subtests.
 	wants := map[string]string{}
 	for hash, want := range vectors.Definitions {

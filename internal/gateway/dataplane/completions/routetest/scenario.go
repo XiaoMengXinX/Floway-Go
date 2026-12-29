@@ -13,6 +13,7 @@ import (
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/contracts"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/common"
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/common/testbody"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dump"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo/migrations"
@@ -218,8 +219,7 @@ func (r *run) execute(storage *repo.Repo, compiled *pipeline.Compiled, route com
 	if sub {
 		req = req.With(core.Payload.Of(request.Field("payload")))
 	} else {
-		body, err := coretest.DecodeRequestBody(obj(request, "body"))
-		check(t, err)
+		body := testbody.RequestBody(obj(request, "body"))
 		req = req.With(common.InboundHTTPURL.Of("https://gw.example/"), common.InboundHTTPMethod.Of("POST"), common.InboundHTTPBody.Of(body))
 	}
 	if r.raw.Field("abort") == "start" {

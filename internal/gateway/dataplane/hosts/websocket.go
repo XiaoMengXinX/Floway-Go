@@ -183,7 +183,7 @@ func (c *connection) services(r *http.Request, b *gwruntime.Bindings, options Op
 			key := turn.Auth.APIKey
 			if key.DumpRetentionSeconds != nil {
 				var err error
-				d, err = newDump(c.ctx, b, key, "WS", path, headers, requestBody{data: turn.RequestBytes}, turn.StartedAt)
+				d, err = newDump(c.ctx, b, key, "WS", path, headers, turn.RequestBytes, turn.StartedAt)
 				if err != nil {
 					panic(err)
 				}

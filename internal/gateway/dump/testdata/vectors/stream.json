@@ -6,12 +6,5 @@
 {"name":"200000 bytes","symbol":"bytesToStream","args":[200000],"result":[65536,65536,65536,3392]},
 {"name":"empty chunks are dropped","symbol":"chunksToStream","args":[[3,0,0,2,0]],"result":[3,2]},
 {"name":"json text","symbol":"jsonToStream","args":[{"a":[1,"é",null]}],"result":"{\"a\":[1,\"é\",null]}"},
-{"name":"concatenates","symbol":"readStreamBytes","args":[[{"$utf8":"ab"},{"$utf8":""},{"$utf8":"c"}]],"result":{"$utf8":"abc"}},
-{"name":"line and sections","symbol":"FramedByteReader","args":[[{"$utf8":"he"},{"$utf8":"ad\nab"},{"$utf8":"cdef"}]],"steps":[{"op":"readLine","result":{"$utf8":"head"}},{"op":"take","length":3,"result":{"$utf8":"abc"}},{"op":"take","length":0,"result":{"$utf8":""}},{"op":"take","length":3,"result":{"$utf8":"def"}}]},
-{"name":"newline first","symbol":"FramedByteReader","args":[[{"$utf8":"\nabc"}]],"steps":[{"op":"readLine","result":{"$utf8":""}},{"op":"take","length":3,"result":{"$utf8":"abc"}}]},
-{"name":"line without newline","symbol":"FramedByteReader","args":[[{"$utf8":"abc"}]],"steps":[{"op":"readLine","error":{"name":"Error","message":"dump capture frame is truncated"}}]},
-{"name":"section truncated","symbol":"FramedByteReader","args":[[{"$utf8":"h\nab"}]],"steps":[{"op":"readLine","result":{"$utf8":"h"}},{"op":"take","length":5,"error":{"name":"Error","message":"dump capture frame is truncated"}}]},
-{"name":"empty source","symbol":"FramedByteReader","args":[[]],"steps":[{"op":"readLine","error":{"name":"Error","message":"dump capture frame is truncated"}}]},
-{"name":"unread remainder","symbol":"FramedByteReader","args":[[{"$utf8":"h\nabcdef"}]],"steps":[{"op":"readLine","result":{"$utf8":"h"}},{"op":"take","length":2,"result":{"$utf8":"ab"}}]},
-{"name":"zero section at end","symbol":"FramedByteReader","args":[[{"$utf8":"h\n"}]],"steps":[{"op":"readLine","result":{"$utf8":"h"}},{"op":"take","length":0,"result":{"$utf8":""}}]}
+{"name":"concatenates","symbol":"readStreamBytes","args":[[{"$utf8":"ab"},{"$utf8":""},{"$utf8":"c"}]],"result":{"$utf8":"abc"}}
 ]

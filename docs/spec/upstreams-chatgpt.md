@@ -222,7 +222,7 @@ Null is invalid except in row 5. Ignore other fields (including `visibility`) an
 1. Validate the record and state.
 2. Obtain a token through `ensureChatGPTAccessToken` and write back any refreshed refresh token (`onMissing: "throw"`). On `ChatGPTOAuthSessionTerminatedError`, write `refresh_failed` before rethrowing the original error.
 3. Read and convert the catalog. A catalog 401 leaves account state unchanged and triggers no retry.
-4. Lite model options add a layer of `{openaiResponsesWebSearch: "shim"}` under the upstream override.
+4. Registration and both Responses variants default to `openaiResponsesImageGeneration: "shim"` and `openaiResponsesStore: "force-false"`. Route hosted `image_generation` through the image pipeline, which uses the standalone Codex image endpoints for `gpt-image-2`. Web search defaults to `native` on standard models and `shim` on Lite models. Explicit `native` or `shim` overrides for web search and image generation apply independently to both variants.
 5. If `access.planType ?? identity.planType` supports images, append the image model with non-Lite options.
 
 ## 9. pricing.ts

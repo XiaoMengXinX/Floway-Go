@@ -3,9 +3,7 @@ package common
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"fmt"
 	"io"
 	"strings"
@@ -63,10 +61,6 @@ func SingleBinaryBlob(text jsonx.Value) *jsonx.BlobRef {
 	return nil
 }
 
-func blobSizeError(blob *jsonx.BlobRef, n int) error {
-	return fmt.Errorf("External lazy-text blob size mismatch for %s: expected %d, got %d", blob.FileKey, blob.RawByteLength, n)
-}
-
 func readBlobPrefix(ctx context.Context, blob *jsonx.BlobRef, maxBytes int, store jsonx.BlobStore) ([]byte, error) {
 	n := min(int64(maxBytes), blob.RawByteLength)
 	if n <= 0 {
@@ -83,7 +77,7 @@ func readBlobPrefix(ctx context.Context, blob *jsonx.BlobRef, maxBytes int, stor
 	prefix := make([]byte, n)
 	read, err := io.ReadFull(stream, prefix)
 	if err == io.EOF || err == io.ErrUnexpectedEOF {
-		return nil, blobSizeError(blob, read)
+		return prefix[:read], nil
 	}
 	if err != nil {
 		return nil, err
@@ -129,7 +123,7 @@ func ReadLazyImageHeaderPrefix(ctx context.Context, lazy jsonx.LazyText, maxByte
 	return data[:min(maxBytes, len(data))], nil
 }
 
-func ReadVerifiedBinaryBlobBytes(ctx context.Context, blob *jsonx.BlobRef, store jsonx.BlobStore) ([]byte, error) {
+func ReadBinaryBlobBytes(ctx context.Context, blob *jsonx.BlobRef, store jsonx.BlobStore) ([]byte, error) {
 	data, err := store.Get(ctx, blob.FileKey)
 	if err != nil {
 		return nil, err
@@ -137,19 +131,12 @@ func ReadVerifiedBinaryBlobBytes(ctx context.Context, blob *jsonx.BlobRef, store
 	if data == nil {
 		return nil, fmt.Errorf("External lazy-text blob missing: %s", blob.FileKey)
 	}
-	if int64(len(data)) != blob.RawByteLength {
-		return nil, blobSizeError(blob, len(data))
-	}
-	digest := sha256.Sum256(data)
-	if hex.EncodeToString(digest[:]) != blob.SHA256 {
-		return nil, fmt.Errorf("External lazy-text blob hash mismatch for %s", blob.FileKey)
-	}
-	return ToOwnedBytes(data), nil
+	return bytes.Clone(data), nil
 }
 
 func UnspillLazyImageBytes(ctx context.Context, lazy jsonx.LazyText, store jsonx.BlobStore) ([]byte, error) {
 	if b := SingleBinaryBlob(lazy); b != nil {
-		return ReadVerifiedBinaryBlobBytes(ctx, b, store)
+		return ReadBinaryBlobBytes(ctx, b, store)
 	}
 	text, err := jsonx.UnspillText(ctx, lazy, store, nil)
 	if err != nil {

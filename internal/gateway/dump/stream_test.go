@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/contracts"
-	"github.com/XiaoMengXinX/Floway-Go/internal/httpx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/platform"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core"
@@ -94,7 +93,7 @@ func TestUTF8ReaderBoundary(t *testing.T) {
 	}
 }
 
-func TestCaptureReplayAndConcurrentRecorders(t *testing.T) {
+func TestCaptureConcurrentRecorders(t *testing.T) {
 	t.Parallel()
 	s := CreateHTTPCapture()
 	r, w := io.Pipe()
@@ -102,7 +101,7 @@ func TestCaptureReplayAndConcurrentRecorders(t *testing.T) {
 	data := bytes.Repeat([]byte("中文"), 20000)
 	_, err := w.Write(data)
 	must(t, err)
-	if n := s.Exchanges()[0].Body.ContentLength(); n != 0 {
+	if n := s.Exchanges()[0].Body.Length(); n != 0 {
 		t.Fatalf("pending length %d", n)
 	}
 	var wg sync.WaitGroup
@@ -116,26 +115,20 @@ func TestCaptureReplayAndConcurrentRecorders(t *testing.T) {
 	}
 	recorder.Finish()
 	must(t, w.Close())
-	must(t, s.Finalize(t.Context()))
 	wg.Wait()
+	must(t, s.Finalize(t.Context()))
 	xs := s.Exchanges()
 	if len(xs) != 17 {
 		t.Fatal(len(xs))
 	}
 	for _, x := range xs[1:] {
-		if !x.Response.Complete || x.Response.Body.ContentLength() != 2 {
+		if !x.Response.Complete || x.Response.Body.Length() != 2 {
 			t.Error("incomplete exchange")
 		}
 	}
-	for range 2 {
-		wg.Go(func() {
-			got, err := httpx.ReadReplayableBody(t.Context(), xs[0].Body)
-			if err != nil || !bytes.Equal(got, data) {
-				t.Errorf("replayed %d bytes, error %v", len(got), err)
-			}
-		})
+	if !bytes.Equal(xs[0].Body.Bytes, data) {
+		t.Fatal("stream bytes differ")
 	}
-	wg.Wait()
 }
 
 func TestCancelPendingUpload(t *testing.T) {
@@ -168,9 +161,15 @@ func TestEmptyListCursor(t *testing.T) {
 
 func storeWithRecord(t *testing.T) (*FileDumpStore, *memoryFiles) {
 	t.Helper()
+	store, files, record := storeRecordFixture(t)
+	must(t, store.Put(t.Context(), "k", record))
+	return store, files
+}
+
+func storeRecordFixture(t *testing.T) (*FileDumpStore, *memoryFiles, contracts.DumpWriteRecord) {
+	t.Helper()
 	store, files := testStore(t)
 	store.now = func() int64 { return 10 }
-	ctx := t.Context()
 	_, err := store.db.Exec(`INSERT INTO api_keys(id,user_id,name,key,enabled,created_at,server_secret,dump_retention_seconds)
  VALUES('k',2,'fixture','sample',1,'2026-01-01T00:00:00.000Z',lower(hex(zeroblob(32))),60)`)
 	must(t, err)
@@ -178,8 +177,7 @@ func storeWithRecord(t *testing.T) (*FileDumpStore, *memoryFiles) {
 		"upstream", nil, "model", nil, "inputTokens", nil, "outputTokens", nil, "requestBytes", jsonx.Int(0), "responseBytes", jsonx.Int(0), "durationMs", jsonx.Int(9), "error", nil)
 	record := contracts.DumpWriteRecord{Capture: &contracts.DumpWriteCapture{}, Meta: meta}
 	record.Response.Body.Type = "none"
-	must(t, store.Put(ctx, "k", record))
-	return store, files
+	return store, files, record
 }
 
 func TestWireFileLifetime(t *testing.T) {
@@ -189,8 +187,8 @@ func TestWireFileLifetime(t *testing.T) {
 	open := func() io.ReadCloser {
 		src, err := store.OpenWireStream(ctx, "k", "r")
 		must(t, err)
-		if src == nil || files.opened != files.closed+1 {
-			t.Fatal("capture must be open")
+		if src == nil || files.opened != files.closed {
+			t.Fatal("capture still open")
 		}
 		return src
 	}
@@ -213,16 +211,29 @@ func TestWireFileLifetime(t *testing.T) {
 		t.Fatalf("got %q, %v", data, err)
 	}
 	closed()
+	opened := files.opened
 	_, err = store.db.Exec(`UPDATE dump_records SET request_headers_json='{}'`)
 	must(t, err)
 	if _, err := store.OpenWireStream(ctx, "k", "r"); err == nil || !strings.HasPrefix(err.Error(), "Invalid dump record r request headers:") {
 		t.Fatal(err)
 	}
 	closed()
+	if files.opened != opened {
+		t.Fatal("opened capture before header validation")
+	}
+	_, err = store.db.Exec(`UPDATE dump_records SET request_headers_json='[]'`)
+	must(t, err)
 	for key := range files.blobs {
 		files.blobs[key] = platform.GzipBytes([]byte("bad"))
 	}
-	if _, err := store.OpenWireStream(ctx, "k", "r"); err == nil || err.Error() != "dump capture frame is truncated" {
+	if _, err := store.OpenWireStream(ctx, "k", "r"); err == nil || !strings.HasPrefix(err.Error(), "Invalid dump record r capture:") || errors.Unwrap(err) == nil {
+		t.Fatal(err)
+	}
+	closed()
+	for key := range files.blobs {
+		files.blobs[key] = []byte("corrupt gzip")
+	}
+	if _, err := store.OpenWireStream(ctx, "k", "r"); errors.Unwrap(err) == nil || errors.Unwrap(err).Error() != "incorrect header check" {
 		t.Fatal(err)
 	}
 	closed()

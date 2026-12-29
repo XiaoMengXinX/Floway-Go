@@ -62,7 +62,7 @@ Other chat protocols also use `openaiResponsesTarget` in route-target.
 
 `parseOpenAIResponsesJsonBody(body)` returns `{ok: true, modelId, payload}` or `{ok: false, error}`, where `error` is the complete error body.
 
-1. If `body.kind` is not `json` or the value is not a JSON object, use `param: null` and `code: 'invalid_json'`. For kinds `text` and `multipart` the message is `OpenAI Responses request body must be valid JSON.`. In all other cases (including non-object `json`, `none`, and `bytes`), use `OpenAI Responses request body must be a JSON object.`.
+1. If `body.kind` is not `json` or the value is not a JSON object, use `param: null` and `code: 'invalid_json'`. For kinds `invalid-json`, `invalid-multipart` and `multipart` the message is `OpenAI Responses request body must be valid JSON.`. For `none` and non-object `json` (including arrays and null), use `OpenAI Responses request body must be a JSON object.`.
 2. If `canonicalizeOpenAIResponsesPayload(value)` returns `error`, render it with `openaiResponsesInputErrorBody`.
 3. Otherwise use `canonical.model` and `canonical.payload`.
 
@@ -132,9 +132,10 @@ Some upstreams produce assistant messages with `input_text` content during compa
 4. If `candidate.rules !== undefined`, call `applyRulesToOpenAIResponses(payload, rules)`.
 5. `nullOpenAIResponsesUnresolvedFunctionCallNamespace`
 6. `applyOpenAIResponsesRoleCompatibility`
-7. `normalizeOpenAIResponsesVendorDeepSeek`
-8. `normalizeOpenAIResponsesVendorQwen`
-9. If `action` is `compact`, remove both `store` and `stream` if either key exists. For other actions, call `forceOpenAIResponsesStoreFalse`.
+7. `normalizeOpenAIResponsesVendorQwen`
+8. If `action` is `compact`, remove both `store` and `stream` if either key exists. For other actions, call `forceOpenAIResponsesStoreFalse`.
+
+For `vendorDialect: "deepseek"`, preserve `reasoning` (including `effort: "none"`) and any existing `thinking` field. DeepSeek request and stream normalization applies to [Chat Completions](gateway-data-plane-chat-completions.md#52-deepseek-and-qwen).
 
 Pass the original request downstream if the payload is unchanged.
 
@@ -148,7 +149,6 @@ The following functions all have signature `(payload, options) → payload` and 
 |---|---|---|
 | `normalizeOpenAIResponsesEmptyToolsToolChoice` | `options.emptyToolsToolChoiceNone` is true, `tools` is an empty array, and `collectOpenAIResponsesTools(payload)` is also empty | `tool_choice: 'none'` |
 | `stripOpenAIResponsesPromptCacheKey` | `options.stripPromptCacheKey` is true and `prompt_cache_key !== undefined` | Remove the key |
-| `normalizeOpenAIResponsesVendorDeepSeek` | `vendorDialect === 'deepseek'` and `reasoning?.effort === 'none'` | Remove `reasoning` and append `thinking: {type: 'disabled'}` |
 | `normalizeOpenAIResponsesVendorQwen` | `vendorDialect === 'qwen'` and `reasoning?.effort === 'none'` | Remove `reasoning` and append `enable_thinking: false` |
 | `forceOpenAIResponsesStoreFalse` | `openaiResponsesStore === 'force-false'` and `store !== false` | `store: false` (append if absent) |
 
@@ -433,7 +433,7 @@ Every client-visible response resource includes all keys required by OpenRespons
 | `completeReasoning(r)` | Preserve null. Otherwise fill missing `effort` and `summary` with null. |
 | `completeUsage(u)` | Supply `input_tokens_details: {cached_tokens: 0}` and `output_tokens_details: {reasoning_tokens: 0}` if missing. Preserve existing values. |
 | `completeUsageOrNull(u)` | null or `completeUsage` |
-| `extractResponseResourceRequestDefaults(payload)` | All fields except `input`. Move `instructions` to the end if present. For `LazyText` throw `TypeError('Response resource request defaults cannot retain spilled LazyText instructions')`. |
+| `extractResponseResourceRequestDefaults(payload, fileStore)` | Exclude `input` first, then await recursive materialization of all remaining fields, including instructions and tool masks. Preserve key order and propagate read failures. |
 
 `completeResponseResource(upstream, {request, createdAt, stored}, terminal)` returns `{...upstream, …}`. Existing upstream keys retain their positions. Append new keys in the following order.
 
@@ -446,7 +446,7 @@ Like other fields, `background` passes upstream as supplied and is echoed here i
 
 `completeOpenAIResponsesEventResource(event, sources)` completes `queued`, `created`, and `in_progress` with `terminal = false` and `completed`, `incomplete`, and `failed` with true. Return other events unchanged.
 
-`completeOpenAIResponsesResourceStage` (`gateway:openai-responses:complete-response-resource`) needs `payload` and reads and writes `response`. Capture `sources` before calling downstream so the stream does not retain `input`. Set `createdAt = floor(startedAt / 1000)` and `stored = httpSessionWritesState(retentionSeconds, payload.store)`. The stage sits above manage-session and sees the client’s original `previous_response_id`. The exception for `instructions` of type `LazyText` occurs before the downstream call.
+`completeOpenAIResponsesResourceStage` (`gateway:openai-responses:complete-response-resource`) needs `payload` and reads and writes `response`. Capture `sources` before calling downstream so the stream does not retain `input`. Set `createdAt = floor(startedAt / 1000)` and `stored = httpSessionWritesState(retentionSeconds, payload.store)`. The stage sits above manage-session and sees the client’s original `previous_response_id`.
 
 ### 6.4 `stages/collect-stream.ts`
 
@@ -596,7 +596,7 @@ Scenario fields are defined below.
 
 The fake clock starts at `1800000000000`. HTTP scenarios jump to the next timer when all work blocks. Only `sleepMs` advances WebSocket scenarios. The API key is `key_pipeline_test` and `serverSecret` is a 64-character `ab…` string. `Math.random` returns zero. imageProcessor returns UTF-8 `webp:<input length>`.
 
-HTTP `turns` entries contain `body` (JSON) or `rawBody` (`HttpRequestBody`), `headers`, `nowMs`, `exchanges`, `abortAfterMs`, `abortAfterFrame` (abort after receiving frame N), and `read` (read only N frames). Turns in a scenario share a repository. WebSocket `steps` entries include `send` (JSON) or `sendText`, `auth` (fail subsequent authentication with `{status, reason, message}`, reset with null), `abort` (disconnect), `close` (end input), and `sleepMs`. Wait for idle after each step before recording.
+HTTP `turns` entries contain `body` (JSON) or `rawBody` (`InboundHttpRequestBody`), `headers`, `nowMs`, `exchanges`, `abortAfterMs`, `abortAfterFrame` (abort after receiving frame N), and `read` (read only N frames). Turns in a scenario share a repository. WebSocket `steps` entries include `send` (JSON) or `sendText`, `auth` (fail subsequent authentication with `{status, reason, message}`, reset with null), `abort` (disconnect), `close` (end input), and `sleepMs`. Wait for idle after each step before recording.
 
 Consume `exchanges` in upstream call order. `op` defaults to `openaiResponses`. `sleepMs` delays the response. `wait: "abort"` waits for cancellation and returns aborted. `throw: {name, message}` makes the handler throw. `error` specifies an OperationError (`kind`, `status`, `headers`, `body`, or for `transport`, `message` and `type`, with type `transport` indicating `HttpTransportError`). `events` specifies a stream and `result` a scalar. `head` defaults to 200. The following control elements apply inside `events`.
 

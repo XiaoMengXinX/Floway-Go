@@ -1,14 +1,14 @@
 # Compatibility notes
 
-The reference is [Menci/Floway at `4ae8297f`](https://github.com/Menci/Floway/commit/4ae8297f637f0e34cde7678f79f66a85b7f7b80b). These notes separate observable differences in the Go port from known behaviors in that reference.
+The reference is [Menci/Floway at `44436f24`](https://github.com/Menci/Floway/commit/44436f24b20ab60ea4cb24fc394212dda6ae14d0). These notes separate observable differences in the Go port from known behaviors in that reference.
 
 ## Strict vector comparisons
 
-The 2026-12-29 replay on macOS arm64 with Go 1.27.4 matched 55,669 of 55,679 distinct golden cases. The ten failing cases below keep their original expectations. They cause `go test ./...` to return a nonzero status. The count covers [recorded inputs](spec/README.md#golden-vectors) only.
+The 2026-12-29 replay against `44436f24` on macOS arm64 with Go 1.27.4 matched 55,681 of 55,692 distinct golden cases. The eleven failing cases below retain the reference expectations. They cause `go test ./...` to return a nonzero status. The count covers [recorded inputs](spec/README.md#golden-vectors) only.
 
 | Package | Cases | Observable difference |
 |---|---:|---|
-| `internal/gateway/plugins/host` | 2 | QuickJS and V8 generate different error messages. Deep recursion raises `InternalError` in QuickJS and `RangeError` in V8. |
+| `internal/gateway/plugins/host` | 3 | QuickJS and V8 produce different error messages, including the TypeError when a plugin tries to construct `VerifiedBlobError` from the current platform exports. Deep recursion raises `InternalError` in QuickJS and `RangeError` in V8. |
 | `internal/gateway/app` | 1 | A missing plugin export produces `not a function` in QuickJS and `nope is not a function` in V8 for the recorded call. |
 | `internal/server` | 2 | The zstd frames differ byte for byte. Both decompress to the same input. |
 | `internal/server` | 3 | CMYK JPEG, Display P3 and SVG inputs produce WebP images with some different pixel values. |
@@ -21,6 +21,7 @@ The 2026-12-29 replay on macOS arm64 with Go 1.27.4 matched 55,669 of 55,679 dis
 - **JSON.** Go uses iterative traversal or explicit depth limits for large lazy values. V8 stack limits vary with the call site and JIT state, so extremely deep input can fail at a different depth.
 - **HTTP and TLS.** Malformed gzip streams may produce different inner diagnostics from Node zlib. On the platform socket path, Go's `crypto/tls` applies the configured cipher suite list only to TLS versions before 1.3. Trust roots come from the embedded Mozilla bundle and optional extra CAs. See [TLS](spec/libs-http-tls.md).
 - **Scheduling.** The SQLite session store writes synchronously during login. If a write blocks, the gateway waits for it. An asynchronous adapter in the reference can surface a preference-read error first. Concurrent registry updates can also invoke the same listener concurrently in Go.
+- **Dump storage.** Go returns a staging error if SQLite cannot register a spill file. The reference stream may stall in this case. Calling the internal writer's `Finish` twice after a successful write returns the same result in Go. The reference can return a zero-filled buffer on the second call.
 
 ## Behavior inherited from the reference
 

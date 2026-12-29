@@ -18,8 +18,9 @@ If normalization leaves no keys, delete the row and return `{"global":{}}` or `{
 
 | route | Behavior |
 |---|---|
-| `GET /api/site-settings`, `getSiteSettings` | Public. Returns `{"site_name": string or null}` |
-| `PUT /api/site-settings`, `putSiteSettings` | Admin only. Saves and returns `{"site_name": normalized value}`. Omitting `site_name` from the body clears it |
+| `GET /api/bootstrap` | Public. Returns only `site_name` (null selects built-in branding) and `runtime` from `getRuntimeInfo`. Node returns `{"kind":"node","runtimeLocation":"LOCAL"}` by default and uppercases a nonempty `RUNTIME_LOCATION`. The next request reflects saved settings |
+| `GET /api/site-settings`, `getSiteSettings` | Admin only. Return `site_name`, `offload_large_request_fields` (nullable stored overrides), then `offload_large_request_fields_default` computed independently for the current runtime (true only on Cloudflare) |
+| `PUT /api/site-settings`, `putSiteSettings` | Admin only. Save the normalized overrides and return the same shape as GET without reloading. Omitting `site_name` clears it. Require a boolean or null for `offload_large_request_fields` |
 
 ## search-config/routes.ts
 

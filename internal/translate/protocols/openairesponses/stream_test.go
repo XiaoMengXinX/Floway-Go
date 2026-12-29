@@ -73,7 +73,8 @@ func TestConsumerStops(t *testing.T) {
 				t.Fatal(err)
 			}
 			response, _ := f.Event.Object("response")
-			if response.Field("id") != "resp_test" || response.Field("tools") != tools || response.Field("tool_choice") != choice {
+			echoed, ok := response.Array("tools")
+			if response.Field("id") != "resp_test" || !ok || echoed == tools || echoed.Len() != 1 || echoed.At(0) != tools.At(0) || response.Field("tool_choice") != choice {
 				t.Fatal("response ID or echo identity changed")
 			}
 			break

@@ -65,22 +65,21 @@ upstreams/core/runtime/src/client-profiles/claude-code/system-blocks.ts	trimCall
 upstreams/core/runtime/src/client-profiles/claude-code/system-blocks.ts	firstUserFingerprintNeedsUnspill	function	export	236	upstreams/core.firstUserFingerprintNeedsUnspill	
 upstreams/core/runtime/src/client-profiles/claude-code/system-blocks.ts	buildBillingBlock	function	export	242	upstreams/core.BuildBillingBlock	
 upstreams/core/runtime/src/graceful-interrupt.ts	createGracefulInterruptController	function	export	34	upstreams/core.GracefulInterruptController	
-upstreams/core/runtime/src/http/body.ts	textEncoder	const	local	28		Go converts UTF-8 strings to []byte.
-upstreams/core/runtime/src/http/body.ts	fatalUtf8Decoder	const	local	29	upstreams/core.ParseBufferedBody	
-upstreams/core/runtime/src/http/body.ts	forgivingUtf8Decoder	const	local	30	upstreams/core.decodeText	
-upstreams/core/runtime/src/http/body.ts	toOwnedBytes	function	local	32		A Go byte slice retains its backing array.
-upstreams/core/runtime/src/http/body.ts	formatBufferedBodySnippet	function	export	41	upstreams/core.FormatBodySnippet	
-upstreams/core/runtime/src/http/body.ts	parseBufferedHttpBody	function	export	68	upstreams/core.ParseBufferedBody	
-upstreams/core/runtime/src/http/body.ts	decodeJsonObjectFromBufferedBody	function	export	108	upstreams/core.DecodeJSONObject	
-upstreams/core/runtime/src/http/body.ts	serializeHttpRequestBody	function	export	150	upstreams/core.SerializeRequestBody	
-upstreams/core/runtime/src/http/multipart.ts	textEncoder	const	local	21		Go converts UTF-8 strings to []byte.
-upstreams/core/runtime/src/http/multipart.ts	CRLF	const	local	22	upstreams/core.crlf	
-upstreams/core/runtime/src/http/multipart.ts	BASE64_DECODE_STEP_CHARS	const	local	23	upstreams/core.base64StepUnits	
-upstreams/core/runtime/src/http/multipart.ts	escapeQuotedParameter	function	local	30	upstreams/core.escapeQuotedParameter	
-upstreams/core/runtime/src/http/multipart.ts	validateMediaType	function	local	33	upstreams/core.multipartHeader	
-upstreams/core/runtime/src/http/multipart.ts	randomBoundary	function	local	45	upstreams/core.EncodeMultipartBody	
-upstreams/core/runtime/src/http/multipart.ts	openLazyMultipartStream	function	local	51	upstreams/core.multipartBody.Open,upstreams/core.multipartBody.fileChunks	
-upstreams/core/runtime/src/http/multipart.ts	encodeMultipartBody	function	export	337	upstreams/core.EncodeMultipartBody	
+upstreams/core/runtime/src/http/body.ts	fatalUtf8Decoder	const	local	28	upstreams/core.ParseBufferedBody	
+upstreams/core/runtime/src/http/body.ts	forgivingUtf8Decoder	const	local	29	upstreams/core.decodeText	
+upstreams/core/runtime/src/http/body.ts	toOwnedBytes	function	local	31		A Go byte slice retains its backing array.
+upstreams/core/runtime/src/http/body.ts	formatBufferedBodySnippet	function	export	40	upstreams/core.FormatBodySnippet	
+upstreams/core/runtime/src/http/body.ts	parseBufferedHttpBody	function	export	67	upstreams/core.ParseBufferedBody	
+upstreams/core/runtime/src/http/body.ts	decodeJsonObjectFromBufferedBody	function	export	107	upstreams/core.DecodeJSONObject	
+upstreams/core/runtime/src/http/body.ts	serializeHttpRequestBody	function	export	149	upstreams/core.SerializeRequestBody	
+upstreams/core/runtime/src/http/multipart.ts	textEncoder	const	local	20		Go converts UTF-8 strings to []byte.
+upstreams/core/runtime/src/http/multipart.ts	CRLF	const	local	21	upstreams/core.crlf	
+upstreams/core/runtime/src/http/multipart.ts	BASE64_DECODE_STEP_CHARS	const	local	22	upstreams/core.base64StepUnits	
+upstreams/core/runtime/src/http/multipart.ts	escapeQuotedParameter	function	local	29	upstreams/core.escapeQuotedParameter	
+upstreams/core/runtime/src/http/multipart.ts	validateMediaType	function	local	32	upstreams/core.multipartHeader	
+upstreams/core/runtime/src/http/multipart.ts	randomBoundary	function	local	44	upstreams/core.EncodeMultipartBody	
+upstreams/core/runtime/src/http/multipart.ts	openLazyMultipartStream	function	local	50	upstreams/core.multipartBody.Open,upstreams/core.multipartBody.fileChunks	
+upstreams/core/runtime/src/http/multipart.ts	encodeMultipartBody	function	export	345	upstreams/core.EncodeMultipartBody	
 upstreams/core/runtime/src/http/send.ts	headersToWireLines	function	local	25	upstreams/core.wireLines	
 upstreams/core/runtime/src/http/send.ts	teeReplayableBody	function	local	56	upstreams/core.newRequestTee	
 upstreams/core/runtime/src/http/send.ts	beginCapturedRequestBody	function	export	365	upstreams/core.beginCapture	

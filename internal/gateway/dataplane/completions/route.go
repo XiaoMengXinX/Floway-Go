@@ -33,7 +33,7 @@ var ParseOpenAICompletionsHTTPStage = pipeline.MustStep(pipeline.StepDef{
 		id, _ := o.String("model")
 		var message string
 		switch {
-		case body.Kind != protocol.BodyJSON:
+		case body.Kind != common.BodyJSON:
 			message = "OpenAI Completions request body must be valid JSON."
 		case o == nil:
 			message = "OpenAI Completions request body must be an object."

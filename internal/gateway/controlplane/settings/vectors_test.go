@@ -6,6 +6,7 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/controlplane/cptest"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/controlplane/settings"
 	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
+	"github.com/XiaoMengXinX/Floway-Go/internal/platform"
 	"github.com/XiaoMengXinX/Floway-Go/internal/testvec"
 )
 
@@ -29,6 +30,10 @@ func TestVectors(t *testing.T) {
 	for _, file := range []string{"createAlias", "updateAlias", "listAliases", "deleteAlias", "getClientSettings", "putGlobalClientSettings", "putOwnClientSettings", "putSiteSettings", "getWebSearchConfigRoute", "putWebSearchConfigRoute", "testWebSearchConfigRoute", "writeFailures"} {
 		handlers[file] = func(c *testvec.Case) {
 			s := cptest.New(c)
+			if kind, ok := c.Raw.String("runtimeKind"); ok {
+				platform.InitRuntimeKind(platform.RuntimeKind(kind))
+				c.Cleanup(func() { platform.InitRuntimeKind(platform.RuntimeNode) })
+			}
 			settings.Register(s.Mux, settings.Deps{Repo: s.Repo, Now: s.Now, UUID: s.UUID, Fetch: s.Fetch})
 			s.Run(c)
 		}

@@ -16,7 +16,7 @@ Notation
 
 | Fields (optional except `input`) | Type |
 |---|---|
-| `input` | string or item[] |
+| `input` | **T** or item[] |
 | `instructions` | **T**\|null |
 | `previous_response_id`, `prompt_cache_key`, `safety_identifier` | string\|null |
 | `user` | string |
@@ -38,7 +38,7 @@ Notation
 | `prompt` | `{id, version?: string\|null, variables?: {[k]: string or input_text/input_image/input_file part}\|null}`\|null |
 | `stream_options` | `{include_obfuscation?: bool}`\|null |
 
-`OpenAIResponsesRequestPayloadEx` is the client boundary form. It also includes `model?`, makes `input` optional and permits untyped `EasyInputMessage` (`role`, `content`, `phase?`, `type?`). In `CanonicalOpenAIResponsesPayload`, `input` is always an array of items with `type` and there is no `model`.
+`OpenAIResponsesRequestPayloadEx` is the client boundary form. It also includes `model?`, makes `input` optional and permits untyped `EasyInputMessage` with **T** or part-array content (`role`, `content`, `phase?`, `type?`). In `CanonicalOpenAIResponsesPayload`, `input` is always an array of items with `type` and there is no `model`.
 
 `OpenAIResponsesCompactPayloadEx` includes `input?`, `instructions?`, `previous_response_id?`, `prompt_cache_key?`, `prompt_cache_options?`, `prompt_cache_retention?`, `service_tier?` and `store?`, all nullable. The gateway uses `store` solely to decide whether to persist and never forwards it. In `CanonicalOpenAIResponsesCompactPayload`, `input` is an array of canonical items.
 
@@ -110,7 +110,7 @@ The Input column denotes `CanonicalOpenAIResponsesInputItem` and Output denotes 
 | `apply_patch_call` | `call_id`, `operation` `{type:"create_file"/"update_file", path, diff T}` or `{type:"delete_file", path}`, `status` in_progress/completed, `caller?`, `created_by?` | Yes | Yes |
 | `apply_patch_call_output` | `call_id`, `status` completed/failed, `output?` **T**\|null, `caller?`, `created_by?` | Yes | Yes |
 | `mcp_call` | `id`, `server_label`, `name`, `arguments`, `output?` **T**\|null, `error?` (see below), `approval_request_id?`\|null, `status?` in_progress/completed/incomplete/calling/failed | Yes | Yes |
-| `mcp_list_tools` | `id`, `server_label`, `tools` `{name, input_schema, description?, annotations?}[]`, `error?` string\|null | Yes | Yes |
+| `mcp_list_tools` | `id`, `server_label`, `tools` `{name, input_schema, description?, annotations?}[]`, `error?` **T**\|null | Yes | Yes |
 | `mcp_approval_request` | `id`, `server_label`, `name`, `arguments` | Yes | Yes |
 | `mcp_approval_response` | `approval_request_id`, `approve` bool, `reason?`\|null | Yes | Yes |
 

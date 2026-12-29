@@ -5,7 +5,6 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
-	"reflect"
 	"strings"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
@@ -143,6 +142,24 @@ func runPayload(c *testvec.Case) {
 		c.Check(nil, err)
 		return
 	}
+	if c.Raw.Field("writeError") == true {
+		c.Check(nil, p.write(ctx, files))
+		return
+	}
+	blobs := jsonx.NewArray()
+	for _, b := range p.blobs {
+		kind := "upload"
+		if b.SourceFileKey != nil {
+			kind = "copy"
+		}
+		entry := jsonx.NewObject(jsonx.M("kind", kind), jsonx.M("blobIndex", jsonx.Int(int64(b.BlobIndex))), jsonx.M("fileKey", b.FileKey))
+		if b.SourceFileKey != nil {
+			entry.Set("sourceFileKey", *b.SourceFileKey)
+		} else {
+			entry.Set("body", b.Body)
+		}
+		blobs.Append(entry)
+	}
 	var file any
 	if p.file != nil {
 		file = jsonx.NewObject(jsonx.M("key", anonymousHash(p.file.Key)))
@@ -150,7 +167,7 @@ func runPayload(c *testvec.Case) {
 			c.Fatal("skeleton hash mismatch")
 		}
 	}
-	c.Check(jsonx.NewObject(jsonx.M("payloadJson", p.payloadJSON), jsonx.M("file", file), jsonx.M("blobs", jsonForm(reflect.ValueOf(p.blobs)))), nil)
+	c.Check(jsonx.NewObject(jsonx.M("payloadJson", p.payloadJSON), jsonx.M("file", file), jsonx.M("blobs", blobs)), nil)
 	if err = p.write(ctx, files); err != nil {
 		c.Fatal(err)
 	}

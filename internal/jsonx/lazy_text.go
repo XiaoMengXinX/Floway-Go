@@ -24,8 +24,7 @@ type BlobRef struct {
 	RawByteLength         int64  // stored bytes
 	TextByteLength        int64  // UTF-8 length of the text
 	JSONEscapedByteLength int64  // UTF-8 length once JSON-escaped, without quotes
-	SHA256                string // lowercase hex digest of the stored bytes
-	TextHash              string // optional; carried along unused
+	TextHash              string // optional hash of the logical text
 	TextHashPresent       bool   // set when a parsed blob carried a textHash member
 }
 
@@ -48,7 +47,7 @@ func equalChunk(a, b LazyChunk) bool {
 	left, right := *a.Blob, *b.Blob
 	return left.FileKey == right.FileKey && left.Encoding == right.Encoding &&
 		left.RawByteLength == right.RawByteLength && left.TextByteLength == right.TextByteLength &&
-		left.JSONEscapedByteLength == right.JSONEscapedByteLength && left.SHA256 == right.SHA256 &&
+		left.JSONEscapedByteLength == right.JSONEscapedByteLength &&
 		left.TextHash == right.TextHash && (left.TextHash != "" || left.TextHashPresent == right.TextHashPresent)
 }
 
@@ -85,7 +84,6 @@ func (t LazyText) structure() *Object {
 			M("rawByteLength", Int(blob.RawByteLength)),
 			M("textByteLength", Int(blob.TextByteLength)),
 			M("jsonEscapedByteLength", Int(blob.JSONEscapedByteLength)),
-			M("sha256", blob.SHA256),
 		)
 		if blob.TextHash != "" || blob.TextHashPresent {
 			ref.Set("textHash", blob.TextHash)
@@ -484,7 +482,6 @@ func blobRefFromObject(object *Object) BlobRef {
 	blob.RawByteLength, _ = ReadSafeInteger(object.Field("rawByteLength"))
 	blob.TextByteLength, _ = ReadSafeInteger(object.Field("textByteLength"))
 	blob.JSONEscapedByteLength, _ = ReadSafeInteger(object.Field("jsonEscapedByteLength"))
-	blob.SHA256, _ = object.String("sha256")
 	_, blob.TextHashPresent = object.String("textHash")
 	if ok := blob.TextHashPresent; ok {
 		blob.TextHash, _ = object.String("textHash")

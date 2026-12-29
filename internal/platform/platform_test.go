@@ -15,7 +15,6 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 
-	"github.com/XiaoMengXinX/Floway-Go/internal/bodysource"
 	"github.com/XiaoMengXinX/Floway-Go/internal/httpx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/testvec"
@@ -88,7 +87,6 @@ func TestVectors(t *testing.T) {
 		},
 		"httpContentEncoders":          testEncoders,
 		"initHttpContentEncoders":      testInitEncoders,
-		"verifyBlobStream":             testVerifyBlobStream,
 		"fitWithin":                    testFitWithin,
 		"dimensionsFromBytes":          testImageSize,
 		"dimensionsFromBytesMutations": testImageSize,
@@ -258,80 +256,6 @@ func testInitEncoders(c *testvec.Case) {
 	InitContentEncoders(nil)
 	if got := codings(); len(got) != len(before) || string(ContentEncoders()[0].Encode(nil)) == "mine" {
 		c.Errorf("registering again keeps %v", got)
-	}
-}
-
-// chunkReader returns one chunk per Read.
-type chunkReader struct {
-	chunks [][]byte
-	err    error
-	closed bool
-}
-
-func (r *chunkReader) Read(p []byte) (int, error) {
-	if len(r.chunks) == 0 {
-		if r.err != nil {
-			return 0, r.err
-		}
-		return 0, io.EOF
-	}
-	n := copy(p, r.chunks[0])
-	r.chunks = r.chunks[1:]
-	return n, nil
-}
-
-func (r *chunkReader) Close() error {
-	r.closed = true
-	return errors.New("close failed")
-}
-
-func testVerifyBlobStream(c *testvec.Case) {
-	description := testvec.Arg[*jsonx.Object](c, 0)
-	source := &chunkReader{}
-	for _, chunk := range description.Field("chunks").(*jsonx.Array).Items() {
-		data, ok := chunk.([]byte)
-		if !ok {
-			return // a Go reader cannot yield anything but bytes
-		}
-		source.chunks = append(source.chunks, data)
-	}
-	if message, ok := description.String("error"); ok {
-		source.err = errors.New(message)
-	}
-	want := testvec.Arg[*jsonx.Object](c, 1)
-	identity := bodysource.BlobIdentity{}
-	identity.FileKey, _ = want.String("fileKey")
-	identity.SHA256, _ = want.String("sha256")
-	length, _ := jsonx.ReadSafeInteger(want.Field("byteLength"))
-	identity.ByteLength = int64(length)
-
-	stream := bodysource.VerifyBlobStream(source, identity)
-	reads, cancelled := jsonx.ReadSafeInteger(c.Field("cancelAfterReads"))
-	chunks := [][]byte{}
-	var err error
-	for err == nil && (!cancelled || len(chunks) < int(reads)) {
-		buf := make([]byte, 100)
-		var n int
-		if n, err = stream.Read(buf); n > 0 {
-			chunks = append(chunks, buf[:n])
-		}
-	}
-	if cancelled {
-		stream.Close()
-		if !source.closed {
-			c.Error("the source was not closed")
-		}
-		return
-	}
-	if err == io.EOF {
-		err = nil
-	}
-	c.CheckError(err)
-	result, _ := c.Raw.Object("result")
-	c.Diff("chunks", result.Field("chunks"), chunks)
-	stream.Close()
-	if !source.closed {
-		c.Error("the source was not closed")
 	}
 }
 

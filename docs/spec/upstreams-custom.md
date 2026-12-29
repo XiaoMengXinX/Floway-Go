@@ -129,27 +129,33 @@ A key may have several fixed values alongside one passthrough rule.
 | `hasHeaderLine(lines, name)` | Compare in lowercase. `name` must be lowercase |
 | `replaceHeaderLine(lines, name, value)` | Delete all same-name rows and append the new row |
 
-### customFetchModels(config, init, fetcher, pageToken?)
+### customFetchModels(config, init, fetcher, cursor?)
 
-1. Use path `modelsFetch.endpoint`, defaulting to `/v1/models`. When `pageToken` is defined append `pageToken={encodeURIComponent(pageToken)}`. If the path contains `?` join with `&`, otherwise `?`.
-2. If present, normalize `init.headers` through `Headers` first (lowercase names, sort and merge).
-3. For a nonempty key replace credential headers according to `authStyle`. For `x-api-key` use `x-api-key: {key}` and append `anthropic-version` if absent. For `bearer` use `Authorization: Bearer {key}` and for `x-goog-api-key` use `x-goog-api-key: {key}`. An empty key sends neither credentials nor `anthropic-version`.
-4. Request `joinBaseAndPath(baseUrl, path)`.
+The runtime and editor use the same `modelsFetch.authStyle` choices and default endpoint. An explicit `modelsFetch.endpoint` takes precedence. Inference path overrides and ingress header rules apply only to inference.
 
-Ingress header rules do not apply to model listing.
+| Auth style | Default endpoint and editor placeholder | Headers for a nonempty API key |
+|---|---|---|
+| `bearer` | `/v1/models` | `Authorization: Bearer {key}` |
+| `x-api-key` | `/v1/models` | `x-api-key: {key}` and `anthropic-version: 2023-06-01` if the version is absent |
+| `x-goog-api-key` | `/v1beta/models` | `x-goog-api-key: {key}` |
+
+Normalize caller headers through `Headers` (lowercase names, sort and merge). Replace the selected credential case-insensitively and preserve other headers. An empty key adds no headers.
+
+Send GET to `joinBaseAndPath(baseUrl, path)` on every page. Start with the selected endpoint verbatim. Rebuild each continuation from that same endpoint. With no query, append `?{name}={encodeURIComponent(value)}`. With an existing query, use `URLSearchParams.set(name, value)`, replacing the first matching pair in place, dropping later matches and retaining the order of other pairs. This serializes spaces as `+` and slashes as `%2F`.
 
 ## 5. runtime/fetch-models.ts
 
-`fetchCustomModels(config, fetcher)` repeatedly calls `fetchUpstreamModels(() => customFetchModels(config, {method: "GET"}, fetcher, token), parseCustomModelsPage)` and accumulates `data` until `nextPageToken` is absent. Failure of any page fails the whole operation. Page count is unlimited. Return `{data: CustomRawModel[]}`.
+`fetchCustomModels(config, fetcher)` uses `fetchUpstreamModels` for each page. A request failure or invalid envelope fails the entire listing. On success return `{data: CustomRawModel[]}` in encounter order, retaining the first occurrence of each exact ID and its metadata across all pages.
+
+Track every continuation by parameter name and value. A repeated pair fails before it is followed again. Allow up to 100 requests including the first. Page 100 may terminate successfully. If it requires another page, fail before request 101. Both failures raise `UpstreamModelsUnavailableError` with a null HTTP response and a cause identifying the repeated pair or the 100-page limit.
 
 `CustomRawModel` requires `id` and optionally accepts `created`, `created_at`, `display_name`, `name`, `owned_by`, `limits`, `pricing`, `kind`, `generation` and `opaqueBlobCompatibilityScope`.
 
-`parseCustomModelsPage(value)`:
+Parse each page independently. Require an object with an array in `models` or `data`. Skip rejected entries and use nonempty strings without trimming.
 
-1. Return null for non-objects.
-2. If `models` is an array apply `parseGeminiModel` to each entry, skipping null results. Include `nextPageToken` if a nonempty string. Ignore `data` in this case.
-3. If `data` is an array apply `parseRawModel` to each entry, skipping null results. No pagination.
-4. Otherwise return null.
+1. When `models` is an array, use `parseGeminiModel` even if `data` is also an array. A nonempty `nextPageToken` supplies `pageToken` even on an empty or fully filtered page. Ignore `has_more`.
+2. Otherwise parse `data` with `parseRawModel`. Continue only for boolean `has_more: true` and a nonempty raw array. Use a nonempty `last_id`, falling back to the last successfully parsed ID on this page before deduplication. Finish if neither exists.
+3. For data pages, `object: "list"` always selects `after`. Otherwise `x-api-key` auth or the presence of `first_id` or `last_id` (including null) selects `after_id`. All other pages use `after`. The value of `first_id` never supplies the cursor.
 
 `parseRawModel(value)` returns null for non-objects or when `id` is not a nonempty string. Omit other invalid fields individually while keeping the row.
 

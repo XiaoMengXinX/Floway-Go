@@ -229,12 +229,12 @@ func (t *wsTurn) execute(services *c.GatewayServices, started time.Time) error {
 		t.persist(failure.status)
 		return err
 	}
-	defaults, err := extractDefaults(t.frame.payload)
+	t.committer = newCommitter(input.store, t.id)
+	defaults, err := extractDefaults(ctx, t.frame.payload, services.FileStore)
 	if err != nil {
 		return err
 	}
 	t.sources = resourceSources{defaults, started.Unix(), input.store.writesDurableState()}
-	t.committer = newCommitter(input.store, t.id)
 	req := p.NewRecord(core.InboundHTTPHeaders.Of(t.ws.Headers), c.ModelID.Of(t.frame.model), core.ObjectPayload.Of(input.payload), core.Action.Of(core.ActionGenerate))
 	t.call = t.ws.Scope.Run(t.compiled(), req, services)
 	select {

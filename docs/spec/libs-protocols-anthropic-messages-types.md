@@ -81,9 +81,11 @@ Request types take a type parameter `T`. `T` is a string or `TextValue` (possibl
 | `image` or `document` field `source.data` when source `type` is `base64` or `text` | T |
 | `image` or `document` field `source.url` when source `type` is `url` | T |
 | `document` field `source.content` when source `type` is `content` | T or a list of blocks. Apply this table recursively within blocks |
-| `tool_result` field `content` | T or a list of blocks. Apply this table recursively within blocks |
+| `tool_result`, `mcp_tool_result` field `content` | T or the corresponding nested block list, retaining optionality |
+| `search_result.content` | Array of text blocks with T text |
+| `compaction.content` | T or null, retaining optionality |
 
-Text stays unchanged when `source.type` is `file`, and within `redacted_thinking.data` and `search_result.content`.
+Text stays unchanged when `source.type` is `file` and within `redacted_thinking.data`. HTTP eligibility follows the finite [spill schemas](libs-protocols-common.md#spill-schemas).
 
 ### Request
 

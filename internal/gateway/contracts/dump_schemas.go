@@ -59,6 +59,7 @@ var DumpHeadersSchema = zodx.Array(zodx.Tuple(zodx.String(), zodx.String()))
 var DumpBodyDescriptorSchema = zodx.StrictObject(
 	zodx.F("key", zodx.String()),
 	zodx.F("type", zodx.Enum("bytes", "events", "capture")),
+	zodx.F("encoding", bodyEncodingSchema.ExactOptional()),
 )
 
 var dumpProtocolFrameSchema = zodx.DiscriminatedUnion("type",
@@ -84,11 +85,10 @@ var rawBodySchema = zodx.StrictObject(
 	zodx.F("data", zodx.String()),
 )
 
-// frameBodySchema describes a body whose bytes follow the frame.
-var frameBodySchema = zodx.StrictObject(
+var storedBodySchema = zodx.Union(rawBodySchema, zodx.StrictObject(
+	zodx.F("fileKey", zodx.String().Min(1)),
 	zodx.F("encoding", bodyEncodingSchema),
-	zodx.F("byteLength", zodx.Number().Int().NonNegative()),
-)
+))
 
 // captureSchema describes the HTTP traffic of a request with bodies of the given
 // form.
@@ -122,19 +122,18 @@ func captureSchema(body zodx.Schema) zodx.ObjectType {
 // DumpCaptureSchema describes HTTP traffic as sent to the dashboard.
 var DumpCaptureSchema = captureSchema(rawBodySchema)
 
-// DumpCaptureFrameSchema describes the first line of a capture file. The bytes
-// of the bodies follow in document order.
-var DumpCaptureFrameSchema = zodx.StrictObject(
-	zodx.F("capture", captureSchema(frameBodySchema)),
-	zodx.F("upstream", zodx.Object(
+// DumpStoredCaptureSchema validates the gzip file's complete JSON document.
+var DumpStoredCaptureSchema = zodx.StrictObject(
+	zodx.F("capture", captureSchema(storedBodySchema)),
+	zodx.F("upstream", zodx.StrictObject(
 		zodx.F("status", zodx.Number().Nullable()),
 		zodx.F("headers", DumpHeadersSchema),
 		zodx.F("body", zodx.DiscriminatedUnion("type",
 			zodx.StrictObject(
 				zodx.F("type", zodx.Literal("stream")),
-				zodx.F("byteLength", zodx.Number().Int().NonNegative()),
+				zodx.F("events", DumpStreamEventsSchema),
 			),
-			zodx.StrictObject(zodx.F("type", zodx.Literal("bytes")), zodx.F("body", frameBodySchema)),
+			zodx.StrictObject(zodx.F("type", zodx.Literal("bytes")), zodx.F("body", storedBodySchema)),
 			zodx.StrictObject(zodx.F("type", zodx.Literal("none"))),
 		)),
 	).ExactOptional()),

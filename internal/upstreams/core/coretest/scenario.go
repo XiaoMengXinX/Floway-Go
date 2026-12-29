@@ -400,7 +400,6 @@ func RequestBody(raw *jsonx.Object) common.HTTPRequestBody {
 func DecodeRequestBody(raw *jsonx.Object) (common.HTTPRequestBody, error) {
 	kind, _ := raw.String("kind")
 	body := common.HTTPRequestBody{Kind: common.BodyKind(kind), Value: raw.Field("value")}
-	body.Text, _ = raw.String("text")
 	parts, _ := raw.Array("parts")
 	var err error
 	body.Parts, err = multipartParts(parts)

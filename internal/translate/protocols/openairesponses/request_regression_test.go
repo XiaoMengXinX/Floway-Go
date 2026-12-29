@@ -373,3 +373,45 @@ func TestFormatAndUndefinedFields(t *testing.T) {
 		t.Fatal(v, err)
 	}
 }
+
+func TestLazyInputDiagnostic(t *testing.T) {
+	lazy := jsonx.NewText(jsonx.BlobChunk(jsonx.BlobRef{FileKey: "text", Encoding: jsonx.BlobUTF8, TextByteLength: 1}))
+	item := jsonx.NewObject(jsonx.M("type", "bad"), jsonx.M("content", jsonx.NewArray(lazy, jsonx.NewObject(jsonx.M("text", lazy)))))
+	reading, err := Source.Read(jsonx.NewObject(jsonx.M("input", jsonx.NewArray(item))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = reading.Turns[0].ToIR()
+	requireError(t, err, "TranslateInputException", `Invalid input item: {"type":"bad","content":["<lazy-text>",{"text":"<lazy-text>"}]}`)
+}
+
+func TestSourceEchoesCallableTools(t *testing.T) {
+	payload := parseObject(t, `{"tools":[{"type":"image_generation"},{"type":"custom","name":"c"},{"type":"namespace","tools":[]},{"type":"function","extra":true}],"tool_choice":"required"}`)
+	records := func(yield func(ir.Record, error) bool) {
+		if yield(ir.Write{Kind: ir.Assign, Path: ir.Path{"model"}, Value: "m"}, nil) {
+			yield(ir.Start{}, nil)
+		}
+	}
+	for _, want := range []string{`[{"type":"custom","name":"c"},{"type":"namespace","tools":[]},{"type":"function","extra":true}]`, ""} {
+		count := 0
+		for frame, err := range Source.WriteEvents(payload, records, nil, composition.Options{}) {
+			if err != nil {
+				t.Fatal(err)
+			}
+			snapshot, _ := frame.Event.Object("response")
+			tools, ok := snapshot.Array("tools")
+			if snapshot.Field("tool_choice") != "required" || ok != (want != "") || (ok && common.JSONText(tools) != want) {
+				t.Fatal(common.JSONText(snapshot))
+			}
+			count++
+			if count == 2 {
+				break
+			}
+		}
+		if count != 2 {
+			t.Fatalf("got %d snapshots", count)
+		}
+		tools, _ := payload.Array("tools")
+		payload.Set("tools", jsonx.NewArray(tools.At(0)))
+	}
+}

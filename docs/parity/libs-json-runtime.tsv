@@ -1,16 +1,66 @@
 ts_file	ts_symbol	kind	visibility	line	go_symbol	note
-libs/json/runtime/src/lazy-json.ts	LAZY_JSON_PREFETCH_WINDOW	const	local	15	jsonx.prefetchWindow	
-libs/json/runtime/src/lazy-json.ts	NEEDS_JSON_ESCAPE_PATTERN	const	local	19	jsonx.needsEscape	
-libs/json/runtime/src/lazy-json.ts	LITERAL_FLUSH_CHARS	const	local	20	jsonx.flushUnits	
-libs/json/runtime/src/lazy-json.ts	LARGE_INLINE_STRING_THRESHOLD_CHARS	const	local	21	jsonx.largeStringUnits	
-libs/json/runtime/src/lazy-json.ts	UTF8_ENCODE_SLICE_CHARS	const	local	22	jsonx.largeStringUnits	
-libs/json/runtime/src/lazy-json.ts	BASE64_ENCODE_BLOCK_BYTES	const	local	25	jsonx.blobBlockBytes	
-libs/json/runtime/src/lazy-json.ts	textEncoder	const	local	27		Go strings are already UTF-8
-libs/json/runtime/src/lazy-json.ts	replaceJsonValue	function	local	42		the value model has no toJSON methods, functions, symbols or boxed primitives
-libs/json/runtime/src/lazy-json.ts	validateBlobRefLengths	function	local	65	jsonx.validateBlobLengths	
-libs/json/runtime/src/lazy-json.ts	compileLazyJsonPlan	function	local	77	jsonx.compileBody	
-libs/json/runtime/src/lazy-json.ts	cancelReaderQuietly	function	local	233	jsonx.bodyStream.stop	
-libs/json/runtime/src/lazy-json.ts	cancelStreamQuietly	function	local	246	jsonx.bodyStream.stop	
-libs/json/runtime/src/lazy-json.ts	emitBase64Chunk	function	local	257	jsonx.blobReader.next,jsonx.blobReader.finish	
-libs/json/runtime/src/lazy-json.ts	openJsonStream	function	local	305	jsonx.replayableBody.Open,jsonx.bodyStream.Read	
-libs/json/runtime/src/lazy-json.ts	jsonReplayableBody	function	export	630	jsonx.NewReplayableBody	
+libs/json/runtime/src/json-spill-stream.ts	DEFAULT_JSON_SPILL_THRESHOLD_BYTES	const	local	27	jsonx.newSpillText	128 KiB default
+libs/json/runtime/src/json-spill-stream.ts	RAW_JSON_STRING_NEEDS_PARSE	const	local	28	jsonx.decodeStringRun	scans control bytes and escapes directly
+libs/json/runtime/src/json-spill-stream.ts	NEEDS_JSON_ESCAPE_PATTERN	const	local	29	jsonx.JSONEscapedUTF8ByteLength	counts escapes with a byte switch
+libs/json/runtime/src/json-spill-stream.ts	NON_ASCII_PATTERN	const	local	30		Go strings already hold UTF-8 bytes, so byte length needs no ASCII fast path
+libs/json/runtime/src/json-spill-stream.ts	SHORT_BASE64_DATA_PATTERN	const	local	31	jsonx.validBinaryCarry	
+libs/json/runtime/src/json-spill-stream.ts	FOUR_HEX_DIGITS_PATTERN	const	local	32	jsonx.parser.escape	validates four hex digits individually
+libs/json/runtime/src/json-spill-stream.ts	SPILL_WRITE_SLICE_CHARS	const	local	34	jsonx.spillBlockUnits	
+libs/json/runtime/src/json-spill-stream.ts	UTF8_COALESCE_CHARS	const	local	35	jsonx.largeStringUnits	
+libs/json/runtime/src/json-spill-stream.ts	EMPTY_BYTES	const	local	37		a nil byte slice has zero length
+libs/json/runtime/src/json-spill-stream.ts	textEncoder	const	local	38		Go converts UTF-8 strings directly to []byte
+libs/json/runtime/src/json-spill-stream.ts	utf8DetachDecoder	const	local	41		strings.Clone copies substrings directly
+libs/json/runtime/src/json-spill-stream.ts	V8_SLICED_STRING_MIN_LENGTH	const	local	46		Go uses strings.Clone independently of V8 substring storage
+libs/json/runtime/src/json-spill-stream.ts	detachString	function	local	50		strings.Clone detaches retained substrings
+libs/json/runtime/src/json-spill-stream.ts	joinDetachedParts	function	local	68		strings.Builder owns the accumulated bytes
+libs/json/runtime/src/json-spill-stream.ts	JsonStreamParseError	class	export	75	jsonx.StreamParseError	
+libs/json/runtime/src/json-spill-stream.ts	JsonStreamParseError.constructor	constructor	export	76	jsonx.streamSyntax	
+libs/json/runtime/src/json-spill-stream.ts	isWhitespace	function	local	97	jsonx.SpillParser.consume	
+libs/json/runtime/src/json-spill-stream.ts	isDigit	function	local	100	jsonx.SpillParser.numberByte	
+libs/json/runtime/src/json-spill-stream.ts	countPrecedingBackslashes	function	local	102		the forward scanner consumes each escape before checking the next quote
+libs/json/runtime/src/json-spill-stream.ts	findClosingQuote	function	local	110	jsonx.decodeStringRun	
+libs/json/runtime/src/json-spill-stream.ts	safeStringChunkCut	function	local	127	jsonx.partialEscape	
+libs/json/runtime/src/json-spill-stream.ts	decodeRawJsonStringSlice	function	local	162	jsonx.decodeStringRun	
+libs/json/runtime/src/json-spill-stream.ts	utf8ByteLengthOfWellFormed	function	local	180		len returns the UTF-8 byte count of a well-formed Go string
+libs/json/runtime/src/json-spill-stream.ts	isValidShortBase64Carry	function	local	205	jsonx.validBinaryCarry	
+libs/json/runtime/src/json-spill-stream.ts	tryDecodeCanonicalBase64Prefix	function	local	216	jsonx.binaryPrefix	
+libs/json/runtime/src/json-spill-stream.ts	StringValueSpiller	class	local	250	jsonx.spillText	
+libs/json/runtime/src/json-spill-stream.ts	StringValueSpiller.constructor	constructor	local	261	jsonx.newSpillText	
+libs/json/runtime/src/json-spill-stream.ts	StringValueSpiller.clearBuffer	method	local	266		strings.Builder.Reset releases the buffer
+libs/json/runtime/src/json-spill-stream.ts	StringValueSpiller.takeBufferedText	method	local	275		strings.Builder.String returns the buffered text
+libs/json/runtime/src/json-spill-stream.ts	StringValueSpiller.pushInlineChunk	method	local	281	jsonx.spillText.inline	
+libs/json/runtime/src/json-spill-stream.ts	StringValueSpiller.finishInlineTail	method	local	286	jsonx.spillText.drain	
+libs/json/runtime/src/json-spill-stream.ts	StringValueSpiller.appendBuffer	method	local	296	jsonx.spillText.run	
+libs/json/runtime/src/json-spill-stream.ts	StringValueSpiller.pushText	method	local	327	jsonx.spillText.run	
+libs/json/runtime/src/json-spill-stream.ts	StringValueSpiller.pushLoneSurrogate	method	local	348	jsonx.spillText.write	drains pending data and keeps lone surrogates inline
+libs/json/runtime/src/json-spill-stream.ts	StringValueSpiller.finish	method	local	371	jsonx.spillText.finish	
+libs/json/runtime/src/json-spill-stream.ts	StringValueSpiller.abort	method	local	398	jsonx.spillText.abort	
+libs/json/runtime/src/json-spill-stream.ts	StringValueSpiller.startBase64SpillWithDecodedPrefix	method	local	408	jsonx.spillText.run	
+libs/json/runtime/src/json-spill-stream.ts	StringValueSpiller.maybeBeginInitialSpill	method	local	421	jsonx.spillText.run	
+libs/json/runtime/src/json-spill-stream.ts	StringValueSpiller.beginUtf8TailSpill	method	local	470	jsonx.spillText.startUTF8	called with an empty prefix for UTF-8 tails
+libs/json/runtime/src/json-spill-stream.ts	StringValueSpiller.startUtf8SpillWithOptionalPrefix	method	local	476	jsonx.spillText.startUTF8	
+libs/json/runtime/src/json-spill-stream.ts	StringValueSpiller.startBlobSpill	method	local	490	jsonx.spillText.open	
+libs/json/runtime/src/json-spill-stream.ts	StringValueSpiller.closeActiveBlob	method	local	507	jsonx.spillText.drain	
+libs/json/runtime/src/json-spill-stream.ts	StringValueSpiller.emitUtf8TextToBlob	method	local	528	jsonx.textBlob.writeUTF8	
+libs/json/runtime/src/json-spill-stream.ts	StringValueSpiller.flushPendingUtf8	method	local	544	jsonx.textBlob.flush	
+libs/json/runtime/src/json-spill-stream.ts	StringValueSpiller.writeUtf8Chunk	method	local	553	jsonx.textBlob.flush	
+libs/json/runtime/src/json-spill-stream.ts	StringValueSpiller.closeBase64AndResumeUtf8	method	local	566	jsonx.spillText.binaryRun	
+libs/json/runtime/src/json-spill-stream.ts	StringValueSpiller.writeBase64Chunk	method	local	572	jsonx.spillText.binaryRun	
+libs/json/runtime/src/json-spill-stream.ts	isAcceptingNumberState	function	local	649	jsonx.SpillParser.Finish	
+libs/json/runtime/src/json-spill-stream.ts	pushDecodedToSpiller	function	local	652	jsonx.SpillParser.readString	
+libs/json/runtime/src/json-spill-stream.ts	createJsonSpillStreamParser	function	export	687	jsonx.NewSpillParser	
+libs/json/runtime/src/lazy-json.ts	LAZY_JSON_PREFETCH_WINDOW	const	local	14	jsonx.prefetchWindow	
+libs/json/runtime/src/lazy-json.ts	NEEDS_JSON_ESCAPE_PATTERN	const	local	18	jsonx.needsEscape	
+libs/json/runtime/src/lazy-json.ts	LITERAL_FLUSH_CHARS	const	local	19	jsonx.flushUnits	
+libs/json/runtime/src/lazy-json.ts	LARGE_INLINE_STRING_THRESHOLD_CHARS	const	local	20	jsonx.largeStringUnits	
+libs/json/runtime/src/lazy-json.ts	UTF8_ENCODE_SLICE_CHARS	const	local	21	jsonx.largeStringUnits	
+libs/json/runtime/src/lazy-json.ts	BASE64_ENCODE_BLOCK_BYTES	const	local	24	jsonx.blobBlockBytes	
+libs/json/runtime/src/lazy-json.ts	textEncoder	const	local	26		Go strings are already UTF-8
+libs/json/runtime/src/lazy-json.ts	replaceJsonValue	function	local	41		the value model has no toJSON methods, functions, symbols or boxed primitives
+libs/json/runtime/src/lazy-json.ts	validateBlobRefLengths	function	local	64	jsonx.validateBlobLengths	
+libs/json/runtime/src/lazy-json.ts	compileLazyJsonPlan	function	local	76	jsonx.compileBody	
+libs/json/runtime/src/lazy-json.ts	cancelReaderQuietly	function	local	232	jsonx.bodyStream.stop	
+libs/json/runtime/src/lazy-json.ts	cancelStreamQuietly	function	local	245	jsonx.bodyStream.stop	
+libs/json/runtime/src/lazy-json.ts	emitBase64Chunk	function	local	256	jsonx.blobReader.next,jsonx.blobReader.finish	
+libs/json/runtime/src/lazy-json.ts	openJsonStream	function	local	304	jsonx.replayableBody.Open,jsonx.bodyStream.Read	
+libs/json/runtime/src/lazy-json.ts	jsonReplayableBody	function	export	624	jsonx.NewReplayableBody	

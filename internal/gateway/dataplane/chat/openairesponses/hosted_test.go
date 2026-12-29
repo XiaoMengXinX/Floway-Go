@@ -2,14 +2,11 @@ package openairesponses
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/base64"
 	"errors"
-	"fmt"
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/chatcommon"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/common"
@@ -183,7 +180,7 @@ func TestHostedSharedEditSource(t *testing.T) {
 				calls[frame.At(0).(string)]++
 			}}
 			services := &common.GatewayServices{FileStore: mock, ImageProcessor: mock}
-			blob := j.BlobRef{FileKey: "f", Encoding: j.BlobBase64Binary, RawByteLength: int64(len(data)), TextByteLength: int64(len(encoded)), JSONEscapedByteLength: int64(len(encoded)), SHA256: fmt.Sprintf("%x", sha256.Sum256(data))}
+			blob := j.BlobRef{FileKey: "f", Encoding: j.BlobBase64Binary, RawByteLength: int64(len(data)), TextByteLength: int64(len(encoded)), JSONEscapedByteLength: int64(len(encoded)), TextHash: "shared"}
 			url := j.NewText(j.InlineChunk("data:image/jpeg;base64,"), j.BlobChunk(blob))
 			image := j.NewObject(j.M("type", "input_image"), j.M("image_url", url))
 			message := j.NewObject(j.M("type", "message"), j.M("content", j.NewArray(image, image)))
@@ -414,7 +411,10 @@ func (b *captureRowsBacking) insertItems(_ context.Context, rows []storedItem) e
 	b.captured = rows
 	return nil
 }
-func (*captureRowsBacking) refreshItems(context.Context, []storedItem, float64) error { return nil }
+func (b *captureRowsBacking) refreshItems(_ context.Context, rows []storedItem, _ float64) error {
+	b.captured = rows
+	return nil
+}
 func (b *captureRowsBacking) lookupSnapshot(context.Context, string, string) (*snapshot, error) {
 	return b.snapshot, nil
 }
@@ -441,7 +441,7 @@ func TestExpandPreviousAndSnapshotRows(t *testing.T) {
 	row := storedItem{ID: "it_1", APIKeyID: "key", Payload: j.NewObject(j.M("item", item)), ItemHash: "h", RefreshedAt: 1}
 	snap := snapshot{ID: "resp_1", APIKeyID: "key", ItemIDs: j.NewArray("it_1"), RefreshedAt: 1}
 	storeBacking := &captureRowsBacking{items: map[string]storedItem{"it_1": row}, snapshot: &snap}
-	state := &stateStore{key: "key", reads: []backing{storeBacking}, writes: []backing{storeBacking}, loaded: map[string]*storedItem{}, byHash: map[string]*storedItem{}, committed: map[string]bool{}, hashes: map[*j.Object]string{}, now: time.Now}
+	state := newStateStore("key", nil, nil, storeBacking, true)
 	loaded, err := state.loadSnapshot(ctx, "resp_1")
 	if err != nil || loaded == nil {
 		t.Fatalf("load snapshot = %+v %v", loaded, err)
@@ -452,9 +452,10 @@ func TestExpandPreviousAndSnapshotRows(t *testing.T) {
 	if snap.RefreshedAt != 1 {
 		t.Fatal("loading mutated the backing snapshot")
 	}
-	if storeBacking.captured[0].Payload == state.loaded["it_1"].Payload {
+	if row.Payload == state.loaded["it_1"].Payload || storeBacking.captured[0].Payload == state.loaded["it_1"].Payload {
 		t.Fatal("snapshot rows share payload with loaded state")
 	}
+	row.Payload.Set("item", j.NewObject(j.M("id", "mutated")))
 	storeBacking.captured[0].Payload.Set("item", j.NewObject(j.M("id", "mutated")))
 	if loadedItem := state.loaded["it_1"].Payload.Field("item"); hObj(loadedItem).Field("id") != "it_1" {
 		t.Fatal("mutating copied row changed loaded state")
@@ -565,5 +566,71 @@ func TestImageHistoryChoice(t *testing.T) {
 	}
 	if str(obj(r.payload, "tool_choice"), "name") != "image_generation" || r.active[0].name != "image_generation_2" {
 		t.Fatal(protocol.JSONText(r.payload), r.active[0].name)
+	}
+}
+
+func TestHostedTranscodeByTextHash(t *testing.T) {
+	data := []byte("GIF89a payload")
+	encoded := base64.StdEncoding.EncodeToString(data)
+	var mu sync.Mutex
+	calls := map[string]int{}
+	mock := &hostedMock{files: j.NewObject(j.M("one", encoded), j.M("two", encoded)), trace: func(frame *j.Array) {
+		mu.Lock()
+		defer mu.Unlock()
+		calls[frame.At(0).(string)]++
+	}}
+	source := func(key, hash string) *imageSource {
+		blob := j.BlobRef{FileKey: key, Encoding: j.BlobBase64Binary, RawByteLength: int64(len(data)), TextByteLength: int64(len(encoded)), JSONEscapedByteLength: int64(len(encoded)), TextHash: hash}
+		return tryLazyImageSource(j.NewText(j.BlobChunk(blob)).(j.LazyText), "image/png")
+	}
+	sources := []*imageSource{source("one", "1"), source("two", "1"), source("two", "2")}
+	prepared, err := prepareEditSources(t.Context(), sources, &common.GatewayServices{FileStore: mock, ImageProcessor: mock})
+	if err != nil || len(prepared) != 3 || prepared[sources[0]] != prepared[sources[1]] || prepared[sources[0]] == prepared[sources[2]] {
+		t.Fatalf("prepared %v, err %v", prepared, err)
+	}
+	if calls["file.getStream"] != 2 || calls["file.get"] != 2 || calls["image.compressToWebp"] != 2 {
+		t.Fatal(calls)
+	}
+}
+
+func TestHostedLazyMask(t *testing.T) {
+	files := &hostedMock{files: hostedSchema(`{"mask":"YWJj"}`), trace: func(*j.Array) {}}
+	services := &common.GatewayServices{FileStore: files, Auth: &common.GatewayAuth{APIKey: &repo.APIKey{ID: "key_pipeline_test", ServerSecret: strings.Repeat("ab", 32)}}}
+	model := hostedSchema(`{"endpoints":{"openaiResponses":{}},"options":{"openaiResponsesImageGeneration":"shim"}}`)
+	mask := j.NewText(j.InlineChunk("data:image/png;base64,"), j.BlobChunk(j.BlobRef{FileKey: "mask", Encoding: j.BlobBase64Binary, RawByteLength: 3, TextByteLength: 4, JSONEscapedByteLength: 4}))
+	tool := j.NewObject(j.M("type", "image_generation"), j.M("input_image_mask", j.NewObject(j.M("image_url", mask))))
+	payload := j.NewObject(j.M("tools", j.NewArray(tool)), j.M("input", j.NewArray()), j.M("instructions", j.NewText(j.BlobChunk(j.BlobRef{FileKey: "prompt", Encoding: j.BlobUTF8}))))
+	r, problem, err := prepareHostedToolsRequest(t.Context(), p.NewRecord(core.RequestModel.Of(model), core.Payload.Of(payload)), services)
+	if err != nil || problem != nil || r == nil {
+		t.Fatal(problem, err)
+	}
+	echoed := restoreEchoedTools(r.payload.Field("tools"), r.active)
+	if got := protocol.JSONText(echoed); got != `[{"type":"image_generation","input_image_mask":{"image_url":"data:image/png;base64,YWJj"}}]` {
+		t.Fatal(got)
+	}
+	if !j.IsLazyText(r.payload.Field("instructions")) || !j.ContainsLazyText(tool) {
+		t.Fatal("working instructions or original declaration changed")
+	}
+}
+
+func TestLazyResourceDefaults(t *testing.T) {
+	files := &hostedMock{files: hostedSchema(`{"k":"eA=="}`), trace: func(*j.Array) {}}
+	text := func(key string) any {
+		return j.NewText(j.BlobChunk(j.BlobRef{FileKey: key, Encoding: j.BlobUTF8, RawByteLength: 1, TextByteLength: 1, JSONEscapedByteLength: 1}))
+	}
+	payload := j.NewObject(j.M("instructions", text("k")), j.M("input", text("missing")), j.M("previous_response_id", "resp_1"), j.M("tools", j.NewArray(j.NewObject(j.M("input_image_mask", j.NewObject(j.M("image_url", text("k"))))))))
+	defaults, err := extractDefaults(t.Context(), payload, files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := protocol.JSONText(defaults); got != `{"instructions":"x","previous_response_id":"resp_1","tools":[{"input_image_mask":{"image_url":"x"}}]}` {
+		t.Fatal(got)
+	}
+	if !j.IsLazyText(payload.Field("input")) || !j.IsLazyText(payload.Field("instructions")) {
+		t.Fatal("original payload changed")
+	}
+	payload.Set("instructions", text("missing"))
+	if _, err := extractDefaults(t.Context(), payload, files); err == nil {
+		t.Fatal("missing instructions accepted")
 	}
 }

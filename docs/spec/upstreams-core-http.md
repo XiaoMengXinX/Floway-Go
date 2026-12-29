@@ -6,7 +6,6 @@ Dependencies:
 
 - `libs/http`: `Fetcher`, `ReplayableBody`, `isReplayableBody`, `findHttpBodySourceError`, `isFailoverTransportError`, `HttpBodySourceError`.
 - `libs/json`: `jsonReplayableBody`, `parseJSONWithRawNumbers`, `isJsonObject`, base64 and hex functions, `LazyText`.
-- `libs/platform`: `verifyBlobStream`, `VerifiedBlobError`.
 - `libs/pipeline`: Header functions, `unwrapSecret`.
 - `libs/protocols/common`: `isJsonMediaType`, `isLazyUploadedFile`, `HttpRequestBody`, `BufferedHttpBody`, `HttpMultipartPart`.
 
@@ -16,7 +15,7 @@ JavaScript semantics used: `TextDecoder` (strip leading BOM, fatal and nonfatal 
 
 Files live in `internal/upstreams/core/testdata/vectors/`. See `upstreams-core-scenarios.md` for markers and error notation.
 
-- `serializeHttpRequestBody.json`: The third argument is the file store. Results include `headers` plus either `bytes` (non-replayable bodies omit `contentLength`) or `bodyError` (read failure). The random boundary is fixed at `00112233445566778899aabbccddeeff` for random bytes `0x00, 0x11, …, 0xff`.
+- `serializeHttpRequestBody.json`: The third argument is the file store. Results include `headers` plus for each present body, `contentLength` and either `bytes` or `bodyError` (read failure). The random boundary is fixed at `00112233445566778899aabbccddeeff` for random bytes `0x00, 0x11, …, 0xff`.
 - `beginCapturedRequestBody.json`: In the first argument, `capture` is `none` (capture absent), `locked` (callback locks the body stream) or `unlocked`. `chunks` gives the body source contents, `{error}` signals read failure and `{wait: s}` yields s after `releaseSource`. The second argument lists steps. Results list new events after each step settles: `["source.open", n]`, `["source.cancel", n, reason]`, `["w1", chunk or "done"]`, `["w1", "error", error]`, `["capture", …]`, `["recorder.<method>", arguments]`. Step `respond` means `onResponseStarted` and `response.*` invokes methods on its return value.
 
 - `encodeMultipartBody.json`: Read a body containing a single lazy file part step by step. `store` gives each key's `chunks` (bytes, `{error}` or `{hang: true}`) and `open` (`reject` means failure with message `store down`, `late` waits for `release`). Step `pull` reads once, `drain` reads until completion or failure, `cancel` cancels with `"stop"` and `release` allows opening to proceed. Each step returns all bytes read in that step `["data", bytes]` followed by events `["open", key]`, `["cancel", key, reason]`, `["done"]`, `["error", error]`. Step `pull` assumes one chunk each for the boundary line, part header and each blob chunk. If Go chunks differently, compare only the concatenated bytes and whether each event occurred.
@@ -77,7 +76,8 @@ Even valid JSON in text reports invalid because its content type is not JSON.
 | `none` | None | Unchanged |
 | `json` | `jsonReplayableBody(value, fileStore)` | If `content-type` is absent, append `application/json` |
 | `multipart` | See below | `setHeader("content-type", "multipart/form-data; boundary=…")`, replacing the previous value |
-| `text` | UTF-8 bytes | Unchanged |
+
+Both JSON and multipart bodies are replayable. A JSON string includes its surrounding quotes and JSON escapes. Compute the length from the plan and reopen external streams on every replay.
 
 ## 4. send.ts: sendHttp(request, options)
 
@@ -180,14 +180,15 @@ Compute `contentLength` from declared lengths without reading blobs. Emit raw by
 
 Read on demand without buffering the entire file. All failures are `HttpBodySourceError`. Wrap other errors in `HttpBodySourceError` with the same message and set the cause.
 
-Reading blobs (`streamVerifiedRawBlob`):
+Count raw bytes separately for each direct binary, mixed binary and UTF-8 blob. Skip empty chunks. Reject an oversized chunk before yielding it and check for short input at EOF. Equal-length replacements pass this check. Cancellation takes precedence over a late read error or short EOF.
 
 | Case | Message |
 |---|---|
 | `getStream` fails | `Failed to open external lazy-text blob stream {key}` |
 | Returns null | `External lazy-text blob missing: {key}` |
 | Cannot obtain reader | `Failed to acquire reader for external lazy-text blob stream {key}` |
-| Length or hash validation fails | Original message from `VerifiedBlobError`, e.g. `Blob size mismatch for {key}: expected {n}, got {m}`, with that error as cause |
+| Overflow | `Blob size mismatch for {key}: exceeded expected {n} bytes` |
+| Underflow | `Blob size mismatch for {key}: expected {n}, got {m}` |
 | Read fails | `Failed reading external lazy-text blob stream {key}` |
 
 Base64 decoding (`streamLazyBase64`) treats all chunks as continuous text. A `utf8` blob contains base64 text. Encode a `base64-binary` blob as base64 before appending.

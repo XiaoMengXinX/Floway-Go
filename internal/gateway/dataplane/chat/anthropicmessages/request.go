@@ -9,7 +9,6 @@ import (
 	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	p "github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
 	wire "github.com/XiaoMengXinX/Floway-Go/internal/protocols/anthropicmessages"
-	protocol "github.com/XiaoMengXinX/Floway-Go/internal/protocols/common"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core"
 )
 
@@ -38,9 +37,9 @@ func bodyBetaRejection(o *j.Object) *j.Object {
 	return nil
 }
 
-func parseBody(body protocol.HTTPRequestBody, h p.Headers) (parsedRequest, *j.Object, error) {
+func parseBody(body common.HTTPRequestBody, h p.Headers) (parsedRequest, *j.Object, error) {
 	o := object(body.Value)
-	if body.Kind != protocol.BodyJSON {
+	if body.Kind != common.BodyJSON {
 		return parsedRequest{}, errorBody(invalidRequest, "Request body must be valid JSON.", nil), nil
 	}
 	if o == nil {

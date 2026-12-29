@@ -2,6 +2,7 @@ package custom
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -92,19 +93,21 @@ func parseGeminiModel(raw *jsonx.Object) *jsonx.Object {
 	return model
 }
 
-type modelsPage struct {
-	data []jsonx.Value
-	next string
+type modelsCursor struct {
+	name, value string
 }
 
-func parseModelsPage(value jsonx.Value) (modelsPage, bool, error) {
+type modelsPage struct {
+	data []*jsonx.Object
+	next modelsCursor
+}
+
+func parseModelsPage(value jsonx.Value, style string) (modelsPage, bool, error) {
 	raw, _ := value.(*jsonx.Object)
 	var page modelsPage
 	rows, gemini := raw.Array("models")
 	parse := parseGeminiModel
-	if gemini {
-		page.next = optionalString(raw, "nextPageToken")
-	} else {
+	if !gemini {
 		var ok bool
 		rows, ok = raw.Array("data")
 		if !ok {
@@ -118,24 +121,55 @@ func parseModelsPage(value jsonx.Value) (modelsPage, bool, error) {
 			page.data = append(page.data, m)
 		}
 	}
+	if gemini {
+		page.next = modelsCursor{"pageToken", optionalString(raw, "nextPageToken")}
+	} else if raw.Field("has_more") == true && rows.Len() != 0 {
+		id := optionalString(raw, "last_id")
+		if id == "" && len(page.data) != 0 {
+			id = optionalString(page.data[len(page.data)-1], "id")
+		}
+		name := "after"
+		if raw.Field("object") != "list" && (style == "x-api-key" || raw.Has("first_id") || raw.Has("last_id")) {
+			name = "after_id"
+		}
+		page.next = modelsCursor{name, id}
+	}
 	return page, true, nil
 }
 
+const maxModelsPages = 100
+
 func FetchModels(ctx context.Context, config *jsonx.Object, fetch httpx.Fetcher) (*jsonx.Object, error) {
+	settings, _ := config.Object("modelsFetch")
+	style, _ := settings.String("authStyle")
 	data := jsonx.NewArray()
-	var token *string
-	for {
+	ids := make(map[string]bool)
+	seen := make(map[modelsCursor]bool)
+	var cursor modelsCursor
+	for count := 0; count < maxModelsPages; count++ {
 		page, err := core.FetchUpstreamModels(func() (*httpx.Response, error) {
-			return FetchModelsPage(ctx, config, httpx.FetchInit{Method: "GET"}, fetch, token)
-		}, parseModelsPage)
+			return fetchModelsPage(ctx, config, httpx.FetchInit{Method: "GET"}, fetch, cursor)
+		}, func(value jsonx.Value) (modelsPage, bool, error) {
+			return parseModelsPage(value, style)
+		})
 		if err != nil {
 			return nil, err
 		}
-		data.Append(page.data...)
-		if page.next == "" {
+		for _, model := range page.data {
+			id, _ := model.String("id")
+			if !ids[id] {
+				ids[id] = true
+				data.Append(model)
+			}
+		}
+		cursor = page.next
+		if cursor.value == "" {
 			return jsonx.NewObject(jsonx.M("data", data)), nil
 		}
-		next := page.next
-		token = &next
+		if seen[cursor] {
+			return nil, core.NewModelsUnavailableError(nil, fmt.Errorf("Upstream /models pagination repeated cursor %s=%s", cursor.name, cursor.value))
+		}
+		seen[cursor] = true
 	}
+	return nil, core.NewModelsUnavailableError(nil, fmt.Errorf("Upstream /models pagination exceeded %d pages", maxModelsPages))
 }
