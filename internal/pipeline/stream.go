@@ -122,7 +122,11 @@ type Reader[T any] struct{ stream *streamState }
 func (r *Reader[T]) Next() (item Result[T], ok bool, err error) { return r.Start().Wait() }
 
 // Start requests one item without waiting for it. Requests are served in order.
-func (r *Reader[T]) Start() *PendingRead[T] { return &PendingRead[T]{r.stream.request(checkItem[T])} }
+func (r *Reader[T]) Start() *PendingRead[T] {
+	p := &PendingRead[T]{read: &readRequest{check: checkItem[T], done: make(chan struct{})}}
+	r.stream.request(p.read)
+	return p
+}
 
 func checkItem[T any](value any) error {
 	if _, ok := cast[T](value); !ok {
@@ -136,8 +140,13 @@ func checkItem[T any](value any) error {
 // still has to be discarded.
 func (r *Reader[T]) All() iter.Seq2[Result[T], error] {
 	return func(yield func(Result[T], error) bool) {
+		// Only this iterator waits on its reads, so it can reuse one notification
+		// channel. Public Start calls keep their own close-once channel.
+		p := PendingRead[T]{read: &readRequest{check: checkItem[T], done: make(chan struct{}, 1), reusable: true}}
 		for {
-			item, ok, err := r.Next()
+			r.stream.request(p.read)
+			item, ok, err := p.Wait()
+			p.read.item = Result[any]{}
 			if err != nil {
 				yield(item, err)
 				return
@@ -179,15 +188,20 @@ type readRequest struct {
 	// check rejects values that the reader cannot represent.
 	check func(value any) error
 
-	done chan struct{}
-	item Result[any]
-	ok   bool
-	err  error
+	done     chan struct{}
+	item     Result[any]
+	ok       bool
+	reusable bool
+	err      error
 }
 
 func (r *readRequest) complete(item Result[any], ok bool, err error) {
 	r.item, r.ok, r.err = item, ok, err
-	close(r.done)
+	if r.reusable {
+		r.done <- struct{}{}
+	} else {
+		close(r.done)
+	}
 }
 
 // streamState connects the producer goroutine with the readers. The goroutine
@@ -200,7 +214,8 @@ type streamState struct {
 
 	mu           sync.Mutex
 	demand       sync.Cond // signals a new request or disposal
-	requests     []*readRequest
+	current      *readRequest
+	queued       []*readRequest
 	started      bool
 	disposed     bool
 	producerDone bool  // no more work to drain, even while cleanup is in progress
@@ -213,8 +228,7 @@ type streamState struct {
 	yieldedErr bool // used by the producer only
 }
 
-func (s *streamState) request(check func(any) error) *readRequest {
-	read := &readRequest{check: check, done: make(chan struct{})}
+func (s *streamState) request(read *readRequest) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	switch {
@@ -224,15 +238,17 @@ func (s *streamState) request(check func(any) error) *readRequest {
 		read.complete(Result[any]{}, false, &streamPanickedError{s.failure})
 	case s.ended:
 		read.complete(Result[any]{}, false, nil)
+	case s.current != nil:
+		s.queued = append(s.queued, read)
 	default:
-		s.requests = append(s.requests, read)
+		s.current = read
 		if !s.started {
 			s.started = true
 			go guard(s.produce, s.end)
+		} else {
+			s.demand.Signal()
 		}
-		s.demand.Signal()
 	}
-	return read
 }
 
 // deliver serves the oldest request with item and suspends the producer until it
@@ -241,12 +257,9 @@ func (s *streamState) deliver(item Result[any]) {
 	if s.yieldedErr {
 		s.stop(errors.New("Stream yielded a value after terminal Err"))
 	}
-	s.mu.Lock()
-	var read *readRequest // nil while draining
-	if len(s.requests) > 0 {
-		read = s.requests[0]
-	}
-	s.mu.Unlock()
+	// The first request starts the producer. Only the producer replaces a
+	// non-nil current request, and nil outside Wait means permanent drain.
+	read := s.current
 	if read != nil && item.Err == nil {
 		if err := read.check(item.Value); err != nil {
 			s.stop(err)
@@ -259,18 +272,29 @@ func (s *streamState) deliver(item Result[any]) {
 	if read != nil && s.r.child.host.assertions && len(findResources(item).found) > 0 {
 		s.stop(errors.New("Undeclared resource discovered inside value"))
 	}
+	if read == nil {
+		return
+	}
+	if item.carried == nil {
+		item.carried = new(resultState)
+	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if read != nil {
-		if item.carried == nil {
-			item.carried = new(resultState)
+	read.complete(item, true, nil)
+	if len(s.queued) > 0 {
+		s.current = s.queued[0]
+		s.queued[0] = nil
+		if len(s.queued) == 1 {
+			s.queued = s.queued[:0]
+		} else {
+			s.queued = s.queued[1:]
 		}
-		read.complete(item, true, nil)
-		s.requests = s.requests[1:]
+	} else {
+		s.current = nil
+		for s.current == nil && !s.disposed {
+			s.demand.Wait()
+		}
 	}
-	for len(s.requests) == 0 && !s.disposed {
-		s.demand.Wait()
-	}
+	s.mu.Unlock()
 }
 
 // Settle custody before unwinding. A deferred reader.Discard must not
@@ -304,15 +328,19 @@ func (s *streamState) end(err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.ended = true
-	for i, read := range s.requests {
-		err := s.undelivered
-		if i > 0 && s.failure != nil {
-			err = &streamPanickedError{s.failure}
-		}
-		read.complete(Result[any]{}, false, err)
+	if s.current != nil {
+		s.current.complete(Result[any]{}, false, s.undelivered)
+		s.current = nil
 		s.undelivered = nil
 	}
-	s.requests = nil
+	for _, read := range s.queued {
+		var nextErr error
+		if s.failure != nil {
+			nextErr = &streamPanickedError{s.failure}
+		}
+		read.complete(Result[any]{}, false, nextErr)
+	}
+	s.queued = nil
 	close(s.finished)
 }
 
@@ -324,7 +352,9 @@ func (s *streamState) dispose() (background func() error, err error) {
 		return nil, nil
 	}
 	started := s.started
-	s.demand.Signal()
+	if started && s.current == nil {
+		s.demand.Signal()
+	}
 	s.mu.Unlock()
 	if started {
 		return func() error {

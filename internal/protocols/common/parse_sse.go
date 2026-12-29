@@ -7,6 +7,10 @@ import (
 	"sync"
 )
 
+type sseReadBuffer [32 << 10]byte
+
+var sseReadBuffers = sync.Pool{New: func() any { return new(sseReadBuffer) }}
+
 // ParseSSEStream reads body as an event stream and closes it when iteration
 // ends. A read error ends the sequence; an incomplete last block is then
 // dropped, whereas at a regular end it is still delivered.
@@ -26,9 +30,10 @@ func ParseSSEStream(ctx context.Context, body io.ReadCloser) iter.Seq2[SSEFrame,
 
 		emit := func(frame SSEFrame) bool { return yield(frame, nil) }
 		var parser sseParser
-		buffer := make([]byte, 32<<10)
+		buffer := sseReadBuffers.Get().(*sseReadBuffer)
+		defer sseReadBuffers.Put(buffer)
 		for ctx.Err() == nil {
-			n, err := body.Read(buffer)
+			n, err := body.Read(buffer[:])
 			if ctx.Err() != nil {
 				return
 			}

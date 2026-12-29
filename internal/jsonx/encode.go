@@ -1,6 +1,7 @@
 package jsonx
 
 import (
+	"encoding/binary"
 	"iter"
 	"math"
 	"math/big"
@@ -30,11 +31,24 @@ var needsEscape = func() (table [256]bool) {
 	return table
 }()
 
+// Encoding also checks 0xED, the lead byte of a WTF-8 surrogate.
+func literalPrefix[T string | []byte](s T) int {
+	i := 0
+	for ; i <= len(s)-8; i += 8 {
+		w := binary.LittleEndian.Uint64([]byte(s[i : i+8]))
+		d := w ^ (0xed * byteOnes)
+		if (stringFlags(w)|(d-byteOnes)&^d)&(0x80*byteOnes) != 0 {
+			break
+		}
+	}
+	return i
+}
+
 // AppendEscaped appends s escaped for use inside a JSON string literal, without
 // the quotes. s must not start or end between the halves of a surrogate pair.
 func AppendEscaped[T string | []byte](dst []byte, s T) []byte {
 	run := 0
-	for i := 0; i < len(s); i++ {
+	for i := literalPrefix(s); i < len(s); i++ {
 		c := s[i]
 		if !needsEscape[c] {
 			continue
@@ -44,6 +58,7 @@ func AppendEscaped[T string | []byte](dst []byte, s T) []byte {
 				dst = append(dst, s[run:i]...)
 				dst = append(dst, '\\', 'u', 'd', hexDigits[s[i+1]>>2&0xF], hexDigits[s[i+1]&3<<2|s[i+2]>>4&3], hexDigits[s[i+2]&0xF])
 				run = i + 3
+				i += 2
 			}
 			continue
 		}
@@ -65,6 +80,9 @@ func AppendEscaped[T string | []byte](dst []byte, s T) []byte {
 		default:
 			dst = append(dst, '\\', 'u', '0', '0', hexDigits[c>>4], hexDigits[c&0xF])
 		}
+		if i+1 < len(s) && !needsEscape[s[i+1]] {
+			i += literalPrefix(s[i+1:])
+		}
 	}
 	return append(dst, s[run:]...)
 }
@@ -72,7 +90,7 @@ func AppendEscaped[T string | []byte](dst []byte, s T) []byte {
 // EscapedLen returns the length of [AppendEscaped]'s output.
 func EscapedLen(s string) int64 {
 	n := int64(len(s))
-	for i := 0; i < len(s); i++ {
+	for i := literalPrefix(s); i < len(s); i++ {
 		switch c := s[i]; {
 		case !needsEscape[c]:
 		case c == 0xED:
@@ -115,6 +133,14 @@ func Quote(s string) string {
 // cycle or a Go type outside the value model is a TypeError.
 func Encode(v Value) ([]byte, error) {
 	var e encoder
+	switch v := v.(type) {
+	case *Object:
+		e.buf = make([]byte, 0, max(128, objectSizeHint(v, true)))
+	case *Array:
+		e.buf = make([]byte, 0, max(128, arraySizeHint(v.Items())))
+	case string:
+		e.buf = make([]byte, 0, len(v)+2)
+	}
 	if err := e.encode(v); err != nil {
 		return nil, err
 	}
@@ -175,19 +201,61 @@ type encoder struct {
 type encodeFrame struct {
 	container   Value
 	array       *Array
-	keys        []string
+	members     []Member
 	next        int
 	wroteMember bool
 }
 
+// Size the initial buffer from immediate strings and arrays of records.
+// Stay shallow so cycles do not cause recursion during sizing.
+func objectSizeHint(o *Object, includeArrays bool) int {
+	if o == nil {
+		return 4
+	}
+	n := 1
+	for _, m := range o.members {
+		if m.Value == Undefined {
+			continue
+		}
+		n += len(m.Key) + 4
+		switch v := m.Value.(type) {
+		case string:
+			n += len(v) + 2
+		case *Array:
+			if includeArrays {
+				n += arraySizeHint(v.Items())
+			}
+		default:
+			n += 4
+		}
+	}
+	return n
+}
+
+func arraySizeHint(items []Value) int {
+	n := 1
+	for _, item := range items {
+		switch v := item.(type) {
+		case string:
+			n += len(v) + 3
+		case *Object:
+			n += objectSizeHint(v, false) + 1
+		default:
+			n += 2
+		}
+	}
+	return n
+}
+
 func (e *encoder) encode(root Value) error {
-	var stack []encodeFrame
+	var frames [4]encodeFrame
+	stack := frames[:0]
 	deepAncestors := map[Value]bool{}
 	enter := func(frame encodeFrame, opener string) error {
 		if e.lazy != nil && len(stack) >= maxRecursiveDepth {
 			return errNestingTooDeep()
 		}
-		isCycle := deepAncestors[frame.container]
+		isCycle := len(stack) > scannedAncestors && deepAncestors[frame.container]
 		for i := range min(len(stack), scannedAncestors) {
 			isCycle = isCycle || stack[i].container == frame.container
 		}
@@ -231,7 +299,7 @@ func (e *encoder) encode(root Value) error {
 			if v.enumerationError != nil {
 				return v.enumerationError
 			}
-			err = enter(encodeFrame{container: v, keys: v.Keys()}, "{")
+			err = enter(encodeFrame{container: v, members: v.members}, "{")
 		case LazyText:
 			if e.lazy != nil {
 				err = e.lazy(v)
@@ -268,10 +336,16 @@ func (e *encoder) encode(root Value) error {
 				frame.next++
 				break
 			}
-			for frame.next < len(frame.keys) {
-				key := frame.keys[frame.next]
+			for frame.next < len(frame.members) {
+				member := frame.members[frame.next]
+				key := member.Key
 				frame.next++
-				value = frame.container.(*Object).Field(key)
+				value = member.Value
+				// A yield can change values or delete keys while the original
+				// member slice still supplies the enumeration order.
+				if e.flush != nil {
+					value = frame.container.(*Object).Field(key)
+				}
 				if value == Undefined {
 					continue
 				}
@@ -317,7 +391,7 @@ func (e *encoder) part(text string) error {
 }
 
 func (e *encoder) key(name string) error {
-	if e.flushParts {
+	if e.flush == nil || e.flushParts {
 		return e.string(name, `":`)
 	}
 	if err := e.string(name, `"`); err != nil {
@@ -340,6 +414,12 @@ func (e *encoder) number(n Number) error {
 
 // string writes s followed by closer, which includes the closing quote.
 func (e *encoder) string(s, closer string) error {
+	if e.flush == nil {
+		e.buf = append(e.buf, '"')
+		e.buf = AppendEscaped(e.buf, s)
+		e.buf = append(e.buf, closer...)
+		return nil
+	}
 	if err := e.part(`"`); err != nil {
 		return err
 	}

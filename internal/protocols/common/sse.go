@@ -79,6 +79,9 @@ func (f SSEFrame) Serialize() (string, error) {
 			out.WriteString("event: " + name + "\n")
 		}
 	}
+	if !strings.Contains(f.Data, "\r") && !strings.Contains(f.Data, "\n") {
+		return out.String() + prefix + f.Data + "\n\n", nil
+	}
 	for line := range strings.SplitSeq(lineBreaks.Replace(f.Data), "\n") {
 		out.WriteString(prefix)
 		out.WriteString(line)

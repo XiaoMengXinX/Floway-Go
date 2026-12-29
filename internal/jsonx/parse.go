@@ -1,6 +1,10 @@
 package jsonx
 
-import "strings"
+import (
+	"encoding/binary"
+	"math/bits"
+	"strings"
+)
 
 // Parse is JSON.parse, except that numbers a double cannot print back keep
 // their token. V8 recursively revives documents containing raw tokens.
@@ -23,11 +27,10 @@ type openContainer struct {
 }
 
 func (p *parser) document() (Value, error) {
-	var (
-		open    []openContainer
-		items   []Value
-		members []Member
-	)
+	var frames [8]openContainer
+	var elements [8]Value
+	var fields [lookupThreshold]Member
+	open, items, members := frames[:0], elements[:0], fields[:0]
 	var hasRaw bool
 	var depth int
 	for {
@@ -233,36 +236,66 @@ func (p *parser) number() error {
 	return nil
 }
 
+const byteOnes = 0x0101010101010101
+
+// Mark control bytes, quotes and backslashes. XOR maps delimiters to zero.
+// A borrow can flag later bytes, but the first high bit in little-endian
+// order always identifies the first special byte.
+func stringFlags(w uint64) uint64 {
+	q, b := w^('"'*byteOnes), w^('\\'*byteOnes)
+	// Both delimiters are ASCII, so all three tests share the high-bit mask.
+	return ((w - 0x20*byteOnes) | (q - byteOnes) | (b - byteOnes)) &^ w
+}
+
+func stringRun(s string) int {
+	i := 0
+	for len(s)-i >= 8 {
+		w := binary.LittleEndian.Uint64([]byte(s[i : i+8]))
+		if hits := stringFlags(w) & (0x80 * byteOnes); hits != 0 {
+			return i + bits.TrailingZeros64(hits)/8
+		}
+		i += 8
+	}
+	for i < len(s) && s[i] >= 0x20 && s[i] != '"' && s[i] != '\\' {
+		i++
+	}
+	return i
+}
+
 // string reads a string token. Without escapes the result aliases the input.
 func (p *parser) string() (string, error) {
 	text := p.text
 	runStart := p.pos + 1
 	var decoded []byte
-	for i := runStart; i < len(text); {
-		c := text[i]
-		switch {
-		case c == '"':
+	for {
+		i := runStart + stringRun(text[runStart:])
+		if i == len(text) {
+			return "", p.errorAt("Unterminated string", i)
+		}
+		switch text[i] {
+		case '"':
 			p.pos = i + 1
 			if decoded == nil {
 				return text[runStart:i], nil
 			}
-			return string(appendText(decoded, text[runStart:i])), nil
-		case c < 0x20:
-			return "", p.errorAt("Bad control character in string literal", i)
-		case c == '\\':
+			tail := text[runStart:i]
+			// Avoid growing the scratch buffer just to copy the final literal.
+			if len(tail) > cap(decoded)-len(decoded) && !joinsSurrogates(decoded, tail) {
+				return string(decoded) + tail, nil
+			}
+			return string(appendText(decoded, tail)), nil
+		case '\\':
 			decoded = appendText(decoded, text[runStart:i])
 			unit, size, err := p.escape(i + 1)
 			if err != nil {
 				return "", err
 			}
 			decoded = appendUnit(decoded, unit)
-			i += 1 + size
-			runStart = i
+			runStart = i + 1 + size
 		default:
-			i++
+			return "", p.errorAt("Bad control character in string literal", i)
 		}
 	}
-	return "", p.errorAt("Unterminated string", len(text))
 }
 
 // escape decodes the escape sequence whose first byte after the backslash is at

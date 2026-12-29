@@ -6,6 +6,7 @@ import (
 	"io"
 	"iter"
 	"strings"
+	"sync"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
 	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/common"
@@ -203,22 +204,32 @@ func responseBodyStream(ctx context.Context, scope *pipeline.StageScope, body io
 	})
 }
 
-// chunkBuffer provides the memory for chunks that their receivers may keep. Small
-// chunks share a block.
-type chunkBuffer struct{ free []byte }
+// Keep the same Read boundaries across short reads, even though the scratch
+// block can be reused as soon as Read returns.
+type chunkBuffer struct{ remaining int }
 
 const (
 	chunkBlockBytes = 32768
 	chunkMinBytes   = 4096
 )
 
+var chunkBlocks = sync.Pool{New: func() any { return new([chunkBlockBytes]byte) }}
+
 func (b *chunkBuffer) read(source io.Reader) ([]byte, error) {
-	if len(b.free) < chunkMinBytes {
-		b.free = make([]byte, chunkBlockBytes)
+	if b.remaining < chunkMinBytes {
+		b.remaining = chunkBlockBytes
 	}
-	n, err := source.Read(b.free)
-	chunk := b.free[:n:n]
-	b.free = b.free[n:]
+	block := chunkBlocks.Get().(*[chunkBlockBytes]byte)
+	n, err := source.Read(block[:b.remaining:b.remaining])
+	b.remaining -= n
+	// Stream consumers may retain chunks indefinitely. Transfer a full block
+	// directly and give shorter chunks their own storage.
+	if n == len(block) {
+		return block[:], err
+	}
+	chunk := make([]byte, n)
+	copy(chunk, block[:n])
+	chunkBlocks.Put(block)
 	return chunk, err
 }
 

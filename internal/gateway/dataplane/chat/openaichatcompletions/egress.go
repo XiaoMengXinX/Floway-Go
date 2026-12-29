@@ -14,20 +14,21 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core"
 )
 
-var requiredChunkKeys = []string{"id", "object", "created", "model", "choices"}
+var requiredChunkKeys = [...]string{"id", "object", "created", "model", "choices"}
 
 func eventWithChoices(event *j.Object, choices *j.Array, extras bool) *j.Object {
-	out := j.NewObject()
-	for _, k := range requiredChunkKeys {
+	var members [len(requiredChunkKeys)]j.Member
+	for i, k := range requiredChunkKeys {
 		if k == "choices" {
-			out.Set(k, choices)
+			members[i] = j.M(k, choices)
 		} else {
-			out.Set(k, event.Field(k))
+			members[i] = j.M(k, event.Field(k))
 		}
 	}
+	out := j.NewObject(members[:]...)
 	if extras {
 		for k, v := range event.All() {
-			if !slices.Contains(requiredChunkKeys, k) {
+			if !slices.Contains(requiredChunkKeys[:], k) {
 				out.Define(k, v)
 			}
 		}
@@ -37,7 +38,7 @@ func eventWithChoices(event *j.Object, choices *j.Array, extras bool) *j.Object 
 
 func hasOptionalChunkFields(event *j.Object) bool {
 	for k := range event.All() {
-		if !slices.Contains(requiredChunkKeys, k) {
+		if !slices.Contains(requiredChunkKeys[:], k) {
 			return true
 		}
 	}
@@ -136,7 +137,7 @@ func (s *egressStream) emit(event *j.Object, yield p.Yield[*j.Object]) error {
 	visible := j.NewArray()
 
 	var finished []*choiceState
-	end := j.NewArray()
+	var end []any
 	for _, v := range choices.All() {
 		choice, err := protocol.ReadableObject(v, "index")
 		if err != nil {
@@ -169,22 +170,27 @@ func (s *egressStream) emit(event *j.Object, yield p.Yield[*j.Object]) error {
 				return err
 			}
 		}
-		out := j.NewObject(j.M("index", j.Int(index)))
+		var out *j.Object
 		for k, value := range choice.All() {
 			switch k {
 			case "index", "delta", "finish_reason":
 			default:
+				if out == nil {
+					out = j.NewObject(j.M("index", j.Int(index)))
+				}
 				out.Define(k, value)
 			}
 		}
-		if delta.Len() > 0 || out.Len() > 1 {
+		if out != nil {
 			out.Set("delta", delta)
 			out.Set("finish_reason", nil)
 			visible.Append(out)
+		} else if delta.Len() > 0 {
+			visible.Append(j.NewObject(j.M("index", j.Int(index)), j.M("delta", delta), j.M("finish_reason", nil)))
 		}
 		if reason := choice.Field("finish_reason"); wire.IsTerminalFinishReason(reason) {
 			finished = append(finished, state)
-			end.Append(j.NewObject(j.M("index", j.Int(index)), j.M("delta", j.NewObject()), j.M("finish_reason", reason)))
+			end = append(end, j.NewObject(j.M("index", j.Int(index)), j.M("delta", j.NewObject()), j.M("finish_reason", reason)))
 		}
 	}
 	if visible.Len() > 0 || choices.Len() == 0 || hasOptionalChunkFields(event) {
@@ -199,7 +205,7 @@ func (s *egressStream) emit(event *j.Object, yield p.Yield[*j.Object]) error {
 		for _, state := range finished {
 			state.closed = true
 		}
-		yield.Ok(eventWithChoices(event, end, false))
+		yield.Ok(eventWithChoices(event, j.NewArray(end...), false))
 	}
 	return nil
 }

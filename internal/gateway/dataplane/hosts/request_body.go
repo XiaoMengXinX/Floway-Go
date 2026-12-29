@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/common"
@@ -85,6 +86,10 @@ func (d *textDecoder) feed(chunk []byte) {
 	d.pending = append(d.pending[:0], chunk[end:]...)
 }
 
+const readSize uint16 = 32 << 10
+
+var jsonReadBuffers = sync.Pool{New: func() any { return new([readSize]byte) }}
+
 func (o *inboundOffload) readJSONBody(r *http.Request, writer *dump.InboundWriter) (body common.HTTPRequestBody, err error) {
 	defer r.Body.Close()
 	ctx := r.Context()
@@ -134,10 +139,10 @@ func (o *inboundOffload) readJSONBody(r *http.Request, writer *dump.InboundWrite
 		}
 		return e
 	}
-	const readSize uint16 = 32 << 10
-	buf := make([]byte, readSize)
+	buf := jsonReadBuffers.Get().(*[readSize]byte)
+	defer jsonReadBuffers.Put(buf)
 	for {
-		n, readErr := r.Body.Read(buf)
+		n, readErr := r.Body.Read(buf[:])
 		if n > 0 {
 			total += int64(n)
 			chunk := buf[:n]

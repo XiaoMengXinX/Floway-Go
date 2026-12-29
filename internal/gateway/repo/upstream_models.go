@@ -5,6 +5,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/shared"
@@ -174,27 +175,60 @@ func lastPositions(ids []string) map[string]int {
 	return positions
 }
 
+var (
+	singleModelSQL, singleModelRestrictedSQL = modelResolutionSQL("WITH requested(input_id, prefix, wanted_id) AS (VALUES (?1, NULL, ?1))")
+	batchModelsSQL, batchModelsRestrictedSQL = modelResolutionSQL(`WITH requested AS MATERIALIZED (
+			SELECT json_extract(value, '$[0]') AS input_id, json_extract(value, '$[1]') AS prefix, json_extract(value, '$[2]') AS wanted_id
+			FROM json_each(?)
+		)`)
+)
+
+func modelResolutionSQL(requested string) (all, restricted string) {
+	query := requested + `
+		SELECT ` + upstreamColumnsAliased + `, input_id, prefix IS NOT NULL AS prefixed, m.model_json
+		FROM requested CROSS JOIN upstream_models AS m ON m.model_id = wanted_id AND m.disabled = 0
+		JOIN upstreams AS u ON u.id = m.upstream_id AND u.enabled = 1
+		WHERE CASE WHEN prefix IS NULL THEN u.model_prefix IS NULL OR u.model_prefix_addressable IN ('unprefixed', 'both')
+			ELSE u.model_prefix = prefix AND u.model_prefix_addressable IN ('prefixed', 'both') END`
+
+	const order = " ORDER BY u.sort_order, u.created_at, u.id, m.kind, prefixed, m.model_id"
+	return query + order, query + " AND u.id IN (SELECT value FROM json_each(?))" + order
+}
+
+func requestedModels(ids []string) (all, restricted, input string) {
+	pairs := extractPrefixPairs(ids)
+	// Binding text directly replaces lone surrogates. Keep those IDs on the JSON path.
+	if len(ids) == 1 && len(pairs) == 0 && utf8.ValidString(ids[0]) {
+		return singleModelSQL, singleModelRestrictedSQL, ids[0]
+	}
+	requests := make([]jsonx.Value, 0, len(ids)+len(pairs))
+	for _, id := range ids {
+		requests = append(requests, jsonx.NewArray(id, nil, id))
+	}
+	for _, pair := range pairs {
+		requests = append(requests, jsonx.NewArray(pair.inputID, pair.prefix, pair.rest))
+	}
+	return batchModelsSQL, batchModelsRestrictedSQL, encodeJSON(jsonx.NewArray(requests...))
+}
+
 // Resolve returns all models that the requested ids stand for, in the order of
 // the upstreams. A model whose upstream accepts both forms can match twice.
 func (s *UpstreamModelStore) Resolve(ctx context.Context, resolution ModelResolution) ([]*ResolvedModel, error) {
-	modelIDs := slices.DeleteFunc(uniqueValues(resolution.ModelIDs), func(id string) bool { return id == "" })
-	if len(modelIDs) == 0 || resolution.UpstreamIDs != nil && len(resolution.UpstreamIDs) == 0 {
+	modelIDs := resolution.ModelIDs
+	if len(modelIDs) > 1 {
+		modelIDs = slices.DeleteFunc(uniqueValues(modelIDs), func(id string) bool { return id == "" })
+	}
+	if len(modelIDs) == 0 || modelIDs[0] == "" || resolution.UpstreamIDs != nil && len(resolution.UpstreamIDs) == 0 {
 		return []*ResolvedModel{}, nil
 	}
-	requests := jsonx.NewArray()
-	for _, id := range modelIDs {
-		requests.Append(jsonx.NewArray(id, nil, id))
-	}
-	for _, pair := range extractPrefixPairs(modelIDs) {
-		requests.Append(jsonx.NewArray(pair.inputID, pair.prefix, pair.rest))
-	}
-	args := []any{encodeJSON(requests)}
-	restriction := ""
+	query, restricted, input := requestedModels(modelIDs)
+	args := []any{input}
 	if resolution.UpstreamIDs != nil {
-		restriction = " AND u.id IN (SELECT value FROM json_each(?))"
+		query = restricted
 		args = append(args, jsonArray(resolution.UpstreamIDs))
 	}
-	upstreams := map[string]*StoredUpstream{}
+	// SQL groups matches by upstream before the optional preference sort.
+	var upstream *StoredUpstream
 	matches, err := queryAll(ctx, s.database, func(scan scanFunc) (*ResolvedModel, error) {
 		var match ResolvedModel
 		var row upstreamRow
@@ -209,28 +243,19 @@ func (s *UpstreamModelStore) Resolve(ctx context.Context, resolution ModelResolu
 			match.MatchedForm = shared.Prefixed
 		}
 		id := row.record.ID
-		if match.Upstream = upstreams[id]; match.Upstream == nil {
-			if match.Upstream, err = row.parse(); err != nil {
+		if upstream == nil || upstream.ID != id {
+			if upstream, err = row.parse(); err != nil {
 				return nil, err
 			}
-			upstreams[id] = match.Upstream
 		}
+		match.Upstream = upstream
 		match.Model, err = decodeUpstreamModel(modelJSON, id)
 		return &match, err
-	}, `WITH requested AS MATERIALIZED (
-			SELECT json_extract(value, '$[0]') AS input_id, json_extract(value, '$[1]') AS prefix, json_extract(value, '$[2]') AS wanted_id
-			FROM json_each(?)
-		)
-		SELECT `+upstreamColumnsAliased+`, input_id, prefix IS NOT NULL AS prefixed, m.model_json
-		FROM requested CROSS JOIN upstream_models AS m ON m.model_id = wanted_id AND m.disabled = 0
-		JOIN upstreams AS u ON u.id = m.upstream_id AND u.enabled = 1
-		WHERE CASE WHEN prefix IS NULL THEN u.model_prefix IS NULL OR u.model_prefix_addressable IN ('unprefixed', 'both')
-			ELSE u.model_prefix = prefix AND u.model_prefix_addressable IN ('prefixed', 'both') END`+restriction+`
-		ORDER BY u.sort_order, u.created_at, u.id, m.kind, prefixed, m.model_id`, args...)
+	}, query, args...)
 	if err != nil {
 		return nil, err
 	}
-	if resolution.UpstreamIDs != nil {
+	if resolution.UpstreamIDs != nil && len(matches) > 1 {
 		positions := lastPositions(resolution.UpstreamIDs)
 		slices.SortStableFunc(matches, func(a, b *ResolvedModel) int {
 			return cmp.Or(cmp.Compare(positions[a.Upstream.ID], positions[b.Upstream.ID]), -strings.Compare(string(a.MatchedForm), string(b.MatchedForm)))

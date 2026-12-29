@@ -13,6 +13,7 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/common/testbody"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dump"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo"
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo/repotest"
 	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	protocol "github.com/XiaoMengXinX/Floway-Go/internal/protocols/common"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/coretest"
@@ -121,7 +122,7 @@ func (st *statement) Query(args []driver.Value) (driver.Rows, error) {
 	if !strings.Contains(st.q, "upstream_models") {
 		return nil, fmt.Errorf("unexpected fixture query: %s", st.q)
 	}
-	ids, err := j.Parse(args[0].(string))
+	ids, err := repotest.ResolutionIDs(st.q, args[0].(string))
 	if err != nil {
 		return nil, err
 	}
@@ -144,8 +145,8 @@ func (st *statement) Query(args []driver.Value) (driver.Rows, error) {
 		}
 		for _, raw := range array(u.Field("models")).All() {
 			model := model(object(raw))
-			for _, key := range ids.(*j.Array).All() {
-				if key.(*j.Array).At(0) != model.Field("id") {
+			for _, inputID := range ids {
+				if inputID != model.Field("id") {
 					continue
 				}
 				r.values = append(r.values, []driver.Value{id, kind, id, int64(1), float64(1), float64(index), "", "", int64(1), protocol.JSONText(fields("baseUrl", "https://"+id+".example/v1")), nil, "{}", "[]", "[]", nil, nil, nil, nil, nil, nil, nil, int64(0), float64(1), model.Field("id"), int64(0), protocol.JSONText(model)})

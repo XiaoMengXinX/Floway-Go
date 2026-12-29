@@ -13,10 +13,10 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dump"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/runtime"
+	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
 	"github.com/XiaoMengXinX/Floway-Go/internal/platform"
 	protocol "github.com/XiaoMengXinX/Floway-Go/internal/protocols/common"
-	"github.com/XiaoMengXinX/Floway-Go/internal/proxy/shared"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core"
 )
 
@@ -242,6 +242,7 @@ func (tap *sseCapture) writeSSE(ctx context.Context, w http.ResponseWriter, read
 		}
 	}
 	flush()
+	var scratch []byte
 	for {
 		next := reader.Start()
 		select {
@@ -282,10 +283,13 @@ func (tap *sseCapture) writeSSE(ctx context.Context, w http.ResponseWriter, read
 		if len(frame) == 0 {
 			continue
 		}
-		chunk := shared.UTF8Bytes(frame)
+		chunk := append(scratch[:0], jsonx.ToWellFormed(frame)...)
 		if d != nil {
-			tap.chunks = append(tap.chunks, bytes.Clone(chunk))
+			tap.chunks = append(tap.chunks, chunk)
 			snapshot.PayloadBytes += int64(len(chunk))
+		} else if len(chunk) <= int(readSize) {
+			// Reuse typical frames without retaining a large event for the rest of the stream.
+			scratch = chunk
 		}
 		if _, err := w.Write(chunk); err != nil {
 			msg := err.Error()

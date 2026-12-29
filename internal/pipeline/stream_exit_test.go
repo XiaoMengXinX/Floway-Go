@@ -242,3 +242,32 @@ func TestMissingCallbacks(t *testing.T) {
 	host.DrainBackground()
 	check(workerErr, "worker")
 }
+
+func TestStreamQueuedFailure(t *testing.T) {
+	h := NewHost(t.Context(), HostOptions{})
+	gate := make(chan struct{})
+	cause := errors.New("producer failed")
+	stream, err := NewStream(&h.Scope, StreamOptions{}, func(_ context.Context, _ *Scope, yield Yield[int]) error {
+		<-gate
+		yield.Ok(42)
+		return cause
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := openOn(t, h, stream)
+	first, second, third := r.Start(), r.Start(), r.Start()
+	close(gate)
+	if item, ok, err := first.Wait(); err != nil || !ok || item.Value != 42 {
+		t.Fatalf("first read: %v %v %v", item, ok, err)
+	}
+	if _, ok, err := second.Wait(); ok || err != cause {
+		t.Fatalf("second read: %v %v", ok, err)
+	}
+	if _, ok, err := third.Wait(); ok || errors.Unwrap(err) != cause {
+		t.Fatalf("third read: %v %v", ok, err)
+	}
+	if err := h.Close(); err != nil {
+		t.Fatal(err)
+	}
+}

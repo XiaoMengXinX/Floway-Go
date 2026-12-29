@@ -60,6 +60,9 @@ func buildTargetCandidates(matches []*repo.ResolvedModel, in CandidateInput, sna
 		if snapshots[u.ID] == nil {
 			snapshots[u.ID] = shared.ToUpstreamSnapshot(&u.UpstreamRecord, u.Version)
 		}
+		if len(matches) == 1 {
+			return []ModelCandidate{{Upstream: snapshots[u.ID], Model: model}}
+		}
 		if byID[u.ID] == nil {
 			ids = append(ids, u.ID)
 		}
@@ -91,48 +94,48 @@ func (r Reader) EnumerateModelCandidates(ctx context.Context, in CandidateInput)
 		matches, err = r.Models.Resolve(ctx, repo.ModelResolution{ModelIDs: ids, UpstreamIDs: in.UpstreamIDs})
 		return err
 	}
-	err := parallel(func() error {
+	lookups := make([]func() error, 0, 3)
+	lookups = append(lookups, func() error {
 		var err error
 		alias, err = r.Aliases.GetByName(ctx, in.Model)
 		return err
-	}, func() error { return resolve([]string{in.Model}) }, func() error {
-		if in.Subject.IsAdmin {
-			return nil
-		}
-		var err error
-		groups, err = r.Groups.ListIDsByUserID(ctx, in.Subject.ID)
-		return err
-	})
-	if err != nil || alias == nil && len(matches) == 0 {
+	}, func() error { return resolve([]string{in.Model}) })
+	if !in.Subject.IsAdmin {
+		lookups = append(lookups, func() error {
+			var err error
+			groups, err = r.Groups.ListIDsByUserID(ctx, in.Subject.ID)
+			return err
+		})
+	}
+	if err := parallel(lookups...); err != nil || alias == nil && len(matches) == 0 {
 		return result, err
 	}
+
+	lookups = lookups[:0]
 	var targets []contracts.AliasTarget
 	if alias != nil {
 		targets = orderAliasTargets(alias, in.Random)
+		lookups = append(lookups, func() error {
+			seen := make(map[string]bool)
+			var ids []string
+			for _, t := range targets {
+				if !seen[t.TargetModelID] {
+					seen[t.TargetModelID] = true
+					ids = append(ids, t.TargetModelID)
+				}
+			}
+			return resolve(ids)
+		})
 	}
 	var auth *ac.AccessResolver
-	err = parallel(func() error {
-		if alias == nil {
-			return nil
-		}
-		seen := make(map[string]bool)
-		var ids []string
-		for _, t := range targets {
-			if !seen[t.TargetModelID] {
-				seen[t.TargetModelID] = true
-				ids = append(ids, t.TargetModelID)
-			}
-		}
-		return resolve(ids)
-	}, func() error {
-		if in.Subject.IsAdmin {
-			return nil
-		}
-		var err error
-		auth, err = r.loadSubjectAccessResolver(ctx, in.Subject.ID, groups)
-		return err
-	})
-	if err != nil {
+	if !in.Subject.IsAdmin {
+		lookups = append(lookups, func() error {
+			var err error
+			auth, err = r.loadSubjectAccessResolver(ctx, in.Subject.ID, groups)
+			return err
+		})
+	}
+	if err := parallel(lookups...); err != nil {
 		return result, err
 	}
 	byInput := map[string][]*repo.ResolvedModel{}

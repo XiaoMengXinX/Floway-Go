@@ -17,14 +17,16 @@ type sseParser struct {
 	started bool
 	afterCR bool // a directly following LF belongs to the same terminator
 
-	data  []string
-	event string
-	bare  bool
+	data    strings.Builder
+	hasData bool
+	event   string
+	bare    bool
 }
 
 // feed parses chunk and passes on every frame it completes, until emit returns
 // false. It does not retain chunk.
 func (p *sseParser) feed(chunk []byte, emit func(SSEFrame) bool) bool {
+	hasCR := bytes.IndexByte(chunk, '\r') >= 0
 	for len(chunk) > 0 {
 		if p.afterCR {
 			p.afterCR = false
@@ -33,7 +35,12 @@ func (p *sseParser) feed(chunk []byte, emit func(SSEFrame) bool) bool {
 				continue
 			}
 		}
-		end := bytes.IndexAny(chunk, "\r\n")
+		var end int
+		if hasCR {
+			end = bytes.IndexAny(chunk, "\r\n")
+		} else {
+			end = bytes.IndexByte(chunk, '\n')
+		}
 		if end < 0 {
 			p.line = append(p.line, chunk...)
 			return true
@@ -63,31 +70,41 @@ func (p *sseParser) acceptLine(raw []byte) (SSEFrame, bool) {
 	if len(raw) == 0 {
 		return p.dispatch()
 	}
-	line := decodeUTF8(raw)
-	if p.bare || line[0] == '{' {
+	if p.bare || raw[0] == '{' {
 		p.bare = true
-		p.data = append(p.data, line)
-		return SSEFrame{}, false
-	}
-	// A comment has an empty field name and is ignored like unknown fields.
-	field, value, _ := strings.Cut(line, ":")
-	value = strings.TrimPrefix(value, " ")
-	switch field {
-	case "data":
-		p.data = append(p.data, value)
-	case "event":
-		p.event = value
+		p.addData(raw)
+	} else {
+		field, value, _ := bytes.Cut(raw, []byte(":"))
+		value = bytes.TrimPrefix(value, []byte(" "))
+		switch string(field) {
+		case "data":
+			p.addData(value)
+		case "event":
+			var name strings.Builder
+			writeUTF8(&name, value)
+			p.event = name.String()
+		}
 	}
 	return SSEFrame{}, false
 }
 
+func (p *sseParser) addData(value []byte) {
+	if p.hasData {
+		p.data.WriteByte('\n')
+	}
+	p.hasData = true
+	writeUTF8(&p.data, value)
+}
+
 func (p *sseParser) dispatch() (SSEFrame, bool) {
-	data, event, bare := p.data, p.event, p.bare
-	p.data, p.event, p.bare = nil, "", false
-	if len(data) == 0 {
+	event := p.event
+	p.event = ""
+	if !p.hasData {
 		return SSEFrame{}, false
 	}
-	text := strings.Join(data, "\n")
+	text, bare := p.data.String(), p.bare
+	p.data.Reset()
+	p.hasData, p.bare = false, false
 	switch {
 	case bare:
 		return NewSSERawFrame(text), true
@@ -109,13 +126,13 @@ func trimByteOrderMarks(line []byte) []byte {
 	return bytes.TrimPrefix(line, []byte("\u00EF\u00BB\u00BF"))
 }
 
-// decodeUTF8 replaces each maximal invalid subpart with one U+FFFD, as the
+// writeUTF8 replaces each maximal invalid subpart with one U+FFFD, as the
 // WHATWG decoder does. The standard library replaces single bytes or whole runs.
-func decodeUTF8(data []byte) string {
+func writeUTF8(out *strings.Builder, data []byte) {
 	if utf8.Valid(data) {
-		return string(data)
+		out.Write(data)
+		return
 	}
-	var out strings.Builder
 	for len(data) > 0 {
 		r, size := utf8.DecodeRune(data)
 		if r == utf8.RuneError && size == 1 {
@@ -124,7 +141,6 @@ func decodeUTF8(data []byte) string {
 		out.WriteRune(r)
 		data = data[size:]
 	}
-	return out.String()
 }
 
 // invalidSubpartLen returns how many bytes at the start of data, which does not

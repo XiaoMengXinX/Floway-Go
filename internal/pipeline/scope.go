@@ -266,11 +266,11 @@ type scopeState struct {
 	node    *cancelNode // parent of the nodes of calls
 	stage   *stageState // nil for the host and its children
 	logOnce sync.Once
+	closed  bool
+	leasing bool // keeps node in the cancel tree
 	log     *Logger
 
-	closed    bool
-	creating  int  // child scopes in setup, before their handles are published
-	leasing   bool // keeps node in the cancel tree
+	creating  int // child scopes in setup, before their handles are published
 	calls     []*Call
 	resources []*resource
 }
@@ -387,13 +387,24 @@ func (s *scopeState) discardCustody() error {
 
 // settleResources discards settled resources in custody order. A refusal
 // takes precedence over any later leak. It enters and returns with host.mu held.
-func (s *scopeState) settleResources(outbound []*resource, prefix string) error {
-	for _, r := range slices.Clone(s.resources) {
+func (s *scopeState) settleResources(outbound []*resource, stage *stageNode) error {
+	leak := func() error {
+		if stage != nil {
+			return fmt.Errorf(`Stage "%s" exited with unfulfilled resource custody`, stage.name)
+		}
+		return errors.New("Resource scope exited with unfulfilled resource custody")
+	}
+	// discardLocked can change the slice before the next iteration.
+	resources := s.resources
+	if len(resources) > 1 {
+		resources = slices.Clone(resources)
+	}
+	for _, r := range resources {
 		if r.owner != s || slices.Contains(outbound, r) {
 			continue
 		}
 		if r.state != resourceSettled {
-			return errors.New(prefix + " with unfulfilled resource custody")
+			return leak()
 		}
 		err := r.discardLocked()
 		s.host.mu.Lock()
@@ -402,7 +413,7 @@ func (s *scopeState) settleResources(outbound []*resource, prefix string) error 
 		}
 	}
 	if s.creating != 0 {
-		return errors.New(prefix + " with unfulfilled resource custody")
+		return leak()
 	}
 	return nil
 }
@@ -415,7 +426,7 @@ func (s *scopeState) checkChildNormalExit() error {
 		s.node.refresh(false)
 		return fmt.Errorf("Resource scope exited with %d uncancelled child call(s)", n)
 	}
-	err := s.settleResources(nil, "Resource scope exited")
+	err := s.settleResources(nil, nil)
 	if err == nil {
 		s.endLease()
 	}

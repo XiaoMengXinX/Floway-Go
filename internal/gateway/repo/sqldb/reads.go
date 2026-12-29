@@ -92,3 +92,32 @@ func (r *rows) Next(cells []driver.Value) error {
 	}
 	return nil
 }
+
+// A direct query owns its statement until the rows are closed.
+type queryRows struct {
+	driver.Rows
+	statement *stmt
+	key       string
+}
+
+func (s *stmt) query(ctx context.Context, args []driver.NamedValue, key string) (driver.Rows, error) {
+	r, err := s.QueryContext(ctx, args)
+	if err != nil {
+		s.Close()
+		return nil, err
+	}
+	return &queryRows{r, s, key}, nil
+}
+
+func (r *queryRows) Close() error {
+	err := r.Rows.Close()
+	s := r.statement
+	if err == nil && r.key != "" &&
+		sqlite3.Xsqlite3_clear_bindings(s.tls, s.handle) == sqlite3.SQLITE_OK &&
+		sqlite3.Xsqlite3_stmt_status(s.tls, s.handle, sqlite3.SQLITE_STMTSTATUS_MEMUSED, 0) <= maxStatementBytes {
+		s.retain(r.key, s.handle)
+	} else {
+		s.Close()
+	}
+	return err
+}

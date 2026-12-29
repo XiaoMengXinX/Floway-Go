@@ -3,12 +3,13 @@ package pipeline
 import (
 	"errors"
 	"fmt"
+	"runtime"
 	"slices"
+	"sync/atomic"
 )
 
 // Call is a running or completed execution started by Next, To or Run.
 type Call struct {
-	kind callKind
 	edge *branchEdge // of a call to a branch target
 	node *cancelNode // nil if the call was refused
 
@@ -21,6 +22,7 @@ type Call struct {
 
 	// Guarded by host.mu.
 	owner      *scopeState
+	kind       callKind
 	state      callState
 	cancelled  bool
 	onComplete func(error) // background task of a pending cancellation
@@ -29,19 +31,25 @@ type Call struct {
 
 type callKind uint8
 
+var singlePRuns atomic.Int64
+
 const (
 	callStep callKind = iota
 	callBranch
 	callRun
 )
 
-type callState string
+type callState uint8
 
 const (
-	callPending   callState = "pending"
-	callFulfilled callState = "fulfilled"
-	callRejected  callState = "rejected"
+	callPending callState = iota
+	callFulfilled
+	callRejected
 )
+
+func (s callState) String() string {
+	return [...]string{"pending", "fulfilled", "rejected"}[s]
+}
 
 // Done is closed when the call has completed, for use in a select. Not waiting
 // has no effect on the call.
@@ -103,13 +111,27 @@ func (s *scopeState) launch(call *Call, op string, known Record, prepare func() 
 	call.node = s.node.newChild()
 	callee.signal, callee.node = call.node, call.node
 	callee.lease()
+	// Discovery built a private slice in transfer order. Reuse its storage.
+	callee.resources = outbound[:0]
 	for _, r := range outbound {
 		r.transfer(callee)
 	}
 	s.calls = append(s.calls, call)
 	s.host.mu.Unlock()
 
-	go call.execute(callee, req)
+	// On a single P, chains of newly runnable stages can starve older runs.
+	// Only yield at the root, and only if another run is still executing.
+	if call.kind == callRun && runtime.GOMAXPROCS(0) == 1 {
+		if singlePRuns.Add(1) > 1 {
+			runtime.Gosched()
+		}
+		go func() {
+			defer singlePRuns.Add(-1)
+			call.execute(callee, req)
+		}()
+	} else {
+		go call.execute(callee, req)
+	}
 	return call
 }
 
@@ -215,7 +237,7 @@ func (s *scopeState) exitStage(res Record) ([]*resource, error) {
 		s.host.mu.Unlock()
 		return nil, err
 	}
-	err = s.settleResources(outbound, fmt.Sprintf(`Stage "%s" exited`, s.stage.node.name))
+	err = s.settleResources(outbound, s.stage.node)
 	if err != nil {
 		s.host.mu.Unlock()
 		return nil, err

@@ -25,6 +25,10 @@ func ResourcesIn(v any) []Resource {
 	if r := resourceOf(v); r != nil {
 		return []Resource{v.(Resource)}
 	}
+	return carriedResources(v)
+}
+
+func carriedResources(v any) []Resource {
 	if carrier, ok := v.(Carrier); ok && !nilPointer(v) {
 		if _, result := v.(anyResult); result && !isResultType(reflect.TypeOf(v)) {
 			if _, carry := v.(interface{ addResources([]Resource) }); !carry && !declaresCarrier(reflect.TypeOf(v)) {
@@ -146,11 +150,18 @@ func CarryResources(target any, items ...any) error {
 // discoverResources returns the declared resources of a record, each once.
 func discoverResources(record Record) []*resource {
 	var found []*resource
+	add := func(r *resource) {
+		if r != nil && !slices.Contains(found, r) {
+			found = append(found, r)
+		}
+	}
 	for _, value := range record.All() {
-		for _, item := range ResourcesIn(value) {
-			if r := resourceOf(item); r != nil && !slices.Contains(found, r) {
-				found = append(found, r)
-			}
+		if r := resourceOf(value); r != nil {
+			add(r)
+			continue
+		}
+		for _, item := range carriedResources(value) {
+			add(resourceOf(item))
 		}
 	}
 	return found

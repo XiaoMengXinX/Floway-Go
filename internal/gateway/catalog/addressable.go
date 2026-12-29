@@ -196,6 +196,12 @@ func canUse(ctx context.Context, auth *ac.AccessResolver, upstreamID, id string)
 }
 
 func parallel(tasks ...func() error) error {
+	switch len(tasks) {
+	case 0:
+		return nil
+	case 1:
+		return tasks[0]()
+	}
 	results := make(chan error, len(tasks))
 	for _, task := range tasks {
 		go func() { results <- task() }()
