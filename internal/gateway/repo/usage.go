@@ -8,6 +8,7 @@ import (
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/collation"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/contracts"
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo/sqldb"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/pricing"
 )
@@ -151,14 +152,21 @@ func (r usageRow) bucketKey() string {
 }
 
 func (s *UsageStore) rows(ctx context.Context, where string, args ...any) ([]contracts.UsageRecord, error) {
+	// Keep both reads on the same SQLite snapshot across concurrent record batches.
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, sqldb.AsError(err)
+	}
+	defer tx.Rollback()
+
 	var results [2][]usageRow
 	parts := [2]string{"metric,quantity,unit_price FROM usage", "requests FROM usage_requests"}
-	err := parallel([]int{0, 1}, func(index int) error {
-		tail := parts[index] + where
+	for index, part := range parts {
+		tail := part + where
 		if index == 0 {
 			tail += " ORDER BY rowid"
 		}
-		rows, err := queryAll(ctx, s.database, func(scan scanFunc) (usageRow, error) {
+		rows, err := queryAllOn(ctx, tx, func(scan scanFunc) (usageRow, error) {
 			var r usageRow
 			cols := []any{&r.keyID, &r.model, &r.upstream, &r.hour, &r.selector}
 			if index == 0 {
@@ -169,11 +177,13 @@ func (s *UsageStore) rows(ctx context.Context, where string, args ...any) ([]con
 			err := scan(cols...)
 			return r, err
 		}, "SELECT "+usageDimensions+","+tail, args...)
+		if err != nil {
+			return nil, err
+		}
 		results[index] = rows
-		return err
-	})
-	if err != nil {
-		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, sqldb.AsError(err)
 	}
 	return assembleUsageRecords(results)
 }
