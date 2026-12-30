@@ -79,7 +79,7 @@ Accumulate unlisted fields according to `captureExtras` to preserve unknown exte
 | 4 | Concatenate strings for `content` and `reasoning_text`, overwrite `reasoning_opaque` with strings and concatenate strings for `refusal` (even an empty string establishes presence). Ignore non-strings, including raw numbers |
 | 5 | If `reasoning_items` is an array, append each item without deduplication. Ignore non-arrays |
 | 6 | Pass non-null `reasoning_details` through `accumulateReasoningDetails` |
-| 7 | When `function_call` is present, initialize `{name:"",arguments:""}`. Overwrite `name` whenever present (including empty strings and null). Concatenate `arguments` whenever present (null appends the literal `null` and raw numbers throw `TypeError`). A null `function_call` itself throws a native `TypeError` |
+| 7 | A non-null `function_call` initializes `{name:"",arguments:""}` on first use. Overwrite `name` whenever present (including empty strings and null). Concatenate `arguments` whenever present (null appends the literal `null` and raw numbers throw `TypeError`). The Go accumulator ignores a null `function_call` and preserves previously collected fragments. The upstream reference throws a native `TypeError` for this case. |
 | 8 | For non-null `logprobs`, initialize `{content:null,refusal:null}`. Append each non-null `content` and `refusal` to a fresh array (even an empty array sets it to `[]`). Append strings by code point. Other non-iterables (`{}`, numbers, booleans) throw a native `TypeError` with message `Spread syntax requires ...iterable[Symbol.iterator] to be a function` |
 | 9 | `accumulateToolCalls`, `accumulateAudio` |
 | 10 | Overwrite when `finish_reason` is a nonempty string |

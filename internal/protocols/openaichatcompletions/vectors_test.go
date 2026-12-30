@@ -256,7 +256,7 @@ func TestUndefinedAudioID(t *testing.T) {
 	}
 }
 func TestPartialCallsAfterError(t *testing.T) {
-	for _, raw := range []string{`{"tool_calls":[{"index":0,"function":{"arguments":{"toString":0}}}]}`, `{"function_call":null}`} {
+	for _, raw := range []string{`{"tool_calls":[{"index":0,"function":{"arguments":{"toString":0}}}]}`, `{"function_call":{"arguments":{"toString":0}}}`} {
 		d, err := jsonx.Parse(raw)
 		if err != nil {
 			t.Fatal(err)

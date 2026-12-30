@@ -66,6 +66,12 @@ The two OpenAI protocol specifications cover combinations involving OpenAI proto
 | `writeError` | `anthropicMessagesErrorEnvelope` ignores the status argument |
 | `anthropicMessagesSourceProtocol.writeEvents` | `writeAnthropicMessagesEvents(records, {roundTrip})` ignores the original payload |
 
+### Tool changes on the Chat Completions route
+
+The Go route processes `tool_addition` and `tool_removal` blocks in `system` messages before reading the request. Each block must carry a named `tool_reference` to a declared client tool (type omitted or `custom`). Invalid references report the original `messages.<i>.content.<j>.tool` path.
+
+The last change for each name determines availability. With at least one change, untouched tools with `defer_loading: true` stay hidden. With no changes, the ordinary reader receives the original request. The route keeps declaration order, removes the change blocks and drops messages emptied by that removal. Historical calls and results keep their original IDs even after a tool becomes unavailable.
+
 ### conversation-turns.ts
 
 `partitionAnthropicMessagesTurns(messages)` groups consecutive `assistant` messages into an assistant turn and consecutive remaining messages into a client turn. It returns `[{role: "assistant" or "client", items}]` and preserves item identity. Every role other than `assistant` belongs to the client. Conversion validates `role`.

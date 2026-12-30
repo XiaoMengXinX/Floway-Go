@@ -232,3 +232,24 @@ func TestLazyChatParse(t *testing.T) {
 		t.Fatal("expected separate model and original lazy messages and prediction")
 	}
 }
+
+func TestCollectorIgnoresNullFunctionCall(t *testing.T) {
+	collector := createCollector(core.ResponseHead{}, nil)
+	for _, delta := range []*j.Object{
+		fields("content", "hel", "function_call", nil),
+		fields("function_call", fields("name", "lookup", "arguments", "{")),
+		fields("content", "lo", "function_call", nil),
+		fields("function_call", fields("arguments", "}")),
+	} {
+		choice := fields("index", j.Int(0), "delta", delta)
+		check(t, collector.Push(fields("choices", j.NewArray(choice))))
+	}
+	result, err := collector.Finish()
+	check(t, err)
+	check(t, result.Err)
+	choices, _ := result.Value.Array("choices")
+	message := child(object(choices.At(0)), "message")
+	if message.Field("content") != "hello" || !j.Equal(message.Field("function_call"), fields("name", "lookup", "arguments", "{}")) {
+		t.Fatal(protocol.JSONText(message))
+	}
+}

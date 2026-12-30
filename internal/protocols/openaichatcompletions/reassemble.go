@@ -190,7 +190,7 @@ func (c *choice) accept(fragment *jsonx.Object) error {
 	if details, _ := delta.Get("reasoning_details"); details != nil && details != jsonx.Undefined {
 		c.reasoningDetails = accumulateReasoningDetails(c.reasoningDetails, details)
 	}
-	if value, ok := delta.Get("function_call"); ok && value != jsonx.Undefined {
+	if value, _ := delta.Get("function_call"); value != nil && value != jsonx.Undefined {
 		if err := c.acceptFunctionCall(value); err != nil {
 			return err
 		}

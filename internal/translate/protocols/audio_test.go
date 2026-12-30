@@ -22,15 +22,6 @@ func (s *audioStore) Get(ctx context.Context, key string) ([]byte, error) {
 	return s.Store.Get(ctx, key)
 }
 
-func audioPayload(t *testing.T, raw string) *j.Object {
-	t.Helper()
-	v, err := j.Parse(raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return v.(*j.Object)
-}
-
 func TestLazyAudioRoutes(t *testing.T) {
 	const request = `{"stream":true,"input":[{"type":"function_call","name":"f","call_id":"c","arguments":"{}"},{"type":"function_call_output","call_id":"c","output":[{"type":"input_audio"}]},{"type":"message","role":"user","content":[{"type":"input_audio"}]}]}`
 	for _, tc := range []struct {
@@ -48,7 +39,7 @@ func TestLazyAudioRoutes(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			store := &audioStore{Store: translatetest.Store{"a": []byte("a")}}
 			translate := func(data any) *j.Object {
-				p := audioPayload(t, tc.payload)
+				p := routeObject(t, tc.payload)
 				if items, ok := p.Array("input"); ok {
 					for i, k := range []string{"output", "content"} {
 						parts, _ := items.At(i + 1).(*j.Object).Array(k)
@@ -84,7 +75,7 @@ func TestLazyAudioRoutes(t *testing.T) {
 }
 
 func TestChatUnspillsOnlyAudio(t *testing.T) {
-	p := audioPayload(t, `{"stream":true,"input":[{"type":"message","role":"user","content":[{"type":"input_image"},{"type":"input_audio"},{"type":"input_audio"}]}]}`)
+	p := routeObject(t, `{"stream":true,"input":[{"type":"message","role":"user","content":[{"type":"input_image"},{"type":"input_audio"},{"type":"input_audio"}]}]}`)
 	parts, _ := p.Field("input").(*j.Array).At(0).(*j.Object).Array("content")
 	blob := j.BlobChunk(j.BlobRef{FileKey: "data", Encoding: j.BlobUTF8, RawByteLength: 5, TextByteLength: 5})
 	for i, kind := range []string{"image/png", "audio/wav", "audio/mp3"} {

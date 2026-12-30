@@ -2,9 +2,14 @@
 
 The reference is [Menci/Floway at `afe4cc23`](https://github.com/Menci/Floway/commit/afe4cc233cc1115d3487f50d90ce884b9d9eccd1). These notes separate observable differences in the Go port from known behaviors in that reference.
 
+## Local compatibility patches
+
+- Chat Completions [stream reassembly](spec/libs-protocols-openai-chat-completions.md#4-reassemblets) treats a null `delta.function_call` as absent. The `function_call null` vector now expects a completed message. The original reference raises a TypeError.
+- [Messages to Chat Completions](spec/libs-translate-anthropic-messages.md#2-source-entry-point) accepts tool additions and removals in system messages. Other translation routes retain their existing validation.
+
 ## Strict vector comparisons
 
-The 2026-12-30 replay for `afe4cc23` on macOS arm64 with Go 1.27.4 matched 55,765 of 55,776 distinct golden cases. The eleven failing cases below retain the reference expectations. They cause `go test ./...` to return a nonzero status. The count covers [recorded inputs](spec/README.md#golden-vectors) only.
+The 2026-12-30 replay for `afe4cc23` on macOS arm64 with Go 1.27.4 matched 55,765 of 55,776 distinct golden cases before the local compatibility patches. The eleven failing cases below retain the reference expectations. They cause `go test ./...` to return a nonzero status. The count covers [recorded inputs](spec/README.md#golden-vectors) only.
 
 | Package | Cases | Observable difference |
 |---|---:|---|

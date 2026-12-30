@@ -114,7 +114,7 @@ func readTools(payload *jsonx.Object, header *ir.Header) error {
 		if err != nil {
 			return err
 		}
-		if kind := tool.Field("type"); kind == jsonx.Undefined || kind == "custom" {
+		if isClientTool(tool) {
 			header.Tools = append(header.Tools, readTool(tool))
 		}
 	}
@@ -127,6 +127,11 @@ func readTools(payload *jsonx.Object, header *ir.Header) error {
 		header.ToolChoice = translated
 	}
 	return nil
+}
+
+func isClientTool(tool *jsonx.Object) bool {
+	kind := tool.Field("type")
+	return kind == jsonx.Undefined || kind == "custom"
 }
 
 func readTool(tool *jsonx.Object) *jsonx.Object {

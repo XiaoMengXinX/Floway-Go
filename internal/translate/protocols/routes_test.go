@@ -29,6 +29,15 @@ var routes = map[string]composition.Translator{
 	"routeOpenAIResponsesViaOpenAIChatCompletions":       RouteOpenAIResponsesViaOpenAIChatCompletions,
 }
 
+func routeObject(t *testing.T, raw string) *j.Object {
+	t.Helper()
+	v, err := j.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v.(*j.Object)
+}
+
 func TestRoutes(t *testing.T) {
 	testvec.RunFile(t, "../testdata/vectors/routes.json", testvec.Options{}, checkRoute)
 	testvec.RunFile(t, "../testdata/vectors/routeErrors.json", testvec.Options{}, checkRouteError)
