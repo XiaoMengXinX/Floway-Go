@@ -22,13 +22,10 @@ Floway-Go是面向编程助手和API客户端的自托管LLM网关。它提供We
 
 ## 启动
 
-在Bash或Zsh中输入管理员密码，再选择一种启动方式。
+在项目根目录设置管理员密码，再选择一种启动方式。请替换示例密码。
 
 ```sh
-printf '管理员密码: '
-read -rs ADMIN_KEY
-printf '\n'
-export ADMIN_KEY
+export ADMIN_KEY='replace-with-a-secret'
 ```
 
 **Docker**（Linux amd64和arm64）
