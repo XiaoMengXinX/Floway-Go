@@ -13,7 +13,7 @@ import (
 // It works on bytes because line terminators never occur inside a UTF-8
 // sequence, so text can be decoded a whole line at a time.
 type sseParser struct {
-	line    []byte // the unterminated last line
+	line    bytes.Buffer // the unterminated last line
 	started bool
 	afterCR bool // a directly following LF belongs to the same terminator
 
@@ -42,13 +42,14 @@ func (p *sseParser) feed(chunk []byte, emit func(SSEFrame) bool) bool {
 			end = bytes.IndexByte(chunk, '\n')
 		}
 		if end < 0 {
-			p.line = append(p.line, chunk...)
+			p.line.Write(chunk)
 			return true
 		}
 		line := chunk[:end]
-		if len(p.line) > 0 {
-			line = append(p.line, line...)
-			p.line = line[:0]
+		if p.line.Len() > 0 {
+			p.line.Write(line)
+			line = p.line.Bytes()
+			p.line.Reset()
 		}
 		p.afterCR = chunk[end] == '\r'
 		chunk = chunk[end+1:]
@@ -103,6 +104,11 @@ func (p *sseParser) dispatch() (SSEFrame, bool) {
 		return SSEFrame{}, false
 	}
 	text, bare := p.data.String(), p.bare
+	// Reuse scratch across consecutive large events, but release it when
+	// the stream returns to events that fit in a single read.
+	if p.line.Cap() > len(sseReadBuffer{}) && len(text) <= len(sseReadBuffer{}) {
+		p.line = bytes.Buffer{}
+	}
 	p.data.Reset()
 	p.hasData, p.bare = false, false
 	switch {

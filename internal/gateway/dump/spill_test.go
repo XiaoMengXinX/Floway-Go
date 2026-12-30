@@ -204,3 +204,59 @@ func TestMultipartSpillBoundary(t *testing.T) {
 		t.Fatalf("allocations=%d result=%+v", allocations, b)
 	}
 }
+
+func BenchmarkHTTPCapture(b *testing.B) {
+	for _, tc := range []struct {
+		name string
+		size int
+	}{
+		{"Memory", DefaultSpillThresholdBytes / 2},
+		{"Spill", DefaultSpillThresholdBytes * 2},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			data := make([]byte, tc.size)
+			b.SetBytes(int64(2 * len(data)))
+			b.ReportAllocs()
+			for b.Loop() {
+				s := &HTTPCapture{spill: newSpillSession(DefaultSpillThresholdBytes, allocateBlob, func(_ context.Context, _ string, src io.Reader) error {
+					_, err := io.Copy(io.Discard, src)
+					return err
+				}, nil)}
+				r := s.Capture(core.CaptureRequest{Bytes: data})
+				r.RecordResponse(core.ResponseHead{Status: 200})
+				for start := 0; start < len(data); start += streamChunkSize {
+					r.RecordChunk(data[start:min(start+streamChunkSize, len(data))])
+				}
+				r.Finish()
+				if err := s.Finalize(b.Context()); err != nil {
+					b.Fatal(err)
+				}
+				x := s.Exchanges()[0]
+				if x.Body.Length() != int64(len(data)) || x.Response.Body.Length() != int64(len(data)) {
+					b.Fatal("unexpected capture length")
+				}
+			}
+		})
+	}
+}
+
+func TestHTTPCaptureSnapshots(t *testing.T) {
+	s := CreateHTTPCapture()
+	want := strings.Repeat("a", streamChunkSize-1) + "😀"
+	buf := []byte(want)
+	headers := pipeline.Headers{pipeline.Plain("Content-Type", "text/plain")}
+	r := s.Capture(core.CaptureRequest{Bytes: buf, Headers: headers})
+	r.RecordResponse(core.ResponseHead{Status: 200, Headers: headers})
+	r.RecordChunk(buf[:streamChunkSize])
+	copy(buf, buf[streamChunkSize:])
+	r.RecordChunk(buf[:len(want)-streamChunkSize])
+	clear(buf)
+	r.Finish()
+	must(t, s.Finalize(t.Context()))
+	x := s.Exchanges()[0]
+	for _, body := range []contracts.DumpBlobBody{x.Body, x.Response.Body} {
+		if body.Encoding != "utf8" || string(body.Bytes) != want {
+			t.Fatalf("snapshot encoding %q, length %d", body.Encoding, len(body.Bytes))
+		}
+	}
+}

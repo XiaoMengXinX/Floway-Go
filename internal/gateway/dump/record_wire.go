@@ -48,10 +48,6 @@ func (o *output) renderStoredBody(body *StoredBody, contentType string) {
 	o.text("}")
 }
 
-func RenderDumpRecordWire(input WireRecord) io.ReadCloser {
-	return render(input.write, nil)
-}
-
 func (in WireRecord) write(o *output) {
 	o.text("{")
 	if in.Capture != nil {

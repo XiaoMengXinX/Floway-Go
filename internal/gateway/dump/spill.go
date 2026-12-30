@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"unicode/utf8"
@@ -104,6 +105,10 @@ func (s *spillSession) Discard(ctx context.Context) error {
 	return s.discard(ctx)
 }
 
+func (s *spillSession) keepsInMemory(size int64) bool {
+	return s.allocate == nil || size < s.threshold
+}
+
 func (s *spillSession) NewRequestWriter(ct string) SpillWriter {
 	return &spillWriter{session: s, tracker: newEncodingTracker(ct)}
 }
@@ -116,6 +121,7 @@ type spillWriter struct {
 	session      *spillSession
 	tracker      encodingTracker
 	blob, closed bool
+	ownsInput    bool // HTTP capture transfers its snapshots to the writer.
 	size         int64
 	chunks       [][]byte
 	result       contracts.DumpBlobBody
@@ -132,8 +138,11 @@ func (w *spillWriter) Write(ctx context.Context, p []byte) error {
 	w.tracker.Write(p)
 	s := w.session
 	if w.pipe == nil {
-		if s.allocate == nil || w.size < s.threshold {
-			w.chunks = append(w.chunks, bytes.Clone(p))
+		if s.keepsInMemory(w.size) {
+			if !w.ownsInput {
+				p = bytes.Clone(p)
+			}
+			w.chunks = append(w.chunks, p)
 			return nil
 		}
 		if w.blob {
@@ -156,12 +165,14 @@ func (w *spillWriter) Write(ctx context.Context, p []byte) error {
 			reader.CloseWithError(err)
 			w.done <- err
 		}()
-		for _, chunk := range w.chunks {
+		chunks := w.chunks
+		w.chunks = nil
+		for i, chunk := range chunks {
+			chunks[i] = nil
 			if _, err := pipe.Write(chunk); err != nil {
 				return err
 			}
 		}
-		w.chunks = nil
 	}
 	_, err := w.pipe.Write(p)
 	return err
@@ -214,15 +225,36 @@ func memoryBlob(data []byte, encoding string) contracts.DumpBlobBody {
 }
 
 func captureBytes(ctx context.Context, w SpillWriter, p []byte) (contracts.DumpBlobBody, error) {
-	for len(p) > 0 {
-		n := min(len(p), streamChunkSize)
-		if err := w.Write(ctx, p[:n]); err != nil {
+	for chunk := range slices.Chunk(p, streamChunkSize) {
+		if err := w.Write(ctx, chunk); err != nil {
 			w.Abort()
 			return contracts.DumpBlobBody{}, err
 		}
-		p = p[n:]
 	}
 	return w.Finish(ctx)
+}
+
+func snapshotWriter(s SpillSession, ct string) SpillWriter {
+	w := s.NewBlobWriter(ct)
+	if sw, ok := w.(*spillWriter); ok {
+		sw.ownsInput = true
+	}
+	return w
+}
+
+func captureSnapshot(ctx context.Context, s SpillSession, ct string, data []byte) (contracts.DumpBlobBody, error) {
+	session, ok := s.(*spillSession)
+	if !ok {
+		return s.CaptureBlob(ctx, ct, data)
+	}
+	if session.keepsInMemory(int64(len(data))) {
+		tracker := newEncodingTracker(ct)
+		for chunk := range slices.Chunk(data, streamChunkSize) {
+			tracker.Write(chunk)
+		}
+		return memoryBlob(data, tracker.Finish()), nil
+	}
+	return captureBytes(ctx, snapshotWriter(session, ct), data)
 }
 
 func (s *spillSession) CaptureBlob(ctx context.Context, ct string, data []byte) (contracts.DumpBlobBody, error) {

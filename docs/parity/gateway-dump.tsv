@@ -77,7 +77,7 @@ gateway/dump/src/record-wire.ts	renderStoredBody	function	local	53	gateway/dump.
 gateway/dump/src/record-wire.ts	renderStoredCaptureBody	function	local	69	gateway/dump.storedCapture.renderSlot	
 gateway/dump/src/record-wire.ts	renderCapture	function	local	81	gateway/dump.storedCapture.renderCapture	
 gateway/dump/src/record-wire.ts	renderCapturedUpstream	function	local	110	gateway/dump.storedCapture.renderUpstream	
-gateway/dump/src/record-wire.ts	renderDumpRecordWire	function	export	131	gateway/dump.RenderDumpRecordWire	
+gateway/dump/src/record-wire.ts	renderDumpRecordWire	function	export	131	gateway/dump.WireRecord.write	
 gateway/dump/src/registry.ts	_store	const	local	4	gateway/dump.registeredStore	
 gateway/dump/src/registry.ts	_broker	const	local	5	gateway/dump.registeredBroker	
 gateway/dump/src/registry.ts	initDumpStore	function	export	7	gateway/dump.InitDumpStore	

@@ -78,14 +78,17 @@ func (s *HTTPCapture) CaptureRequest(req core.CaptureRequest, stream io.ReadClos
 	s.pending = append(s.pending, r)
 	ct := ContentTypeOf(x.Headers)
 	if stream != nil || len(req.Bytes) > 0 {
-		data := bytes.Clone(req.Bytes)
+		var data []byte
+		if stream == nil {
+			data = bytes.Clone(req.Bytes)
+		}
 		r.requestDone = make(chan struct{})
 		go func() {
 			defer close(r.requestDone)
 			if stream != nil {
 				r.request, r.requestErr = s.spill.CaptureBlobStream(ctx, ct, stream)
 			} else {
-				r.request, r.requestErr = s.spill.CaptureBlob(ctx, ct, data)
+				r.request, r.requestErr = captureSnapshot(ctx, s.spill, ct, data)
 			}
 		}()
 	}
@@ -197,7 +200,7 @@ func (r *Recorder) RecordResponse(head core.ResponseHead) {
 	}
 	r.response = &responseCapture{
 		session: s, ctx: ctx, cancel: cancel, response: s.exchanges[r.index].Response,
-		writer: s.spill.NewBlobWriter(ContentTypeOf(headers)),
+		writer: snapshotWriter(s.spill, ContentTypeOf(headers)),
 	}
 }
 
@@ -232,7 +235,8 @@ func (r *responseCapture) drain() {
 			return
 		}
 		s.mu.Unlock()
-		for _, chunk := range chunks {
+		for i, chunk := range chunks {
+			chunks[i] = nil
 			if err := r.writer.Write(r.ctx, chunk); err != nil {
 				s.mu.Lock()
 				r.err = err

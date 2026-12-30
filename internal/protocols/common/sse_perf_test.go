@@ -79,3 +79,31 @@ func TestSSESerializeWire(t *testing.T) {
 		}
 	}
 }
+
+func BenchmarkSSELargeLine(b *testing.B) {
+	payload := strings.Repeat("x", 1<<20)
+	for _, tc := range []struct {
+		name   string
+		wire   string
+		frames int
+	}{
+		{"Burst", "data: " + payload + "\n\n" + strings.Repeat("data: ok\n\n", 128), 129},
+		{"Repeated", strings.Repeat("data: "+payload+"\n\n", 4), 4},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			b.SetBytes(int64(len(tc.wire)))
+			for b.Loop() {
+				count := 0
+				for frame, err := range common.ParseSSEStream(b.Context(), io.NopCloser(strings.NewReader(tc.wire))) {
+					count++
+					if err != nil || (frame.Data != payload && frame.Data != "ok") {
+						b.Fatalf("frame length %d, error %v", len(frame.Data), err)
+					}
+				}
+				if count != tc.frames {
+					b.Fatalf("got %d frames, want %d", count, tc.frames)
+				}
+			}
+		})
+	}
+}
