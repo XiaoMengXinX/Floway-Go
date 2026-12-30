@@ -388,8 +388,9 @@ gateway/control-plane/src/token-usage/overview.ts	tokenUsageOverview	function	ex
 gateway/control-plane/src/token-usage/routes.ts	tokenUsage	function	export	16	gateway/controlplane/monitoring.Deps.tokenUsage	
 gateway/control-plane/src/upstream-metrics/routes.ts	upstreamMetrics	function	export	6	gateway/controlplane/monitoring.Deps.upstreamMetrics	
 gateway/control-plane/src/upstreams/models-cache-projection.ts	reshapeModelForDashboard	function	export	10	gateway/controlplane/upstreams.ReshapeModelForDashboard	
-gateway/control-plane/src/upstreams/models-cache-projection.ts	loadCachedModelsForDashboard	function	export	25	gateway/controlplane/upstreams.Deps.LoadCachedModelsForDashboard	
-gateway/control-plane/src/upstreams/models-cache-projection.ts	modelsCacheStatus	function	export	37	gateway/controlplane/upstreams.ModelsCacheStatus	
+gateway/control-plane/src/upstreams/models-cache-projection.ts	requiresRemoteFetch	function	local	25	gateway/controlplane/upstreams.usesRemoteModelCache	
+gateway/control-plane/src/upstreams/models-cache-projection.ts	loadCachedModelsForDashboard	function	export	32	gateway/controlplane/upstreams.Deps.LoadCachedModelsForDashboard	
+gateway/control-plane/src/upstreams/models-cache-projection.ts	modelsCacheStatus	function	export	44	gateway/controlplane/upstreams.ModelsCacheStatus	
 gateway/control-plane/src/upstreams/models.ts	MODEL_LISTING_FAILURE_CODE	const	local	13	gateway/controlplane/upstreams.modelListingFailureCode	
 gateway/control-plane/src/upstreams/models.ts	malformedConfigResponse	function	local	15	gateway/controlplane/upstreams.malformedConfigResponse	
 gateway/control-plane/src/upstreams/models.ts	createFetchSavedModels	function	export	18	gateway/controlplane/upstreams.Deps.FetchSavedModels	
