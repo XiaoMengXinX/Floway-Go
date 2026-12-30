@@ -148,7 +148,10 @@ func bindArgs(args []any) []any {
 		case jsonx.Number:
 			bound[i] = arg.Float64()
 		case string:
-			bound[i] = jsonx.ToWellFormed(arg)
+			bound[i] = args[i]
+			if normalized := jsonx.ToWellFormed(arg); normalized != arg {
+				bound[i] = normalized
+			}
 		case *string:
 			if arg != nil {
 				bound[i] = jsonx.ToWellFormed(*arg)
@@ -184,9 +187,17 @@ func sqliteBoolean(value bool) float64 {
 // scanFunc reads the columns of the current row.
 type scanFunc func(columns ...any) error
 
+type queryer interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}
+
 // queryAll returns what read makes of each row.
 func queryAll[T any](ctx context.Context, d *database, read func(scan scanFunc) (T, error), query string, args ...any) ([]T, error) {
-	rows, err := d.db.QueryContext(ctx, query, bindArgs(args)...)
+	return queryAllOn(ctx, d.db, read, query, args...)
+}
+
+func queryAllOn[T any](ctx context.Context, q queryer, read func(scan scanFunc) (T, error), query string, args ...any) ([]T, error) {
+	rows, err := q.QueryContext(ctx, query, bindArgs(args)...)
 	if err != nil {
 		return nil, sqldb.AsError(err)
 	}

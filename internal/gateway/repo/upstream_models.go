@@ -176,25 +176,27 @@ func lastPositions(ids []string) map[string]int {
 }
 
 var (
-	singleModelSQL = modelResolutionSQL("WITH requested(input_id, prefix, wanted_id) AS (VALUES (?1, NULL, ?1))")
+	singleModelSQL = modelResolutionSQL(`SELECT `+upstreamColumnsAliased+`, ?1, 0, m.model_json
+		FROM upstream_models AS m `+activeUpstreamJoin+`
+		WHERE m.model_id = (SELECT ?1) AND m.disabled = 0 AND (`+unprefixedCondition+`)`, "m.kind")
 	batchModelsSQL = modelResolutionSQL(`WITH requested AS MATERIALIZED (
 			SELECT json_extract(value, '$[0]') AS input_id, json_extract(value, '$[1]') AS prefix, json_extract(value, '$[2]') AS wanted_id
 			FROM json_each(?)
-		)`)
+		)
+		SELECT `+upstreamColumnsAliased+`, input_id, prefix IS NOT NULL AS prefixed, m.model_json
+		FROM requested CROSS JOIN upstream_models AS m ON m.model_id = wanted_id AND m.disabled = 0
+		`+activeUpstreamJoin+`
+		WHERE CASE WHEN prefix IS NULL THEN `+unprefixedCondition+`
+			ELSE u.model_prefix = prefix AND u.model_prefix_addressable IN ('prefixed', 'both') END`, "m.kind, prefixed, m.model_id")
 )
+
+const activeUpstreamJoin = "JOIN upstreams AS u ON u.id = m.upstream_id AND u.enabled = 1"
+const unprefixedCondition = "u.model_prefix IS NULL OR u.model_prefix_addressable IN ('unprefixed', 'both')"
 
 type resolutionQueries struct{ all, one, restricted string }
 
-func modelResolutionSQL(requested string) resolutionQueries {
-	query := requested + `
-		SELECT ` + upstreamColumnsAliased + `, input_id, prefix IS NOT NULL AS prefixed, m.model_json
-		FROM requested CROSS JOIN upstream_models AS m ON m.model_id = wanted_id AND m.disabled = 0
-		JOIN upstreams AS u ON u.id = m.upstream_id AND u.enabled = 1
-		WHERE CASE WHEN prefix IS NULL THEN u.model_prefix IS NULL OR u.model_prefix_addressable IN ('unprefixed', 'both')
-			ELSE u.model_prefix = prefix AND u.model_prefix_addressable IN ('prefixed', 'both') END`
-
-	const modelOrder = "m.kind, prefixed, m.model_id"
-	const order = " ORDER BY u.sort_order, u.created_at, u.id, " + modelOrder
+func modelResolutionSQL(query, modelOrder string) resolutionQueries {
+	order := " ORDER BY u.sort_order, u.created_at, u.id, " + modelOrder
 	// The scalar subquery keeps the upstream parameter out of the join planner,
 	// avoiding a recompile on each bind with SQLite STAT4.
 	return resolutionQueries{
@@ -248,7 +250,7 @@ func (s *UpstreamModelStore) Resolve(ctx context.Context, resolution ModelResolu
 		var row upstreamRow
 		var prefixed int64
 		var modelJSON string
-		err := scan(append(row.targets(), &match.MatchedInputID, &prefixed, &modelJSON)...)
+		err := scan(row.targets(&match.MatchedInputID, &prefixed, &modelJSON)...)
 		if err != nil {
 			return nil, err
 		}

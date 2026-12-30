@@ -165,8 +165,11 @@ func (c *conn) QueryContext(ctx context.Context, query string, args []driver.Nam
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if s, key := c.take(query); s != nil {
-		return s.query(ctx, args, key)
+	cacheRead := cacheableQuery(query)
+	if cacheRead {
+		if s, key := c.take(query); s != nil {
+			return s.query(ctx, args, key)
+		}
 	}
 	// Prepare uncached reads here too. ErrSkip would make database/sql
 	// convert Valuer arguments twice.
@@ -175,7 +178,7 @@ func (c *conn) QueryContext(ctx context.Context, query string, args []driver.Nam
 		return nil, err
 	}
 	var key string
-	if single && s.sparse == nil && cacheableQuery(query) &&
+	if single && s.sparse == nil && cacheRead &&
 		sqlite3.Xsqlite3_bind_parameter_count(c.tls, s.handle) > 0 &&
 		sqlite3.Xsqlite3_stmt_readonly(c.tls, s.handle) != 0 {
 		key = strings.Clone(query)
@@ -201,7 +204,7 @@ func (c *conn) prepareFirst(ctx context.Context, query string) (*stmt, bool, err
 	return s, tail == text+uintptr(len(sql)), nil
 }
 
-// Allow for seven recurring gateway reads, four record upserts and one other query.
+// Allow for seven recurring gateway reads, four record upserts and a key timestamp update.
 // Limit both retained SQL and compiled memory (e.g. SELECT ?32766).
 const (
 	maxIdleStatements = 12
@@ -284,11 +287,17 @@ func (c *conn) ExecContext(ctx context.Context, script string, args []driver.Nam
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	cacheInsert := len(args) > 0 && len(script) <= maxQueryBytes && strings.HasPrefix(script, "INSERT ")
-	if cacheInsert {
+	cacheWrite := len(args) > 0 && len(script) <= maxQueryBytes &&
+		(strings.HasPrefix(script, "INSERT ") || strings.HasPrefix(script, "UPDATE "))
+	if cacheWrite {
 		if s, key := c.take(script); s != nil {
-			defer c.interruptOnCancel(ctx)()
-			return s.execInsert(ctx, args, key)
+			if err := s.bindFresh(args); err == nil {
+				defer c.interruptOnCancel(ctx)()
+				return s.execWrite(ctx, key)
+			}
+			// No step has run. Compile again so a schema error takes
+			// precedence over a binding error, as on a cache miss.
+			s.Close()
 		}
 	}
 	text, err := libc.CString(jsonx.ToWellFormed(script))
@@ -306,10 +315,14 @@ func (c *conn) ExecContext(ctx context.Context, script string, args []driver.Nam
 		if s == nil {
 			break
 		}
-		if cacheInsert && tail == text && next == end && s.sparse == nil {
-			return s.execInsert(ctx, args, strings.Clone(script))
+		if err := s.bindFresh(args); err != nil {
+			s.Close()
+			return nil, err
 		}
-		err = s.runToCompletion(ctx, args)
+		if cacheWrite && tail == text && next == end && s.sparse == nil {
+			return s.execWrite(ctx, strings.Clone(script))
+		}
+		err = s.runToCompletion(ctx)
 		s.Close()
 		if err != nil {
 			return nil, err
@@ -319,8 +332,8 @@ func (c *conn) ExecContext(ctx context.Context, script string, args []driver.Nam
 	return c.result(), nil
 }
 
-func (s *stmt) execInsert(ctx context.Context, args []driver.NamedValue, key string) (driver.Result, error) {
-	err := s.runToCompletion(ctx, args)
+func (s *stmt) execWrite(ctx context.Context, key string) (driver.Result, error) {
+	err := s.runToCompletion(ctx)
 	if err == nil {
 		err = s.reset()
 	}

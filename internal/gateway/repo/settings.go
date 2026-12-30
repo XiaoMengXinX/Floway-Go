@@ -116,7 +116,11 @@ type ClientSettingsLayers struct {
 type ClientSettingsStore struct{ *database }
 
 func (s *ClientSettingsStore) query(ctx context.Context, condition string, args ...any) ([]ClientSettingsRecord, error) {
-	return queryAll(ctx, s.database, func(scan scanFunc) (ClientSettingsRecord, error) {
+	return queryClientSettings(ctx, s.db, condition, args...)
+}
+
+func queryClientSettings(ctx context.Context, q queryer, condition string, args ...any) ([]ClientSettingsRecord, error) {
+	return queryAllOn(ctx, q, func(scan scanFunc) (ClientSettingsRecord, error) {
 		var record ClientSettingsRecord
 		var raw string
 		err := scan((*string)(&record.Scope), &record.ScopeID, &raw)
@@ -137,7 +141,11 @@ func (s *ClientSettingsStore) Get(ctx context.Context, scope contracts.SettingsS
 
 // GetEffectiveLayers returns the settings of all scopes that an API key is in.
 func (s *ClientSettingsStore) GetEffectiveLayers(ctx context.Context, userID int64, apiKeyID string) (ClientSettingsLayers, error) {
-	records, err := s.query(ctx, `WHERE (scope = 'global' AND scope_id = 'global')
+	return s.getEffectiveLayers(ctx, s.db, userID, apiKeyID)
+}
+
+func (s *ClientSettingsStore) getEffectiveLayers(ctx context.Context, q queryer, userID int64, apiKeyID string) (ClientSettingsLayers, error) {
+	records, err := queryClientSettings(ctx, q, `WHERE (scope = 'global' AND scope_id = 'global')
 		OR (scope = 'user' AND scope_id = ?) OR (scope = 'key' AND scope_id = ?)`, strconv.FormatInt(userID, 10), apiKeyID)
 	var layers ClientSettingsLayers
 	for _, record := range records {

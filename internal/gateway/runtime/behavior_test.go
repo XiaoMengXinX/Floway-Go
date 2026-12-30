@@ -10,9 +10,11 @@ import (
 	"sync"
 	"testing"
 	"testing/iotest"
+	"time"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/contracts"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo"
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo/sqldb"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/runtime"
 	"github.com/XiaoMengXinX/Floway-Go/internal/httpx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
@@ -184,5 +186,60 @@ func TestCircularArrayCause(t *testing.T) {
 	detail, _ := body.Object("error")
 	if got := detail.Field("cause"); got != "value,,value," {
 		t.Fatalf("cause = %v", got)
+	}
+}
+
+func TestAPIKeyAuthReentrantBefore(t *testing.T) {
+	db, stores := authFixture(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	must(stores.APIKeys.Update(ctx, "k2", repo.APIKeyUpdate{Enabled: repo.Some(false)}))
+	interrupted := errors.New("user lookup interrupted")
+	var calls []string
+	hooked := repo.New(db, repo.Options{Before: func(ctx context.Context, op string) error {
+		calls = append(calls, op)
+		if op == "users.getById" {
+			if err := db.PingContext(ctx); err != nil {
+				return err
+			}
+			return interrupted
+		}
+		return nil
+	}})
+	_, failure, err := gwruntime.ResolveAuthenticatedAPIKey(ctx, hooked, "raw-k2")
+	if !errors.Is(err, interrupted) || failure != nil || !slices.Equal(calls, []string{"apiKeys.findByRawKey", "users.getById"}) {
+		t.Fatalf("calls %v, failure %v, error %v", calls, failure, err)
+	}
+}
+
+func TestAPIKeyAuthReadErrors(t *testing.T) {
+	db, stores := authFixture(t)
+	ctx := t.Context()
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, failure, err := gwruntime.ResolveAuthenticatedAPIKey(canceled, stores, "raw-k2"); failure != nil || !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled lookup: failure %v, error %v", failure, err)
+	}
+	must(db.Exec("ALTER TABLE client_settings RENAME TO unavailable_settings"))
+	checkStorageError := func(table string) {
+		t.Helper()
+		_, failure, err := gwruntime.ResolveAuthenticatedAPIKey(ctx, stores, "raw-k2")
+		var sqlErr *sqldb.Error
+		if failure != nil || !errors.As(err, &sqlErr) || sqlErr.Message != "no such table: "+table {
+			t.Fatalf("missing %s: failure %v, error %v", table, failure, err)
+		}
+		if db.Stats().InUse != 0 {
+			t.Fatal("connection still in use")
+		}
+	}
+	checkStorageError("client_settings")
+	must(stores.APIKeys.Update(ctx, "k2", repo.APIKeyUpdate{Enabled: repo.Some(false)}))
+	if _, failure, err := gwruntime.ResolveAuthenticatedAPIKey(ctx, stores, "raw-k2"); err != nil || failure == nil || failure.Reason != "api_key_disabled" {
+		t.Fatalf("disabled key: failure %v, error %v", failure, err)
+	}
+	must(db.Exec("ALTER TABLE users RENAME TO unavailable_users"))
+	checkStorageError("users")
+	if _, failure, err := gwruntime.ResolveAuthenticatedAPIKey(ctx, stores, "missing"); err != nil || failure == nil || failure.Reason != "invalid_api_key" {
+		t.Fatalf("missing key: failure %v, error %v", failure, err)
 	}
 }

@@ -45,10 +45,14 @@ func (s *UserStore) ListIncludingDeleted(ctx context.Context) ([]*User, error) {
 
 // GetByID returns a user that is not deleted, or nil.
 func (s *UserStore) GetByID(ctx context.Context, id int64) (*User, error) {
+	return s.getByID(ctx, s.db, id)
+}
+
+func (s *UserStore) getByID(ctx context.Context, q queryer, id int64) (*User, error) {
 	if err := s.before(ctx, "users.getById"); err != nil {
 		return nil, err
 	}
-	return first(s.query(ctx, "WHERE id = ? AND deleted_at IS NULL", id))
+	return first(queryAllOn(ctx, q, readUser, "SELECT "+userColumns+" FROM users WHERE id = ? AND deleted_at IS NULL", id))
 }
 
 // FindByUsername returns a user that is not deleted, or nil. The case of ASCII

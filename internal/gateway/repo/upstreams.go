@@ -206,12 +206,12 @@ type upstreamRow struct {
 	cache                                      modelsCacheRow
 }
 
-func (r *upstreamRow) targets() []any {
+func (r *upstreamRow) targets(extra ...any) []any {
 	u := &r.record
 	return slices.Concat([]any{
 		&u.ID, &r.kind, &u.Name, &r.enabled, &u.UsageRefreshIntervalMinutes, &u.SortOrder, &u.CreatedAt, &u.UpdatedAt, &u.Version,
 		&r.config, &r.state, &r.optionOverrides, &r.disabledIDs, &r.fallbackList,
-	}, r.prefix.targets(), r.cache.targets(), []any{&u.Hue})
+	}, r.prefix.targets(), r.cache.targets(), []any{&u.Hue}, extra)
 }
 
 func (r *upstreamRow) parse() (*StoredUpstream, error) {

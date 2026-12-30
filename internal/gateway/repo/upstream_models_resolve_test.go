@@ -68,3 +68,38 @@ func TestResolveModelFormsAndRestrictions(t *testing.T) {
 		t.Fatalf("canceled resolve: %v", err)
 	}
 }
+
+func TestResolveModelKindOrderAndErrors(t *testing.T) {
+	db := openMigrated(t)
+	r := New(db, Options{})
+	for _, id := range []string{"a", "b"} {
+		reviewUpstream(t, r, id)
+	}
+	if _, err := db.Exec(`INSERT INTO upstream_models(upstream_id,model_id,upstream_model_id,kind,source,disabled,model_json) VALUES
+		('a','m','m','generation','auto',0,'{"kind":"generation"}'),
+		('a','m','m','embedding','auto',0,'{"kind":"embedding"}'),
+		('b','m','m','generation','auto',0,'{"kind":"generation"}')`); err != nil {
+		t.Fatal(err)
+	}
+	in := ModelResolution{ModelIDs: []string{"m"}, UpstreamIDs: []string{"a"}}
+	matches, err := r.UpstreamModels.Resolve(t.Context(), in)
+	if err != nil || len(matches) != 2 {
+		t.Fatalf("matches = %v, err = %v", matches, err)
+	}
+	for i, kind := range []string{"embedding", "generation"} {
+		if got := matches[i].Model.(shared.Model).Field("kind"); got != kind {
+			t.Errorf("match %d: got %v, want %s", i, got, kind)
+		}
+	}
+	if _, err := db.Exec(`UPDATE upstream_models SET model_json='{' WHERE upstream_id='a';
+		UPDATE upstreams SET version=9007199254740992 WHERE id='b'`); err != nil {
+		t.Fatal(err)
+	}
+	// Preference sorting happens after decoding in upstream order.
+	for _, ids := range [][]string{nil, {"b", "a"}} {
+		in.UpstreamIDs = ids
+		if _, err := r.UpstreamModels.Resolve(t.Context(), in); err == nil || err.Error() != "Malformed upstream model JSON for a" {
+			t.Errorf("filter %v: %v", in.UpstreamIDs, err)
+		}
+	}
+}

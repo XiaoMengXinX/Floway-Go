@@ -17,6 +17,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo/sqldb"
 	"github.com/XiaoMengXinX/Floway-Go/internal/platform"
 )
 
@@ -52,6 +53,31 @@ type Repo struct {
 	Upstreams                *UpstreamStore
 	UpstreamModels           *UpstreamModelStore
 	UpstreamMetrics          *UpstreamMetricStore
+}
+
+// LoadAPIKeyAuth reads the user even for a disabled key. Settings apply only
+// when both records exist and the key is enabled.
+func (r *Repo) LoadAPIKeyAuth(ctx context.Context, rawKey string) (key *APIKey, user *User, layers ClientSettingsLayers, err error) {
+	var q queryer = r.db
+	// Before callbacks can re-enter the single-connection pool between reads.
+	if r.beforeOperation == nil {
+		conn, e := r.db.Conn(ctx)
+		if e != nil {
+			return nil, nil, layers, sqldb.AsError(e)
+		}
+		defer conn.Close()
+		q = conn
+	}
+	key, err = r.APIKeys.findByRawKey(ctx, q, rawKey)
+	if err != nil || key == nil {
+		return
+	}
+	user, err = r.Users.getByID(ctx, q, key.UserID)
+	if err != nil || user == nil || !key.Enabled {
+		return
+	}
+	layers, err = r.ClientSettings.getEffectiveLayers(ctx, q, user.ID, key.ID)
+	return
 }
 
 // Options replaces what a [Repo] depends on besides its database.

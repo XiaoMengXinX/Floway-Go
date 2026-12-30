@@ -130,10 +130,14 @@ func (s *APIKeyStore) ListByUserIDIncludingDeleted(ctx context.Context, userID i
 // FindByRawKey returns the key with the given secret text, which may be
 // disabled, or nil.
 func (s *APIKeyStore) FindByRawKey(ctx context.Context, rawKey string) (*APIKey, error) {
+	return s.findByRawKey(ctx, s.db, rawKey)
+}
+
+func (s *APIKeyStore) findByRawKey(ctx context.Context, q queryer, rawKey string) (*APIKey, error) {
 	if err := s.before(ctx, "apiKeys.findByRawKey"); err != nil {
 		return nil, err
 	}
-	return s.first(ctx, "WHERE key = ? AND deleted_at IS NULL", rawKey)
+	return first(queryAllOn(ctx, q, readAPIKey, "SELECT "+apiKeyColumns+" FROM api_keys WHERE key = ? AND deleted_at IS NULL", rawKey))
 }
 
 // GetByID returns a key that is not deleted, or nil.

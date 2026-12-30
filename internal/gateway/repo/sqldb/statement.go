@@ -31,6 +31,11 @@ func (s *stmt) NumInput() int { return -1 }
 
 func (s *stmt) bind(args []driver.NamedValue) error {
 	sqlite3.Xsqlite3_clear_bindings(s.tls, s.handle)
+	return s.bindFresh(args)
+}
+
+// Direct Exec uses a freshly compiled statement or one cleared on release.
+func (s *stmt) bindFresh(args []driver.NamedValue) error {
 	count := int(sqlite3.Xsqlite3_bind_parameter_count(s.tls, s.handle))
 	if s.sparse != nil {
 		count = s.sparse.count
@@ -146,10 +151,7 @@ func (s *stmt) step(ctx context.Context) (bool, error) {
 	return false, s.failure(rc)
 }
 
-func (s *stmt) runToCompletion(ctx context.Context, args []driver.NamedValue) error {
-	if err := s.bind(args); err != nil {
-		return err
-	}
+func (s *stmt) runToCompletion(ctx context.Context) error {
 	for {
 		more, err := s.step(ctx)
 		if !more {

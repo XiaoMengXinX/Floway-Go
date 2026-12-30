@@ -143,26 +143,15 @@ func extractAPIKey(r *http.Request) string {
 // ResolveAuthenticatedAPIKey reloads the key, user and settings on every call.
 // A credential rejection is returned separately from a storage error.
 func ResolveAuthenticatedAPIKey(ctx context.Context, db *repo.Repo, rawKey string) (AuthVars, *AuthFailure, error) {
-	key, err := db.APIKeys.FindByRawKey(ctx, rawKey)
+	key, user, layers, err := db.LoadAPIKeyAuth(ctx, rawKey)
 	if err != nil {
 		return AuthVars{}, nil, err
 	}
-	if key == nil {
-		return AuthVars{}, denied("invalid_api_key", "Invalid API key."), nil
-	}
-	user, err := db.Users.GetByID(ctx, key.UserID)
-	if err != nil {
-		return AuthVars{}, nil, err
-	}
-	if user == nil {
+	if key == nil || user == nil {
 		return AuthVars{}, denied("invalid_api_key", "Invalid API key."), nil
 	}
 	if !key.Enabled {
 		return AuthVars{}, denied("api_key_disabled", "API key is disabled."), nil
-	}
-	layers, err := db.ClientSettings.GetEffectiveLayers(ctx, user.ID, key.ID)
-	if err != nil {
-		return AuthVars{}, nil, err
 	}
 	settings := contracts.ResolveClientSettings(&layers.Global, &layers.User, &layers.Key)
 	return AuthVars{APIKey: key, User: user, AuthMethod: "api-key", ClientSettings: &settings}, nil, nil

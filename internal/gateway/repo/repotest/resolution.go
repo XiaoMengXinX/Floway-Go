@@ -10,7 +10,7 @@ import (
 // ResolutionIDs returns the input IDs from the requested rows of Resolve.
 // Inspect the SQL because a model ID can itself be valid JSON.
 func ResolutionIDs(query, input string) ([]string, error) {
-	if strings.Contains(query, "VALUES (?1, NULL, ?1)") {
+	if strings.Contains(query, "m.model_id = (SELECT ?1)") {
 		return []string{input}, nil
 	}
 	v, err := jsonx.Parse(input)

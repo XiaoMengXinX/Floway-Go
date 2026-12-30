@@ -223,3 +223,38 @@ func TestCachedColumnNames(t *testing.T) {
 	}
 	check("y")
 }
+
+func TestCachedUpdateClearsBindings(t *testing.T) {
+	db := openMemory(t, "CREATE TABLE t(x,y); INSERT INTO t VALUES(1,2)")
+	const update = "UPDATE t SET x=?, y=?"
+	if _, err := db.Exec(update, 3, 4); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(update, 5); err != nil {
+		t.Fatal(err)
+	}
+	var ok bool
+	if err := db.QueryRow("SELECT x=5 AND y IS NULL FROM t").Scan(&ok); err != nil || !ok {
+		t.Fatalf("partial update: %t, %v", ok, err)
+	}
+	if _, err := db.Exec("CREATE TRIGGER deny BEFORE UPDATE ON t BEGIN SELECT RAISE(ABORT, 'denied'); END"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(update, 6, 7); err == nil || err.Error() != "denied" {
+		t.Fatalf("trigger: %v", err)
+	}
+}
+
+func TestCachedUpdateSchemaBeforeBinding(t *testing.T) {
+	db := openMemory(t, "CREATE TABLE t(x)")
+	const update = "UPDATE t SET x=?"
+	if _, err := db.Exec(update, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("DROP TABLE t"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(update, 2, 3); err == nil || err.Error() != "no such table: t" {
+		t.Fatalf("expected schema error before binding, got %v", err)
+	}
+}

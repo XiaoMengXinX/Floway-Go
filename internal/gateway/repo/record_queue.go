@@ -10,9 +10,10 @@ import (
 )
 
 type recordQueue struct {
-	mu      sync.Mutex
-	running bool
-	pending []*recordJob
+	mu        sync.Mutex
+	running   bool
+	pending   []*recordJob
+	nextBatch time.Time
 }
 
 type recordJob struct {
@@ -43,42 +44,54 @@ func (d *database) writeRecord(ctx context.Context, j *recordJob) ([]int64, erro
 	return d.batch(ctx, j.batch...)
 }
 
-// An idle queue collects the first burst of metering writes for one
-// millisecond. Later batches drain immediately while the queue stays busy.
+// Let related writes arrive together after an idle period. Under load,
+// space out transaction starts so readers can use the single connection.
+const (
+	recordBurst    = time.Millisecond
+	recordInterval = 20 * time.Millisecond
+)
+
 func (d *database) enqueueRecord(ctx context.Context, job recordJob) ([]int64, error) {
 	if ctx.Done() != nil || !sqldb.IsFile(d.db) {
 		return d.writeRecord(ctx, &job)
 	}
+	job.done = make(chan struct{})
 	q := &d.records
 	q.mu.Lock()
 	q.pending = append(q.pending, &job)
-	if q.running {
-		job.done = make(chan struct{})
-		q.mu.Unlock()
-		<-job.done
-		return job.changes, job.err
+	if !q.running {
+		q.running = true
+		first := time.Now().Add(recordBurst)
+		if q.nextBatch.After(first) {
+			first = q.nextBatch
+		}
+		go d.drainRecords(first)
 	}
-	q.running = true
 	q.mu.Unlock()
-	time.Sleep(time.Millisecond)
-	d.writeRecords(q.take())
-	if jobs := q.take(); len(jobs) > 0 {
-		go func() {
-			for ; len(jobs) > 0; jobs = q.take() {
-				d.writeRecords(jobs)
-			}
-		}()
-	}
+	<-job.done
 	return job.changes, job.err
 }
 
-func (q *recordQueue) take() []*recordJob {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	jobs := q.pending
-	q.pending = nil
-	q.running = len(jobs) > 0
-	return jobs
+func (d *database) drainRecords(deadline time.Time) {
+	q := &d.records
+	for {
+		time.Sleep(time.Until(deadline))
+		q.mu.Lock()
+		jobs := q.pending
+		q.pending = nil
+		deadline = time.Now().Add(recordInterval)
+		q.mu.Unlock()
+		d.writeRecords(jobs)
+
+		q.mu.Lock()
+		if len(q.pending) == 0 {
+			q.nextBatch = deadline
+			q.running = false
+			q.mu.Unlock()
+			return
+		}
+		q.mu.Unlock()
+	}
 }
 
 func (d *database) writeRecords(jobs []*recordJob) {
@@ -105,9 +118,7 @@ func (d *database) writeRecords(jobs []*recordJob) {
 		} else if err != nil {
 			j.changes, j.err = nil, err
 		}
-		if j.done != nil {
-			close(j.done)
-		}
+		close(j.done)
 	}
 }
 

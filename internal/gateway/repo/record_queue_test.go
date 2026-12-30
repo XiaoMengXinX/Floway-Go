@@ -6,6 +6,8 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/contracts"
 )
@@ -94,7 +96,7 @@ func TestRecordWaitingForConnection(t *testing.T) {
 		t.Fatal(err)
 	}
 	const insert = "INSERT INTO probe VALUES(?)"
-	first := &recordJob{batch: []Statement{statement(insert, 1), statement(insert, 0)}}
+	first := &recordJob{done: make(chan struct{}), batch: []Statement{statement(insert, 1), statement(insert, 0)}}
 	waiting := &recordJob{batch: []Statement{statement(insert, 2)}, done: make(chan struct{})}
 	d.records.pending = []*recordJob{waiting}
 	d.writeRecords([]*recordJob{first})
@@ -149,4 +151,78 @@ func TestConcurrentRecordResults(t *testing.T) {
 	if err := db.QueryRow("SELECT count(*), sum(n=id%3+1 AND id%3<>2) FROM probe").Scan(&total, &correct); err != nil || total != 24 || correct != total {
 		t.Fatalf("committed %d rows, %d correct: %v", total, correct, err)
 	}
+}
+
+func TestRecordBatchDeadline(t *testing.T) {
+	db := openMigrated(t)
+	d := New(db, Options{}).database
+	if _, err := db.Exec("CREATE TABLE probe(n INTEGER)"); err != nil {
+		t.Fatal(err)
+	}
+	synctest.Test(t, func(t *testing.T) {
+		done := make(chan error, 2)
+		insert := func() { done <- d.recordOne(context.Background(), statement("INSERT INTO probe VALUES(1)")) }
+		start := time.Now()
+		go insert()
+		synctest.Wait()
+		time.Sleep(recordBurst / 2)
+		go insert()
+		synctest.Wait()
+		var count int
+		if err := db.QueryRow("SELECT count(*) FROM probe").Scan(&count); err != nil || count != 0 {
+			t.Fatalf("read during batching: %d rows, %v", count, err)
+		}
+		for range 2 {
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+		}
+		if elapsed := time.Since(start); elapsed != recordBurst {
+			t.Fatalf("second write moved the deadline: elapsed %v", elapsed)
+		}
+		synctest.Wait()
+		go insert()
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+		if elapsed := time.Since(start); elapsed != recordBurst+recordInterval {
+			t.Fatalf("busy queue restarted too early or late: %v", elapsed)
+		}
+	})
+}
+
+func TestRecordDeadlineWhileWriterBlocked(t *testing.T) {
+	db := openMigrated(t)
+	d := New(db, Options{}).database
+	if _, err := db.Exec("CREATE TABLE probe(n INTEGER)"); err != nil {
+		t.Fatal(err)
+	}
+	synctest.Test(t, func(t *testing.T) {
+		conn, err := db.Conn(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan error, 2)
+		insert := func() { done <- d.recordOne(context.Background(), statement("INSERT INTO probe VALUES(1)")) }
+		// The first autocommit is waiting for the only connection when
+		// the next batch arrives. Both deadlines pass before release.
+		for range 2 {
+			go insert()
+			synctest.Wait()
+			time.Sleep(recordInterval)
+			synctest.Wait()
+		}
+		released := time.Now()
+		if err := conn.Close(); err != nil {
+			t.Fatal(err)
+		}
+		for range 2 {
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+		}
+		if elapsed := time.Since(released); elapsed != 0 {
+			t.Fatalf("extra delay for an overdue batch: %v", elapsed)
+		}
+	})
 }
