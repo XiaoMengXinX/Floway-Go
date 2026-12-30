@@ -1,0 +1,57 @@
+name: Linux binaries
+
+on:
+  workflow_call:
+    inputs:
+      web-artifact:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    env:
+      GOMAXPROCS: '1'
+      CGO_ENABLED: '0'
+      GOOS: linux
+      GOARCH: ${{ matrix.arch }}
+      ARCHIVE: floway-linux-${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.web-artifact }}
+      - name: Build for external web assets
+        run: |
+          go build -p=1 -trimpath -o floway ./cmd/floway
+          tar -czf "floway-disk-linux-$GOARCH.tar.gz" floway LICENSE NOTICE
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: floway-disk-linux-${{ matrix.arch }}
+          path: floway-disk-linux-${{ matrix.arch }}.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+      - name: Build standalone binary
+        run: |
+          mkdir -p web/app/dist
+          tar -xzf floway-web-*.tar.gz -C web/app/dist
+          go build -p=1 -trimpath -tags embed_web -o floway ./cmd/floway
+          tar -czf "$ARCHIVE.tar.gz" floway LICENSE NOTICE
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ env.ARCHIVE }}
+          path: ${{ env.ARCHIVE }}.tar.gz
+          if-no-files-found: error
+          compression-level: 0

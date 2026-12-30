@@ -1,7 +1,14 @@
 name: Package Dashboard and Plugin SDK
+
 on:
   workflow_dispatch:
+  workflow_call:
+    outputs:
+      artifact:
+        description: Verified Dashboard and Plugin SDK archive
+        value: ${{ jobs.package.outputs.artifact }}
   push:
+    branches-ignore: [main]
     paths:
       - web/release.json
       - tools/webassets/**
@@ -13,11 +20,16 @@ permissions:
 jobs:
   package:
     runs-on: ubuntu-latest
+    env:
+      GOMAXPROCS: '1'
+      CGO_ENABLED: '0'
+    outputs:
+      artifact: floway-web-${{ steps.assets.outputs.digest }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - name: Fetch and verify the pinned release
@@ -28,7 +40,7 @@ jobs:
           tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
             -C web/app/dist -cf - client | gzip -n > "floway-web-$digest.tar.gz"
       - run: go test ./tools/webassets && go test -tags embed_web ./internal/server -run '^TestEmbedded'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: floway-web-${{ steps.assets.outputs.digest }}
           path: floway-web-*.tar.gz

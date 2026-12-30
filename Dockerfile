@@ -1,4 +1,4 @@
-FROM golang:1.27.4-bookworm AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.4-bookworm AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
@@ -7,8 +7,11 @@ COPY internal ./internal
 COPY tools/webassets ./tools/webassets
 COPY web ./web
 ENV GOMAXPROCS=1 CGO_ENABLED=0
-RUN digest="$(go run -p=1 -trimpath ./tools/webassets -fetch -out /web-br)" && \
-    go build -p=1 -trimpath -ldflags "-X github.com/XiaoMengXinX/Floway-Go/internal/server.webManifestSHA256=$digest" -o /out/floway ./cmd/floway
+RUN go run -p=1 -trimpath ./tools/webassets -fetch -out /web-br > /web-digest
+ARG TARGETARCH
+RUN GOARCH="$TARGETARCH" go build -p=1 -trimpath \
+    -ldflags "-X github.com/XiaoMengXinX/Floway-Go/internal/server.webManifestSHA256=$(cat /web-digest)" \
+    -o /out/floway ./cmd/floway
 
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl tzdata \

@@ -1,0 +1,13 @@
+{
+  "internal/gateway/app TestPluginScenarios/broken/b-missing-export": "fcefcc63b123f2226ff68429a61d5dbba8e16c626812a61814c9d56dd7a7dfbb",
+  "internal/gateway/plugins/host TestProbe/hostCases/platform_helpers": "623c35ab980a79d618d5847d30ef853e696c9136a40ff1100248ff45e7d39c0b",
+  "internal/gateway/plugins/host TestProbe/languageCases/deep_recursion": "8bb20f565f507912cf484cb5d451d5caabcd628944da03232cdb7b92c524cdc7",
+  "internal/gateway/plugins/host TestProbe/languageCases/engine_error_texts": "848d265958df3467c7c843f9e2d4856d5ff7597f3a925a21c5a5031e1ee3a036",
+  "internal/server TestContentCodecs/contentCoding/zstd_5000_bytes": "13683473fb761cb5707b72555808d50169652233e4b7c6917b636166cebf367b",
+  "internal/server TestContentCodecs/contentCoding/zstd_697_bytes": "2d9b19ddf986826da65671457f350680fdeab3a88e3042c227fbd37f5fbdeb02",
+  "internal/server TestImages/compressToWebp/heic_header": "db2a880e5cd478673244d1ff14d6aa7feec88029ead199de91fa3b035fc10a9c",
+  "internal/server TestImages/compressToWebp/jpeg_cmyk": "3c73944f8aee5c73bafb1844f03d04461cb6db56a9b3f04a1ce94d5367ec5642",
+  "internal/server TestImages/compressToWebp/jpeg_display-p3_profile": "9b228a79b6ada08e03662bbf2fe161d77cb35b3c3d7adf75d31d8e1f3927f47b",
+  "internal/server TestImages/compressToWebp/jpeg_head_only": "47782ce75e8b314a0aff93fce6fad9c4d63783a8c626ecb687863bc01d5ac0fb",
+  "internal/server TestImages/compressToWebp/svg": "0a3dc815d8ab6ddefd98a4649ae2047386f5ebe8798555c6fcc4b069a3fa04d4"
+}

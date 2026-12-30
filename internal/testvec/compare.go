@@ -347,5 +347,5 @@ func abbreviate(text string) string {
 	if len(text) <= limit {
 		return text
 	}
-	return fmt.Sprintf("%s... (%d bytes)", text[:limit], len(text))
+	return fmt.Sprintf("%s... (%d bytes, SHA-256 %x)", text[:limit], len(text), sha256.Sum256([]byte(text)))
 }

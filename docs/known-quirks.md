@@ -19,6 +19,8 @@ The 2026-12-30 replay for `afe4cc23` on macOS arm64 with Go 1.27.4 matched 55,76
 | `internal/server` | 3 | CMYK JPEG, Display P3 and SVG inputs produce WebP images with some different pixel values. |
 | `internal/server` | 2 | Both runtimes reject the damaged JPEG and HEIC header samples. The diagnostics differ. |
 
+[CI](../.github/workflows/ci.yml) runs the full suite with `CGO_ENABLED=0 python3 .github/scripts/check_tests.py`. The [baseline](../.github/scripts/known-failures.json) pairs each failing test with the SHA-256 of its Go assertion diagnostics, including the expected and actual values. Source locations are stripped before hashing. A match produces a warning. New failures, changed diagnostics and missing or skipped tests from the baseline block publication. A passing case produces a notice to remove its entry. Review the underlying behavior before changing a fingerprint. Keep the original assertions in the tests.
+
 ## Other runtime differences
 
 - **Plugins.** QuickJS provides the [plugin host](spec/gateway-plugins-host.md) and selected Web APIs. Plugins that depend on Node-specific APIs, WebAssembly memory, table or global constructors, or the full SubtleCrypto, Performance and Navigator interfaces need separate testing. Streams backpressure, BYOB readers, transfer lists in `structuredClone` and complex `URLPattern` expressions can behave differently. The host buffers compression streams. An async cleanup after a terminal stream error may finish after the gateway returns the error.

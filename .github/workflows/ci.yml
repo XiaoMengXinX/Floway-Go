@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+env:
+  GOMAXPROCS: '1'
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Check formatting
+        run: |
+          files=$(git ls-files -z '*.go' | xargs -0 gofmt -l)
+          if [[ -n "$files" ]]; then
+            echo "$files"
+            exit 1
+          fi
+      - run: go mod download && go mod verify
+      - run: go vet -p=1 ./...
+      - run: go run ./tools/parity
+      - name: Check regression detection
+        run: python3 -B -m unittest discover -s .github/scripts
+      - name: Unit tests and strict golden comparisons
+        env:
+          CGO_ENABLED: '0'
+        run: python3 .github/scripts/check_tests.py
+
+  race:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Check concurrent pipeline, storage and request handling
+        run: |
+          go test -race -p=1 -count=1 ./internal/pipeline/... ./internal/gateway/repo/... \
+            ./internal/gateway/runtime ./internal/gateway/dataplane/hosts
+
+  web:
+    uses: ./.github/workflows/web-assets.yml
+
+  build:
+    needs: web
+    uses: ./.github/workflows/build.yml
+    with:
+      web-artifact: ${{ needs.web.outputs.artifact }}
+
+  image:
+    if: github.event_name == 'push' && github.repository == 'XiaoMengXinX/Floway-Go'
+    needs: [check, race, web, build]
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/docker.yml
+    with:
+      web-artifact: ${{ needs.web.outputs.artifact }}
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: image
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml

@@ -15,6 +15,12 @@ export ADMIN_KEY
 
 A native build uses Go 1.27.4. SQLite, QuickJS, image processing and compression are part of the binary. The server can run without Node.js or separately installed codec libraries.
 
+## Linux builds and releases
+
+The [CI workflow](../.github/workflows/ci.yml) checks pull requests targeting `main`, pushes to `main` and version tags such as `v1.2.3`. It builds Linux amd64 and arm64 binaries. The `floway-linux-<arch>.tar.gz` artifacts include the Dashboard and SDK in the binary. The `floway-disk-linux-<arch>.tar.gz` artifacts load assets from disk. Both include `LICENSE` and `NOTICE`.
+
+After checks pass, pushes to `main` publish `ghcr.io/xiaomengxinx/floway-go:latest` and `sha-<full-commit>`. Version tags publish the matching image tag and a GitHub Release with both archives and `SHA256SUMS`. Download the checksum file alongside the desired archive and run `sha256sum --check --ignore-missing SHA256SUMS` before extracting it. Deployment is a separate manual step.
+
 ## Web assets
 
 The [release pin](../web/release.json) selects one upstream commit, an immutable GHCR image manifest and the layers containing the Dashboard, Plugin SDK and license. The asset tool fetches those layers directly over HTTPS. It checks the image manifest, layer sizes and digests, SDK commit and tarball metadata, and the hash of the complete distribution. It omits source maps. The server never fetches these files at startup.
