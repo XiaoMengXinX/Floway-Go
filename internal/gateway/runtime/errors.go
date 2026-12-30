@@ -83,11 +83,24 @@ func describeError(out *jsonx.Object, err error, stack string) *jsonx.Object {
 	return out
 }
 
-// InternalErrorResponse writes the error to stderr before returning its wire description.
-func InternalErrorResponse(w http.ResponseWriter, r *http.Request, err error) error {
+func logInternalError(err error) {
 	if !logcapture.Record("error", err) {
 		fmt.Fprintln(os.Stderr, err)
 	}
+}
+
+// WriteResponseStream reports errors after the status has been committed.
+// Only a connection abort can signal an incomplete body at this point.
+func WriteResponseStream(w http.ResponseWriter, write func(http.ResponseWriter) error) {
+	if err := write(w); err != nil {
+		logInternalError(err)
+		panic(http.ErrAbortHandler)
+	}
+}
+
+// InternalErrorResponse writes the error to stderr before returning its wire description.
+func InternalErrorResponse(w http.ResponseWriter, r *http.Request, err error) error {
+	logInternalError(err)
 	detail := describeError(jsonx.NewObject(jsonx.M("type", "internal_error")), err, string(debug.Stack()))
 	detail.Set("method", r.Method)
 	detail.Set("path", RequestPath(r))

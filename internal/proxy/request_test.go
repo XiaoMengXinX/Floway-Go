@@ -338,3 +338,44 @@ func TestAbortBeforeBufferedBodyEOF(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+func TestResponseAbortWithBufferedBytes(t *testing.T) {
+	for _, tc := range []struct {
+		wire, prefix string
+		complete     bool
+	}{
+		{"Content-Length: 3\r\n\r\nab", "ab", false},
+		{"Content-Length: 3\r\n\r\nabc", "abc", true},
+		{"Transfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n0\r\n\r\n", "abc", false},
+		{"Connection: close\r\n\r\nabc", "abc", false},
+	} {
+		for _, before := range []bool{false, true} {
+			ctx, cancel := context.WithCancel(t.Context())
+			s := newFakeSocket(t.Context(), &recorder{})
+			s.push([]byte("HTTP/1.1 200 OK\r\n"+tc.wire), nil)
+			raw, err := httpx.ParseResponse(ctx, s)
+			if err != nil {
+				cancel()
+				t.Fatal(err)
+			}
+			response, err := raw.ToResponse(nil)
+			if err != nil {
+				cancel()
+				t.Fatal(err)
+			}
+			if before {
+				cancel()
+			}
+			r := closeSocketWithResponse(ctx, response, s)
+			cancel()
+			data, err := io.ReadAll(r.Body)
+			r.Body.Close()
+			if string(data) != tc.prefix || tc.complete != (err == nil) {
+				t.Errorf("wire %q, cancel before wrap=%t: %q, %v", tc.wire, before, data, err)
+			}
+			if err != nil && err.Error() != "upstream EOF after 2/3 body bytes" && err.Error() != "The operation was aborted" {
+				t.Errorf("unexpected read failure: %v", err)
+			}
+		}
+	}
+}

@@ -19,18 +19,22 @@ import (
 )
 
 // Keep JS identity outside the payload inspected by pipeline resource assertions.
-var retained sync.Map // weak.Pointer[T] -> *Reference
+var retained sync.Map // weak.Pointer[T] -> *Reference or storedData
 
-func retain[T any](value *T, ref *Reference) {
+func retain[T any](value *T, ref any) {
 	key := weak.Make(value)
 	retained.Store(key, ref)
 	runtime.AddCleanup(value, func(key weak.Pointer[T]) { retained.Delete(key) }, key)
 }
 
-func retainedRef[T any](value *T) *Reference {
+func retention[T any](value *T) any {
 	v, _ := retained.Load(weak.Make(value))
 	runtime.KeepAlive(value)
-	ref, _ := v.(*Reference)
+	return v
+}
+
+func retainedRef[T any](value *T) *Reference {
+	ref, _ := retention(value).(*Reference)
 	return ref
 }
 
@@ -93,15 +97,18 @@ func (r *realm) encode(v any) any {
 		if x == nil {
 			return nil
 		}
-		if ref := retainedRef(x); ref != nil && ref.realm == r {
+		link := retention(x)
+		if ref, ok := link.(*Reference); ok && ref.realm == r {
 			return r.encode(ref)
 		}
-		a := tag("o")
-		for k, v := range x.All() {
-			a.Append(k, r.encode(v))
+		if data, ok := link.(storedData); ok && data.ref.realm == r {
+			return r.encodeStored(data, x)
 		}
-		return a
+		return r.encodeData(x)
 	case *jsonx.Array:
+		if data, ok := retention(x).(storedData); ok && data.ref.realm == r {
+			return r.encodeStored(data, x)
+		}
 		return r.encode(x.Items())
 	case []any:
 		a := tag("a")
@@ -204,6 +211,17 @@ func (r *realm) encode(v any) any {
 	}
 }
 
+func (r *realm) encodeData(value any) any {
+	if a, ok := value.(*jsonx.Array); ok {
+		return r.encode(a.Items())
+	}
+	out := jsonx.NewArray("o")
+	for k, v := range value.(*jsonx.Object).All() {
+		out.Append(k, r.encode(v))
+	}
+	return out
+}
+
 func (r *realm) decode(v any) any {
 	a, ok := v.(*jsonx.Array)
 	if !ok {
@@ -238,6 +256,32 @@ func (r *realm) decode(v any) any {
 			out.Define(str(a.At(i)), r.decode(a.At(i+1)))
 		}
 		return out
+	case "updated":
+		for _, pair := range a.Items()[2:] {
+			r.updateStored(asArray(pair))
+		}
+		return r.decode(a.At(1))
+	case "stored":
+		value := r.decode(a.At(2))
+		link := storedData{r.ref(integer(a.At(1))), asArray(a.At(2))}
+		switch x := value.(type) {
+		case *jsonx.Object:
+			retain(x, link)
+		case *jsonx.Array:
+			retain(x, link)
+		}
+		return value
+	case "live":
+		obj := asObject(r.decode(a.At(1)))
+		ref := retainedRef(obj)
+		var inputs []any
+		for _, handle := range a.Items()[2:] {
+			inputs = append(inputs, r.decode(handle).(goHandle).value)
+		}
+		obj.Set("toJSON", jsonx.ToJSONFunc(func(jsonx.Value, string) (jsonx.Value, error) {
+			return encodedText(r.run(context.Background(), "encodeStored", ref, inputs))
+		}))
+		return obj
 	case "native":
 		return r.handles[integer(a.At(1))]
 	case "secret":

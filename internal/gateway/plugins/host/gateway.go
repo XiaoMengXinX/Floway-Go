@@ -2,6 +2,7 @@ package host
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo"
@@ -32,7 +33,11 @@ func gatewayBindings() *jsonx.Object {
 		}),
 		"encoded", callback(func(_ context.Context, a []any) (any, error) {
 			init := asObject(a[2])
-			r, err := gw.EncodedJSONResponse(httpHeaders(a[0]), a[1], gw.ResponseInit{Status: integer(init.Field("status")), StatusText: str(init.Field("statusText")), Header: httpHeaders(init.Field("headers"))})
+			data := a[1]
+			if text, ok := data.(string); ok {
+				data = json.RawMessage(text)
+			}
+			r, err := gw.EncodedJSONResponse(httpHeaders(a[0]), data, gw.ResponseInit{Status: integer(init.Field("status")), StatusText: str(init.Field("statusText")), Header: httpHeaders(init.Field("headers"))})
 			if err != nil {
 				return nil, err
 			}
@@ -60,7 +65,12 @@ Object.assign(RT,{
  getRuntimeInfo:request=>({kind:go.platform.getRuntimeKind(),runtimeLocation:go.location()}),
  effectiveUpstreamIdsFromContext:c=>c.get("effectiveUpstreamIds")??null,
  gatewayRuntimeBindingsFromContext:c=>c.env.bindings,
- encodedJsonResponse:async(h,data,init)=>{init??={};const r=gw.encoded([...h],data,{...init,headers:[...new Headers(init.headers)]});return new Response(r.body,r)},
+ encodedJsonResponse:async(h,data,init)=>{
+  const text=stringify(data,rawJSONReplacer);
+  init??={};
+  const r=gw.encoded([...h],text,{...init,headers:[...new Headers(init.headers)]});
+  return new Response(r.body,r)
+ },
  internalErrorResponse:(c,e)=>c.json({error:{type:"internal_error",name:e.name,message:e.message,stack:e.stack,cause:e.cause,method:c.req.method,path:c.req.path}},500)
 });
 const repoAccounts=new WeakMap();

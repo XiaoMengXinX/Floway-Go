@@ -2,32 +2,81 @@ package host
 
 const platformSource = `
 const go=unpack(parse(native("init",0)));
-const timers=new Map(),timerIds=new WeakMap();
-function fireTimer(id){
- // A timer may have been cleared while its callback waited for the realm.
- timers.get(id)?.()
+function nodeArgument(name,expected,value){
+ const type=typeof value;
+ const received=value==null?String(value):type==="object"?"an instance of "+(value.constructor?.name??"Object"):
+  "type "+type+" ("+(type==="string"?"'"+value+"'":String(value)+(type==="bigint"?"n":""))+")";
+ return Object.assign(new TypeError('The "'+name+'" argument must be '+expected+'. Received '+received),{code:"ERR_INVALID_ARG_TYPE"})
 }
-function timer(f,ms,repeat,args){
- const delay=+ms||1,id=go.startTimer(delay,fireTimer);
- const token={[Symbol.toPrimitive](){return id}};
- timerIds.set(token,id);
- timers.set(id,()=>{
-  try{f(...args)}catch(e){clearTimer(id);throw e}
-  if(!repeat)clearTimer(id);
-  else if(timers.has(id))go.resetTimer(id,delay)
- });
+function checkCallback(f,name="callback"){
+ if(typeof f!=="function")throw nodeArgument(name,"of type function",f)
+}
+const timers=new Map(),timerIds=new Map();
+let timerState;
+class TimerHandle{
+ // A callback can capture its handle. QuickJS retains WeakMap keys reachable from their values.
+ #state={ref:true};
+ static {timerState=t=>t!==null&&typeof t==="object"&&#state in t?t.#state:undefined}
+ ref(){const s=this.#state;if(!s.immediate||s.handle)s.ref=true;return this}
+ unref(){this.#state.ref=false;return this}
+ hasRef(){return this.#state.ref}
+}
+class Immediate extends TimerHandle{}
+class Timeout extends TimerHandle{
+ [Symbol.toPrimitive](){return timerState(this).id}
+ refresh(){
+  if(timerState(this).f)armTimer(this);
+  return this
+ }
+}
+function armTimer(token){
+ const s=timerState(token);
+ // A callback already waiting for the realm must keep the old native handle.
+ if(s.handle){timers.delete(s.handle);go.stopTimer(s.handle)}
+ const handle=go.startTimer(s.delay,fireTimer);
+ if(!s.handle&&!s.immediate){s.id=handle;timerIds.set(handle,token)}
+ s.handle=handle;
+ timers.set(handle,token)
+}
+function stopTimer(s){
+ if(!s.handle)return;
+ timers.delete(s.handle);timerIds.delete(s.id);
+ go.stopTimer(s.handle);
+ s.handle=0
+}
+function fireTimer(handle){
+ const token=timers.get(handle);
+ if(!token)return;
+ const s=timerState(token);
+ if(s.immediate)s.ref=false;
+ try{Reflect.apply(s.f,token,s.args)}catch(e){clearTimer(token);throw e}
+ if(s.handle===handle){
+  if(s.repeat)go.resetTimer(handle,s.delay);
+  else stopTimer(s)
+ }
+ drainTicks()
+}
+function timer(f,ms,repeat,args,immediate=false){
+ checkCallback(f);
+ const n=+ms,delay=n>=1&&n<=2147483647?Math.trunc(n):1;
+ const token=immediate?new Immediate():new Timeout();
+ Object.assign(timerState(token),{f,args,repeat,immediate,delay});
+ armTimer(token);
  return token
 }
 function clearTimer(t){
  if(typeof t==="string"&&String(+t)===t)t=+t;
- const id=typeof t==="number"?t:timerIds.get(t);
- if(timers.delete(id))go.stopTimer(id)
+ const s=timerState(typeof t==="number"?timerIds.get(t):t);
+ if(!s)return;
+ stopTimer(s);
+ s.f=s.args=null;
+ if(s.immediate)s.ref=false
 }
 Object.assign(globalThis,{global:globalThis,
  setTimeout:(f,ms,...args)=>timer(f,ms,false,args),clearTimeout:clearTimer,
  setInterval:(f,ms,...args)=>timer(f,ms,true,args),clearInterval:clearTimer,
- setImmediate:(f,...args)=>timer(f,0,false,args),clearImmediate:clearTimer,
- queueMicrotask:f=>Promise.resolve().then(f)
+ setImmediate:(f,...args)=>timer(f,0,false,args,true),clearImmediate:clearTimer,
+ queueMicrotask:f=>{checkCallback(f);Promise.resolve().then(()=>f())}
 });
 `
 
@@ -38,35 +87,7 @@ function drainTicks(){
  while(ticks.length)ticks.shift()();
  return true
 }
-class Buffer extends Uint8Array{
- static isBuffer(v){return v instanceof Buffer}
- static alloc(size,fill=0){return new Buffer(size).fill(fill)}
- static from(v,encoding,byteLength){
-  if(typeof v==="string"){
-   switch(encoding?.toLowerCase()){
-   case "base64":case "base64url":v=web.from64(v.replace(/-/g,"+").replace(/_/g,"/"));break;
-   case "hex":v=Uint8Array.fromHex(v);break;
-   case "ascii":case "latin1":case "binary":v=Uint8Array.from(v,c=>c.charCodeAt(0));break;
-   default:v=web.encode(v)
-   }
-   return new Buffer(v)
-  }
-  return new Buffer(v,encoding,byteLength)
- }
- static concat(parts){return new Buffer(concat(parts))}
- static byteLength(value,enc){return Buffer.from(value,enc).byteLength}
- toString(encoding="utf8",start=0,end=this.length){
-  const b=this.subarray(start,end);
-  switch(encoding.toLowerCase()){
-  case "hex":return b.toHex();
-  case "base64":return web.base64(b);
-  case "base64url":return web.base64(b).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
-  case "latin1":case "binary":return Array.from(b,x=>String.fromCharCode(x)).join("");
-  default:return new TextDecoder(encoding,{ignoreBOM:true}).decode(b)
-  }
- }
- toJSON(){return {type:"Buffer",data:Array.from(this)}}
-}
+` + bufferSource + `
 class MessageEvent extends Event{
  #data;#origin;#lastEventId;#source;#ports;
  constructor(type,opts={}){
@@ -146,9 +167,47 @@ class Navigator{
  get userAgent(){return "Node.js/26"}
 }
 const performance=new Performance(hostToken),navigator=new Navigator(hostToken);
+function nodeRange(name,range,value){
+ return Object.assign(new RangeError('The value of "'+name+'" is out of range. It must be '+range+'. Received '+value),{code:"ERR_OUT_OF_RANGE"})
+}
+function hrtime(previous){
+ const ns=Math.trunc(go.now()*1e6);
+ let sec=Math.floor(ns/1e9),nano=ns%1e9;
+ if(previous!==undefined){
+  if(!Array.isArray(previous))throw nodeArgument("time","an instance of Array",previous);
+  if(previous.length!==2)throw nodeRange("time","2",previous.length);
+  sec-=previous[0];nano-=previous[1];
+  if(nano<0){sec--;nano+=1e9}
+ }
+ return [sec,nano]
+}
+hrtime.bigint=()=>BigInt(Math.trunc(go.now()*1e6));
+const processListeners=new Map();
 const process={version:"v26.15.1",versions:{node:"26.15.1"},platform:go.os==="windows"?"win32":go.os,
- env:new Proxy({},{get:(env,k)=>Object.hasOwn(env,k)?env[k]:typeof k==="string"?go.platform.getEnvOptional(k,undefined)||undefined:undefined}),
- nextTick(f,...args){ticks.push(()=>f(...args))},
+ env:new Proxy({},{
+  get:(env,k)=>Object.hasOwn(env,k)?env[k]:typeof k==="string"?go.platform.getEnvOptional(k,undefined)||undefined:undefined,
+  set:(env,k,v)=>Reflect.defineProperty(env,k,{value:""+v,enumerable:true,writable:true,configurable:true})
+ }),
+ hrtime,uptime:()=>go.now()/1000,
+ nextTick(f,...args){checkCallback(f);ticks.push(()=>f(...args))},
+ on(event,listener){
+  checkCallback(listener,"listener");
+  if(!processListeners.has(event))processListeners.set(event,[]);
+  processListeners.get(event).push(listener);
+  return this
+ },
+ off(event,listener){
+  checkCallback(listener,"listener");
+  const list=processListeners.get(event),i=list?.lastIndexOf(listener);
+  if(i>=0){list.splice(i,1);if(!list.length)processListeners.delete(event)}
+  return this
+ },
+ emit(event,...args){
+  const list=processListeners.get(event);
+  if(!list){if(event==="error")throw args[0];return false}
+  for(const f of list.slice())Reflect.apply(f,this,args);
+  return true
+ },
  getBuiltinModule(id){
   switch(id.replace(/^node:/,"")){
   case "buffer":return {Buffer,File,Blob};
@@ -160,6 +219,7 @@ const process={version:"v26.15.1",versions:{node:"26.15.1"},platform:go.os==="wi
   }
  }
 };
+process.removeListener=process.off;
 for(const ctor of [MessageEvent,MessagePort,MessageChannel,BroadcastChannel,Performance])webClass(ctor);
 webMembers(Navigator.prototype,["userAgent"]);
 webTag(console,"console");

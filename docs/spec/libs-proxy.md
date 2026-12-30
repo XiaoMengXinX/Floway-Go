@@ -362,7 +362,7 @@ Rules for `runWebSocketOnStream`
 
 Direct connect entry points connect via `dialDirectConnectSocket` using TCP only, without validating target host or port. `startTls` handles TLS.
 
-`closeSocketWithResponse(response, socket, signal)` closes the socket exactly once on body completion, body error, body cancellation (cancel the inner body first), caller signal abort (including an already aborted signal) or absent body (immediate closure, e.g. 204). Remove the signal listener on closure and ignore close errors. Preserve status, statusText and headers in the returned response without prefetching the body.
+`closeSocketWithResponse(response, socket, signal)` closes the socket exactly once on body completion, body error, body cancellation (cancel the inner body first), caller signal abort (including an already aborted signal) or absent body (immediate closure, e.g. 204). Remove the signal listener on closure and ignore close errors. Preserve status, statusText and headers in the returned response without prefetching the body. Cancellation preserves bytes received with the response head. A complete fixed-length body ends normally. A truncated body still reports a read error.
 
 `closeSocketWithWebSocket(connection, socket)` returns a connection with equivalent behavior. Close the socket when `connection.closed` completes. Both `close` and `abort` await socket closure after their inner operations finish, even on failure. Close the socket only once.
 

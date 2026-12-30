@@ -72,11 +72,41 @@ type Field struct {
 	Value any
 }
 
+type recordShape uint8
+
+const (
+	plainRecordShape recordShape = iota
+	customRecordShape
+	nullRecord
+	undefinedRecord
+)
+
 // Record is an immutable request or response. The zero Record is empty.
 type Record struct {
 	// Unchanged fields retain identity even when Go passes their values by copy.
-	fields          []*Field
-	customPrototype bool
+	fields []*Field
+	shape  recordShape
+}
+
+// NullishRecord preserves a JS handoff of null or undefined. Neither has
+// enumerable fields, and both fail the plain-object check in assertion mode.
+func NullishRecord(value jsonx.Value) Record {
+	switch value {
+	case nil:
+		return Record{shape: nullRecord}
+	case jsonx.Undefined:
+		return Record{shape: undefinedRecord}
+	default:
+		panic("expected null or undefined")
+	}
+}
+
+// NullishValue reports the original JS value for a nullish handoff.
+func (r Record) NullishValue() (jsonx.Value, bool) {
+	if r.shape == undefinedRecord {
+		return jsonx.Undefined, true
+	}
+	return nil, r.shape == nullRecord
 }
 
 // NewRecord returns a record of the given fields; a later field replaces an
@@ -143,7 +173,9 @@ func (r Record) Project(spec Spec) Record {
 		}
 		field := r.fields[i]
 		if slot.Key == "__proto__" {
-			projected.customPrototype = isObjectValue(field.Value)
+			if isObjectValue(field.Value) {
+				projected.shape = customRecordShape
+			}
 		} else {
 			projected.fields = append(projected.fields, field)
 		}

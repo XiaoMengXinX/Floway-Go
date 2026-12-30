@@ -60,6 +60,7 @@ func TestRecordMeteringStage(t *testing.T) {
 		{"broken", broken, nil, nil, StreamUsageCompletionStatus{}, "failed"},
 		{"finish-before-error", broken, nil, finish, StreamUsageCompletionStatus{}, "zero"},
 		{"finish-at-eof", nil, nil, finish, StreamUsageCompletionStatus{CompletedNormally: true}, "success"},
+		{"token-error", nil, nil, nil, StreamUsageCompletionStatus{Panicked: true}, ""},
 		{"observe-error", nil, observe, finish, StreamUsageCompletionStatus{Panicked: true}, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -73,9 +74,14 @@ func TestRecordMeteringStage(t *testing.T) {
 			}()
 			probe := &usageProbe{observeErr: tc.observeErr, finishErr: tc.finishErr}
 			stage := NewRecordMeteringStage(core.OpenAIResponses, RecordMeteringOptions{
-				Operation:          "chat",
-				IsFirstOutputToken: func(v any) bool { return v == "token" },
-				IsInBandError:      func(v any) bool { return tc.name == "in-band" },
+				Operation: "chat",
+				IsFirstOutputToken: func(v any) bool {
+					if tc.name == "token-error" {
+						panic(jsonx.TypeErrorf("missing output"))
+					}
+					return v == "token"
+				},
+				IsInBandError: func(v any) bool { return tc.name == "in-band" },
 				Usage: MeteringUsageOptions{CreateStreamAccumulator: func(in MeteringStreamUsageContext) (StreamUsageAccumulator, error) {
 					probe.identity = in.Identity
 					return probe, nil
@@ -123,13 +129,19 @@ func TestRecordMeteringStage(t *testing.T) {
 			}
 			defer r.Discard()
 			item, ok, err := r.Next()
-			if tc.observeErr == nil {
+			if tc.observeErr == nil && tc.name != "token-error" {
 				if err != nil || !ok || item.Value != "token" || len(probe.statuses) != 0 {
 					t.Fatalf("first item %v %v %v", item, ok, err)
 				}
 				item, ok, err = r.Next()
 			}
-			if tc.observeErr != nil || tc.finishErr != nil {
+			if tc.name == "token-error" {
+				body, _ := OpenAIInternalErrorPayload(err).Object("error")
+				detail, _ := body.Object("provider_specific_fields")
+				if ok || detail.Field("name") != "TypeError" || detail.Field("cause") != jsonx.Undefined {
+					t.Fatalf("token error class %v, cause %v", detail.Field("name"), detail.Field("cause"))
+				}
+			} else if tc.observeErr != nil || tc.finishErr != nil {
 				first := tc.observeErr
 				if first == nil {
 					first = tc.finishErr

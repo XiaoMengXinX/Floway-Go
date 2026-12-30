@@ -4,12 +4,12 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"strings"
 
 	"golang.org/x/text/encoding/unicode"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/httpx"
 	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
+	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core"
 	s "github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/shared"
 	"github.com/XiaoMengXinX/Floway-Go/internal/zodx"
 )
@@ -17,11 +17,9 @@ import (
 func fetch(ctx context.Context, config *j.Object, path string, init httpx.FetchInit, f httpx.Fetcher) (*httpx.Response, error) {
 	headers := httpx.NewHeaders(init.Headers)
 	if key, ok := config.String("apiKey"); ok && key != "" {
-		value := strings.Trim("Bearer "+key, " \t\r\n")
-		if err := httpx.ValidateRequestHeaders([]httpx.HeaderLine{{Name: "authorization", Value: value}}); err != nil {
-			return nil, j.TypeErrorf("%s", strings.Replace(err.Error(), "Headers.append:", "Headers.set:", 1))
+		if err := core.SetBearerToken(headers, key); err != nil {
+			return nil, err
 		}
-		headers.Set("authorization", value)
 	}
 	if init.Body != nil && init.Body.ContentLength() != 0 {
 		headers.Set("content-type", "application/json")

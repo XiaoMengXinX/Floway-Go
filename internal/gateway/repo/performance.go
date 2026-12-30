@@ -2,12 +2,14 @@ package repo
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"math"
 	"slices"
 	"strings"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/contracts"
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo/sqldb"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 )
 
@@ -125,6 +127,12 @@ func (s *PerformanceStore) Set(ctx context.Context, r contracts.PerformanceMetri
 }
 
 func (s *PerformanceStore) DeleteAll(ctx context.Context) error {
+	if _, custom := s.db.Driver().(batchDriver); !custom {
+		// A sample recorded between the two deletions would lose its summary.
+		_, err := s.batch(ctx, statement("DELETE FROM performance_buckets"), statement("DELETE FROM performance_summary"))
+		return err
+	}
+	// Plugin adapters receive two independent statements.
 	if _, err := s.exec(ctx, "DELETE FROM performance_buckets"); err != nil {
 		return err
 	}
@@ -146,7 +154,19 @@ func scanPerformance(scan scanFunc, d *contracts.PerformanceDimensions, values .
 func (s *PerformanceStore) ListAll(ctx context.Context) ([]*contracts.PerformanceMetricsRecord, error) {
 	index := map[string]*contracts.PerformanceMetricsRecord{}
 	rows := []*contracts.PerformanceMetricsRecord{}
-	_, err := queryAll(ctx, s.database, func(scan scanFunc) (struct{}, error) {
+	var q queryer = s.db
+	var tx *sql.Tx
+	if _, custom := s.db.Driver().(pairDriver); !custom {
+		// Keep both reads on the same SQLite snapshot across concurrent record batches.
+		var err error
+		tx, err = s.db.BeginTx(ctx, nil)
+		if err != nil {
+			return nil, sqldb.AsError(err)
+		}
+		defer tx.Rollback()
+		q = tx
+	}
+	_, err := queryAllOn(ctx, q, func(scan scanFunc) (struct{}, error) {
 		r := &contracts.PerformanceMetricsRecord{Buckets: []contracts.PerformanceBucketRow{}}
 		err := scanPerformance(scan, &r.PerformanceDimensions, &r.Requests, &r.TTFTSamplesOK, &r.ErrorsWithOutput, &r.ErrorsNoOutput, &r.Neutral, &r.TPOTSamples, &r.TTFTMSSum, &r.TPOTUSSum)
 		key := performanceKey(r.PerformanceDimensions)
@@ -161,7 +181,7 @@ func (s *PerformanceStore) ListAll(ctx context.Context) ([]*contracts.Performanc
 	if err != nil {
 		return nil, err
 	}
-	_, err = queryAll(ctx, s.database, func(scan scanFunc) (struct{}, error) {
+	_, err = queryAllOn(ctx, q, func(scan scanFunc) (struct{}, error) {
 		var d contracts.PerformanceDimensions
 		var b contracts.PerformanceBucketRow
 		if err := scanPerformance(scan, &d, &b.Metric, &b.Lower, &b.Upper, &b.Count); err != nil {
@@ -177,6 +197,11 @@ func (s *PerformanceStore) ListAll(ctx context.Context) ([]*contracts.Performanc
 	}, "SELECT "+performanceDimensions+",metric,lower,upper,count FROM performance_buckets ORDER BY hour,metric,lower")
 	if err != nil {
 		return nil, err
+	}
+	if tx != nil {
+		if err := tx.Commit(); err != nil {
+			return nil, sqldb.AsError(err)
+		}
 	}
 	return rows, nil
 }

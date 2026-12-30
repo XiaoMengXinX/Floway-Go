@@ -234,20 +234,6 @@ func (r *fetchRequest) open(ctx context.Context) (io.ReadCloser, error) {
 	return r.body.Open(ctx)
 }
 
-// mismatchReader words a wrong body length like Node.js.
-type mismatchReader struct{ *exactReader }
-
-func (r mismatchReader) Read(p []byte) (int, error) {
-	n, err := r.exactReader.Read(p)
-	if r.mismatch {
-		err = &SystemError{
-			Name: "RequestContentLengthMismatchError", Code: "UND_ERR_REQ_CONTENT_LENGTH_MISMATCH",
-			Message: "Request body length does not match content-length header",
-		}
-	}
-	return n, err
-}
-
 func (x *exchange) http1(conn *http1Conn, request *fetchRequest) (*wireResponse, error) {
 	stop := context.AfterFunc(x.ctx, func() { conn.raw.Close() })
 	writer := &http1Writer{x: x, conn: conn.conn, done: make(chan struct{})}
@@ -281,7 +267,7 @@ func (x *exchange) http1(conn *http1Conn, request *fetchRequest) (*wireResponse,
 type http1Writer struct {
 	x    *exchange
 	conn net.Conn
-	// lastWrite is set before the write that completes the request.
+	// lastWrite marks a final write that cannot be followed by a blocking read.
 	lastWrite atomic.Bool
 	done      chan struct{}
 	err       error // valid once done is closed
@@ -326,7 +312,7 @@ func (w *http1Writer) send(request *fetchRequest) error {
 	}
 	head = append(head, crlf...)
 
-	w.lastWrite.Store(known && length == 0)
+	w.lastWrite.Store(known && length == 0 && (body == nil || request.inMemory()))
 	if err := w.write(head); err != nil {
 		return err
 	}
@@ -334,7 +320,12 @@ func (w *http1Writer) send(request *fetchRequest) error {
 	case !known:
 		return w.sendChunked(body)
 	case body != nil:
-		return copyBody(&lengthWriter{w, length}, mismatchReader{&exactReader{ReadCloser: body, remaining: length}})
+		source := &exactReader{ReadCloser: body, remaining: length}
+		err := copyBody(&lengthWriter{w, source, request.inMemory()}, source)
+		if err != nil && err == source.mismatch {
+			return &SystemError{Name: "RequestContentLengthMismatchError", Code: "UND_ERR_REQ_CONTENT_LENGTH_MISMATCH", Message: "Request body length does not match content-length header"}
+		}
+		return err
 	}
 	return nil
 }
@@ -347,12 +338,13 @@ func (w *http1Writer) write(p []byte) error {
 
 // lengthWriter recognizes the last write of a body.
 type lengthWriter struct {
-	w         *http1Writer
-	remaining int64
+	w        *http1Writer
+	source   *exactReader
+	inMemory bool
 }
 
 func (l *lengthWriter) Write(p []byte) (int, error) {
-	if l.remaining -= int64(len(p)); l.remaining == 0 {
+	if l.source.remaining == 0 && (l.inMemory || l.source.eof) {
 		l.w.lastWrite.Store(true)
 	}
 	return len(p), l.w.write(p)
@@ -423,12 +415,22 @@ func (b *http1Body) finish(err error) error {
 	if b.err != nil {
 		return b.err
 	}
-	reusable := err == io.EOF && b.keepAlive && len(b.conn.src.buf) == 0 && b.writer.lastWrite.Load()
+	reusable := err == io.EOF && b.keepAlive && len(b.conn.src.buf) == 0
 	if reusable {
-		// The server has the whole request, so this normally does not wait.
-		_ = b.conn.conn.SetWriteDeadline(time.Now().Add(b.conn.idleTimeout))
-		<-b.writer.done
-		reusable = b.writer.err == nil && b.conn.conn.SetWriteDeadline(time.Time{}) == nil
+		select {
+		case <-b.writer.done:
+			reusable = b.writer.err == nil
+		default:
+			// A streaming upload can still be waiting on its source after the
+			// last byte. Never delay a complete response to reuse that socket.
+			if !b.writer.lastWrite.Load() {
+				reusable = false
+			} else {
+				_ = b.conn.conn.SetWriteDeadline(time.Now().Add(b.conn.idleTimeout))
+				<-b.writer.done
+				reusable = b.writer.err == nil && b.conn.conn.SetWriteDeadline(time.Time{}) == nil
+			}
+		}
 	}
 	if reusable && b.stop() {
 		b.err = io.EOF

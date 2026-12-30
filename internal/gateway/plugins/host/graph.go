@@ -154,7 +154,11 @@ func buildGraph(ctx context.Context, args []any) (result any, err error) {
 				data.Set("action", string(input.Action))
 			}
 			data.Assign(recordObject(input.Extra))
-			v, err := Call(context.Background(), o.Field("build"), jsonx.Undefined, data)
+			build, ok := o.Field("build").(*Function)
+			if !ok {
+				return core.HTTPRequest{}, jsonx.TypeErrorf("%s is not a function", o.Field("build"))
+			}
+			v, err := build.realm.run(context.Background(), "buildRequest", build, data)
 			if err != nil {
 				return core.HTTPRequest{}, err
 			}
@@ -178,6 +182,13 @@ func requestBody(body *jsonx.Object) common.HTTPRequestBody {
 	switch b.Kind {
 	case common.BodyJSON:
 		b.Value = body.Field("value")
+		if ref, ok := b.Value.(*Reference); ok {
+			// Compile once per replay plan. Keep the VM out of the pipeline's
+			// resource graph and the blob reads out of the VM.
+			b.Value = object("toJSON", jsonx.ToJSONFunc(func(jsonx.Value, string) (jsonx.Value, error) {
+				return ref.realm.run(context.Background(), "requestJSON", ref)
+			}))
+		}
 	case common.BodyMultipart:
 		b.Parts = multipartParts(array(body, "parts"))
 	}
@@ -225,6 +236,23 @@ func graphBindings() *jsonx.Object {
 
 const graphSource = protocolOpsSource + `
 const graph=go.graph.create;
+// Apply the shared replacement rules in traversal order. LazyText and raw
+// tokens keep their bridge tags for the replayable body encoder.
+function packRequestJSON(raw,key,ancestors){
+ const value=replaceJsonValue(raw,key);
+ if(typeof value==="bigint")throw new TypeError("Do not know how to serialize a BigInt");
+ if(value===null||typeof value!=="object"||isRawJson(value)||isLazyText(value))return pack(value);
+ if(ancestors.has(value))throw new TypeError("Converting circular structure to JSON");
+ ancestors.add(value);
+ const array=Array.isArray(value),out=array?["a"]:["o",0];
+ if(array){
+  for(let i=0,n=value.length;i<n;i++)out.push(packRequestJSON(value[i],String(i),ancestors))
+ }else{
+  for(const k of Object.keys(value))out.push(k,packRequestJSON(value[k],k,ancestors))
+ }
+ ancestors.delete(value);
+ return out
+}
 const need=Symbol(),opt=Symbol(),svc=Symbol(),dynamicEdge=Symbol();
 function required(){return need}
 function optional(){return opt}
@@ -248,7 +276,7 @@ async function runStage(execute,req,s){
  const objects=new WeakMap(),primitives=new Map();
  function identities(v){return typeof v==="bigint"||typeof v==="symbol"?primitives:objects}
  function remember(record,handles){
-  for(const [key,raw] of Object.entries(record)){
+  for(const [key,raw] of Object.entries(record??{})){
    const v=pipelineUnwrap(raw);
    if(s.local ? !pipelineByRef(v) : v===null||typeof v!=="object")continue;
    const index=identities(v);
@@ -263,7 +291,7 @@ async function runStage(execute,req,s){
  }
  remember(req);
  const wrap=fn=>(r,options)=>{
-  const call=fn(pipelineRequest(s,r),Object.keys(r).filter(k=>{const f=original(k,r[k]);return f&&!f.handle}),options);
+  const call=fn(pipelineRequest(s,r),Object.keys(r??{}).filter(k=>{const f=original(k,r[k]);return f&&!f.handle}),options);
   const wait=call.wait;
   call.wait=async()=>{
    const [record,handles]=await wait();
@@ -314,7 +342,7 @@ function compile(p){return graph("compile",p)}
 function ok(value){return {ok:true,value}}
 function err(error){return {ok:false,error}}
 const secrets=new WeakMap();
-function secret(v){const o={};Object.defineProperties(o,{toString:{value:()=>"[REDACTED]"},toJSON:{value:()=>"[REDACTED]"}});secrets.set(o,v);return o}
+function secret(v){const o={};Object.defineProperties(o,{toString:{value:()=>"[REDACTED]"},toJSON:{value:()=>"[REDACTED]"}});secrets.set(o,v);return Object.freeze(o)}
 const isSecret=v=>secrets.has(v);
 const unwrapSecret=v=>isSecret(v)?secrets.get(v):v;
 function plain([k,v]){if(isSecret(v))throw new TypeError('Header "'+k+'" holds a Secret value and cannot be read as plain text');return v}

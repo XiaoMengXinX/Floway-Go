@@ -7,6 +7,7 @@ import (
 	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	p "github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
 	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/common"
+	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/jsvalue"
 	chat "github.com/XiaoMengXinX/Floway-Go/internal/protocols/openaichatcompletions"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core"
 )
@@ -54,7 +55,11 @@ var speedStage = p.MustStep(p.StepDef{
 		}
 		return transformResponse(req, scope, func(event *j.Object, out *eventEmitter) error {
 			if event.Field("type") == "message_start" {
-				m := child(event, "message")
+				message := event.Field("message")
+				if err := propertyReadFailure(message, "usage"); err != nil {
+					return err
+				}
+				m := obj(message)
 				event = with(event, "message", with(m, "usage", with(child(m, "usage"), "speed", "fast")))
 			}
 			out.Emit(event)
@@ -72,7 +77,11 @@ var thinkingStage = p.MustStep(p.StepDef{
 		var fn transform
 		if omit {
 			fn = func(event *j.Object, out *eventEmitter) error {
-				if e := OmitThinkingText(event); e != nil {
+				e, err := OmitThinkingText(event)
+				if err != nil {
+					return err
+				}
+				if e != nil {
 					out.Emit(e)
 				}
 				return nil
@@ -150,9 +159,39 @@ func chatOverflow(event *j.Object, counts map[[2]int64]int) (bool, error) {
 	if chat.IsErrorEvent(event) {
 		return false, nil
 	}
-	for _, c := range array(event, "choices").All() {
-		for _, v := range array(child(obj(c), "delta"), "tool_calls").All() {
-			args := text(child(obj(v), "function"), "arguments")
+	choices, ok := event.Array("choices")
+	if !ok {
+		if s, ok := event.String("choices"); ok {
+			// The first character of a nonempty string has no delta.
+			if s == "" {
+				return false, nil
+			}
+			return false, propertyReadFailure(j.Undefined, "tool_calls")
+		}
+		return false, j.TypeErrorf("chunk.choices is not iterable")
+	}
+	for _, c := range choices.All() {
+		delta, err := readEntryField(c, "delta")
+		if err != nil {
+			return false, err
+		}
+		if err := propertyReadFailure(delta, "tool_calls"); err != nil {
+			return false, err
+		}
+		calls := obj(delta).Field("tool_calls")
+		tools, ok := calls.(*j.Array)
+		if !ok {
+			if _, str := calls.(string); str || !jsvalue.Truthy(calls) {
+				continue
+			}
+			return false, j.TypeErrorf("toolCalls is not iterable")
+		}
+		for _, v := range tools.All() {
+			fn, err := readEntryField(v, "function")
+			if err != nil {
+				return false, err
+			}
+			args := text(obj(fn), "arguments")
 			if args == "" {
 				continue
 			}

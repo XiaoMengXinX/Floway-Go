@@ -15,6 +15,24 @@ function queuingStrategy(name,size){
 }
 const CountQueuingStrategy=queuingStrategy("CountQueuingStrategy",function size(){return 1});
 const ByteLengthQueuingStrategy=queuingStrategy("ByteLengthQueuingStrategy",function size(chunk){return chunk.byteLength});
+function streamStrategy(strategy,defaultMark,bytes=false){
+ const {size,highWaterMark=defaultMark}=strategy??{};
+ if(size!==undefined&&typeof size!=="function")throw new TypeError("Expected a size function");
+ if(bytes&&size!==undefined)throw new RangeError("Byte streams cannot specify a size function");
+ const mark=+highWaterMark;
+ if(!(mark>=0))throw new RangeError("Invalid highWaterMark");
+ return {size,highWaterMark:mark}
+}
+function streamCallbacks(source,names){
+ const callbacks={};
+ for(const name of names){
+  const fn=source[name];
+  if(!fn)continue;
+  if(typeof fn!=="function")throw new TypeError(name+" must be a function");
+  callbacks[name]=Function.prototype.bind.call(fn,source)
+ }
+ return callbacks
+}
 function chunkSize(strategy,chunk,ctrl){
  try{
   const size=strategy.size;
@@ -213,13 +231,15 @@ class ReadableState{
  queue=[];wait=[];closed=false;started=false;pulling=false;size=0;
  request=null;
  constructor(source,strategy){
-  this.src=source;
-  const hwm=strategy.highWaterMark??(source.type==="bytes"?0:1);
-  const Controller=source.type==="bytes"?ReadableByteStreamController:ReadableStreamDefaultController;
-  this.ctrl=new Controller(hostToken,this,hwm,strategy);
+  const type=source.type;
+  if(type!==undefined&&type!=="bytes")throw new TypeError("Invalid readable stream type");
+  this.src=streamCallbacks(source,["start","pull","cancel"]);
+  const bytes=type==="bytes",Controller=bytes?ReadableByteStreamController:ReadableStreamDefaultController;
+  strategy=streamStrategy(strategy,bytes?0:1,bytes);
+  this.ctrl=new Controller(hostToken,this,strategy.highWaterMark,strategy);
   this.byteStream=Controller===ReadableByteStreamController;
   if(this.byteStream)byteControllers.set(this.ctrl,this);
-  Promise.resolve(source.start?.(this.ctrl)).then(()=>{this.started=true;this.pull()},e=>this.ctrl.error(e))
+  Promise.resolve(this.src.start?.(this.ctrl)).then(()=>{this.started=true;this.pull()},e=>this.ctrl.error(e))
  }
  finish(){this.src=undefined;this.completion?.resolve()}
  get pullInto(){return this.releasedInto??this.wait[0]?.into}
@@ -478,9 +498,11 @@ const writableStates=new WeakMap();
 class WritableState{
  size=0;
  constructor(sink,strategy){
-  this.sink=sink;this.strategy=strategy;this.hwm=strategy.highWaterMark??1;
+  if(sink.type!==undefined)throw new RangeError("Invalid writable stream type");
+  this.sink=streamCallbacks(sink,["start","write","close","abort"]);
+  this.strategy=streamStrategy(strategy,1);this.hwm=this.strategy.highWaterMark;
   this.ctrl=new WritableStreamDefaultController(hostToken,this);
-  this.pending=Promise.resolve(sink.start?.(this.ctrl)).catch(e=>this.ctrl.error(e))
+  this.pending=Promise.resolve(this.sink.start?.(this.ctrl)).catch(e=>this.ctrl.error(e))
  }
  run(fn){
   const result=this.pending.then(()=>{
@@ -544,6 +566,8 @@ class TransformStream{
  get readable(){return this.#readable}
  get writable(){return this.#writable}
  constructor(t={},writableStrategy,readableStrategy){
+  if(t.readableType!==undefined||t.writableType!==undefined)throw new RangeError("Invalid transformer type");
+  t=streamCallbacks(t,["start","transform","flush","cancel"]);
   let writable,blocked,finishing;
   // Both endpoints share one transformer cleanup, including concurrent shutdown.
   function finish(action){return finishing??=action()}

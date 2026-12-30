@@ -167,11 +167,14 @@ func typeOf(value any) string {
 func (c *nativeConn) end(info CloseInfo, err error, discard bool) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if discard || err != nil {
+	if discard {
 		c.unread = nil
 	}
 	if c.outcome != nil {
 		return false
+	}
+	if err != nil {
+		c.unread = nil
 	}
 	c.outcome = &closeOutcome{info, err}
 
@@ -243,14 +246,14 @@ func (c *nativeConn) Abort(reason error) {
 	if reason == nil {
 		reason = errors.New("WebSocket aborted")
 	}
-	c.closeSocket(CloseInfo{CloseInternalError, reason.Error(), false}, reason, true)
+	c.closeSocket(CloseInfo{CloseInternalError, reason.Error(), false}, reason, false)
 }
 
 func (c *nativeConn) CancelRead(reason error) {
 	if reason == nil {
 		c.closeSocket(CloseInfo{CloseNormal, "", true}, nil, true)
 	} else {
-		c.Abort(reason)
+		c.closeSocket(CloseInfo{CloseInternalError, reason.Error(), false}, reason, true)
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/accesscontrol"
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo/sqldb"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/zodx"
 )
@@ -77,6 +78,20 @@ func (s *AccessRecordStore) query(ctx context.Context, query string, args ...any
 	return queryAll(ctx, s.database, readAccessRecord, query, args...)
 }
 
+// exclusively runs a check and the write that depends on it.
+func (s *AccessRecordStore) exclusively(ctx context.Context, run func(queryer) (*accesscontrol.AccessRecord, error)) (*accesscontrol.AccessRecord, error) {
+	if _, custom := s.db.Driver().(pairDriver); custom {
+		return run(s.db)
+	}
+	// Hold SQLite's only connection so no other write can run in between.
+	conn, err := s.db.Conn(ctx)
+	if err != nil {
+		return nil, sqldb.AsError(err)
+	}
+	defer conn.Close()
+	return run(conn)
+}
+
 // List returns all records.
 func (s *AccessRecordStore) List(ctx context.Context) ([]*accesscontrol.AccessRecord, error) {
 	return s.query(ctx, "SELECT "+accessRecordColumns+" FROM access_records"+accessRecordOrder)
@@ -84,7 +99,11 @@ func (s *AccessRecordStore) List(ctx context.Context) ([]*accesscontrol.AccessRe
 
 // GetByID returns a record or nil.
 func (s *AccessRecordStore) GetByID(ctx context.Context, id int64) (*accesscontrol.AccessRecord, error) {
-	return first(s.query(ctx, "SELECT "+accessRecordColumns+" FROM access_records WHERE id = ?", id))
+	return getAccessRecord(ctx, s.db, id)
+}
+
+func getAccessRecord(ctx context.Context, q queryer, id int64) (*accesscontrol.AccessRecord, error) {
+	return first(queryAllOn(ctx, q, readAccessRecord, "SELECT "+accessRecordColumns+" FROM access_records WHERE id = ?", id))
 }
 
 // ListByPrincipal returns the records of one principal.
@@ -95,6 +114,10 @@ func (s *AccessRecordStore) ListByPrincipal(ctx context.Context, principal acces
 // ListByPrincipals returns the records of several principals, those of a
 // repeated principal repeatedly.
 func (s *AccessRecordStore) ListByPrincipals(ctx context.Context, principals []accesscontrol.AccessPrincipal) ([]*accesscontrol.AccessRecord, error) {
+	return listAccessRecords(ctx, s.db, principals...)
+}
+
+func listAccessRecords(ctx context.Context, q queryer, principals ...accesscontrol.AccessPrincipal) ([]*accesscontrol.AccessRecord, error) {
 	if len(principals) == 0 {
 		return []*accesscontrol.AccessRecord{}, nil
 	}
@@ -103,7 +126,7 @@ func (s *AccessRecordStore) ListByPrincipals(ctx context.Context, principals []a
 		wanted.Append(principal.Object())
 	}
 	// CROSS JOIN keeps SQLite from scanning access_records for each principal.
-	return s.query(ctx, "SELECT "+accessRecordColumns+` FROM (
+	return queryAllOn(ctx, q, readAccessRecord, "SELECT "+accessRecordColumns+` FROM (
 			SELECT json_extract(value, '$.kind') AS kind, json_extract(value, '$.id') AS wanted_id FROM json_each(?)
 		) CROSS JOIN access_records ON principal_type = kind AND principal_id = wanted_id`+accessRecordOrder, encodeJSON(wanted))
 }
@@ -115,7 +138,11 @@ func (s *AccessRecordStore) Save(ctx context.Context, input accesscontrol.Access
 	if err := accesscontrol.ValidateAccessRecordInput(input); err != nil {
 		return nil, err
 	}
-	existing, err := s.ListByPrincipal(ctx, input.Principal)
+	return s.exclusively(ctx, func(q queryer) (*accesscontrol.AccessRecord, error) { return s.save(ctx, q, input) })
+}
+
+func (s *AccessRecordStore) save(ctx context.Context, q queryer, input accesscontrol.AccessRecordInput) (*accesscontrol.AccessRecord, error) {
+	existing, err := listAccessRecords(ctx, q, input.Principal)
 	if err != nil {
 		return nil, err
 	}
@@ -129,7 +156,7 @@ func (s *AccessRecordStore) Save(ctx context.Context, input accesscontrol.Access
 		return nil, err
 	}
 	now := s.isoNow()
-	record, err := first(s.query(ctx, `INSERT INTO access_records
+	record, err := first(queryAllOn(ctx, q, readAccessRecord, `INSERT INTO access_records
 			(principal_type, principal_id, scope_json, scope_key, sort_order, values_json, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (principal_type, principal_id, scope_key) DO UPDATE SET scope_json = excluded.scope_json,
@@ -150,14 +177,18 @@ func (s *AccessRecordStore) Replace(ctx context.Context, id int64, input accessc
 	if err := accesscontrol.ValidateAccessRecordInput(input); err != nil {
 		return nil, err
 	}
-	current, err := s.GetByID(ctx, id)
+	return s.exclusively(ctx, func(q queryer) (*accesscontrol.AccessRecord, error) { return s.replace(ctx, q, id, input) })
+}
+
+func (s *AccessRecordStore) replace(ctx context.Context, q queryer, id int64, input accesscontrol.AccessRecordInput) (*accesscontrol.AccessRecord, error) {
+	current, err := getAccessRecord(ctx, q, id)
 	if err != nil || current == nil {
 		return nil, err
 	}
 	if accesscontrol.SameModelOrderBoundary(current.AccessRecordInput, input) {
 		input.SortOrder = current.SortOrder
 	}
-	existing, err := s.ListByPrincipal(ctx, input.Principal)
+	existing, err := listAccessRecords(ctx, q, input.Principal)
 	if err != nil {
 		return nil, err
 	}
@@ -165,7 +196,7 @@ func (s *AccessRecordStore) Replace(ctx context.Context, id int64, input accessc
 		return nil, err
 	}
 	scopeJSON := encodeJSON(input.Scope.Object())
-	return first(s.query(ctx, `UPDATE access_records SET
+	return first(queryAllOn(ctx, q, readAccessRecord, `UPDATE access_records SET
 			principal_type = ?1, principal_id = ?2, scope_json = ?3, scope_key = ?4, values_json = ?5, updated_at = ?6,
 			sort_order = CASE WHEN principal_type = ?1 AND principal_id = ?2
 				AND json_extract(scope_json, '$.kind') = 'upstreamModel' AND json_extract(?3, '$.kind') = 'upstreamModel'

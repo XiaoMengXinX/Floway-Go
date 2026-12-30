@@ -54,11 +54,12 @@ type WebSocket struct {
 	beginClose context.CancelCauseFunc
 	closed     chan struct{} // closed once the connection has ended
 
-	mu      sync.Mutex
-	changed sync.Cond // a message was delivered or read, or outcome was set
-	unread  *Message
-	outcome *closeOutcome // set when closing begins
-	over    bool          // the connection has ended with outcome
+	mu         sync.Mutex
+	changed    sync.Cond // a message was delivered or read, or outcome was set
+	unread     *Message
+	cleanClose bool          // a local close or a reply to a valid close
+	controls   int           // outstanding pong and close writes
+	outcome    *closeOutcome // set once the connection has ended
 
 	// Owned by the receiving goroutine.
 	partial   []byte // of the text message in progress
@@ -83,7 +84,7 @@ func ConnectWebSocket(ctx context.Context, stream DuplexStream, request *Upgrade
 	c := &WebSocket{
 		stream:   stream,
 		headers:  result.lines,
-		frames:   frameWriter{w: stream, rand: result.rand},
+		frames:   newFrameWriter(stream, result.rand),
 		sendTurn: make(chan struct{}, 1),
 		closed:   make(chan struct{}),
 	}
@@ -103,14 +104,14 @@ func (c *WebSocket) Closed() <-chan struct{} { return c.closed }
 func (c *WebSocket) IsOpen() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return !c.over
+	return c.outcome == nil
 }
 
 // CloseInfo returns how the connection ended, or ok=false while it is open.
 func (c *WebSocket) CloseInfo() (info CloseInfo, ok bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if !c.over {
+	if c.outcome == nil {
 		return CloseInfo{}, false
 	}
 	return c.outcome.info, true
@@ -135,9 +136,9 @@ func (c *WebSocket) Read(ctx context.Context) (Message, error) {
 			c.unread = nil
 			c.changed.Broadcast()
 			return message, nil
-		case c.over && c.outcome.err != nil:
+		case c.outcome != nil && c.outcome.err != nil:
 			return Message{}, c.outcome.err
-		case c.over:
+		case c.outcome != nil:
 			return Message{}, io.EOF
 		case ctx.Err() != nil:
 			return Message{}, AbortReason(ctx)
@@ -146,63 +147,101 @@ func (c *WebSocket) Read(ctx context.Context) (Message, error) {
 	}
 }
 
-// begin starts closing the connection with the given outcome, unless that has
-// already happened.
-func (c *WebSocket) begin(info CloseInfo, err error) bool {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.outcome != nil {
-		return false
-	}
-	c.outcome = &closeOutcome{info, err}
+func (c *WebSocket) finishLocked(result *closeOutcome) {
 	c.beginClose(ErrWebSocketClosed)
-	return true
-}
-
-// end ends the connection with the outcome given to begin.
-func (c *WebSocket) end(readEnded bool) {
-	c.mu.Lock()
-	if c.over {
-		c.mu.Unlock()
-		return
-	}
-	c.over = true
-	err := c.outcome.err
-	if err != nil {
+	c.outcome = result
+	if result.err != nil {
 		c.unread = nil
 	}
 	c.changed.Broadcast()
+}
+
+// end reports whether this call settled the connection's outcome.
+func (c *WebSocket) end(info CloseInfo, err error, readEnded bool) bool {
+	c.mu.Lock()
+	if c.outcome != nil {
+		c.mu.Unlock()
+		return false
+	}
+	// At EOF, CloseWrite may wait for the outstanding close frame to drain.
+	if readEnded && c.closing.Err() != nil {
+		close(c.closed)
+	} else {
+		defer close(c.closed)
+	}
+	c.controls = 0
+	c.finishLocked(&closeOutcome{info, err})
 	c.mu.Unlock()
 	if !readEnded {
 		c.stream.CancelRead(err)
 	}
+	c.endWrite(err)
+	return true
+}
+
+func (c *WebSocket) endWrite(err error) {
 	if err == nil {
 		c.stream.CloseWrite()
 	} else {
 		c.stream.AbortWrite(err)
 	}
-	close(c.closed)
 }
 
-// closeWithFrame ends the connection after telling the peer why. If it is
-// closing already, it waits for that to complete. A failure to write the frame
-// does not matter any more.
 func (c *WebSocket) closeWithFrame(code int, reason string, info CloseInfo, err error) {
-	if !c.begin(info, err) {
-		<-c.closed
+	c.writeControl(opClose, encodeClosePayload(code, reason), &closeOutcome{info, err})
+}
+
+// The first completed close settles the reader. Controls already queued behind
+// it still reach the transport before the write half ends.
+func (c *WebSocket) writeControl(opcode byte, payload []byte, result *closeOutcome) {
+	c.mu.Lock()
+	if c.outcome != nil {
+		c.mu.Unlock()
 		return
 	}
-	_ = c.frames.write(opClose, encodeClosePayload(code, reason), true)
-	c.end(false)
-}
-
-// closeSilently ends the connection at once, interrupting pending writes. If it
-// is closing already, the outcome stays.
-func (c *WebSocket) closeSilently(info CloseInfo, err error) {
-	if !c.begin(info, err) {
-		c.stream.AbortWrite(err)
+	if result != nil {
+		if result.err == nil {
+			if c.cleanClose {
+				c.mu.Unlock()
+				<-c.closed
+				return
+			}
+			c.cleanClose = true
+		}
+		c.beginClose(ErrWebSocketClosed)
 	}
-	c.end(false)
+	c.controls++
+	c.mu.Unlock()
+
+	c.frames.lock()
+	defer c.frames.unlock()
+	c.mu.Lock()
+	if c.controls == 0 {
+		c.mu.Unlock()
+		return
+	}
+	c.mu.Unlock()
+	_ = c.frames.writeLocked(opcode, payload, true)
+
+	c.mu.Lock()
+	if c.controls == 0 {
+		c.mu.Unlock()
+		return
+	}
+	c.controls--
+	finish := result != nil && c.outcome == nil
+	if finish {
+		c.finishLocked(result)
+	}
+	outcome, drained := c.outcome, c.controls == 0
+	c.mu.Unlock()
+	if finish {
+		c.stream.CancelRead(result.err)
+		defer close(c.closed)
+	}
+	if drained && outcome != nil {
+		c.endWrite(outcome.err)
+	}
 }
 
 // Close sends a close frame and ends the connection without waiting for the
@@ -217,7 +256,10 @@ func (c *WebSocket) Abort(reason error) {
 	if reason == nil {
 		reason = errors.New("WebSocket aborted")
 	}
-	c.closeSilently(CloseInfo{CloseInternalError, reason.Error(), false}, reason)
+	if !c.end(CloseInfo{CloseInternalError, reason.Error(), false}, reason, false) {
+		// EOF or CancelRead may have settled the outcome while writes still drain.
+		c.stream.AbortWrite(reason)
+	}
 }
 
 // CancelRead ends the connection because its messages are no longer wanted.
@@ -233,20 +275,17 @@ func (c *WebSocket) CancelRead(reason error) {
 		c.mu.Unlock()
 		return
 	}
-	c.outcome = &closeOutcome{info, reason}
-	c.beginClose(ErrWebSocketClosed)
-	c.over = true
-	c.changed.Broadcast()
+	sendFrame := c.closing.Err() == nil
+	c.controls = 0
+	c.finishLocked(&closeOutcome{info, reason})
 	close(c.closed)
 	c.mu.Unlock()
 	c.stream.CancelRead(reason)
 	go func() {
-		_ = c.frames.write(opClose, encodeClosePayload(info.Code, info.Reason), true)
-		if reason == nil {
-			c.stream.CloseWrite()
-		} else {
-			c.stream.AbortWrite(reason)
+		if sendFrame {
+			_ = c.frames.write(opClose, encodeClosePayload(info.Code, info.Reason), true)
 		}
+		c.endWrite(reason)
 	}()
 }
 
@@ -255,15 +294,10 @@ func (c *WebSocket) CancelRead(reason error) {
 func (c *WebSocket) receive(src *buffered) {
 	err := pumpFrames(src, c, c.text)
 	switch {
-	case err == nil, c.closing.Err() != nil:
-		// closeFrame or another goroutine ends the connection.
-		if err != nil && err != ErrWebSocketClosed {
-			c.end(isEOF(err))
-		}
+	case err == nil:
 		return
 	case isEOF(err):
-		c.begin(CloseInfo{CloseAbnormal, "unexpected EOF", false}, nil)
-		c.end(true)
+		c.end(CloseInfo{CloseAbnormal, "unexpected EOF", false}, nil, true)
 		return
 	}
 	message := err.Error()
@@ -273,12 +307,12 @@ func (c *WebSocket) receive(src *buffered) {
 	}
 	violation, ok := err.(*ProtocolError)
 	if !ok {
-		c.closeSilently(CloseInfo{CloseAbnormal, message, false}, err)
+		c.end(CloseInfo{CloseAbnormal, message, false}, err, false)
 		return
 	}
 	switch violation.Code {
 	case CodeEOF:
-		c.closeSilently(CloseInfo{closeProtocolError, message, false}, err)
+		c.end(CloseInfo{closeProtocolError, message, false}, err, false)
 	case CodeWSMessageTooLarge:
 		c.closeWithFrame(closeMessageTooLarge, message, CloseInfo{closeMessageTooLarge, message, false}, err)
 	default:
@@ -290,7 +324,7 @@ func (c *WebSocket) receive(src *buffered) {
 func (c *WebSocket) ready() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	for c.unread != nil && !c.over {
+	for c.unread != nil && c.outcome == nil {
 		c.changed.Wait()
 	}
 	if c.outcome != nil {
@@ -302,7 +336,7 @@ func (c *WebSocket) ready() error {
 func (c *WebSocket) deliver(message Message) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if !c.over {
+	if c.outcome == nil {
 		c.unread = &message
 		c.changed.Broadcast()
 	}
@@ -351,7 +385,9 @@ func incompleteTail(data []byte) int {
 
 func (c *WebSocket) message(data []byte) { c.deliver(Message{Binary: true, Data: data}) }
 
-func (c *WebSocket) ping(payload []byte) { _ = c.writeFrame(opPong, payload, true) }
+func (c *WebSocket) ping(payload []byte) {
+	c.writeControl(opPong, payload, nil)
+}
 
 func (c *WebSocket) closeFrame(payload []byte) {
 	code, reason, err := parseClosePayload(payload)
@@ -364,8 +400,12 @@ func (c *WebSocket) closeFrame(payload []byte) {
 
 // writeFrame writes a frame unless a close frame has been or is to be sent.
 func (c *WebSocket) writeFrame(opcode byte, payload []byte, fin bool) error {
-	c.frames.mu.Lock()
-	defer c.frames.mu.Unlock()
+	select {
+	case c.frames.turn <- struct{}{}:
+		defer c.frames.unlock()
+	case <-c.closing.Done():
+		return ErrWebSocketClosed
+	}
 	if c.closing.Err() != nil {
 		return ErrWebSocketClosed
 	}

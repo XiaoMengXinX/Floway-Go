@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"math/bits"
-	"sync"
 	"unicode/utf8"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
@@ -94,14 +93,21 @@ func parseFrameHeader(buf []byte) (header frameHeader, ok bool, err error) {
 
 // frameWriter writes whole client frames, one at a time.
 type frameWriter struct {
-	mu   sync.Mutex
+	turn chan struct{}
 	w    io.Writer
 	rand io.Reader
 }
 
+func newFrameWriter(w io.Writer, random io.Reader) frameWriter {
+	return frameWriter{turn: make(chan struct{}, 1), w: w, rand: random}
+}
+
+func (w *frameWriter) lock()   { w.turn <- struct{}{} }
+func (w *frameWriter) unlock() { <-w.turn }
+
 func (w *frameWriter) write(opcode byte, payload []byte, fin bool) error {
-	w.mu.Lock()
-	defer w.mu.Unlock()
+	w.lock()
+	defer w.unlock()
 	return w.writeLocked(opcode, payload, fin)
 }
 

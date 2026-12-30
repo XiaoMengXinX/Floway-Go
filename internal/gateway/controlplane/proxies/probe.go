@@ -56,13 +56,16 @@ func (d Deps) testProxy(w http.ResponseWriter, r *http.Request, body *j.Object) 
 	fail := func(message string) error {
 		return gwruntime.WriteJSON(w, r, 200, j.NewObject(j.M("ok", false), j.M("error", message)))
 	}
-	resp, err := proxy.RunRequest(r.Context(), config, target, &httpx.Request{Method: "GET", Path: anchor.Path}, opts)
-	if err != nil {
+	requestError := func(err error) error {
 		var dial *proxy.DialError
 		if errors.As(err, &dial) {
 			return fail(fmt.Sprintf("[%s] %s", dial.Stage, dial.Message))
 		}
 		return err
+	}
+	resp, err := proxy.RunRequest(r.Context(), config, target, &httpx.Request{Method: "GET", Path: anchor.Path}, opts)
+	if err != nil {
+		return requestError(err)
 	}
 	if resp.Body != nil {
 		defer resp.Body.Close()
@@ -74,7 +77,7 @@ func (d Deps) testProxy(w http.ResponseWriter, r *http.Request, body *j.Object) 
 	if resp.Body != nil {
 		data, err := io.ReadAll(resp.Body)
 		if err != nil {
-			return err
+			return requestError(err)
 		}
 		ip = j.Trim(j.Slice(shared.DecodeUTF8Lossy(data), 0, 256))
 	}

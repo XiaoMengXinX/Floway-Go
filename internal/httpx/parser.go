@@ -35,10 +35,20 @@ type Response struct {
 	// Body is nil if the status does not allow one, such as 204. Otherwise the
 	// caller must close it.
 	Body io.ReadCloser
+	// Buffered reports whether the parser read body bytes along with the head.
+	Buffered BodyBuffer
 	// URL and Redirected are set by [Client.Fetch] only.
 	URL        string
 	Redirected bool
 }
+
+type BodyBuffer uint8
+
+const (
+	BodyUnbuffered BodyBuffer = iota
+	BodyPrefix
+	BodyComplete
+)
 
 // ParseResponse reads the final response from stream, skipping interim ones.
 // ctx covers the head only. The body reads from stream on demand, and gives up
@@ -66,12 +76,16 @@ func parseResponse(stream DuplexStream) (*RawResponse, error) {
 		})
 	}
 	body := &streamBody{stream: stream}
+	if len(src.buf) > 0 {
+		body.buffered = BodyPrefix
+	}
 	if extra := int64(len(src.buf)) - framing.length; framing.hasLength && extra > 0 {
 		err := trailingBytesError(extra, " in head")
 		body.cancelSource(nil)
 		body.framed = failingReader{err}
 	} else {
 		if framing.hasLength && int64(len(src.buf)) == framing.length {
+			body.buffered = BodyComplete
 			body.cancelSource(nil)
 		}
 		body.framed = framing.reader(src)
@@ -86,6 +100,7 @@ func (r failingReader) Read([]byte) (int, error) { return 0, r.err }
 // streamBody releases the read half of stream as soon as the body has ended. A
 // body that breaks off leaves that to Close.
 type streamBody struct {
+	buffered       BodyBuffer
 	stream         DuplexStream
 	framed         io.Reader
 	closed         atomic.Bool
@@ -373,6 +388,9 @@ func (raw *RawResponse) ToResponse(decoders ContentDecoders) (*Response, error) 
 	body, err := decodeContent(raw.Body, response.Headers, decoders)
 	if err != nil {
 		return nil, err
+	}
+	if src, ok := raw.Body.(*streamBody); ok {
+		response.Buffered = src.buffered
 	}
 	response.Body = body
 	if err := checkStatusText(raw.StatusText); err != nil {

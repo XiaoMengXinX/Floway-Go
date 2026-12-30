@@ -144,12 +144,12 @@ func boundaryIndices(input []*jsonx.Object) []int {
 func ReplayableInputItems(output []jsonx.Value) (items []*jsonx.Object, ok bool, err error) {
 	items = make([]*jsonx.Object, 0, len(output))
 	for _, value := range output {
-		object, err := common.ReadableObject(value, "type")
-		if err != nil {
-			return nil, false, err
-		}
+		object, _ := value.(*jsonx.Object)
 		if object == nil {
-			return nil, false, nil
+			if _, array := value.(*jsonx.Array); array || jsonx.IsRawJSON(value) {
+				return nil, false, nil
+			}
+			return nil, false, jsonx.TypeErrorf("Cannot use 'in' operator to search for 'created_by' in %s", common.StringOf(value))
 		}
 		item, err := openairesponses.ToInputItem(object)
 		if err != nil || item == nil {

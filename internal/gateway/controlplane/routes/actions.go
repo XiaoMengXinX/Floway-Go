@@ -236,9 +236,7 @@ func (d UpstreamDeps) dynamicActions() (routing.Dispatch, func()) {
 			}
 			w.WriteHeader(response.status)
 			if response.stream != nil {
-				if err := response.stream(w); err != nil {
-					_ = gwruntime.InternalErrorResponse(w, r, err)
-				}
+				gwruntime.WriteResponseStream(w, response.stream)
 			} else if len(response.body) > 0 {
 				if _, err := w.Write(response.body); err != nil {
 					_ = gwruntime.InternalErrorResponse(w, r, err)

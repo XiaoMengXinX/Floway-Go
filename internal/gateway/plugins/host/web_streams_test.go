@@ -96,3 +96,85 @@ func TestWebStreamBrands(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestStreamConstruction(t *testing.T) {
+	r := testRealm(t)
+	for _, tc := range []struct{ expr, want string }{
+		{"new ReadableStream({type:'unknown'})", "TypeError"},
+		{"new ReadableStream({pull:1})", "TypeError"},
+		{"new ReadableStream({start:Object.assign(c=>c.close(),{bind:null})}).locked", "false"},
+		{"new ReadableStream({type:'bytes'}, {size:()=>1})", "RangeError"},
+		{"new ReadableStream({}, {highWaterMark:-1})", "RangeError"},
+		{"new WritableStream({}, {highWaterMark:NaN})", "RangeError"},
+		{"new WritableStream({type:'bytes'})", "RangeError"},
+		{"new WritableStream({write:1})", "TypeError"},
+		{"new TransformStream({transform:1})", "TypeError"},
+		{"new TransformStream({readableType:'bytes'})", "RangeError"},
+		{"new ReadableStream({}, {size:0})", "TypeError"},
+		{"new WritableStream({}, {highWaterMark:'2'}).getWriter().desiredSize", "2"},
+	} {
+		t.Run(tc.expr, func(t *testing.T) {
+			fn, err := r.run(t.Context(), "evaluate", "()=>{try{return String("+tc.expr+")}catch(e){return e.name}}")
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := Call(t.Context(), &Function{fn.(*Reference)}, nil)
+			if err != nil || got != tc.want {
+				t.Fatalf("got %v, %v, want %s", got, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestCloneBufferTransfer(t *testing.T) {
+	r := testRealm(t)
+	fn, err := r.run(t.Context(), "evaluate", `() => {
+ const data=Uint8Array.of(1,2,3),buffer=data.buffer;
+ const fake=Object.create(ArrayBuffer.prototype,{detached:{value:false}});
+ const proxy=Proxy.revocable({data},{});
+ for(const [value,transfer] of [[data,[buffer,buffer]],[data,[data]],[()=>{},[buffer]],
+  [data,[buffer,fake]],[new Proxy({buffer},{}),[buffer]],[{p:proxy.proxy},[buffer]]]){
+  try{structuredClone(value,{transfer});return "invalid transfer accepted"}
+  catch(e){if(e.name!=="DataCloneError"||buffer.byteLength!==3)throw e}
+ }
+ const resizable=new ArrayBuffer(4,{maxByteLength:10});
+ const updated=structuredClone({resizable,get modify(){new Uint8Array(resizable)[0]=9;return 9}},{transfer:[resizable]});
+ if(!updated.resizable.resizable||updated.resizable.maxByteLength!==10||new Uint8Array(updated.resizable)[0]!==9)return "late mutation lost";
+ const plain=Uint8Array.of(7,8,9).buffer;
+ Object.setPrototypeOf(plain,null);
+ const changed=new ArrayBuffer(1,{maxByteLength:2});
+ Object.defineProperty(changed,"byteLength",{get(){throw Error("read user property")}});
+ const descriptor=Object.getOwnPropertyDescriptor(ArrayBuffer.prototype,"resize");
+ let native;
+ try{
+  native=structuredClone({plain,changed,get update(){
+   Object.defineProperty(ArrayBuffer.prototype,"resize",{configurable:true,get(){throw Error("read prototype")}});
+  }},{transfer:[plain,changed]})
+ }finally{Object.defineProperty(ArrayBuffer.prototype,"resize",descriptor)}
+ if(new Uint8Array(native.plain).join()!=="7,8,9"||native.changed.byteLength!==1)return "lost buffer";
+ const copy=structuredClone({data,buffer},{transfer:[buffer]});
+ return !buffer.byteLength&&copy.data.buffer===copy.buffer&&copy.data.join()==="1,2,3"
+}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := Call(t.Context(), &Function{fn.(*Reference)}, nil); err != nil || got != true {
+		t.Fatal(got, err)
+	}
+}
+
+func TestRegisteredSymbolRoundTrip(t *testing.T) {
+	r := testRealm(t)
+	fn, err := r.run(t.Context(), "evaluate", `v=>v===undefined?Symbol.for("test"):v===Symbol.for("test")`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &Function{fn.(*Reference)}
+	symbol, err := Call(t.Context(), f, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := Call(t.Context(), f, nil, symbol); err != nil || got != true {
+		t.Fatal(got, err)
+	}
+}

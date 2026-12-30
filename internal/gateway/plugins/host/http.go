@@ -87,7 +87,7 @@ async function wsConnectOnStream(stream,init){
  return {readable:readBody(s),responseHeaders:s.responseHeaders,get isOpen(){return s.isOpen()},get closeInfo(){return s.info()},closed:s.closed(),
   async sendText(v,opts={}){opts.signal?.throwIfAborted();return s.sendText(typeof v==="string"?v:await new Response(H.isReplayableBody(v)?v.open():v).text())},
   async sendBinary(v,opts={}){opts.signal?.throwIfAborted();return s.sendBinary(v)},
-  close(code=1000,reason=""){s.close(code,reason)},abort(reason){s.abort(reason)}}
+  close(code=1000,reason=""){return s.close(code,reason)},abort(reason){return s.abort(reason)}}
 }
 async function wsConnectViaFetch(upgradeFetch,httpUrl,init={}){
  const headers=new Headers(init.headers);

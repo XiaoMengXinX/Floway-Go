@@ -28,6 +28,9 @@ func snapshotLookupID(raw j.Value, durable bool) (string, error) {
 	// Node SQLite treats arrays and objects as named bindings. Connection
 	// memory uses the string form of the ID for its scoped key.
 	if durable {
+		if j.IsRawJSON(raw) {
+			return "", fmt.Errorf("Unknown named parameter 'rawJSON'")
+		}
 		switch v := raw.(type) {
 		case *j.Array:
 			if v.Len() > 0 {

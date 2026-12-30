@@ -19,6 +19,18 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/shared"
 )
 
+func TestGroupNameConflictWithLargeIDs(t *testing.T) {
+	first, _ := importID(jsonx.Float(1 << 63))
+	second, _ := importID(jsonx.Float(1 << 64))
+	err := validateGroupNames([]repo.GroupWithMembers{
+		{Group: repo.Group{ID: first, Name: "team"}},
+		{Group: repo.Group{ID: second, Name: "team"}},
+	}, nil)
+	if err == nil || err.Error() != "active group names conflict for ids 9223372036854776000 and 18446744073709552000" {
+		t.Fatal(err)
+	}
+}
+
 func TestMergeReadsUpstreamsBeforeWritingUsers(t *testing.T) {
 	ctx := t.Context()
 	db, err := sqldb.Open(":memory:")

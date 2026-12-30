@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"strings"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/httpx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
@@ -14,6 +15,20 @@ import (
 )
 
 const maxFailureBodyChars = 12288
+
+// SetBearerToken normalizes the header before catalog redaction sees it.
+func SetBearerToken(headers *httpx.Headers, key string) error {
+	value := strings.Trim("Bearer "+key, " \t\r\n")
+	if err := httpx.ValidateRequestHeaders([]httpx.HeaderLine{{Name: "authorization", Value: value}}); err != nil {
+		// The fetcher cannot redact errors raised before dispatch.
+		if strings.Contains(err.Error(), value) {
+			return jsonx.TypeErrorf("Headers.set: invalid authorization header value.")
+		}
+		return err
+	}
+	headers.Set("authorization", value)
+	return nil
+}
 
 // ModelsResponse is an unsuccessful response to a request for models.
 type ModelsResponse struct {

@@ -616,9 +616,12 @@ func (w *sessionWriter) wrap(scope *pipeline.BranchScope, source pipeline.Stream
 
 // write records the outcome if event is the end of the response.
 func (w *sessionWriter) write(ctx context.Context, event *jsonx.Object) (ended bool, err error) {
-	response, _ := event.Object("response")
 	switch eventType, _ := event.String("type"); eventType {
 	case "response.completed":
+		response, err := common.ReadableObject(event.Field("response"), "id")
+		if err != nil {
+			return true, err
+		}
 		chain, err := w.completedChain(response)
 		if err != nil {
 			return true, err
@@ -639,6 +642,10 @@ func (w *sessionWriter) write(ctx context.Context, event *jsonx.Object) (ended b
 	case "response.incomplete":
 		if !w.connected {
 			return true, nil
+		}
+		response, err := common.ReadableObject(event.Field("response"), "incomplete_details")
+		if err != nil {
+			return true, err
 		}
 		var chain *prefixChain
 		if details, _ := response.Object("incomplete_details"); !w.compacting && details.Field("reason") == "interrupted" {
@@ -746,8 +753,20 @@ func replayableOutput(response *jsonx.Object) (id string, output []*jsonx.Object
 	if id, _ = response.String("id"); id == "" {
 		return "", nil, nil
 	}
-	items, _ := response.Array("output")
-	output, ok, err := ReplayableInputItems(items.Items())
+	var items []jsonx.Value
+	switch value := response.Field("output").(type) {
+	case *jsonx.Array:
+		items = value.Items()
+	case string:
+		// The first code point fails the history item's property check.
+		if value != "" {
+			first, _ := jsonx.CutUTF16(value, 1)
+			items = []jsonx.Value{first}
+		}
+	default:
+		return "", nil, jsonx.TypeErrorf("output is not iterable")
+	}
+	output, ok, err := ReplayableInputItems(items)
 	if err != nil || !ok {
 		return "", nil, err
 	}

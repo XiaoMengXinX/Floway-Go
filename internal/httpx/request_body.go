@@ -69,7 +69,8 @@ type exactReader struct {
 	io.ReadCloser
 	remaining int64
 	label     string
-	mismatch  bool // the source has a different length
+	eof       bool
+	mismatch  error // distinguish a length mismatch from a simultaneous write failure
 }
 
 func openExact(ctx context.Context, body bodysource.Replayable, label string) (*exactReader, error) {
@@ -82,14 +83,15 @@ func openExact(ctx context.Context, body bodysource.Replayable, label string) (*
 
 func (r *exactReader) Read(p []byte) (int, error) {
 	n, err := r.ReadCloser.Read(p)
+	r.eof = err == io.EOF
 	r.remaining -= int64(n)
 	if r.remaining < 0 {
-		r.mismatch = true
-		return 0, jsonx.RangeErrorf("%s body stream exceeded its declared content length", r.label)
+		r.mismatch = jsonx.RangeErrorf("%s body stream exceeded its declared content length", r.label)
+		return 0, r.mismatch
 	}
 	if err == io.EOF && r.remaining > 0 {
-		r.mismatch = true
-		err = jsonx.RangeErrorf("%s body stream ended before its declared content length", r.label)
+		r.mismatch = jsonx.RangeErrorf("%s body stream ended before its declared content length", r.label)
+		return n, r.mismatch
 	}
 	return n, err
 }

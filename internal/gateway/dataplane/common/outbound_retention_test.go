@@ -43,6 +43,9 @@ func TestRetainedSocketGeneration(t *testing.T) {
 	}
 	finish()
 	second.Discard(nil)
+	if got := second.Connection.(*testSocket).reason; got != "1000 detached outbound websocket drain finished" {
+		t.Fatalf("retained socket closed with %q", got)
+	}
 	if second.Connection.IsOpen() {
 		t.Fatal("socket still open")
 	}

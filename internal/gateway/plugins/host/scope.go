@@ -123,7 +123,17 @@ func stageRecordMode(s *p.StageScope) recordMode {
 	}
 }
 
+func stageValue(record p.Record) any {
+	if v, ok := record.NullishValue(); ok {
+		return v
+	}
+	return recordObject(record)
+}
+
 func (mode recordMode) record(v any, input p.Record) p.Record {
+	if v == nil || v == jsonx.Undefined {
+		return p.NullishRecord(v)
+	}
 	fields := []p.Field{}
 	for k, x := range asObject(v).All() {
 		if h, ok := x.(goHandle); ok {
@@ -184,7 +194,7 @@ func (f stageFunc) execute(ctx context.Context, req p.Record, scope *p.StageScop
 		}
 		s.Set("to", targets)
 	}
-	result, err := Call(context.WithoutCancel(ctx), f.fn, jsonx.Undefined, recordObject(req), s)
+	result, err := Call(context.WithoutCancel(ctx), f.fn, jsonx.Undefined, stageValue(req), s)
 	if err != nil {
 		return p.Record{}, err
 	}
@@ -197,14 +207,18 @@ func callObject(c *p.Call, preserve bool) *jsonx.Object {
 		if err != nil {
 			return nil, err
 		}
+		value := stageValue(out)
 		if !preserve {
-			return recordObject(out), nil
+			return value, nil
+		}
+		if value == nil || value == jsonx.Undefined {
+			return jsonx.NewArray(value), nil
 		}
 		handles := jsonx.NewObject()
 		for k, v := range out.All() {
 			handles.Define(k, goHandle{p.F(k, v)})
 		}
-		return jsonx.NewArray(recordObject(out), handles), nil
+		return jsonx.NewArray(value, handles), nil
 	}))
 }
 
@@ -279,8 +293,11 @@ func startCall(start func(p.Record, p.CallOptions) *p.Call, orig p.Record, mode 
 			value, _ := orig.Get(key)
 			preserved = append(preserved, p.F(key, value))
 		}
+		if len(preserved) != 0 {
+			in = in.With(preserved...)
+		}
 		return launchCall(ctx, a[2], true, func(options p.CallOptions) *p.Call {
-			return start(in.With(preserved...), options)
+			return start(in, options)
 		})
 	}
 }
@@ -385,18 +402,23 @@ func stageScope(s *p.StageScope) *jsonx.Object {
 	if out.Field("local") == true {
 		out.Set("services", s.Services())
 	}
+	out.Set("jsLog", s.HostContext().Value(jsHostKey{}) == true)
 	out.Set("log", callback(func(ctx context.Context, a []any) (any, error) {
 		log := s.LogContext(ctx)
 		level, msg := str(a[0]), str(a[1])
-		fields := []p.Field{}
-		for k, v := range asObject(a[2]).All() {
-			fields = append(fields, p.F(k, v))
+		args := logValues(ctx, a[2], a[3])
+		var fields []p.Field
+		if o := asObject(args.At(0)); o != nil {
+			fields = make([]p.Field, 0, o.Len())
+			for k, v := range o.All() {
+				fields = append(fields, p.F(k, v))
+			}
 		}
 		switch level {
 		case "warn":
 			log.Warn(msg, fields...)
 		case "error":
-			log.Error(msg, asError(a[3]), fields...)
+			log.Error(msg, asError(args.At(1)), fields...)
 		case "debug":
 			log.Debug(msg, fields...)
 		default:
@@ -561,10 +583,10 @@ function pipelineField(s,v){
  return pipelineBox(s,v)
 }
 function pipelineRequest(s,r){
- return s.local?Object.fromEntries(Object.entries(r).map(([k,v])=>[k,pipelineField(s,v)])):r
+ return s.local&&r!=null?Object.fromEntries(Object.entries(r).map(([k,v])=>[k,pipelineField(s,v)])):r
 }
 function pipelineResponse(r){
- for(const key of Object.keys(r))r[key]=pipelineUnwrap(r[key]);
+ for(const key of Object.keys(r??{}))r[key]=pipelineUnwrap(r[key]);
  return r
 }
 function pipelineThrow(e){throw pipelineUnwrap(e)}
@@ -639,11 +661,17 @@ function custody(s){
  };
 }
 function makeScope(s){
- const log=Object.fromEntries(["debug","info","warn","error"].map(k=>[k,(m,fields,error)=>s.log(k,m,fields,error)]));
- log.error=(m,error,fields)=>s.log("error",m,fields,error);
+ function write(level,message,fields,error){
+  // The fields container itself is outside each field's cycle path.
+  if(fields!==undefined)fields={...fields};
+  if(s.jsLog&&error!==undefined)error=new PipelineRef(error);
+  s.log(level,message,...logArguments([fields,error],s.jsLog?"js":"native"))
+ }
+ const log=Object.fromEntries(["debug","info","warn"].map(k=>[k,(m,fields)=>write(k,m,fields)]));
+ log.error=(m,error,fields)=>write("error",m,fields,error);
  const result={...custody(s),services:s.services,log,
   get signal(){
-   const signal=s.queuedSignal??watchSignal(s);
+   const signal=s.signal??s.queuedSignal??watchSignal(s);
    Object.defineProperty(result,"signal",{value:signal,writable:true});
    return signal
   },

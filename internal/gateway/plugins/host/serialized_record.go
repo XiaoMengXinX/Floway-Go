@@ -3,8 +3,10 @@ package host
 import (
 	"context"
 	"encoding/json"
+	"reflect"
 	"slices"
 	"strconv"
+	"weak"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	cp "github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/controlplane"
@@ -14,6 +16,61 @@ import (
 // serializedRecord keeps the plugin's return value in its realm until the
 // response encoder reaches it. Later hooks can still mutate shared objects.
 type serializedRecord struct{ box *Reference }
+
+// Plain hook results stay editable in Go. Only bridge calls need their
+// original identity, so encoding them as JSON never enters the realm.
+type storedData struct {
+	ref      *Reference
+	snapshot *jsonx.Array
+}
+
+func storedHook(f *Function, receiver any, args ...any) (jsonx.Value, error) {
+	return f.realm.run(context.Background(), "storedHook", f, receiver, args)
+}
+
+func (r *realm) encodeStored(link storedData, value any) *jsonx.Array {
+	out := jsonx.NewArray("stored", num(link.ref.id), r.encode(goHandle{value}))
+	// Equal text can represent either a raw token or an ordinary number.
+	if link.snapshot != nil && !reflect.DeepEqual(r.decode(link.snapshot), value) {
+		out.Append(r.encodeData(value))
+	}
+	return out
+}
+
+func (r *realm) updateStored(pair *jsonx.Array) {
+	target := r.decode(pair.At(0)).(goHandle).value
+	data := asArray(pair.At(1))
+	if data.At(0) == "liveArray" {
+		array := target.(*jsonx.Array)
+		ref := r.ref(integer(data.At(1)))
+		items := make([]any, integer(data.At(2)))
+		encode := r.decode(data.At(3))
+		for i := range items {
+			items[i] = object("toJSON", jsonx.ToJSONFunc(func(jsonx.Value, string) (jsonx.Value, error) {
+				// The first call runs every toJSON. Sync mutations back for the
+				// next traversal without resizing this traversal's snapshot.
+				if i == 0 {
+					return encodedText(CallSync(context.Background(), encode, array, i))
+				}
+				return encodedText(CallSync(context.Background(), encode, nil, i))
+			}))
+		}
+		*array = *jsonx.NewArray(items...)
+		retained.Store(weak.Make(array), storedData{ref: ref})
+		return
+	}
+	next := r.decode(data)
+	switch x := target.(type) {
+	case *jsonx.Object:
+		obj := next.(*jsonx.Object)
+		*x = *obj
+		retained.Store(weak.Make(x), retention(obj))
+	case *jsonx.Array:
+		array := next.(*jsonx.Array)
+		*x = *array
+		retained.Store(weak.Make(x), retention(array))
+	}
+}
 
 type exportCall struct {
 	reg    *Reference
@@ -201,7 +258,10 @@ func (r *serializedRecord) ToJSON(key string) (jsonx.Value, error) {
 }
 
 func encodeRecord(box *Reference, key string, fields *jsonx.Object) (jsonx.Value, error) {
-	text, err := box.realm.run(context.Background(), "encodeRecord", box, key, fields)
+	return encodedText(box.realm.run(context.Background(), "encodeRecord", box, key, fields))
+}
+
+func encodedText(text any, err error) (jsonx.Value, error) {
 	if err != nil {
 		return nil, err
 	}

@@ -7,8 +7,10 @@ const parse=JSON.parse,stringify=JSON.stringify;
 const values=new WeakMap(),streams=new WeakSet(), refs=new Map(), ids=new WeakMap(), waiting=new Map();
 let serial=0;
 function hold(v){
- let id=ids.get(v);
- if(!id){id=++serial;ids.set(v,id)}
+ // Registered symbols and other primitives cannot be WeakMap keys.
+ const object=v!==null&&(typeof v==="object"||typeof v==="function");
+ let id=object&&ids.get(v);
+ if(!id){id=++serial;if(object)ids.set(v,id)}
  refs.set(id,v);
  return id;
 }
@@ -53,19 +55,94 @@ function pack(v,seen=new Set(),retain=false,plain=false){
  seen.delete(v);
  return result
 }
-function packRefs(args){
- return ["a",...args.map(v=>{
-  if(typeof v==="bigint"){
-   // BigInt cannot key the WeakMap used by hold. Its value needs no identity cache.
-   const id=++serial;
-   refs.set(id,v);
-   return ["ref",id]
+// undefined signals that serialization needs the original JS value. Read
+// descriptors only: a getter may mutate a sibling later in traversal order.
+function packData(v,seen=new Set()){
+ if(v===null||typeof v==="string"||typeof v==="boolean")return v;
+ if(typeof v==="number"||v===undefined)return pack(v,seen);
+ // Keep root identity for hooks, but carry immutable numeric leaves by token.
+ if(seen.size&&isRawNumber(v))return ["raw",v.rawJSON];
+ if(typeof v!=="object"||cloneProxies.has(v)||seen.has(v))return;
+ const array=Array.isArray(v),proto=Object.getPrototypeOf(v);
+ if(array?proto!==Array.prototype:proto!==Object.prototype&&proto!==null)return;
+ if(Object.hasOwn(v,lazyBrand)||JSON.isRawJSON(v))return;
+ if("toJSON" in v&&!Object.getOwnPropertyDescriptor(v,"toJSON")?.enumerable)return;
+ const keys=Object.keys(v),out=array?["a"]:["o",0];
+ if(array&&keys.length!==v.length)return;
+ seen.add(v);
+ for(const k of keys){
+  if(array&&k!==String(out.length-1))return;
+  const d=Object.getOwnPropertyDescriptor(v,k);
+  if(!("value" in d))return;
+  const field=packData(d.value,seen);
+  if(field===undefined)return;
+  if(!array)out.push(k);
+  out.push(field)
+ }
+ seen.delete(v);
+ return out
+}
+function packStored(value,update=false){
+ const data=packData(value);
+ if(data!==undefined)return value!==null&&typeof value==="object"?["stored",hold(value),data]:data;
+ // A hook may add a getter or a non-JSON element to an existing Go array.
+ if(update&&Array.isArray(value)){
+  // Go visits the existing array by index. Canonicalize it first, then run
+  // all toJSON calls in the same turn, starting fresh on each traversal.
+  let items;
+  const encode=i=>{
+   if(i===0||!items)items=storedJSON(value).map((value,k)=>actions.encodeRecord({value},String(k)));
+   return items[i]??"null"
+  };
+  return ["liveArray",hold(value),value.length,pack(encode)]
+ }
+ const out=["o",hold(value)];
+ if(value!==null&&typeof value==="object"&&!cloneProxies.has(value)){
+  const proto=Object.getPrototypeOf(value);
+  if(proto===Object.prototype||proto===null){
+   for(const key of Object.keys(value)){
+    const field=Object.getOwnPropertyDescriptor(value,key).value;
+    if(typeof field!=="symbol")out.push(key,packRefs([field])[1])
+   }
   }
-  return v!==null&&(typeof v==="object"||typeof v==="function")?["ref",hold(v)]:pack(v)
- })]
+ }
+ return ["live",out]
+}
+// Apply Go edits to the same objects handed to subsequent registration hooks.
+function updateData(target,data){
+ for(const key of Object.keys(target))if(!Object.hasOwn(data,key))delete target[key];
+ for(const key of Object.keys(data)){
+  const old=Object.getOwnPropertyDescriptor(target,key),next=data[key];
+  if(old&&Object.is(old.value,next))continue;
+  if(old?.value&&next&&typeof old.value==="object"&&typeof next==="object"&&Array.isArray(old.value)===Array.isArray(next)){
+   const raw=JSON.isRawJSON(old.value),nextRaw=JSON.isRawJSON(next);
+   if(raw&&nextRaw&&old.value.rawJSON===next.rawJSON)continue;
+   if(!raw&&!nextRaw){updateData(old.value,next);continue}
+  }
+  Object.defineProperty(target,key,{value:next,writable:true,enumerable:true,configurable:true})
+ }
+ if(Array.isArray(data)&&target.length!==data.length)target.length=data.length;
+}
+function thrownJSON(error){
+ let packed;
+ try{packed=pack(error);return stringify(packed)}
+ catch(failure){
+  // Keep the original exception when its cause cannot be represented as JSON.
+  if(error instanceof Error){
+   const e=packed?.[0]==="err"?packed.slice(0,6):["err",hold(error),error.name,error.message,error.stack,[]];
+   const cause=Object.getOwnPropertyDescriptor(error,"cause");
+   if(cause&&"value" in cause)e.push(["ref",hold(cause.value)]);
+   return stringify(e)
+  }
+  if(failure instanceof TypeError)return stringify(pack(failure));
+  return stringify(["ref",hold(error)])
+ }
+}
+function packRefs(args){
+ return ["a",...args.map(v=>v!==null&&(typeof v==="object"||typeof v==="function"||typeof v==="bigint")?["ref",hold(v)]:pack(v))]
 }
 const finalizers=new FinalizationRegistry(id=>native("release",id));
-function unpack(a){
+function unpack(a,updates){
  if(!Array.isArray(a))return a;
  switch(a[0]){
  case "u":return undefined;
@@ -73,13 +150,19 @@ function unpack(a){
  case "lazy":return createLazyText(unpack(a[1]));
  case "raw":return JSON.rawJSON(a[1]);
  case "bytes":return Uint8Array.fromHex(a[1]);
- case "a":return a.slice(1).map(unpack);
+ case "a":return a.slice(1).map(x=>unpack(x,updates));
  case "o":{
-  const o={};for(let i=1;i<a.length;i+=2)Object.defineProperty(o,a[i],{value:unpack(a[i+1]),writable:true,enumerable:true,configurable:true});
+  const o={};for(let i=1;i<a.length;i+=2)Object.defineProperty(o,a[i],{value:unpack(a[i+1],updates),writable:true,enumerable:true,configurable:true});
   return o
  }
  case "tagged":return new SidecarTaggedValue(a[1],unpack(a[2]));
  case "ref":return refs.get(a[1]);
+ case "stored":{
+  const target=refs.get(a[1]),handle=unpack(a[2]);
+  if(a.length>3)updateData(target,unpack(a[3]));
+  updates?.push([handle,target]);
+  return target
+ }
  case "error":{const e=new (globalThis[a[1]]??Error)(a[2]);if(e.name!==a[1])e.name=a[1];return e}
  case "ns":return modules[a[1]];
  case "import":return hostImport(a[1]);
@@ -199,11 +282,36 @@ const actions={
   return r?r.method+" "+r.path:null
  },
  matches:(app,method,path)=>app.matching(method,path).some(r=>r.method!=="ALL"||!["*","/*"].includes(r.path)),
- request:async(app,url,init,env,prefix,variables)=>{
+ request:async(app,url,init,env,prefix,variables,watch)=>{
   if(env.bindings?.repo)env.bindings.repo=nativeRepo(env.bindings.repo);
+  const controller=new AbortController();
+  init.signal=controller.signal;
+  let reader;
+  const cancel=reason=>{
+   if(!reader)return;
+   // A tee branch can stay pending until its sibling closes.
+   reader.cancel(reason).catch(()=>{});
+   reader.releaseLock();
+   reader=undefined
+  };
+  const reason=watch(reason=>{try{controller.abort(reason)}finally{cancel()}});
+  if(reason!==undefined)controller.abort(reason);
   const res=await app.fetch(new Request(url,init),env,undefined,prefix,variables);
-  const reader=res.body?.getReader();
-  return ["o",0,"status",res.status,"headers",pack([...res.headers]),"reader",reader?["ref",hold(reader)]:null]
+  const headers=pack([...res.headers]);
+  if(init.method!=="HEAD")reader=res.body?.getReader();
+  if(init.signal.aborted)cancel();
+  const stream={cancel,async read(){
+   const item=await reader.read();
+   if(item.done){
+    reader?.releaseLock();
+    reader=undefined
+   }else if(item.value===null){
+    // The read action reserves null for EOF. Keep a null chunk invalid.
+    return {done:false,value:undefined}
+   }
+   return item
+  }};
+  return ["o",0,"status",res.status,"headers",headers,"reader",reader?["ref",hold(stream)]:null]
  },
  read:async reader=>{const item=await reader.read();return item.done?null:pack(item.value)},
  cancel:async(reader,reason)=>pack(await reader.cancel(reason)),
@@ -278,6 +386,23 @@ const actions={
   return text==="{}"?"null":text.slice(stringify(key).length+2,-1)
  },
  sync:(f,t,args)=>pack(Reflect.apply(f,t,args)),
+ buildRequest:async(build,input)=>{
+  const {url,method,headers,body}=await build(input)??{};
+  const out=pack({url,method,headers});
+  if(body!=null){
+   const {kind}=body;
+   if(kind==="json"){
+    const d=cloneProxies.has(body)?null:Object.getOwnPropertyDescriptor(body,"value");
+    const data=d&&"value" in d?packData(d.value):undefined;
+    out.push("body",["o",0,"kind",kind,"value",data===undefined?["ref",hold(body)]:data])
+   }else out.push("body",pack(kind==="multipart"?{kind,parts:body.parts}:{kind}))
+  }
+  return out
+ },
+ requestJSON:body=>packRequestJSON(body.value,"",new Set()),
+ // Box synchronous results so Promise resolution never reads a plugin's then.
+ storedHook:(f,t,args)=>({__proto__:null,value:Reflect.apply(f,t,args)}),
+ encodeStored:value=>stringify(storedJSON(value),rawJSONReplacer)??"null",
  call:async(f,t,args)=>pack(await Reflect.apply(f,t,args)),
  mutateState:(f,state,version)=>pack(storedJSON(f(state,version))),
  schema:async(s,v)=>pack(await s.run(v)),
@@ -288,15 +413,22 @@ const actions={
 return function(id,op,input,dead){
  if(dead)for(const handle of dead)refs.delete(handle);
  if(op==="ticks")return drainTicks();
- const args=unpack(parse(input));
- if(op==="direct"){try{return stringify([true,actions.sync(...args)])}catch(e){return stringify([false,pack(e)])}}
+ const updates=[],args=unpack(parse(input),updates);
+ // Return mutations of plain hook inputs with the result of the same turn.
+ const finish=v=>{
+  if(!updates.length)return v;
+  // Deferred getters can still mutate the hook's inputs during encoding.
+  if(op==="storedHook"&&v?.[0]==="live")for(const [h] of updates)v.push(pack(h));
+  return ["updated",v,...updates.map(([h,x])=>[pack(h),packStored(x,true)])]
+ };
+ if(op==="direct"){try{return stringify([true,finish(actions.sync(...args))])}catch(e){return "[false,"+thrownJSON(e)+"]"}}
  if(op==="resolve"){const pair=waiting.get(id);waiting.delete(id);pair[+args[0]](args[1]);return}
  // Encoding can throw after the promise settles. Complete the pending Go call in either case.
- const reply=(kind,v)=>{
+ const reply=v=>{
   let payload;
-  try{payload=stringify(kind==="ok"?v:pack(v))}
-  catch(e){kind="throw";payload=stringify(pack(e))}
-  native(kind,id,payload)
+  try{payload=stringify(finish(op==="storedHook"?packStored(v.value):v))}
+  catch(e){native("throw",id,thrownJSON(e));return}
+  native("ok",id,payload)
  };
  const reject=e=>{
   if((op==="serializeRecord"||op==="serializeExports"||op==="encodeExports"||op==="dashboard"||op==="encodeRecord"||op==="encodeRecords")&&!(e instanceof Error)){
@@ -306,11 +438,11 @@ return function(id,op,input,dead){
    native("throw",id,stringify(["recordError",typeof e==="string"?e:"",cause]));
    return
   }
-  reply("throw",e)
+  native("throw",id,thrownJSON(e))
  };
  try{
   const result=actions[op](...args);
-  Promise.resolve(result).then(v=>reply("ok",v),reject)
+  Promise.resolve(result).then(reply,reject)
  }catch(e){reject(e)}
 }
 })(__floway)`

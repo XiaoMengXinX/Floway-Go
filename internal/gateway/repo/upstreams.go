@@ -281,12 +281,15 @@ type upstreamFields struct {
 }
 
 func serializeUpstream(upstream *shared.UpstreamRecord) (upstreamFields, error) {
-	fields := upstreamFields{
-		config:       serializeStoredConfig(upstream.Config),
-		state:        serializeStoredState(upstream.State),
-		fallbackList: encodeProxyFallbackList(shared.NormalizeProxyFallbackList(upstream.ProxyFallbackList)),
-	}
+	var fields upstreamFields
 	var err error
+	if fields.config, err = serializeStoredConfig(upstream.Config); err != nil {
+		return fields, err
+	}
+	if fields.state, err = serializeStoredState(upstream.State); err != nil {
+		return fields, err
+	}
+	fields.fallbackList = encodeProxyFallbackList(shared.NormalizeProxyFallbackList(upstream.ProxyFallbackList))
 	if fields.prefix, err = encodeModelPrefixColumns(upstream.ModelPrefix); err != nil {
 		return fields, err
 	}
@@ -513,7 +516,11 @@ func (s *UpstreamStore) Replace(ctx context.Context, replacement UpstreamReplace
 		version, fields.config, fields.optionOverrides, fields.disabledIDs, fields.fallbackList,
 		fields.prefix.prefix, fields.prefix.addressable, fields.prefix.listed, upstream.Hue,
 	}
-	replaceState := !equalText(serializeStoredState(previous.State), fields.state)
+	oldState, err := serializeStoredState(previous.State)
+	if err != nil {
+		return nil, err
+	}
+	replaceState := !equalText(oldState, fields.state)
 	if replacement.ReplaceState != nil {
 		replaceState = *replacement.ReplaceState
 	}
@@ -628,7 +635,10 @@ func (s *UpstreamStore) SaveState(ctx context.Context, id string, mutate func(st
 		if state, err = mutate(state, stored.version); err != nil {
 			return err
 		}
-		next := serializeStoredState(state)
+		next, err := serializeStoredState(state)
+		if err != nil {
+			return err
+		}
 		if equalText(next, stored.state) {
 			return nil
 		}

@@ -44,14 +44,17 @@ func newHostScope(_ context.Context, args []any) (any, error) {
 	ctx, abort := context.WithCancelCause(context.WithValue(context.Background(), jsHostKey{}, true))
 	h := p.NewHost(ctx, opts)
 	o := scopeFunctions(&h.Scope, nil)
-	streamFunctions(o, &h.Scope, func(s *p.Scope) *jsonx.Object { return scopeFunctions(s, nil) })
+	streamFunctions(o, &h.Scope, func(s *p.Scope) *jsonx.Object {
+		child := scopeFunctions(s, nil)
+		child.Set("signal", args[3])
+		return child
+	})
 	o.Set("abort", RegistrationCallback(func(reason any) { abort(asError(reason)) }))
 	o.Set("drain", asyncCallback(func(context.Context, []any) (any, error) {
 		h.DrainBackground()
 		return jsonx.Undefined, nil
 	}))
 	o.Set("close", callback(func(ctx context.Context, _ []any) (any, error) {
-		defer abort(nil)
 		return jsonx.Undefined, h.CloseContext(ctx)
 	}))
 	return o, nil
@@ -90,15 +93,21 @@ function createHostScope(options){
    }
    onLog(entry)
   },
-  waitUntil&&(wait=>{waitUntil(wait())}),
-  onBackgroundError&&((error,source)=>{onBackgroundError(pipelineUnwrap(error),source)})
+  waitUntil&&(wait=>{refreshSignals();waitUntil(wait())}),
+  onBackgroundError&&((error,source)=>{onBackgroundError(pipelineUnwrap(error),source)}),
+  signal
  );
  const scope=makeScope(s);
  const abort=()=>s.abort(signal.reason);
  if(signal.aborted)abort();else signal.addEventListener("abort",abort,{once:true});
  scope.signal=signal;
  scope.drainBackground=s.drain;
- scope.close=()=>{try{s.close()}finally{signal.removeEventListener("abort",abort)}};
+ scope.close=()=>{
+  try{s.close()}finally{
+   signal.removeEventListener("abort",abort);
+   refreshSignals()
+  }
+ };
  return scope
 }
 P.createHostScope=createHostScope;

@@ -136,10 +136,19 @@ func hasHook(o *jsonx.Object, key string) bool {
 var ErrManualModelsValidator = jsonx.TypeErrorf("registration.validateManualModels is not a function")
 
 func registrationMethod(raw *jsonx.Object, name string, args ...any) (any, error) {
-	if _, ok := raw.Field(name).(*Function); !ok {
+	f, ok := raw.Field(name).(*Function)
+	if !ok {
 		return nil, jsonx.TypeErrorf("registration.%s is not a function", name)
 	}
-	return syncMethod(raw, name, args...)
+	return storedHook(f, raw, args...)
+}
+
+func normalizeConfig(fn, receiver any, u *shared.UpstreamRecord) (any, error) {
+	f, ok := fn.(*Function)
+	if !ok {
+		return nil, jsonx.TypeErrorf("%s is not a function", fn)
+	}
+	return storedHook(f, receiver, record(u))
 }
 
 func serializeBlueprint(o, base *jsonx.Object) (*jsonx.Object, error) {
@@ -191,13 +200,15 @@ func Registration(raw *jsonx.Object) (*cp.Registration, error) {
 		}
 		reg.CreateBodyFields = append(reg.CreateBodyFields, zodx.F(k, s))
 	}
-	reg.NormalizeConfig = func(u *shared.UpstreamRecord) (any, error) { return syncMethod(raw, "normalizeConfig", record(u)) }
+	reg.NormalizeConfig = func(u *shared.UpstreamRecord) (any, error) {
+		return normalizeConfig(raw.Field("normalizeConfig"), raw, u)
+	}
 	reg.NormalizeImportConfig = func(u *shared.UpstreamRecord) (any, error) {
 		f := raw.Field("normalizeImportConfig")
 		if f == jsonx.Undefined || f == nil {
 			f = raw.Field("normalizeConfig")
 		}
-		return CallSync(context.Background(), f, jsonx.Undefined, record(u))
+		return normalizeConfig(f, jsonx.Undefined, u)
 	}
 	if raw.Field("mergeConfigPatch") != jsonx.Undefined {
 		reg.MergeConfigPatch = func(existing, patch any) (any, error) {

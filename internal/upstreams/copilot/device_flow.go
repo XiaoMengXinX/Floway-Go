@@ -38,44 +38,98 @@ func formValue(v string) string {
 	return strings.NewReplacer("%2A", "*", "~", "%7E").Replace(url.QueryEscape(j.ToWellFormed(v)))
 }
 
-func deviceRequest(ctx context.Context, host, path, body string, fetch httpx.Fetcher) (*httpx.Response, error) {
-	origin, err := GitHubWebOrigin(host)
+func deviceRequest(ctx context.Context, endpoint, body string, fetch httpx.Fetcher) (*httpx.Response, error) {
+	body += "&client_id=" + formValue(ClientID)
+	const contentType = "application/x-www-form-urlencoded;charset=UTF-8"
+	return fetch(context.WithoutCancel(ctx), endpoint, httpx.FetchInit{Method: "POST", Redirect: httpx.RedirectManual, Headers: []httpx.HeaderLine{{Name: "accept", Value: "application/json"}, {Name: "content-type", Value: contentType}, {Name: "user-agent", Value: UserAgent}}, Body: httpx.FormBody{BytesBody: httpx.BytesBody(body), ContentType: contentType}})
+}
+
+const authToken = "[a-zA-Z0-9!#$%&'*+.^_`|~-]+"
+const authParam = authToken + `[ \t]*=[ \t]*(?:` + authToken + `|"(?:[^"\\]|\\.)*")`
+
+var (
+	authScheme  = regexp.MustCompile(`^[, \t]*` + authToken)
+	authParams  = regexp.MustCompile(`^[ \t]+(?:[, \t]*` + authParam + `)+[, \t]*`)
+	authToken68 = regexp.MustCompile(`^[ \t]+[a-zA-Z0-9._~+/-]+={0,2}(?:[, \t]|$)`)
+)
+
+func hasDeviceChallenge(header string) bool {
+	header = strings.TrimRight(header, ", \t")
+	for {
+		scheme := authScheme.FindString(header)
+		if scheme == "" {
+			return false
+		}
+		header = header[len(scheme):]
+		if header == "" {
+			return true
+		}
+		credentials := authParams.FindString(header)
+		if credentials == "" {
+			credentials = authToken68.FindString(header)
+		}
+		if credentials == "" {
+			// Whitespace permits an empty list element before auth parameters.
+			// A bare scheme followed by a comma starts another challenge.
+			if !strings.HasPrefix(strings.TrimLeft(header, " \t"), ",") {
+				return false
+			}
+			continue
+		}
+		header = header[len(credentials):]
+		if header == "" {
+			return true
+		}
+	}
+}
+
+func readDeviceObject(r *httpx.Response) (*j.Object, error) {
+	body, err := ReadResponseText(r)
 	if err != nil {
 		return nil, err
 	}
-	body += "&client_id=" + formValue(ClientID)
-	const contentType = "application/x-www-form-urlencoded;charset=UTF-8"
-	return fetch(context.WithoutCancel(ctx), origin+path, httpx.FetchInit{Method: "POST", Redirect: httpx.RedirectManual, Headers: []httpx.HeaderLine{{Name: "accept", Value: "application/json"}, {Name: "content-type", Value: contentType}, {Name: "user-agent", Value: UserAgent}}, Body: httpx.FormBody{BytesBody: httpx.BytesBody(body), ContentType: contentType}})
+	value, err := zodx.ParseJSON(body)
+	return obj(value), err
 }
 
-var challengePattern = regexp.MustCompile("^[a-zA-Z0-9!#$%&'*+.^_|~-]+(?:[ \\t]|$)")
-
-func deviceResponse(r *httpx.Response, body string, poll bool) (*j.Object, error) {
+func deviceResponse(r *httpx.Response, poll bool) (*j.Object, error) {
 	ct, _ := r.Headers.Get("content-type")
 	essence, _, _ := strings.Cut(ct, ";")
 	jsonType := strings.EqualFold(strings.TrimSpace(essence), "application/json")
-	value, err := zodx.ParseJSON(body)
-	o := obj(value)
+	const wrongType = "\"response\" content-type must be application/json"
+
+	challenge, _ := r.Headers.Get("www-authenticate")
+	hasChallenge := hasDeviceChallenge(challenge)
 	status := r.Status
+	tokenError := poll && status >= 400 && status < 500
+	var o *j.Object
+	var err error
+	if status == 200 || (tokenError && jsonType && !hasChallenge) {
+		o, err = readDeviceObject(r)
+	} else if r.Body != nil {
+		r.Body.Close()
+	}
+
+	// GitHub can return OAuth errors with HTTP 200.
 	if poll && status == 200 && text(o, "error") != "" {
 		status = 400
+		tokenError = true
 	}
-	const wrongType = "\"response\" content-type must be application/json"
 	if status != 200 {
-		if challenge, _ := r.Headers.Get("www-authenticate"); challengePattern.MatchString(challenge) {
+		if hasChallenge {
 			return nil, &DeviceFlowError{name: "WWWAuthenticateChallengeError", message: "server responded with a challenge in the WWW-Authenticate HTTP Header", Status: status}
+		}
+		if tokenError {
+			if !jsonType {
+				return nil, processingError(wrongType)
+			}
+			if text(o, "error") != "" {
+				return o, nil
+			}
 		}
 		endpoint := "Device Authorization"
 		if poll {
 			endpoint = "Token"
-			if status >= 400 && status < 500 {
-				if !jsonType {
-					return nil, processingError(wrongType)
-				}
-				if text(o, "error") != "" {
-					return o, nil
-				}
-			}
 		}
 		return nil, processingError("\"response\" is not a conform " + endpoint + " Endpoint response (unexpected HTTP status code)")
 	}
@@ -126,18 +180,22 @@ func expiresIn(o *j.Object) error {
 }
 
 func StartGitHubDeviceFlow(ctx context.Context, host string, fetch httpx.Fetcher) (*j.Object, error) {
-	r, err := deviceRequest(ctx, host, "/login/device/code", "scope="+formValue(githubScopes), fetch)
+	origin, err := GitHubWebOrigin(host)
 	if err != nil {
 		return nil, err
 	}
-	body, err := ReadResponseText(r)
+	r, err := deviceRequest(ctx, origin+"/login/device/code", "scope="+formValue(githubScopes), fetch)
 	if err != nil {
 		return nil, err
 	}
 	if !success(r) {
+		body, err := ReadResponseText(r)
+		if err != nil {
+			return nil, err
+		}
 		return j.NewObject(j.M("ok", false), j.M("error", "GitHub error: "+body)), nil
 	}
-	o, err := deviceResponse(r, body, false)
+	o, err := deviceResponse(r, false)
 	if err != nil {
 		return nil, err
 	}
@@ -168,18 +226,18 @@ func StartGitHubDeviceFlow(ctx context.Context, host string, fetch httpx.Fetcher
 }
 
 func PollGitHubDeviceFlow(ctx context.Context, host, code string, fetch httpx.Fetcher) (*j.Object, error) {
+	origin, err := GitHubWebOrigin(host)
+	if err != nil {
+		return nil, err
+	}
 	if code == "" {
 		return nil, j.TypeErrorf("\"deviceCode\" must not be empty")
 	}
-	r, err := deviceRequest(ctx, host, "/login/oauth/access_token", "device_code="+formValue(code)+"&grant_type="+formValue("urn:ietf:params:oauth:grant-type:device_code"), fetch)
+	r, err := deviceRequest(ctx, origin+"/login/oauth/access_token", "device_code="+formValue(code)+"&grant_type="+formValue("urn:ietf:params:oauth:grant-type:device_code"), fetch)
 	if err != nil {
 		return nil, err
 	}
-	body, err := ReadResponseText(r)
-	if err != nil {
-		return nil, err
-	}
-	o, err := deviceResponse(r, body, true)
+	o, err := deviceResponse(r, true)
 	if err != nil || text(o, "error") != "" {
 		return o, err
 	}

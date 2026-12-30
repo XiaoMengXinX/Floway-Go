@@ -12,7 +12,9 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo"
 	"github.com/XiaoMengXinX/Floway-Go/internal/httpx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
+	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/shared"
+	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/kimicode"
 )
 
 type blockingCatalog struct {
@@ -199,5 +201,22 @@ func TestRedactedRefreshBodies(t *testing.T) {
 			})
 			check(t, err)
 		})
+	}
+}
+
+func TestKimiRefreshRedactsTrimmedKey(t *testing.T) {
+	config := jsonx.NewObject(jsonx.M("region", "china"), jsonx.M("apiKey", "example-key \r\n"))
+	fetch := func(_ context.Context, _ string, init httpx.FetchInit) (*httpx.Response, error) {
+		if value, _ := httpx.NewHeaders(init.Headers).Get("authorization"); value != "Bearer example-key" {
+			t.Error("fetcher received an untrimmed authorization header")
+		}
+		return &httpx.Response{Status: 401, Headers: httpx.NewHeaders(nil), Body: io.NopCloser(strings.NewReader("bad key example-key."))}, nil
+	}
+	_, err := withRedactedCredentialEcho(fetch, func(request httpx.Fetcher) ([]shared.Model, error) {
+		return kimicode.FetchModels(t.Context(), config, request, kimicode.DefaultOptions)
+	})
+	var unavailable *core.ModelsUnavailableError
+	if !errors.As(err, &unavailable) || unavailable.DisplayResponse == nil || unavailable.DisplayResponse.Body != "bad key [REDACTED]." {
+		t.Fatalf("unexpected refresh error: %#v", err)
 	}
 }

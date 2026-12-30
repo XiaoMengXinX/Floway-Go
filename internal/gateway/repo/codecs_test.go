@@ -1,10 +1,13 @@
 package repo
 
 import (
+	"errors"
 	"reflect"
+	"testing"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/testvec"
+	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/shared"
 )
 
 func runIdentity(c *testvec.Case) {
@@ -67,9 +70,10 @@ func runCodec(c *testvec.Case) {
 	case "canonicalizeStoredJson":
 		c.Check(canonicalizeStoredJSON(v), nil)
 	case "serializeStoredConfig":
-		c.Check(serializeStoredConfig(v), nil)
+		c.Check(serializeStoredConfig(v))
 	case "serializeStoredState":
-		c.Check(jsonForm(reflect.ValueOf(serializeStoredState(v))), nil)
+		state, err := serializeStoredState(v)
+		c.Check(jsonForm(reflect.ValueOf(state)), err)
 	case "encodeUpstreamManualModel", "encodeUpstreamModel":
 		c.Check(encodeUpstreamModel(v.(*jsonx.Object)), nil)
 	case "encodeAliasTargets", "encodeAnnouncedMetadata", "encodeOpenAIResponsesSnapshotItemIds":
@@ -82,5 +86,18 @@ func runCodec(c *testvec.Case) {
 		c.Check(parseUpstreamHue(a, c.Arg(1)))
 	default:
 		c.Fatal(symbol(c))
+	}
+}
+
+func TestStoredPluginEncodingFailure(t *testing.T) {
+	failure := errors.New("plugin getter failed")
+	invalid := jsonx.NewObject(jsonx.M("toJSON", jsonx.ToJSONFunc(func(jsonx.Value, string) (jsonx.Value, error) { return nil, failure })))
+	if _, err := EqualStoredConfig(nil, invalid); !errors.Is(err, failure) {
+		t.Fatalf("config comparison: %v", err)
+	}
+	for _, u := range []shared.UpstreamRecord{{Config: invalid}, {State: invalid}} {
+		if _, err := serializeUpstream(&u); !errors.Is(err, failure) {
+			t.Fatalf("stored record: %v", err)
+		}
 	}
 }

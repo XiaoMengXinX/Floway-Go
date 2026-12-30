@@ -646,7 +646,7 @@ The time list holds up to four entries in order — hour, minute, second, millis
 Apply these rules to a number in order.
 
 1. If `:` follows, consume it. If another `:` follows, consume it, require an empty time list (otherwise the input is invalid), and append n and 0 in order. Otherwise append n, rejecting the input if the list already has four entries. Consume any immediately following `.` in this latter case.
-2. If `.` follows, consume it. If n qualifies as a time component, append n and require the next token to be a number, otherwise the input is invalid. Convert that number using the fraction rules, append it, pad the remaining entries with zeros, and finish the time. Thus `10:05.02` gives 10 hours, 5 minutes, and 20 seconds. If n does not qualify, continue with the rules below.
+2. If `.` follows, consume it. If n qualifies as a time component, append n and require the next token to be a number, otherwise the input is invalid. If n fills the millisecond slot, consume the fractional digits without changing the time. Otherwise append the converted fraction and pad the remaining entries with zeros. Thus `10:05.02` gives 10 hours, 5 minutes, and 20 seconds. If n does not qualify, continue with the rules below.
 3. If the time zone has hours but no minutes yet and n≤59, use n as the time zone minutes.
 4. If n qualifies as a time component, append it, pad the remaining entries with zeros, and finish the time. Require end of input, space, `z`, `+`, or `-` next. Otherwise the input is invalid.
 5. Otherwise append n to the date list, rejecting the input if it already has three entries. Consume an immediately following `-`.

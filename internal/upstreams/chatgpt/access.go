@@ -90,7 +90,7 @@ func (a AccountRef) update(ctx context.Context, patch *j.Object, strict bool) er
 	if strict {
 		missing = a.noCredential()
 	}
-	return a.mutate(ctx, missing, func(*j.Object) *j.Object { return patch })
+	return a.mutate(context.WithoutCancel(ctx), missing, func(*j.Object) *j.Object { return patch })
 }
 
 func (a AccountRef) PersistRotation(ctx context.Context, token string, strict bool) error {
@@ -189,7 +189,7 @@ func (a AccountRef) persistToken(ctx context.Context, entry, fallback *j.Object)
 	const where = "ensureChatGPTAccessToken: "
 	result := entry
 	var missing bool
-	err := a.saveAccount(ctx, func(account *j.Object) (*j.Object, error) {
+	err := a.saveAccount(context.WithoutCancel(ctx), func(account *j.Object) (*j.Object, error) {
 		missing = account == nil
 		if missing {
 			return nil, nil
@@ -215,7 +215,7 @@ func (a AccountRef) persistToken(ctx context.Context, entry, fallback *j.Object)
 
 func (a AccountRef) Invalidate(ctx context.Context, expected string) (*j.Object, error) {
 	var retained *j.Object
-	err := a.mutate(ctx, errors.New("invalidateChatGPTAccessToken: "+a.missing()), func(account *j.Object) *j.Object {
+	err := a.mutate(context.WithoutCancel(ctx), errors.New("invalidateChatGPTAccessToken: "+a.missing()), func(account *j.Object) *j.Object {
 		retained = object(account, "accessToken")
 		if retained == nil || text(retained, "token") != expected {
 			return nil
@@ -293,7 +293,8 @@ func (a AccountRef) resolve(ctx context.Context, opt AccessOptions) (oauthToken,
 			initial = nil
 			if account == nil {
 				var err error
-				account, err = a.load(ctx, true)
+				// A timed-out refresh can still recover a concurrent rotation.
+				account, err = a.load(context.WithoutCancel(ctx), true)
 				if err != nil {
 					return oauthState{}, err
 				}
@@ -301,7 +302,7 @@ func (a AccountRef) resolve(ctx context.Context, opt AccessOptions) (oauthToken,
 			return toOAuthState(account), nil
 		},
 		LoadForRecovery: func(ctx context.Context) (*oauthState, error) {
-			account, err := a.load(ctx, false)
+			account, err := a.load(context.WithoutCancel(ctx), false)
 			if err != nil || account == nil {
 				return nil, err
 			}

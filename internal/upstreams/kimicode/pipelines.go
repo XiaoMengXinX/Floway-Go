@@ -6,6 +6,7 @@ import (
 	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	p "github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
 	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/common"
+	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/jsvalue"
 	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/openaichatcompletions"
 	c "github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core"
 	s "github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/shared"
@@ -96,12 +97,16 @@ func buildHTTPRequest(op c.ProtocolOp, in c.BuildInput) (c.HTTPRequest, error) {
 	return c.HTTPRequest{URL: URL(config, paths[op]), Method: "POST", Headers: jsonHeaders(config), Body: common.HTTPRequestBody{Kind: common.BodyJSON, Value: payload}}, nil
 }
 
-func mapStreamResponse(result c.OperationResult, scope *p.StepScope, mapEvent func(*j.Object) *j.Object) (c.OperationResult, error) {
+func mapStreamResponse(result c.OperationResult, scope *p.StepScope, op c.ProtocolOp, marker string) (c.OperationResult, error) {
 	if !result.OK() {
 		return result, nil
 	}
 	stream, err := p.TransformStream(scope, result.Value.Body.(p.Stream[*j.Object]), func(event *j.Object, out *p.Emitter[*j.Object]) error {
-		out.Emit(mapEvent(event))
+		mapped, err := mappedEvent(op, event, marker)
+		if err != nil {
+			return err
+		}
+		out.Emit(mapped)
 		return nil
 	})
 	if err != nil {
@@ -110,39 +115,49 @@ func mapStreamResponse(result c.OperationResult, scope *p.StepScope, mapEvent fu
 	return c.OperationOK(result.Value.Head, stream), nil
 }
 
-func mappedEvent(op c.ProtocolOp, event *j.Object, marker string) *j.Object {
+func mappedEvent(op c.ProtocolOp, event *j.Object, marker string) (*j.Object, error) {
 	switch op {
 	case c.OpenAIChatCompletions:
 		if openaichatcompletions.IsErrorEvent(event) {
-			return event
+			return event, nil
 		}
 		copy := event.ShallowCopy()
 		copy.Set("service_tier", marker)
-		return copy
+		return copy, nil
 	case c.OpenAIResponses:
 		if !event.Has("response") {
-			return event
+			return event, nil
 		}
-		r, _ := event.Object("response")
-		response := r.ShallowCopy()
+		response := copyProperties(event.Field("response"))
 		response.Set("service_tier", marker)
 		copy := event.ShallowCopy()
 		copy.Set("response", response)
-		return copy
+		return copy, nil
 	default:
 		if event.Field("type") != "message_start" {
-			return event
+			return event, nil
 		}
-		m, _ := event.Object("message")
-		u, _ := m.Object("usage")
-		usage := u.ShallowCopy()
+		raw := event.Field("message")
+		m, err := common.ReadableObject(raw, "usage")
+		if err != nil {
+			return nil, err
+		}
+		usage := copyProperties(m.Field("usage"))
 		usage.Set("speed", marker)
-		message := m.ShallowCopy()
+		message := copyProperties(raw)
 		message.Set("usage", usage)
 		copy := event.ShallowCopy()
 		copy.Set("message", message)
-		return copy
+		return copy, nil
 	}
+}
+
+func copyProperties(value j.Value) *j.Object {
+	if object, ok := value.(*j.Object); ok {
+		return object.ShallowCopy()
+	}
+	properties, _ := jsvalue.OwnProperties(value)
+	return properties
 }
 
 func mapStreamDef(op c.ProtocolOp) p.StepDef {
@@ -170,7 +185,7 @@ func mapStreamDef(op c.ProtocolOp) p.StepDef {
 					return res, nil
 				}
 			}
-			result, err := mapStreamResponse(c.Response.Get(res), scope, func(event *j.Object) *j.Object { return mappedEvent(op, event, marker) })
+			result, err := mapStreamResponse(c.Response.Get(res), scope, op, marker)
 			return res.With(c.Response.Of(result)), err
 		}}
 }

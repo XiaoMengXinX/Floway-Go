@@ -247,3 +247,18 @@ func TestUndefinedServices(t *testing.T) {
 	_, err = DefineBranch(BranchDef{Name: "s", Services: jsonx.Undefined})
 	wantError(t, err, `Branch "s" must declare to edges`)
 }
+
+func TestNullishRecord(t *testing.T) {
+	for _, v := range []jsonx.Value{jsonx.Undefined, nil} {
+		r := NullishRecord(v)
+		if got, ok := r.NullishValue(); !ok || got != v || r.Len() != 0 {
+			t.Fatal(got, ok, r.Len())
+		}
+		if err := assertExactSpec(r, nil, "request"); err == nil || err.Error() != "Expected plain object at request" {
+			t.Fatal(err)
+		}
+	}
+	if _, ok := NewRecord(F("", nil)).NullishValue(); ok {
+		t.Fatal("empty key must remain a field")
+	}
+}

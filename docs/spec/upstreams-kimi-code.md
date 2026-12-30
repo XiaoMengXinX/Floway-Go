@@ -188,7 +188,7 @@ Each row produces these fields.
 | `options` | Supplied value |
 | `opaqueBlobCompatibilityScope` | `{bindToUpstream: true}` |
 
-Second, merge fast rows. Find the last standard row with the same public ID. Merge into that row if `parseKimiCodeModelName` parses both display names and their versions and families match. For several fast rows matching one standard row use the last. The merged row follows these rules.
+Second, merge fast rows. Find the last standard row with the same public ID. If `parseKimiCodeModelName` finds matching versions and families, associate the fast row with the standard row’s wire ID. The last match for a wire ID wins. Every standard row sharing that wire ID uses that match, even when their public IDs differ. The merged row follows these rules.
 
 - Use standard row values for other fields.
 - Set `max_context_window_tokens` to the smaller value.

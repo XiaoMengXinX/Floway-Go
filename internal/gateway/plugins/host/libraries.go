@@ -5,11 +5,13 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"fmt"
+	"math/big"
 	"os"
 	"strings"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/logcapture"
+	"github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
 	"github.com/XiaoMengXinX/Floway-Go/internal/platform"
 	"github.com/XiaoMengXinX/Floway-Go/internal/pricing"
 )
@@ -183,19 +185,57 @@ func jsonBindings() *jsonx.Object {
 		"jsonEscapedStringUtf8ByteLength", callback(func(_ context.Context, a []any) (any, error) { return jsonx.EscapedLen(str(a[0])), nil }),
 		"sliceEndOutsideSurrogatePair", callback(func(_ context.Context, a []any) (any, error) {
 			return jsonx.SliceEndOutsideSurrogatePair(str(a[0]), integer(a[1]), integer(a[2])), nil
-		}),
-		"cloneJsonValue", callback(func(_ context.Context, a []any) (any, error) { return jsonx.Clone(a[0]), nil }))
+		}))
 }
 
 // ConsoleMap preserves the entry order of a JavaScript Map logged by a plugin.
 type ConsoleMap [][2]any
 
-func consoleLog(_ context.Context, args []any) (any, error) {
+// The regular bridge cannot encode BigInt. Only restore the slots identified
+// by the logger, so ordinary text and objects never act as type markers.
+func logValues(ctx context.Context, raw, slots any) *jsonx.Array {
+	values := asArray(raw)
+	for _, item := range asArray(slots).All() {
+		slot := asArray(item)
+		var value any
+		if decimal, ok := slot.At(1).(string); ok {
+			value, _ = new(big.Int).SetString(decimal, 10)
+		} else {
+			// The JS logger owns these IDs for the synchronous sink call.
+			value = &Reference{ctx.(*callbackContext).realm, integer(slot.At(1))}
+		}
+		restoreLogValue(values, asArray(slot.At(0)).Items(), value)
+	}
+	return values
+}
+
+func restoreLogValue(parent any, path []any, value any) any {
+	if len(path) == 0 {
+		return value
+	}
+	switch x := parent.(type) {
+	case *jsonx.Array:
+		i := integer(path[0])
+		x.Set(i, restoreLogValue(x.At(i), path[1:], value))
+	case *jsonx.Object:
+		key := str(path[0])
+		x.Define(key, restoreLogValue(x.Field(key), path[1:], value))
+	case *Exception:
+		var cause any = x.Cause
+		if thrown, ok := x.Cause.(*pipeline.Thrown); ok {
+			cause = thrown.Value
+		}
+		x.Cause = asError(restoreLogValue(cause, path[1:], value))
+	}
+	return parent
+}
+
+func consoleLog(ctx context.Context, args []any) (any, error) {
 	if len(args) == 0 {
 		return logcapture.Active(), nil
 	}
-	if len(args) == 3 {
-		values := asArray(args[1]).Items()
+	if len(args) == 4 {
+		values := logValues(ctx, args[1], args[3]).Items()
 		for _, index := range asArray(args[2]).All() {
 			i := integer(index)
 			var entries ConsoleMap
@@ -212,7 +252,7 @@ func consoleLog(_ context.Context, args []any) (any, error) {
 	if args[0] == "warn" || args[0] == "error" {
 		w = os.Stderr
 	}
-	fmt.Fprintln(w, strings.Join(stringsOf(asArray(args[1])), " "))
+	fmt.Fprintln(w, str(args[2])+strings.Join(stringsOf(asArray(args[1])), " "))
 	return jsonx.Undefined, nil
 }
 
@@ -256,11 +296,38 @@ function createLazyText(chunks){
  t[lazyBrand]=true;return Object.freeze(t)
 }
 function concatTextValues(...parts){return createLazyText(parts.flatMap(x=>typeof x==="string"?[{kind:"inline",text:x}]:x.chunks??[]))}
-function lazy(strings,...parts){const out=[strings[0]];parts.forEach((v,i)=>out.push(v,strings[i+1]));return concatTextValues(...out)}
+function lazy(strings,...parts){
+ const out=[strings[0]];
+ parts.forEach((v,i)=>out.push(typeof v==="number"?String(v):v,strings[i+1]));
+ return concatTextValues(...out)
+}
 function containsLazyText(x){return isLazyText(x)||!!(x&&typeof x==="object"&&!JSON.isRawJSON(x)&&!ArrayBuffer.isView(x)&&Object.values(x).some(containsLazyText))}
 ` + lazySource + `
 function isRawJson(x){return JSON.isRawJSON(x)}
 function isRawNumber(x){return isRawJson(x)&&/^[-0-9]/.test(x.rawJSON)}
+function cloneJsonValue(value){
+ const ancestors=new Set();
+ function clone(x){
+  const array=Array.isArray(x);
+  if(!array&&!J.isJsonObject(x))return x;
+  if(ancestors.has(x))throw new RangeError("Maximum call stack size exceeded");
+  ancestors.add(x);
+  let copy;
+  if(array)copy=x.map(clone);
+  else{
+   copy={};
+   for(const key of Object.keys(x))copy[key]=clone(x[key])
+  }
+  ancestors.delete(x);
+  return copy
+ }
+ return clone(value)
+}
+// Only numbers need to cross the bridge intact. Describe other values in their own realm.
+function numberOrDescription(x){
+ if(typeof x==="number"||isRawNumber(x))return x;
+ return x!==null&&typeof x==="object"?Object.prototype.toString.call(x):String(x)
+}
 function replaceJsonValue(raw,key){
  if(isRawJson(raw)||isLazyText(raw))return raw;
  let value=raw;
@@ -347,7 +414,7 @@ const readNumber=x=>typeof x==="number"?x:isRawNumber(x)?Number(x.rawJSON):undef
 Object.assign(J,go.json,{unspillLazyFields,
  LazyTextBlobError,readLazyTextPrefix,readLazyBase64PrefixBytes,readLazyBase64Bytes,isRawJson,replaceJsonValue,
  emitJsonStringContentBytes(value,onBytes){for(const b of jsonStringContentBytes(value))onBytes(b)},
- parseJSONWithRawNumbers:go.parse,parsePartialJSONWithRawNumbers:go.partial,rawJsonNumber:go.raw,
+ parseJSONWithRawNumbers:text=>go.parse("".concat(text)),parsePartialJSONWithRawNumbers:go.partial,rawJsonNumber:go.raw,
  canSpillStringAtSchema:s=>s===true||s!==undefined&&s.text===true,
  spillSchemaForArrayItem:s=>s===undefined||s===true?undefined:s.items,
  spillSchemaForObjectField(s,key){
@@ -361,7 +428,10 @@ Object.assign(J,go.json,{unspillLazyFields,
  },
  encodeBase64:web.base64,encodeHex:b=>b.toHex(),isRawNumber,
  isJsonNumber:x=>typeof x==="number"||isRawNumber(x),jsonNumberText:x=>x.rawJSON??String(x),jsonInteger:x=>go.parse(String(x)),
- isJsonObject:x=>cp.isRecord(x)&&!JSON.isRawJSON(x)&&!isLazyText(x),
+ isJsonObject:x=>cp.isRecord(x)&&!JSON.isRawJSON(x)&&!isLazyText(x),cloneJsonValue,
+ requireFiniteJsonNumber:(x,label)=>go.json.requireFiniteJsonNumber(numberOrDescription(x),label),
+ requireSafeJsonInteger:(x,label)=>go.json.requireSafeJsonInteger(numberOrDescription(x),label),
+ requireNonNegativeSafeJsonInteger:(x,label)=>go.json.requireNonNegativeSafeJsonInteger(numberOrDescription(x),label),
  readFiniteJsonNumber:x=>Number.isFinite(readNumber(x))?readNumber(x):undefined,
  readSafeJsonInteger(x){
   if(Number.isSafeInteger(x))return x||0;
@@ -380,13 +450,96 @@ function atob(s){
  }
  return Array.from(b,n=>String.fromCharCode(n)).join("")
 }
-Object.assign(globalThis,{atob,btoa,console:Object.fromEntries(["log","info","debug","warn","error"].map(k=>[k,(...args)=>{
- if(!go.console())return go.console(k,args.map(a=>typeof a==="string"?a:a instanceof Error?String(a):JSON.stringify(a)??String(a)));
- const maps=[];
- go.console(k,args.map((a,i)=>{
-  if(a instanceof Map){maps.push(i);return [...a]}
-  if(a&&Object.getPrototypeOf(a)===Object.prototype)return Object.fromEntries(Object.entries(a).filter(([,v])=>v!==undefined));
-  return a
- }),maps);
-}]))});
+function logArguments(args,mode){
+ const slots=[],ancestors=new Set(),path=[];
+ function slot(v){
+  slots.push([path.slice(),v]);
+  return null
+ }
+ function copy(v){
+  const type=typeof v;
+  if(isSecret(v))return mode==="js"||mode==="native"?"[REDACTED]":v;
+  if(mode==="js"&&(type==="bigint"||type==="symbol"||type==="function"||v instanceof Error))return slot(v);
+  if(type==="symbol")return String(v);
+  if(type==="bigint"){
+   if(mode==="print")return String(v)+"n";
+   return slot(String(v))
+  }
+  if(!v||type!=="object"||JSON.isRawJSON(v)||values.has(v)||isLazyText(v))return v;
+  if(ancestors.has(v))return "[Circular]";
+  const array=Array.isArray(v),error=v instanceof Error&&"cause" in v&&mode!=="print";
+  if(!array&&!error&&Object.getPrototypeOf(v)!==Object.prototype&&Object.getPrototypeOf(v)!==null)return mode==="js"?slot(v):v;
+  ancestors.add(v);
+  try{
+   if(array)return v.map((x,i)=>at(i,x));
+   // DOMException and subclasses can have getters that require the original receiver.
+   if(error)return Object.create(Error.prototype,{
+    name:{value:v.name},message:{value:v.message},stack:{value:v.stack},cause:{value:at("cause",v.cause)}
+   });
+   const entries=[];
+   for(const k of Object.keys(v)){
+    const value=v[k];
+    if(mode==="capture"&&path.length===1&&value===undefined)continue;
+    if(mode==="print"&&k==="toJSON"&&typeof value==="function")continue;
+    entries.push([k,at(k,value)])
+   }
+   return Object.fromEntries(entries)
+  }finally{ancestors.delete(v)}
+ }
+ function at(k,v){
+  path.push(k);
+  try{return copy(v)}finally{path.pop()}
+ }
+ const items=args.map((v,i)=>at(i,v));
+ if(mode==="js"&&slots.length){
+  // The sink runs synchronously. Release its private IDs even if packing
+  // throws before Go receives the call.
+  queueMicrotask(()=>{for(const slot of slots)refs.delete(slot[1])});
+  for(const slot of slots){
+   const id=++serial;
+   refs.set(id,slot[1]);
+   slot[1]=id
+  }
+ }
+ return [items,slots]
+}
+function consoleText(v){
+ try{
+  if(typeof v==="string"||v instanceof Error)return String(v);
+  return stringify(v)??String(v)
+ }catch{return "[Object]"}
+}
+let consoleIndent="";
+function printConsole(level,args){
+ const capture=go.console();
+ try{
+  if(!capture)return go.console(level,logArguments(args,"print")[0].map(consoleText),consoleIndent);
+  const maps=[];
+  for(const [i,v] of args.entries())if(v instanceof Map){maps.push(i);args[i]=[...v]}
+  const [items,slots]=logArguments(args,"capture");
+  go.console(level,items,maps,slots)
+ }catch{
+  const text=args.map(consoleText);
+  if(capture)go.console(level,text,[],[]);
+  else go.console(level,text,consoleIndent)
+ }
+}
+const pluginConsole=Object.fromEntries(["log","info","debug","warn","error"].map(k=>[k,(...args)=>printConsole(k,args)]));
+const consoleTimers=new Map();
+Object.assign(pluginConsole,{
+ trace(...args){printConsole("error",["Trace:",...args])},
+ dir(value){printConsole("log",[value])},
+ table(value){printConsole("log",[value])},
+ assert(condition,...args){if(!condition)printConsole("error",[args.length?"Assertion failed:":"Assertion failed",...args])},
+ group(...args){if(args.length)printConsole("log",args);consoleIndent+="  "},
+ groupEnd(){consoleIndent=consoleIndent.slice(2)},
+ time(label="default"){if(!consoleTimers.has(label))consoleTimers.set(label,go.now())},
+ timeEnd(label="default"){
+  if(!consoleTimers.has(label))return;
+  const elapsed=go.now()-consoleTimers.get(label);
+  consoleTimers.delete(label);
+  printConsole("log",[consoleText(label)+": "+elapsed+"ms"])
+ }
+});
+Object.assign(globalThis,{atob,btoa,console:pluginConsole});
 `

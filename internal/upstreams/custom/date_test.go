@@ -17,6 +17,7 @@ func TestParseCreatedAtUsesLocalTimezone(t *testing.T) {
 		{"2025-06-01T10:00:00", time.Date(2025, 6, 1, 2, 0, 0, 0, time.UTC).Unix()},
 		{"2025-06-01T10:00:00Z", time.Date(2025, 6, 1, 10, 0, 0, 0, time.UTC).Unix()},
 		{"2025-06-01", time.Date(2025, 6, 1, 0, 0, 0, 0, time.UTC).Unix()},
+		{"1/2/2025 3:04:05:06.7", time.Date(2025, 1, 2, 3, 4, 5, 0, time.Local).Unix()},
 		{"June 1, 2025", time.Date(2025, 5, 31, 16, 0, 0, 0, time.UTC).Unix()},
 	}
 	for _, tc := range cases {

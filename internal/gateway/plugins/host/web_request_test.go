@@ -47,6 +47,7 @@ func TestRequestOptions(t *testing.T) {
  rejects({...stream,mode:"no-cors"});
  const streamed=new Request(url,stream);
  rejects({mode:"no-cors"},streamed);
+ rejects({headers:[["x","a","b"]]},streamed);
  check(!streamed.bodyUsed&&!streamed.body.locked,"failed transfer");
  const text=new Request(url,{mode:"no-cors",method:"POST",body:"ok"});
  check(await text.clone().text()==="ok","no-cors clone")

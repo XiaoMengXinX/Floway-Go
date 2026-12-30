@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"reflect"
 	"strings"
+	"sync"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo"
 	gw "github.com/XiaoMengXinX/Floway-Go/internal/gateway/runtime"
@@ -221,14 +222,10 @@ func (r *Routes) Matches(method, path string) bool {
 }
 
 func (r *Routes) ServeHTTP(w http.ResponseWriter, req *http.Request) {
-	if err := r.serve(w, req); err != nil {
-		_ = gw.InternalErrorResponse(w, req, err)
-	}
-}
-func (r *Routes) serve(w http.ResponseWriter, req *http.Request) error {
 	status, header, body, err := r.PrepareAction(req)
 	if err != nil {
-		return err
+		_ = gw.InternalErrorResponse(w, req, err)
+		return
 	}
 	for name, values := range header {
 		for _, value := range values {
@@ -236,7 +233,36 @@ func (r *Routes) serve(w http.ResponseWriter, req *http.Request) error {
 		}
 	}
 	w.WriteHeader(status)
-	return body(w)
+	gw.WriteResponseStream(w, body)
+}
+
+// A synchronous bridge callback holds the realm lock. Schedule abort on
+// another turn and join it only after the request or body read returns.
+type routeAbort struct {
+	stop   func() bool
+	notify func()
+}
+
+func (a *routeAbort) watch(turn context.Context, args []any) (any, error) {
+	ctx := turn.(*callbackContext).Context
+	if cause := context.Cause(ctx); cause != nil {
+		return cause.Error(), nil
+	}
+	a.notify = sync.OnceFunc(func() {
+		_, _ = CallSync(context.WithoutCancel(ctx), args[0], nil, context.Cause(ctx).Error())
+	})
+	a.stop = context.AfterFunc(ctx, a.notify)
+	return jsonx.Undefined, nil
+}
+
+func (a *routeAbort) finish(ctx context.Context) {
+	if a.stop != nil {
+		a.stop()
+		if ctx.Err() != nil {
+			a.notify()
+		}
+		*a = routeAbort{}
+	}
 }
 
 // PrepareAction runs the Hono app up to its response head. The returned body
@@ -279,8 +305,14 @@ func (r *Routes) PrepareAction(req *http.Request) (int, http.Header, func(http.R
 	if b, ok := gw.BindingsFromContext(ctx); ok {
 		env.Set("bindings", routeBindings(b))
 	}
-	v, err := r.realm.run(ctx, "request", r.Reference, url, object("method", req.Method, "headers", headers, "body", body), env, r.prefix, authVars(ctx))
+	var abort routeAbort
+	init := object("method", req.Method, "headers", headers, "body", body)
+	v, err := r.realm.run(ctx, "request", r.Reference, url, init, env, r.prefix, authVars(ctx), callback(abort.watch))
+	if ctx.Err() != nil {
+		err = context.Cause(ctx)
+	}
 	if err != nil {
+		abort.finish(ctx)
 		return 0, nil, nil, err
 	}
 	res := v.(*jsonx.Object)
@@ -292,23 +324,40 @@ func (r *Routes) PrepareAction(req *http.Request) (int, http.Header, func(http.R
 	}
 	status := integer(res.Field("status"))
 	reader, _ := res.Field("reader").(*Reference)
-	if reader == nil || req.Method == http.MethodHead {
+	if reader == nil {
+		abort.finish(ctx)
 		return status, header, func(http.ResponseWriter) error { return nil }, nil
 	}
-	return status, header, func(w http.ResponseWriter) error {
+	return status, header, func(w http.ResponseWriter) (err error) {
+		if f, ok := w.(http.Flusher); ok {
+			f.Flush()
+		}
+		defer func() {
+			abort.finish(ctx)
+			if err != nil {
+				_, _ = reader.realm.run(context.WithoutCancel(ctx), "cancel", reader, err)
+			}
+		}()
 		for {
 			chunk, err := reader.realm.run(ctx, "read", reader)
+			if ctx.Err() != nil {
+				return context.Cause(ctx)
+			}
 			if err != nil {
-				if ctx.Err() != nil {
-					_, _ = reader.realm.run(context.WithoutCancel(ctx), "cancel", reader, context.Cause(ctx))
-				}
 				return err
 			}
-			if chunk == nil {
+			var data []byte
+			switch value := chunk.(type) {
+			case nil:
 				return nil
+			case []byte:
+				data = value
+			case string:
+				data = []byte(jsonx.ToWellFormed(value))
+			default:
+				return jsonx.TypeErrorf("Expected a string or Uint8Array response chunk")
 			}
-			if _, err = w.Write(chunk.([]byte)); err != nil {
-				_, _ = reader.realm.run(context.WithoutCancel(ctx), "cancel", reader, err)
+			if _, err = w.Write(data); err != nil {
 				return err
 			}
 			if f, ok := w.(http.Flusher); ok {

@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/hosts"
 	gwruntime "github.com/XiaoMengXinX/Floway-Go/internal/gateway/runtime"
 	"github.com/XiaoMengXinX/Floway-Go/internal/httpx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
@@ -422,7 +423,7 @@ func (b *incomingBody) Read(p []byte) (int, error) {
 	}
 	if err != nil {
 		b.err = err
-		b.cancel(errors.New("Error: aborted"))
+		b.cancel(httpx.StringReason("Error: aborted"))
 	}
 	return n, err
 }
@@ -497,12 +498,12 @@ func (s *HTTPServer) serveRequest(conn net.Conn, r *bufio.Reader) bool {
 			return
 		}
 		watch = make(chan struct{})
-		go func() {
+		go func(method string) {
 			defer close(watch)
 			if _, err := r.Peek(1); err != nil && !errors.Is(err, os.ErrDeadlineExceeded) {
-				cancel(errors.New("Error: aborted"))
+				cancel(hosts.HTTPDisconnectReason(method))
 			}
-		}()
+		}(req.Method)
 	}
 	stopWatch := func() {
 		if watch != nil {

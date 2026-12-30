@@ -64,24 +64,30 @@ func canonicalizeStoredJSON(value jsonx.Value) jsonx.Value {
 }
 
 // serializeStoredState returns nil, for SQL NULL, if there is no state.
-func serializeStoredState(value jsonx.Value) *string {
+func serializeStoredState(value jsonx.Value) (*string, error) {
 	if value == nil || value == jsonx.Undefined {
-		return nil
+		return nil, nil
 	}
-	text := encodeJSON(canonicalizeStoredJSON(value))
-	return &text
+	text, err := serializeStoredConfig(value)
+	if err != nil {
+		return nil, err
+	}
+	return &text, nil
 }
 
 // EqualStoredConfig compares values using the representation stored in SQLite.
-func EqualStoredConfig(a, b jsonx.Value) bool {
-	return serializeStoredConfig(a) == serializeStoredConfig(b)
+func EqualStoredConfig(a, b jsonx.Value) (bool, error) {
+	left, err := serializeStoredConfig(a)
+	if err != nil {
+		return false, err
+	}
+	right, err := serializeStoredConfig(b)
+	return left == right, err
 }
 
-func serializeStoredConfig(value jsonx.Value) string {
-	if text := serializeStoredState(value); text != nil {
-		return *text
-	}
-	return "null"
+func serializeStoredConfig(value jsonx.Value) (string, error) {
+	text, err := jsonx.Encode(canonicalizeStoredJSON(value))
+	return string(text), err
 }
 
 func decodeUpstreamConfig(raw, id string) (jsonx.Value, error) {

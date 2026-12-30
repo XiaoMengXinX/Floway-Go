@@ -259,7 +259,7 @@ func (x *responsesExchange) awaitResponse() (OperationResult, error) {
 		if frameErr != nil {
 			return x.violation(frameErr.message, jsonx.Slice(message.Text, 0, SnippetChars)), nil
 		}
-		eventType, hasType := event.String("type")
+		eventType, _ := event.String("type")
 		if eventType == "ping" {
 			continue
 		}
@@ -279,7 +279,7 @@ func (x *responsesExchange) awaitResponse() (OperationResult, error) {
 		if consumed {
 			continue
 		}
-		if !hasType {
+		if !openairesponses.IsStreamEvent(event) {
 			return x.violation(missingEventType, jsonx.Slice(message.Text, 0, SnippetChars)), nil
 		}
 		head := ResponseHead{Status: 200, Headers: pipeline.Headers{}}
@@ -458,7 +458,7 @@ func (s *responseStream) events(first openairesponses.ParsedEvent, release func(
 				})
 				return
 			}
-			eventType, hasType := event.String("type")
+			eventType, _ := event.String("type")
 			switch eventType {
 			case "ping":
 				continue
@@ -481,7 +481,7 @@ func (s *responseStream) events(first openairesponses.ParsedEvent, release func(
 			if consumed {
 				continue
 			}
-			if !hasType {
+			if !openairesponses.IsStreamEvent(event) {
 				fail(errors.New(missingEventType), &common.StreamError{Kind: common.StreamParse, Message: missingEventType, Raw: message.Text})
 				return
 			}

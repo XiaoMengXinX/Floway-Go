@@ -9,7 +9,7 @@ import (
 )
 
 func (r Record) assertPlainObject(context string) error {
-	if r.customPrototype {
+	if r.shape != plainRecordShape {
 		return fmt.Errorf("Expected plain object at %s", context)
 	}
 	return nil

@@ -11,6 +11,7 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/httpx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
+	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/common"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/shared"
 )
@@ -140,6 +141,43 @@ func TestWebSocketFirstResponse(t *testing.T) {
 			s.check(t, tc.want...)
 		})
 	}
+}
+
+func TestWebSocketEmptyEventType(t *testing.T) {
+	const (
+		empty     = `{"type":""}`
+		completed = `{"type":"response.completed","response":{"id":"x","status":"completed","output":[]}}`
+		message   = `Malformed upstream OpenAI Responses WebSocket event: missing string "type"`
+	)
+	t.Run("first", func(t *testing.T) {
+		s := &scriptedSocket{frames: []string{empty, completed}}
+		_, result := s.run(t, t.Context(), pipeline.AssertAlways)
+		failure := core.OperationErrorOf(result)
+		var contract *core.ContractError
+		if failure == nil || failure.Kind != core.FailureTransport || failure.Head != nil || !errors.As(failure.Cause, &contract) ||
+			contract.Message != message || contract.BodySnippet != empty || s.discarded != contract {
+			t.Errorf("failure: %+v, discarded: %v", failure, s.discarded)
+		}
+		s.check(t, "read", "fail", "discard")
+	})
+	t.Run("mid-stream", func(t *testing.T) {
+		s := &scriptedSocket{frames: []string{`{"type":"response.created"}`, empty, completed}}
+		host, result := s.run(t, t.Context(), pipeline.AssertAlways)
+		reader := openEvents(t, host, result)
+		first, ok, err := reader.Next()
+		if err != nil || !ok || first.Err != nil || first.Value.Field("type") != "response.created" {
+			t.Fatalf("first event: %+v, %v", first, err)
+		}
+		next, ok, err := reader.Next()
+		var parse *common.StreamError
+		if err != nil || !ok || !errors.As(next.Err, &parse) || parse.Kind != common.StreamParse || parse.Message != message || parse.Raw != empty {
+			t.Errorf("expected parse error, got %+v, %v", next, err)
+		}
+		if item, ok, err := reader.Next(); ok || err != nil {
+			t.Errorf("after parse error: %+v, %v", item, err)
+		}
+		s.check(t, "read", "head", "chunk", "read", "fail", "discard")
+	})
 }
 
 func TestWebSocketControlEvents(t *testing.T) {

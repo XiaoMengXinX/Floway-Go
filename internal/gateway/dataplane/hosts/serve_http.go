@@ -3,9 +3,13 @@ package hosts
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"os"
+	"syscall"
 	"time"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/contracts"
@@ -13,6 +17,7 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dump"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/runtime"
+	"github.com/XiaoMengXinX/Floway-Go/internal/httpx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
 	"github.com/XiaoMengXinX/Floway-Go/internal/platform"
@@ -248,7 +253,21 @@ func ServePipelineHTTP(w http.ResponseWriter, r *http.Request, route common.Comp
 	w.WriteHeader(status)
 	snapshot.Streamed = true
 	snapshot.Encoding = "utf8"
-	return tap.writeSSE(ctx, w, reader, cancel)
+	return tap.writeSSE(ctx, w, reader, cancel, r.Method)
+}
+
+// HTTPDisconnectReason is the client signal after request body processing.
+// GET and HEAD have no Fetch body, so the incoming abort wins for them.
+func HTTPDisconnectReason(method string) httpx.StringReason {
+	if method == http.MethodGet || method == http.MethodHead {
+		return "Error: aborted"
+	}
+	return "Client connection prematurely closed."
+}
+
+func disconnectedWrite(err error) bool {
+	return errors.Is(err, io.ErrClosedPipe) || errors.Is(err, net.ErrClosed) ||
+		errors.Is(err, syscall.EPIPE) || errors.Is(err, syscall.ECONNRESET)
 }
 
 type sseCapture struct {
@@ -257,7 +276,7 @@ type sseCapture struct {
 	chunks   [][]byte
 }
 
-func (tap *sseCapture) writeSSE(ctx context.Context, w http.ResponseWriter, reader *pipeline.Reader[protocol.SSEFrame], cancel context.CancelCauseFunc) error {
+func (tap *sseCapture) writeSSE(ctx context.Context, w http.ResponseWriter, reader *pipeline.Reader[protocol.SSEFrame], cancel context.CancelCauseFunc, method string) error {
 	d, snapshot := tap.dump, tap.snapshot
 	flush := func() {
 		if f, ok := w.(http.Flusher); ok {
@@ -268,10 +287,7 @@ func (tap *sseCapture) writeSSE(ctx context.Context, w http.ResponseWriter, read
 	var scratch []byte
 	for item, err := range reader.AllContext(ctx) {
 		if ctx.Err() != nil {
-			msg := context.Cause(ctx).Error()
-			if context.Cause(ctx) == context.Canceled {
-				msg = "Stream aborted"
-			}
+			msg := "Stream aborted"
 			snapshot.StreamError = &msg
 			return nil
 		}
@@ -298,16 +314,23 @@ func (tap *sseCapture) writeSSE(ctx context.Context, w http.ResponseWriter, read
 			continue
 		}
 		chunk := append(scratch[:0], jsonx.ToWellFormed(frame)...)
-		n, err := w.Write(chunk)
-		if d != nil && n > 0 {
-			tap.chunks = append(tap.chunks, chunk[:n])
-			snapshot.PayloadBytes += int64(n)
+		// Capture the frame delivered to the transport, including a frame
+		// whose socket write fails after the client disconnects.
+		if d != nil {
+			tap.chunks = append(tap.chunks, chunk)
+			snapshot.PayloadBytes += int64(len(chunk))
 		} else if len(chunk) <= int(readSize) {
 			scratch = chunk
 		}
-		if err != nil {
-			cancel(err)
+		if _, err := w.Write(chunk); err != nil {
 			msg := err.Error()
+			// The write can observe the disconnect before the read watcher.
+			if ctx.Err() != nil || disconnectedWrite(err) {
+				msg = "Stream aborted"
+				cancel(HTTPDisconnectReason(method))
+			} else {
+				cancel(err)
+			}
 			snapshot.StreamError = &msg
 			return err
 		}

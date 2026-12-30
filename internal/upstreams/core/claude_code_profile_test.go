@@ -547,3 +547,26 @@ func TestClaudeCodeInputSemantics(t *testing.T) {
 		t.Errorf("system: %v", err)
 	}
 }
+
+func TestClaudeCodeRepeatedEmptyHeaders(t *testing.T) {
+	payload := profilePayload(t, "{\"max_tokens\":1}")
+	for _, tc := range []struct {
+		header string
+		last   string
+		want   bool
+	}{
+		{"user-agent", "claude-cli/2.1.0", false},
+		{"x-app", "", true},
+	} {
+		headers := pipeline.Headers{pipeline.Plain("anthropic-beta", "test"), pipeline.Plain("anthropic-version", "test")}
+		if tc.header == "user-agent" {
+			headers = append(headers, pipeline.Plain("x-app", "cli"))
+		} else {
+			headers = append(headers, pipeline.Plain("user-agent", "claude-cli/2.1.0"))
+		}
+		headers = append(headers, pipeline.Plain(tc.header, ""), pipeline.Plain(tc.header, tc.last))
+		if got, err := core.IsClaudeCodeRequest(headers, payload, "haiku"); err != nil || got != tc.want {
+			t.Errorf("%s: got %v, %v, want %v", tc.header, got, err, tc.want)
+		}
+	}
+}

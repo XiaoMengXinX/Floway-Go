@@ -256,7 +256,9 @@ func checkValue(c *tv.Case) {
 		}
 		c.Check(d, nil)
 	case "omitThinkingTextFromEvent":
-		if e := OmitThinkingText(o); e == nil {
+		if e, err := OmitThinkingText(o); err != nil {
+			c.CheckError(err)
+		} else if e == nil {
 			c.Check(j.Undefined, nil)
 		} else {
 			c.Check(e, nil)

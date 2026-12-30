@@ -2,6 +2,7 @@ package core_test
 
 import (
 	"context"
+	"errors"
 	"io"
 	"testing"
 
@@ -66,6 +67,86 @@ func (*scriptedSocket) IsHTTPFallbackCoolingDown(string) bool { return false }
 func (*scriptedSocket) PeekState(string) any                  { return nil }
 func (*scriptedSocket) ActiveGeneration(string) (int64, bool) { return 1, true }
 func (s *scriptedSocket) ClearState(string)                   { s.log("clear") }
+
+func TestSessionMalformedTerminal(t *testing.T) {
+	const interrupted = `{"type":"response.incomplete","response":{"id":"x","incomplete_details":{"reason":"interrupted"},"output":`
+	for _, tc := range []struct{ name, terminal, message string }{
+		{"interrupted", `{"type":"response.incomplete","response":{"id":"x","incomplete_details":{"reason":"interrupted"}}}`, "output is not iterable"},
+		{"interrupted-string", interrupted + `"a"}}`, "Cannot use 'in' operator to search for 'created_by' in a"},
+		{"interrupted-first-character", interrupted + `"😀b"}}`, "Cannot use 'in' operator to search for 'created_by' in 😀"},
+		{"incomplete-missing-response", `{"type":"response.incomplete"}`, "Cannot read properties of undefined (reading 'incomplete_details')"},
+		{"incomplete-null-response", `{"type":"response.incomplete","response":null}`, "Cannot read properties of null (reading 'incomplete_details')"},
+		{"interrupted-number", interrupted + `[1]}}`, "Cannot use 'in' operator to search for 'created_by' in 1"},
+		{"interrupted-null", interrupted + `[null]}}`, "Cannot use 'in' operator to search for 'created_by' in null"},
+		{"completed-number", `{"type":"response.completed","response":{"id":"x","output":[1]}}`, "Cannot use 'in' operator to search for 'created_by' in 1"},
+		{"completed-null", `{"type":"response.completed","response":{"id":"x","output":[null]}}`, "Cannot use 'in' operator to search for 'created_by' in null"},
+		{"missing-response", `{"type":"response.completed"}`, "Cannot read properties of undefined (reading 'id')"},
+		{"missing-output", `{"type":"response.completed","response":{"id":"x"}}`, "output is not iterable"},
+		{"null-output", `{"type":"response.completed","response":{"id":"x","output":null}}`, "output is not iterable"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reader, socket, store := sessionAfterDelta(t, tc.terminal)
+			next, ok, err := reader.Next()
+			var typeErr *jsonx.TypeError
+			if ok || !errors.As(err, &typeErr) || typeErr.Error() != tc.message {
+				t.Errorf("terminal: %+v, error: %T %v, want TypeError %q", next, err, err, tc.message)
+			}
+			socket.check(t, "read", "read")
+			if store.writes != 0 {
+				t.Errorf("session writes=%d", store.writes)
+			}
+		})
+	}
+}
+
+func sessionAfterDelta(t *testing.T, terminal string) (*pipeline.Reader[*jsonx.Object], *retentionSocket, *retentionStore) {
+	t.Helper()
+	const delta = `{"type":"response.output_text.delta","delta":"text"}`
+	p, err := scenarioPipeline("openaiResponses:session", obj("retentionSeconds", jsonx.Int(60)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	socket := &retentionSocket{scriptedSocket: &scriptedSocket{frames: []string{delta, terminal}}}
+	store := new(retentionStore)
+	_, user := sessionMessages()
+	req := operationRequest(obj("input", jsonx.NewArray(user))).With(core.Action.Of(core.ActionGenerate), core.InboundHTTPHeaders.Of(pipeline.Headers{}))
+	host, result := runOperation(t, t.Context(), pipeline.AssertAlways, p, req, &core.UpstreamServices{WebSocket: socket, ResponsesSession: store})
+	reader := openEvents(t, host, result)
+	first, ok, err := reader.Next()
+	if err != nil || !ok || first.Err != nil || first.Value.Field("type") != "response.output_text.delta" {
+		t.Fatalf("first event: %+v, %v", first, err)
+	}
+	return reader, socket, store
+}
+
+func TestSessionTerminalWrites(t *testing.T) {
+	for _, tc := range []struct {
+		name, terminal, state string
+		writes                int
+	}{
+		{"completed", `{"type":"response.completed","response":{"id":"x","output":[{"type":"message","role":"assistant","content":[]}]}}`, "set", 1},
+		{"interrupted", `{"type":"response.incomplete","response":{"id":"x","incomplete_details":{"reason":"interrupted"},"output":[]}}`, "set", 0},
+		{"limit", `{"type":"response.incomplete","response":{"id":"x","incomplete_details":{"reason":"max_output_tokens"}}}`, "clear", 0},
+		{"unreplayable", `{"type":"response.completed","response":{"id":"x","output":[{"type":"computer_call_output","status":"failed"},null]}}`, "clear", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reader, socket, store := sessionAfterDelta(t, tc.terminal)
+			next, ok, err := reader.Next()
+			want, errParse := jsonx.Parse(tc.terminal)
+			if errParse != nil {
+				t.Fatal(errParse)
+			}
+			raw(want).Set("sequence_number", jsonx.Int(1))
+			if err != nil || !ok || next.Err != nil || !jsonx.Equal(next.Value, want) {
+				t.Fatalf("terminal: %+v, error: %v, want %s", next, err, tc.terminal)
+			}
+			socket.check(t, "read", "read", tc.state)
+			if store.writes != tc.writes {
+				t.Errorf("session writes=%d, want %d", store.writes, tc.writes)
+			}
+		})
+	}
+}
 
 func TestIncompleteSessionTargets(t *testing.T) {
 	const (

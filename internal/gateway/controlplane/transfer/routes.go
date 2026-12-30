@@ -125,7 +125,7 @@ func validateGroupNames(records []repo.GroupWithMembers, existing []*repo.Group)
 		}
 		name := repo.GroupNameKey(g.Name)
 		if id, ok := names[name]; ok {
-			return fmt.Errorf("active group names conflict for ids %d and %d", id, g.ID)
+			return fmt.Errorf("active group names conflict for ids %s and %s", idText(id), idText(g.ID))
 		}
 		names[name] = g.ID
 	}

@@ -28,7 +28,7 @@ func UpgradeToFrames(ctx context.Context, stream DuplexStream, request *UpgradeR
 	if err != nil {
 		return nil, err
 	}
-	t := &tunnel{stream: stream, frames: frameWriter{w: stream, rand: result.rand}}
+	t := &tunnel{stream: stream, frames: newFrameWriter(stream, result.rand)}
 	t.changed.L = &t.mu
 	t.mu.Lock()
 	t.stop = context.AfterFunc(ctx, func() { t.fail(AbortReason(ctx)) })
@@ -77,8 +77,8 @@ func (t *tunnel) Write(p []byte) (int, error) {
 
 // writeFrame writes a frame unless the write half has ended.
 func (t *tunnel) writeFrame(opcode byte, payload []byte) error {
-	t.frames.mu.Lock()
-	defer t.frames.mu.Unlock()
+	t.frames.lock()
+	defer t.frames.unlock()
 	if err := t.writeEnded(); err != nil {
 		return err
 	}
@@ -133,8 +133,8 @@ func (t *tunnel) fail(reason error) {
 	t.stream.CancelRead(reason)
 	// The abort follows any write in progress, so that it completes.
 	go func() {
-		t.frames.mu.Lock()
-		defer t.frames.mu.Unlock()
+		t.frames.lock()
+		defer t.frames.unlock()
 		t.stream.AbortWrite(reason)
 	}()
 }
@@ -171,8 +171,8 @@ func (t *tunnel) AbortWrite(reason error) {
 	}
 	go func() {
 		// The close frame follows any write in progress.
-		t.frames.mu.Lock()
-		defer t.frames.mu.Unlock()
+		t.frames.lock()
+		defer t.frames.unlock()
 		_ = t.frames.writeLocked(opClose, encodeClosePayload(CloseInternalError, message), true)
 		t.stream.AbortWrite(reason)
 	}()
@@ -185,8 +185,8 @@ func (t *tunnel) abortWrite(code int, message string, reason error) {
 	}
 	// The close frame follows any write in progress.
 	go func() {
-		t.frames.mu.Lock()
-		defer t.frames.mu.Unlock()
+		t.frames.lock()
+		defer t.frames.unlock()
 		_ = t.frames.writeLocked(opClose, encodeClosePayload(code, message), true)
 		t.stream.AbortWrite(reason)
 	}()

@@ -17,8 +17,13 @@ func closeSocketWithResponse(ctx context.Context, response *httpx.Response, sock
 		return response
 	}
 	body := &socketBody{ReadCloser: response.Body, ctx: ctx}
+	// Cancellation still releases the socket, but cannot invalidate a
+	// complete response already read by the parser.
+	if response.Buffered == httpx.BodyComplete {
+		body.ctx = context.WithoutCancel(ctx)
+	}
 	releaseSocket := sync.OnceFunc(func() {
-		if ctx.Err() != nil {
+		if body.ctx.Err() != nil {
 			body.abort()
 			// A pending read sees the end of the data, not a closed socket.
 			socket.CancelRead(httpx.AbortReason(ctx))
@@ -27,7 +32,7 @@ func closeSocketWithResponse(ctx context.Context, response *httpx.Response, sock
 	})
 	owned := *response
 	if ctx.Err() != nil {
-		body.preAborted = true
+		body.preAborted = response.Buffered == httpx.BodyUnbuffered
 		releaseSocket()
 		body.release = releaseSocket
 	} else {

@@ -108,3 +108,19 @@ func CanonicalName(name string) (string, bool) {
 	}
 	return info.name, true
 }
+
+// LocalOffset interprets the UTC fields of wall as a local date. JavaScript
+// uses the offset before the transition for both skipped and repeated times.
+func LocalOffset(wall time.Time, loc *time.Location) int {
+	y, m, d := wall.Date()
+	h, min, sec := wall.Clock()
+	local := time.Date(y, m, d, h, min, sec, wall.Nanosecond(), loc)
+	_, offset := local.Zone()
+	if start, _ := local.ZoneBounds(); !start.IsZero() {
+		_, before := start.Add(-time.Second).Zone()
+		if wall.Unix() < start.Unix()+int64(max(before, offset)) {
+			return before
+		}
+	}
+	return offset
+}

@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/contracts"
+	"github.com/XiaoMengXinX/Floway-Go/internal/httpx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
 	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/common"
@@ -16,6 +17,9 @@ import (
 )
 
 func errorText(err error) string {
+	if reason, ok := err.(httpx.StringReason); ok {
+		return string(reason)
+	}
 	if traced, ok := err.(interface{ Stack() string }); ok {
 		if stack := traced.Stack(); stack != "" {
 			return stack

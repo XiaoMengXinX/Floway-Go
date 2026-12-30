@@ -4,8 +4,10 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/collation"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/contracts"
@@ -83,7 +85,146 @@ func (b *usageBucket) record(axis, key string) *contracts.UsageOverviewRecord {
 	return groups[key]
 }
 
-func (b *usageBucket) add(row *usageOverviewRow) error {
+type usageCostTerm struct {
+	metric, quantity, price string // An empty price denotes NULL. Stored decimals are canonical.
+}
+
+type usageCostCount struct {
+	first, count int
+}
+
+type usageCostTerms map[usageCostTerm]usageCostCount
+
+func (terms usageCostTerms) collect(row *usageOverviewRow) {
+	key := usageCostTerm{metric: *row.metric, quantity: *row.quantity}
+	if row.price != nil {
+		key.price = *row.price
+	}
+	entry := terms[key]
+	if entry.count == 0 {
+		entry.first = len(terms)
+	}
+	entry.count++
+	terms[key] = entry
+}
+
+// Only extreme products expose the order of decimal additions. A sum over
+// the digit limit is valid until it becomes an operand of the next addition.
+func (terms usageCostTerms) sum(r *contracts.UsageOverviewRecord) error {
+	keys := slices.SortedFunc(maps.Keys(terms), func(a, b usageCostTerm) int {
+		return cmp.Or(cmp.Compare(a.metric, b.metric), cmp.Compare(a.quantity, b.quantity), cmp.Compare(a.price, b.price))
+	})
+	type page struct {
+		first int
+		keys  []usageCostTerm
+	}
+	var pages []page
+	for len(keys) > 0 {
+		n := 1
+		first := terms[keys[0]].first
+		for n < len(keys) && n < 64 && keys[n].metric == keys[0].metric {
+			first = min(first, terms[keys[n]].first)
+			n++
+		}
+		pages = append(pages, page{first, keys[:n]})
+		keys = keys[n:]
+	}
+	slices.SortFunc(pages, func(a, b page) int { return cmp.Compare(a.first, b.first) })
+	for _, p := range pages {
+		for _, term := range p.keys {
+			if term.price == "" {
+				continue
+			}
+			quantity := term.quantity
+			if count := terms[term].count; count > 1 {
+				var err error
+				quantity, err = pricing.MultiplyDecimalStrings(quantity, strconv.Itoa(count))
+				if err != nil {
+					return err
+				}
+			}
+			cost, err := pricing.MultiplyDecimalStrings(quantity, term.price)
+			if err != nil {
+				return err
+			}
+			if err := addUsageCost(r, cost); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// The first visible facet orders buckets when more than one total is invalid.
+func (b *usageBucket) firstFacet() (string, string) {
+	axis, values := "keyId", b.keys
+	if len(values) == 0 {
+		axis, values = "model", b.models
+	}
+	var first string
+	found := false
+	for v := range values {
+		if !found || v < first {
+			first, found = v, true
+		}
+	}
+	return axis, first
+}
+
+func finishUsageBuckets(buckets map[any]*usageBucket, costs map[*contracts.UsageOverviewRecord]usageCostTerms, requestErrors map[any]error) error {
+	ordered := slices.SortedFunc(maps.Keys(buckets), func(a, b any) int {
+		x, u := buckets[a].firstFacet()
+		y, v := buckets[b].firstFacet()
+		if c := cmp.Or(cmp.Compare(x, y), cmp.Compare(u, v)); c != 0 {
+			return c
+		}
+		// SQLite orders numeric bucket IDs before hourly text overrides.
+		idA, textA := a.(string)
+		idB, textB := b.(string)
+		if textA != textB {
+			if textA {
+				return 1
+			}
+			return -1
+		}
+		if textA {
+			return cmp.Compare(idA, idB)
+		}
+		return cmp.Compare(buckets[a].result.FirstHour, buckets[b].result.FirstHour)
+	})
+	for _, id := range ordered {
+		if costs != nil {
+			b := buckets[id]
+			for _, axis := range slices.Sorted(maps.Keys(b.groups)) {
+				for _, key := range slices.Sorted(maps.Keys(b.groups[axis])) {
+					r := b.groups[axis][key]
+					if err := costs[r].sum(r); err != nil {
+						return err
+					}
+				}
+			}
+		}
+		if err := requestErrors[id]; err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func addUsageCost(r *contracts.UsageOverviewRecord, cost string) error {
+	if r.Cost == nil {
+		r.Cost = new(cost)
+		return nil
+	}
+	total, err := pricing.AddDecimalStrings(*r.Cost, cost)
+	if err != nil {
+		return err
+	}
+	*r.Cost = total
+	return nil
+}
+
+func (b *usageBucket) add(row *usageOverviewRow, terms map[*contracts.UsageOverviewRecord]usageCostTerms) error {
 	if row.requests != nil {
 		n, err := safeInteger(*row.requests, "Usage overview requests")
 		if err != nil {
@@ -111,7 +252,7 @@ func (b *usageBucket) add(row *usageOverviewRow) error {
 		return nil
 	}
 	var cost string
-	if row.price != nil {
+	if row.price != nil && terms == nil {
 		cost, err = pricing.MultiplyDecimalStrings(*row.quantity, *row.price)
 		if err != nil {
 			return err
@@ -133,14 +274,14 @@ func (b *usageBucket) add(row *usageOverviewRow) error {
 				return err
 			}
 		}
-		if row.price != nil {
-			if r.Cost == nil {
-				r.Cost = new(cost)
-			} else {
-				*r.Cost, err = pricing.AddDecimalStrings(*r.Cost, cost)
-				if err != nil {
-					return err
-				}
+		if terms != nil {
+			if terms[r] == nil {
+				terms[r] = make(usageCostTerms)
+			}
+			terms[r].collect(row)
+		} else if row.price != nil {
+			if err := addUsageCost(r, cost); err != nil {
+				return err
 			}
 		}
 	}
@@ -166,6 +307,13 @@ func (b *usageBucket) finish() contracts.UsageOverviewResult {
 			if c := collation.Compare(a.Group, b.Group); c != 0 {
 				return c
 			}
+			// Groups that compare equal list those with metrics before request-only ones.
+			if requestOnly := len(a.Metrics) == 0; requestOnly != (len(b.Metrics) == 0) {
+				if requestOnly {
+					return 1
+				}
+				return -1
+			}
 			return cmp.Compare(a.Group, b.Group)
 		})
 		b.result.Axes[axis] = rows
@@ -189,19 +337,33 @@ func (s *UsageStore) QueryOverview(ctx context.Context, q UsageOverviewQuery) ([
 		contracts.UsageUpstreamDimensionPrefix, contracts.UsageWithoutUpstreamDimensionValue)
 	// Keep decimal aggregation outside the single connection. Scan already
 	// allocates each row, so buffer just its pointer until validation completes.
+	maxInteger, maxScale := 0, 0
 	rows, err := queryAll(ctx, s.database, func(scan scanFunc) (*usageOverviewRow, error) {
 		var r usageOverviewRow
 		var seq any
 		err := scan(&r.bucket, &r.hour, &r.key, &r.model, &r.upstream, &r.user, &r.owned, &r.metric, &r.quantity, &r.price, &r.included, &r.requests, &seq, &r.axis, &r.group)
 		if err == nil && r.metric != nil {
 			err = parseStoredMetric(contracts.UsageMetricRecord{Metric: *r.metric, Quantity: *r.quantity, UnitPrice: r.price})
+			if r.included && r.price != nil {
+				q, fracQ, _ := strings.Cut(*r.quantity, ".")
+				p, fracP, _ := strings.Cut(*r.price, ".")
+				maxInteger = max(maxInteger, len(q)+len(p))
+				maxScale = max(maxScale, len(fracQ)+len(fracP))
+			}
 		}
 		return &r, err
 	}, q.sql(), args...)
 	if err != nil {
 		return nil, err
 	}
+	// Summing N nonnegative products adds at most the number of digits in N.
+	// Only wider sums can hit pricing's operand limit and expose term order.
+	var terms map[*contracts.UsageOverviewRecord]usageCostTerms
+	if maxInteger+maxScale+len(strconv.Itoa(len(rows))) > 1000 {
+		terms = make(map[*contracts.UsageOverviewRecord]usageCostTerms)
+	}
 	buckets := map[any]*usageBucket{}
+	var requestErrors map[any]error
 	for _, r := range rows {
 		if r.bucket == nil {
 			return nil, errors.New("Usage overview has an invalid bucket")
@@ -211,7 +373,22 @@ func (s *UsageStore) QueryOverview(ctx context.Context, q UsageOverviewQuery) ([
 			b = newUsageBucket(r.hour)
 			buckets[r.bucket] = b
 		}
-		if err = b.add(r); err != nil {
+		if err := b.add(r, terms); err != nil {
+			if r.requests == nil {
+				return nil, err
+			}
+			// SQL orders totals by axis and group. Keep the first error per
+			// bucket until its costs have been checked in facet order.
+			if requestErrors == nil {
+				requestErrors = make(map[any]error)
+			}
+			if requestErrors[r.bucket] == nil {
+				requestErrors[r.bucket] = err
+			}
+		}
+	}
+	if terms != nil || requestErrors != nil {
+		if err := finishUsageBuckets(buckets, terms, requestErrors); err != nil {
 			return nil, err
 		}
 	}

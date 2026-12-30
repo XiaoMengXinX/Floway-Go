@@ -251,6 +251,14 @@ func TestWebSocketContinuationBackfill(t *testing.T) {
 
 func TestPreviousResponseIDBinding(t *testing.T) {
 	ctx := t.Context()
+	for _, raw := range []string{"1.0", "9007199254740993"} {
+		payload := hostedSchema(`{"input":[],"previous_response_id":` + raw + `}`)
+		durable := &writeRecorder{memoryBacking: newSessionMemory().scoped(nil)}
+		_, _, err := expandPrevious(ctx, payload, newStateStore("key", nil, nil, durable, true))
+		if err == nil || err.Error() != "Unknown named parameter 'rawJSON'" {
+			t.Errorf("id %s: %v", raw, err)
+		}
+	}
 	for _, tc := range []struct{ raw, want string }{
 		{`["prev"]`, "Unknown named parameter '0'"},
 		{`{"a":1}`, "Unknown named parameter 'a'"},

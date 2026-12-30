@@ -102,7 +102,7 @@ func logStateFlip(id string, previous *j.Object, reason string, code j.Member, m
 
 func (r TokenRequest) persistTerminalState(ctx context.Context, previous *j.Object, reason, message string, code any) error {
 	at := iso(time.Now())
-	err := saveAccount(ctx, r.Repo, r.UpstreamID, func(a *j.Object) *j.Object { return failedAccount(a, message, at) })
+	err := saveAccount(context.WithoutCancel(ctx), r.Repo, r.UpstreamID, func(a *j.Object) *j.Object { return failedAccount(a, message, at) })
 	if err != nil {
 		return err
 	}
@@ -113,7 +113,7 @@ func (r TokenRequest) persistTerminalState(ctx context.Context, previous *j.Obje
 func (r TokenRequest) persist(ctx context.Context, minted *j.Object, state accountState) (accessToken, error) {
 	now := time.Now()
 	entry := accessEntry(text(minted, "access_token"), float64(now.UnixMilli())+number(minted, "expires_in")*1000, now)
-	err := saveAccount(ctx, r.Repo, r.UpstreamID, func(a *j.Object) *j.Object {
+	err := saveAccount(context.WithoutCancel(ctx), r.Repo, r.UpstreamID, func(a *j.Object) *j.Object {
 		if a.Field("tokenKind") == "setup-token" {
 			// A concurrent import still produces a write, preserving the new credentials.
 			return a.ShallowCopy()
@@ -167,7 +167,7 @@ func AcquireAccessTokenLease(ctx context.Context, r TokenRequest) (TokenLease, e
 			return toOAuthAccountState(a), nil
 		},
 		LoadForRecovery: func(ctx context.Context) (*accountState, error) {
-			a, err := loadAccount(ctx, r.Repo, id)
+			a, err := loadAccount(context.WithoutCancel(ctx), r.Repo, id)
 			if err != nil || a.Field("state") != "active" || a.Field("tokenKind") == "setup-token" {
 				return nil, err
 			}
@@ -227,7 +227,7 @@ func EnsureAccessToken(ctx context.Context, r TokenRequest) (core.OAuthAccessTok
 }
 
 func InvalidateAccessToken(ctx context.Context, repo *core.RuntimeRepo, id, rejected string) error {
-	return saveAccount(ctx, repo, id, func(a *j.Object) *j.Object {
+	return saveAccount(context.WithoutCancel(ctx), repo, id, func(a *j.Object) *j.Object {
 		if a.Field("tokenKind") != "oauth" || object(a, "accessToken").Field("token") != rejected {
 			return a
 		}

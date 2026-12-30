@@ -58,15 +58,7 @@ func webHeaders(entries [][2]string) map[string]string {
 		name := strings.ToLower(entry[0])
 		value := strings.Trim(entry[1], "\t\n\r ")
 		if previous, ok := headers[name]; ok {
-			if value == "" {
-				continue
-			}
-			if previous == "" {
-				headers[name] = value
-			} else {
-				headers[name] = previous + ", " + value
-			}
-			continue
+			value = previous + ", " + value
 		}
 		headers[name] = value
 	}

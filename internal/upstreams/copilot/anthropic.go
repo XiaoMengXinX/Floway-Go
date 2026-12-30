@@ -153,18 +153,26 @@ func PromoteThinkingDisplay(body *j.Object, id string) (*j.Object, bool) {
 	return with(body, "thinking", with(t, "display", "summarized")), d == "omitted"
 }
 
-func OmitThinkingText(event *j.Object) *j.Object {
+func OmitThinkingText(event *j.Object) (*j.Object, error) {
 	switch text(event, "type") {
 	case "content_block_start":
-		if block := child(event, "content_block"); block.Field("type") == "thinking" {
-			return with(event, "content_block", with(block, "thinking", ""))
+		block := event.Field("content_block")
+		if err := propertyReadFailure(block, "type"); err != nil {
+			return nil, err
+		}
+		if obj(block).Field("type") == "thinking" {
+			return with(event, "content_block", with(obj(block), "thinking", "")), nil
 		}
 	case "content_block_delta":
-		if child(event, "delta").Field("type") == "thinking_delta" {
-			return nil
+		delta := event.Field("delta")
+		if err := propertyReadFailure(delta, "type"); err != nil {
+			return nil, err
+		}
+		if obj(delta).Field("type") == "thinking_delta" {
+			return nil, nil
 		}
 	}
-	return event
+	return event, nil
 }
 
 const (

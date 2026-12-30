@@ -162,33 +162,60 @@ func RestoreInputItemIDs(body *j.Object) (*j.Object, error) {
 	return with(body, "input", a), nil
 }
 
-func carrierValueCount(item *j.Object) int {
+func carrierValueCount(item *j.Object) (int, error) {
 	switch text(item, "type") {
 	case "agent_message":
+		content := item.Field("content")
+		if err := propertyReadFailure(content, "map"); err != nil {
+			return 0, err
+		}
+		parts, ok := content.(*j.Array)
+		if !ok {
+			return 0, j.TypeErrorf("record.content.map is not a function")
+		}
 		count := 0
-		for _, v := range array(item, "content").All() {
-			part := obj(v)
-			if _, ok := part.String("encrypted_content"); ok && part.Field("type") == "encrypted_content" {
+		for _, v := range parts.All() {
+			kind, err := readEntryField(v, "type")
+			if err != nil {
+				return 0, err
+			}
+			if _, ok := obj(v).String("encrypted_content"); ok && kind == "encrypted_content" {
 				count++
 			}
 		}
-		return count
+		return count, nil
 	case "program":
-		if _, ok := item.String("fingerprint"); ok {
-			return 1
-		}
+		// A program always requires an upstream id before reading its fingerprint.
+		return 1, nil
 	case "reasoning", "compaction", "context_compaction", "compaction_summary":
 		if _, ok := item.String("encrypted_content"); ok {
-			return 1
+			return 1, nil
 		}
 	}
-	return 0
+	return 0, nil
 }
 
 func normalizeObservedItem(m *j.Object, publicID string) (*j.Object, error) {
+	count, err := carrierValueCount(m)
+	if err != nil {
+		return nil, err
+	}
+	if count == 0 {
+		return with(m, "id", publicID), nil
+	}
 	id := text(m, "id")
-	if id == "" && carrierValueCount(m) > 0 {
+	if id == "" {
 		return nil, j.TypeErrorf("Copilot OpenAI Responses %s item has replay state but no upstream id", text(m, "type"))
+	}
+	if m.Field("type") == "program" {
+		fingerprint := m.Field("fingerprint")
+		if err := propertyReadFailure(fingerprint, "length"); err != nil {
+			return nil, err
+		}
+		if _, ok := fingerprint.(string); !ok {
+			// A non-string has no text to keep, but must still carry the upstream id.
+			m = with(m, "fingerprint", "")
+		}
 	}
 	out, err := mapCarrierValues(m, func(v string) (string, error) { return WrapItemID(v, id) })
 	if err != nil {
@@ -243,8 +270,21 @@ func (state StreamItemIDState) lifecycle(event *j.Object, compact bool) (*j.Obje
 		}
 		return with(event, "item", m), nil
 	case "response.queued", "response.created", "response.in_progress", "response.completed", "response.incomplete", "response.failed":
-		r := child(event, "response")
-		a := array(r, "output")
+		response := event.Field("response")
+		output, err := readEntryField(response, "output")
+		if err != nil {
+			return nil, err
+		}
+		if err := propertyReadFailure(output, "length"); err != nil {
+			return nil, err
+		}
+		a, ok := output.(*j.Array)
+		if !ok {
+			if output == "" || obj(output).Field("length") == j.Int(0) {
+				return event, nil
+			}
+			return nil, j.TypeErrorf("event.response.output.map is not a function")
+		}
 		if a.Len() == 0 {
 			return event, nil
 		}
@@ -259,7 +299,7 @@ func (state StreamItemIDState) lifecycle(event *j.Object, compact bool) (*j.Obje
 			}
 			items.Set(i, m)
 		}
-		return with(event, "response", with(r, "output", items)), nil
+		return with(event, "response", with(obj(response), "output", items)), nil
 	}
 	return nil, nil
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/httpx"
 	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
+	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core"
 	s "github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/shared"
 	"github.com/XiaoMengXinX/Floway-Go/internal/zodx"
 )
@@ -23,7 +24,9 @@ func URL(config *j.Object, path string) string {
 func Fetch(ctx context.Context, config *j.Object, path string, init httpx.FetchInit, f httpx.Fetcher) (*httpx.Response, error) {
 	headers := httpx.NewHeaders(init.Headers)
 	key, _ := config.String("apiKey")
-	headers.Set("authorization", "Bearer "+key)
+	if err := core.SetBearerToken(headers, key); err != nil {
+		return nil, err
+	}
 	if init.Stream != nil || init.Body != nil && init.Body != httpx.TextBody("") {
 		headers.Set("content-type", "application/json")
 	}

@@ -74,7 +74,11 @@ const domErrorNames=["IndexSizeError",null,"HierarchyRequestError","WrongDocumen
  "AbortError","URLMismatchError","QuotaExceededError","TimeoutError","InvalidNodeTypeError","DataCloneError"];
 class DOMException extends Error{
  #name;#message;
- constructor(message="",name="Error"){super();this.#message=String(message);this.#name=String(name)}
+ constructor(message="",name="Error"){
+  const options=name!==null&&typeof name==="object"?name:undefined;
+  super(undefined,options);
+  this.#message=String(message);this.#name=String(options?options.name:name)
+ }
  get name(){return this.#name}
  get message(){return this.#message}
  get code(){return domErrorNames.indexOf(this.#name)+1}
@@ -154,6 +158,7 @@ class ErrorEvent extends Event{
  get error(){return this.#error}
 }
 webGlobals({CloseEvent,ErrorEvent});
+let observeAbortSignal;
 class EventTarget{
  #listeners=new Map();
  addEventListener(type,f,opts){
@@ -165,11 +170,20 @@ class EventTarget{
   for(const l of listeners)if(l.f===f&&l.capture===capture)return;
   const listener={f,capture,once:!!opts?.once};
   listeners.add(listener);
-  opts?.signal?.addEventListener("abort",()=>listeners.delete(listener),{once:true})
+  if(key==="abort"&&listeners.size===1)observeAbortSignal(this,true);
+  const signal=opts?.signal;
+  if(signal!=null){
+   const target=new WeakRef(this),ref=new WeakRef(listener);
+   signal.addEventListener("abort",()=>target.deref()?.#removeListener(key,ref.deref()),{once:true})
+  }
+ }
+ #removeListener(key,listener){
+  const listeners=this.#listeners.get(key);
+  if(listeners.delete(listener)&&key==="abort"&&!listeners.size)observeAbortSignal(this,false)
  }
  removeEventListener(type,f,opts){
-  const listeners=this.#listeners.get(String(type)),capture=typeof opts==="boolean"?opts:!!opts?.capture;
-  for(const l of listeners??[])if(l.f===f&&l.capture===capture)listeners.delete(l)
+  const key=String(type),listeners=this.#listeners.get(key),capture=typeof opts==="boolean"?opts:!!opts?.capture;
+  for(const l of listeners??[])if(l.f===f&&l.capture===capture)this.#removeListener(key,l)
  }
  dispatchEvent(e){
   const state=eventStates.get(e);
@@ -177,51 +191,102 @@ class EventTarget{
   if(state.currentTarget)throw Object.assign(new Error("The event is already being dispatched"),{code:"ERR_EVENT_RECURSION"});
   state.target=state.currentTarget=this;
   try{
-   const listeners=this.#listeners.get(e.type);
-   for(const l of listeners??[]){
-    if(state.immediate)break;
-    if(l.once)listeners.delete(l);
-    if(typeof l.f==="function")l.f.call(this,e);else l.f.handleEvent?.(e)
+   const key=e.type,listeners=this.#listeners.get(key);
+   // Node saves the next listener before invoking the current one.
+   const it=listeners?.values();
+   for(let l=it?.next().value;l&&!state.immediate;){
+    const current=l;l=it.next().value;
+    if(!listeners.has(current))continue;
+    if(current.once)this.#removeListener(key,current);
+    const f=current.f;
+    try{if(typeof f==="function")f.call(this,e);else f.handleEvent?.(e)}
+    catch(error){
+     process.nextTick(()=>{
+      if(!process.emit?.("uncaughtException",error,"uncaughtException"))console.error(error)
+     })
+    }
    }
    return !e.defaultPrevented
   }finally{state.currentTarget=null;state.immediate=false}
  }
 }
 function webEventHandler(ctor,type){
+ // The listener owns the handler. A strong WeakMap value can root its target in QuickJS.
  const handlers=new WeakMap();
  Object.defineProperty(ctor.prototype,"on"+type,{enumerable:true,configurable:true,
-  get(){return handlers.get(this)?.fn??null},
+  get(){return handlers.get(this)?.deref()?.fn??null},
   set(fn){
-   const old=handlers.get(this);
+   const old=handlers.get(this)?.deref();
    if(typeof fn!=="function"){
     if(old){this.removeEventListener(type,old.listener);handlers.delete(this)}
    }else if(old)old.fn=fn;
    else{
     const handler={fn,listener:e=>handler.fn.call(this,e)};
-    handlers.set(this,handler);this.addEventListener(type,handler.listener);
+    handlers.set(this,new WeakRef(handler));this.addEventListener(type,handler.listener);
     if(type==="message"&&this instanceof MessagePort)this.start()
    }
   }
  })
 }
-const abortReasons=new WeakMap();
+let abortSignal;
 class AbortSignal extends EventTarget{
+ #reason;#link;#dependents;
+ static #released=new FinalizationRegistry(ref=>AbortSignal.#unlink(ref.deref()));
+ static #unlink(link){
+  if(!link)return;
+  for(const ref of link.sources)ref.deref()?.#dependents.delete(link)
+ }
  constructor(token=undefined){super();checkConstructor(token)}
- get aborted(){return abortReasons.has(this)}
- get reason(){return abortReasons.get(this)}
+ get aborted(){return this.#reason!==undefined}
+ get reason(){return this.#reason}
  throwIfAborted(){if(this.aborted)throw this.reason}
  static abort(reason){const c=new AbortController();c.abort(reason);return c.signal}
  static timeout(ms){const c=new AbortController();setTimeout(()=>c.abort(new DOMException("The operation was aborted due to timeout","TimeoutError")),ms);return c.signal}
- static any(signals){const c=new AbortController();for(const s of signals){if(s.aborted){c.abort(s.reason);break}s.addEventListener("abort",()=>c.abort(s.reason),{once:true})}return c.signal}
+ static any(signals){
+  const sources=new Set();
+  for(const s of signals){
+   if(s.#reason!==undefined)return AbortSignal.abort(s.#reason);
+   if(!s.#link)sources.add(s);
+   else for(const ref of s.#link.sources){
+    const source=ref.deref();
+    if(source)sources.add(source)
+   }
+  }
+  const signal=new AbortSignal(hostToken);
+  // Share one ordered entry across sources. Only abort listeners keep the dependent alive.
+  const link=signal.#link={sources:Array.from(sources,s=>new WeakRef(s)),ref:new WeakRef(signal)};
+  for(const source of sources)(source.#dependents??=new Set()).add(link);
+  AbortSignal.#released.register(signal,new WeakRef(link),link);
+  return signal
+ }
+ static {observeAbortSignal=(target,active)=>{
+  if(#link in target&&target.#link)target.#link.observed=active?target:undefined
+ }}
+ static {abortSignal=(source,reason)=>{
+  if(source.#reason!==undefined)return;
+  // All dependent reasons are observable during the source event.
+  const signals=[source];
+  source.#reason=reason;
+  for(const link of source.#dependents??[]){
+   const signal=link.observed??link.ref.deref();
+   AbortSignal.#released.unregister(link);
+   AbortSignal.#unlink(link);
+   if(!signal)continue;
+   signal.#reason=reason;
+   signal.#link=undefined;
+   signals.push(signal)
+  }
+  for(const signal of signals){
+   const event=new Event("abort");eventStates.get(event).trusted=true;signal.dispatchEvent(event)
+  }
+ }}
 }
 webEventHandler(AbortSignal,"abort");
 class AbortController{
  #signal=new AbortSignal(hostToken);
  get signal(){return this.#signal}
  abort(reason=new DOMException("This operation was aborted","AbortError")){
-  if(this.#signal.aborted)return;
-  abortReasons.set(this.#signal,reason);
-  const event=new Event("abort");eventStates.get(event).trusted=true;this.#signal.dispatchEvent(event)
+  abortSignal(this.#signal,reason)
  }
 }
 for(const ctor of [DOMException,Event,CustomEvent,CloseEvent,ErrorEvent,EventTarget,AbortController])
@@ -243,14 +308,57 @@ class TextDecoder{
  get encoding(){return this.#encoding}
  get fatal(){return this.#fatal}
  get ignoreBOM(){return this.#ignoreBOM}
+ #inputError(v,stream){
+  let message;
+  if(this.#encoding==="windows-1252"||this.#encoding==="utf-8"&&stream){
+   let received;
+   if(v===null)received="null";
+   else if(typeof v==="object")received=v.constructor?.name?"an instance of "+v.constructor.name:"[Object: null prototype] {}";
+   else if(typeof v==="function")received="function "+v.name;
+   else{
+    let value=String(v);
+    if(typeof v==="string"){
+     if(value.length>28)value=value.slice(0,25)+"...";
+     value=value.includes("'")?JSON.stringify(value):"'"+value+"'"
+    }else if(typeof v==="bigint")value+="n";
+    received="type "+typeof v+" ("+value+")"
+   }
+   message='The "input" argument must be an instance of ArrayBuffer or ArrayBufferView. Received '+received
+  }else{
+   const arg=this.#encoding==="utf-8"?"list":"input";
+   message='The "'+arg+'" argument must be an instance of SharedArrayBuffer, ArrayBuffer or ArrayBufferView.'
+  }
+  return Object.assign(new TypeError(message),{code:"ERR_INVALID_ARG_TYPE"})
+ }
  decode(v,opts={}){
-  const result=web.decode(concat([this.#tail,bytes(v)]),this.#fatal,this.#encoding,!!opts.stream);
+  const stream=!!opts.stream;
+  if(v!==undefined&&!ArrayBuffer.isView(v)&&!(v instanceof ArrayBuffer)&&
+     !(typeof SharedArrayBuffer!=="undefined"&&v instanceof SharedArrayBuffer))throw this.#inputError(v,stream);
+  const input=bytes(v),data=this.#tail.length?concat([this.#tail,input]):input;
+  let result;
+  try{result=web.decode(data,this.#fatal,this.#encoding,stream)}
+  catch(e){
+   this.#tail=new Uint8Array();
+   if(!stream)this.#bomSeen=false;
+   if(e instanceof TypeError)e.code="ERR_ENCODING_INVALID_ENCODED_DATA";
+   throw e
+  }
   this.#tail=result.tail;const skip=this.#ignoreBOM||this.#bomSeen;
-  this.#bomSeen=!!opts.stream&&(this.#bomSeen||result.text.length>0);
+  this.#bomSeen=stream&&(this.#bomSeen||result.text.length>0);
   return skip?result.text:result.text.replace(/^\uFEFF/,"")
  }
 }
-function dec(s){s=s.replace(/\+/g," ");try{return decodeURIComponent(s)}catch{return s}}
+function dec(s){
+ s=s.replace(/\+/g," ");
+ if(!/%[a-f\d]{2}/i.test(s))return s;
+ try{return decodeURIComponent(s)}catch{
+  const raw=s.replace(/%([a-f\d]{2})/gi,(_,hex)=>String.fromCharCode(parseInt(hex,16)));
+  const data=new Uint8Array(raw.length);
+  for(let i=0;i<raw.length;i++)data[i]=raw.charCodeAt(i);
+  return new TextDecoder("utf-8",{ignoreBOM:true}).decode(data)
+ }
+}
+const paramString=v=>"".concat(v).toWellFormed();
 const enc=s=>encodeURIComponent(s).replace(/%20/g,"+").replace(/[!'()~]/g,c=>"%"+c.charCodeAt(0).toString(16).toUpperCase());
 // Pair iterators of one interface share a prototype, including keys() and values().
 function pairMethods(C,entries){
@@ -291,19 +399,24 @@ function updateSearch(params){
 class URLSearchParams{
  constructor(init=""){
   searchItems.set(this,[]);
-  if(typeof init==="string"){for(const pair of init.replace(/^\?/,"").split("&")){if(!pair)continue;const [k,...vs]=pair.split("=");this.append(dec(k),dec(vs.join("=")))}}
-  else if(init!=null)for(const [k,v] of init[Symbol.iterator]?init:Object.entries(init))this.append(k,v)
+  if(init===null||typeof init!=="object"&&typeof init!=="function"){
+   for(const pair of paramString(init).replace(/^\?/,"").split("&")){
+    if(!pair)continue;
+    const i=pair.indexOf("=");
+    if(i<0)this.append(dec(pair),"");else this.append(dec(pair.slice(0,i)),dec(pair.slice(i+1)))
+   }
+  }else for(const [k,v] of init[Symbol.iterator]?init:Object.entries(init))this.append(k,v)
  }
  get size(){return searchItems.get(this).length}
- append(k,v){searchItems.get(this).push([String(k),String(v)]);updateSearch(this)}
+ append(k,v){searchItems.get(this).push([paramString(k),paramString(v)]);updateSearch(this)}
  delete(k,v){
-  k=String(k);if(v!==undefined)v=String(v);
+  k=paramString(k);if(v!==undefined)v=paramString(v);
   searchItems.set(this,searchItems.get(this).filter(([a,b])=>a!==k||v!==undefined&&b!==v));updateSearch(this)
  }
- getAll(k){k=String(k);return searchItems.get(this).filter(([a])=>a===k).map(([,v])=>v)}
+ getAll(k){k=paramString(k);return searchItems.get(this).filter(([a])=>a===k).map(([,v])=>v)}
  get(k){return this.getAll(k)[0]??null}
- has(k,v){const values=this.getAll(k);return v===undefined?!!values.length:values.includes(String(v))}
- set(k,v){replacePair(searchItems.get(this),String(k),String(v));updateSearch(this)}
+ has(k,v){const values=this.getAll(k);return v===undefined?!!values.length:values.includes(paramString(v))}
+ set(k,v){replacePair(searchItems.get(this),paramString(k),paramString(v));updateSearch(this)}
  sort(){searchItems.get(this).sort(([a],[b])=>a<b?-1:a>b?1:0);updateSearch(this)}
  toString(){return searchItems.get(this).map(([k,v])=>enc(k)+"="+enc(v)).join("&")}
 }
@@ -336,23 +449,50 @@ class URL{
  toString(){return this.href}
  toJSON(){return this.href}
 }
+const httpToken=/^[!#$%&'*+.^_\x60|~0-9A-Za-z-]+$/;
+function byteString(value){
+ const s="".concat(value);
+ for(let i=0;i<s.length;i++)if(s.charCodeAt(i)>255)throw new TypeError("Cannot convert argument to a ByteString because the character at index "+i+" has a value of "+s.charCodeAt(i)+" which is greater than 255.");
+ return s
+}
+function headerName(key,op,count){
+ if(count===0)throw new TypeError("Headers."+op+": 1 argument required, but 0 found.");
+ if(typeof key==="symbol")throw new TypeError("Headers."+op+": name is a symbol, which cannot be converted to a ByteString.");
+ const name=byteString(key);
+ if(!httpToken.test(name))throw new TypeError('Headers.'+op+': "'+name+'" is an invalid header name.');
+ return name.toLowerCase()
+}
 class Headers{
  #values=new Map();#pairs;
  static {pairMethods(this,x=>x.#pairs??=[...x.#values.keys()].sort().flatMap(k=>
   k==="set-cookie"?x.getSetCookie().map(v=>[k,v]):[[k,x.get(k)]]))}
- constructor(init=[]){for(const [k,v] of init[Symbol.iterator]?init:Object.entries(init))this.append(k,v)}
- #line(k,v,op){
-  k=String(k);v=String(v).replace(/^[\t\n\r ]+|[\t\n\r ]+$/g,"");
-  for(const s of [k,v])for(let i=0;i<s.length;i++)if(s.charCodeAt(i)>255)throw new TypeError("Cannot convert argument to a ByteString because the character at index "+i+" has a value of "+s.charCodeAt(i)+" which is greater than 255.");
-  if(!/^[!#$%&'*+.^_\x60|~0-9a-z-]+$/i.test(k))throw new TypeError('Headers.'+op+': "'+k+'" is an invalid header name.');
-  if(/[\r\n\0]/.test(v))throw new TypeError('Headers.'+op+': "'+v+'" is an invalid header value.');
-  this.#pairs=undefined;return [k.toLowerCase(),v]
+ constructor(init=[]){
+  if(init===null||typeof init!=="object"&&typeof init!=="function")throw new TypeError("Headers constructor: Argument 1 could not be converted to one of: sequence<sequence<ByteString>>, record<ByteString, ByteString>.");
+  if(!init[Symbol.iterator]){
+   for(const [k,v] of Object.entries(init))this.append(k,v);
+   return
+  }
+  let i=0;
+  for(const pair of init){
+   if(typeof pair==="string"||typeof pair?.[Symbol.iterator]!=="function"){
+    const detail=typeof pair==="string"?' ("'+pair+'")':pair!==null&&typeof pair==="object"?"":" ("+String(pair)+")";
+    throw new TypeError("Headers constructor: init["+i+"]"+detail+" is not iterable.")
+   }
+   const entry=Array.isArray(pair)?pair:[...pair];
+   if(entry.length!==2)throw new TypeError("Headers constructor: expected name/value pair to be length 2, found "+entry.length+".");
+   this.append(entry[0],entry[1]);i++
+  }
  }
- append(k,v){[k,v]=this.#line(k,v,"append");if(!this.has(k))this.#values.set(k,[]);this.#values.get(k).push(v)}
+ #line(k,v,op){
+  k=headerName(k,op);v=byteString(v).replace(/^[\t\n\r ]+|[\t\n\r ]+$/g,"");
+  if(/[\r\n\0]/.test(v))throw new TypeError('Headers.'+op+': "'+v+'" is an invalid header value.');
+  this.#pairs=undefined;return [k,v]
+ }
+ append(k,v){[k,v]=this.#line(k,v,"append");if(!this.#values.has(k))this.#values.set(k,[]);this.#values.get(k).push(v)}
  set(k,v){[k,v]=this.#line(k,v,"set");this.#values.set(k,[v])}
- get(k){return this.#values.get(String(k).toLowerCase())?.join(", ")??null}
- delete(k){this.#pairs=undefined;this.#values.delete(String(k).toLowerCase())}
- has(k){return this.#values.has(String(k).toLowerCase())}
+ get(k){return this.#values.get(headerName(k,"get",arguments.length))?.join(", ")??null}
+ delete(k){this.#values.delete(headerName(k,"delete",arguments.length));this.#pairs=undefined}
+ has(k){return this.#values.has(headerName(k,"has",arguments.length))}
  getSetCookie(){return [...this.#values.get("set-cookie")??[]]}
 }
 const blobBytes=new WeakMap();
@@ -401,9 +541,25 @@ class FormData{
 }
 ` + webStreamsSource + `
 function streamBytes(b){return new ReadableStream({start(c){c.enqueue(b);c.close()}})}
+function streamIteratorBody(iterator){
+ return new ReadableStream({
+  async pull(c){
+   const {value,done}=await iterator.next();
+   if(done){c.close();return}
+   if(value instanceof Uint8Array){c.enqueue(value);return}
+   const type=typeof value;
+   if(type==="string"||value instanceof ArrayBuffer||ArrayBuffer.isView(value)||type==="object"&&value?.length!==undefined){
+    c.enqueue(Buffer.from(value));return
+   }
+   const received=value==null?String(value):type==="object"?"an instance of "+value.constructor?.name:
+    "type "+type+" ("+String(value)+(type==="bigint"?"n":"")+")";
+   throw Object.assign(new TypeError("The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received "+received),{code:"ERR_INVALID_ARG_TYPE"})
+  },
+  async cancel(reason){await iterator.return?.(reason)}
+ },{highWaterMark:0})
+}
 const bodies=new WeakMap();
-function initBody(owner,body,initHeaders){
- const headers=new Headers(initHeaders);
+function initBody(owner,body,headers){
  let type;
  if(body instanceof FormData){
   const form=web.encodeForm([...body].map(([k,v])=>v instanceof File?[k,v.name,v.type,blobBytes.get(v)]:[k,v]));
@@ -415,7 +571,8 @@ function initBody(owner,body,initHeaders){
  }else if(ArrayBuffer.isView(body)||body instanceof ArrayBuffer){
   body=bytes(body).slice()
  }else if(body!=null&&!(body instanceof ReadableStream)){
-  type="text/plain;charset=UTF-8";body=web.encode(String(body))
+  if(typeof body[Symbol.asyncIterator]==="function")body=streamIteratorBody(body[Symbol.asyncIterator]());
+  else{type="text/plain;charset=UTF-8";body=web.encode(String(body))}
  }
  if(type&&!headers.has("content-type"))headers.set("content-type",type);
  if(body instanceof ReadableStream){
@@ -457,13 +614,20 @@ const bodyMethods={
  async blob(){return new Blob([await this.bytes()],{type:this.headers.get("content-type")??""})},
  async formData(){
   const data=new FormData(),type=this.headers.get("content-type")??"";
-  if(type.startsWith("multipart/form-data")){
+  const mime=type.split(";",1)[0].trim().toLowerCase();
+  if(mime==="multipart/form-data"){
    for(const [k,v,t,b] of web.decodeForm(type,await this.bytes()))data.append(k,b?new File([b],v,{type:t}):v)
-  }else if(type.startsWith("application/x-www-form-urlencoded")){
+  }else if(mime==="application/x-www-form-urlencoded"){
    for(const [k,v] of new URLSearchParams(await this.text()))data.append(k,v)
   }else throw new TypeError('Content-Type was not one of "multipart/form-data" or "application/x-www-form-urlencoded".');
   return data
  }
+}
+function requestMethod(method){
+ if(!httpToken.test(method))throw new TypeError("'"+method+"' is not a valid HTTP method.");
+ const upper=method.toUpperCase();
+ if(["CONNECT","TRACE","TRACK"].includes(upper))throw new TypeError("'"+method+"' HTTP method is unsupported.");
+ return ["DELETE","GET","HEAD","OPTIONS","POST","PUT"].includes(upper)?upper:method
 }
 class Request{
  #url;#method;#signal;#options;#streamBody;
@@ -486,7 +650,7 @@ class Request{
     const s="".concat(value);
     if(choices&&!choices.includes(s))throw new TypeError("Invalid Request "+key+": "+s);
     init[key]=s
-   }else init[key]=value
+   }else init[key]=key==="method"?byteString(value):value
   }
   return init
  }
@@ -496,7 +660,8 @@ class Request{
   init=cloning?{}:Request.#readInit(init);
   const url=source?.url??String(input),u=URL.parse(url);
   if(!u)throw new TypeError("Failed to parse URL from "+url);
-  this.#url=u.href;this.#method=(init.method??source?.method??"GET").toUpperCase();
+  if(u.username||u.password)throw new TypeError("Request cannot be constructed from a URL that includes credentials: "+url);
+  this.#url=u.href;this.#method=init.method===undefined?source?.method??"GET":requestMethod(init.method);
   const previous=source?.#options;
   const inheritReferrer=source&&Object.keys(init).length===0;
   let referrer=inheritReferrer?previous.referrer:"about:client";
@@ -515,14 +680,18 @@ class Request{
   };
   if(this.cache==="only-if-cached"&&this.mode!=="same-origin")throw new TypeError("'only-if-cached' can be set only with 'same-origin' mode");
   if(this.mode==="no-cors"&&!["GET","HEAD","POST"].includes(this.method))throw new TypeError("Unsupported method in no-cors mode");
-  this.#streamBody=init.body==null?source?.#streamBody??false:init.body instanceof ReadableStream;
+  this.#streamBody=init.body==null?source?.#streamBody??false:init.body instanceof ReadableStream||typeof init.body[Symbol.asyncIterator]==="function";
   if(this.#streamBody&&this.mode==="no-cors")throw new TypeError("Unsupported stream body in no-cors mode");
-  if(init.body instanceof ReadableStream&&this.keepalive)throw new TypeError("keepalive");
+  if(init.body!=null&&this.#streamBody&&this.keepalive)throw new TypeError("keepalive");
+  const headers=new Headers(init.headers??source?.headers);
   let body=cloning?cloneBody(source,"unusable"):init.body??source?.body;
   if(body!=null&&["GET","HEAD"].includes(this.method))throw new TypeError("Request with GET/HEAD method cannot have body.");
-  if(init.body instanceof ReadableStream&&init.duplex===undefined)throw new TypeError("RequestInit: duplex option is required when sending a body.");
+  if(init.body!=null&&this.#streamBody&&init.duplex===undefined)throw new TypeError("RequestInit: duplex option is required when sending a body.");
   const signal=init.signal===undefined?source?.signal:init.signal;
-  this.#signal=signal?AbortSignal.any([signal]):new AbortController().signal;
+  const controller=new AbortController();
+  if(signal?.aborted)controller.abort(signal.reason);
+  else signal?.addEventListener("abort",()=>controller.abort(signal.reason),{once:true});
+  this.#signal=controller.signal;
   if(!cloning&&init.body==null&&source?.body){
    if(source.bodyUsed||body.locked)throw new TypeError("Cannot construct a Request with a Request object that has already been used.");
    const reader=body.getReader();
@@ -532,7 +701,7 @@ class Request{
     cancel:reason=>reader.cancel(reason)
    },{highWaterMark:0})
   }
-  initBody(this,body,init.headers??source?.headers)
+  initBody(this,body,headers)
  }
  get url(){return this.#url}
  get method(){return this.#method}
@@ -554,10 +723,13 @@ class Request{
 class Response{
  #status;#statusText;#url;#type="default";#redirected;
  constructor(body=null,init={}){
-  this.#status=Number(init.status??200);this.#statusText=String(init.statusText??"");this.#url=init.url??"";this.#redirected=!!init.redirected;
+  this.#status=Number(init.status??200);
+  const {statusText=""}=init;
+  this.#statusText=byteString(statusText);this.#url=init.url??"";this.#redirected=!!init.redirected;
   if(!(this.status>=200&&this.status<=599))throw new RangeError('init["status"] must be in the range of 200 to 599, inclusive.');
+  if(/[\x00-\x08\x0a-\x1f\x7f]/.test(this.statusText))throw new TypeError("Invalid statusText");
   if(body!=null&&[204,205,304].includes(this.status))throw new TypeError("Response constructor: Invalid response status code "+this.status);
-  initBody(this,body,init.headers)
+  initBody(this,body,new Headers(init.headers))
  }
  get type(){return this.#type}
  get url(){return this.#url}
@@ -569,8 +741,21 @@ class Response{
   if(this.type==="error")return Response.error();
   return new Response(cloneBody(this,"Response.clone: Body has already been consumed."),this)
  }
- static json(v,init={}){const h=new Headers(init.headers);if(!h.has("content-type"))h.set("content-type","application/json");return new Response(JSON.stringify(v),{...init,headers:h})}
- static redirect(url,status=302){return new Response(null,{status,headers:{location:new URL(url).href}})}
+ static json(v,init={}){
+  if(!arguments.length)throw new TypeError("Response.json: 1 argument required, but 0 found.");
+  const body=JSON.stringify(v);
+  if(body===undefined)throw new TypeError("Value is not JSON serializable");
+  const h=new Headers(init.headers);
+  if(!h.has("content-type"))h.set("content-type","application/json");
+  return new Response(body,{...init,headers:h})
+ }
+ static redirect(url,status=302){
+  url=String(url);status=Math.trunc(status)%65536||0;
+  const parsed=URL.parse(url);
+  if(!parsed)throw new TypeError("Failed to parse URL from "+url);
+  if(![301,302,303,307,308].includes(status))throw new RangeError("Invalid status code "+status);
+  return new Response(null,{status,headers:{location:parsed.href}})
+ }
  static error(){const r=new Response();r.#type="error";r.#status=0;return r}
 }
 for(const ctor of [Request,Response])Object.defineProperties(ctor.prototype,Object.getOwnPropertyDescriptors(bodyMethods));
@@ -598,19 +783,42 @@ function makeFetcher(f){return async(input,init)=>{
 // Host clones use the host Date prototype across the realm boundary.
 const hostDatePrototype=Object.create(Object.prototype,Object.getOwnPropertyDescriptors(Date.prototype));
 const typedArrayName=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype),Symbol.toStringTag).get;
-function cloneGraph(value,datePrototype){
+// QuickJS exposes no isProxy intrinsic. Record proxies at creation so the
+// clone algorithm can reject them without invoking traps or detaching buffers.
+const cloneProxies=new WeakSet();
+Proxy.revocable=new Proxy(Proxy.revocable,{apply(target,self,args){
+ const pair=Reflect.apply(target,self,args);cloneProxies.add(pair.proxy);return pair
+}});
+globalThis.Proxy=new Proxy(Proxy,{construct(target,args){
+ const proxy=Reflect.construct(target,args);cloneProxies.add(proxy);return proxy
+}});
+const bufferProperty=key=>Function.prototype.call.bind(Object.getOwnPropertyDescriptor(ArrayBuffer.prototype,key).get);
+const bufferDetached=bufferProperty("detached"),bufferLength=bufferProperty("byteLength");
+const bufferResizable=bufferProperty("resizable"),bufferLimit=bufferProperty("maxByteLength");
+const transferBuffer=Function.prototype.call.bind(ArrayBuffer.prototype.transfer);
+const resizeBuffer=Function.prototype.call.bind(ArrayBuffer.prototype.resize);
+const cloneBytes=Uint8Array,copyBytes=Function.prototype.call.bind(Uint8Array.prototype.set);
+const eachTransfer=Function.prototype.call.bind(Map.prototype.forEach);
+function checkTransfer(buffer){
+ try{if(!bufferDetached(buffer))return}catch{}
+ throw new DOMException("Invalid transfer","DataCloneError")
+}
+function cloneGraph(value,datePrototype,transfers){
  const seen=new Map();
  function clone(v){
   if(typeof v==="function"||typeof v==="symbol")throw new DOMException(String(v)+" could not be cloned.","DataCloneError");
   if(v===null||typeof v!=="object")return v;
+  if(cloneProxies.has(v))throw new DOMException("Proxy could not be cloned.","DataCloneError");
   if(seen.has(v))return seen.get(v);
   let o;
-  if(v instanceof Date||Object.getPrototypeOf(v)===hostDatePrototype)o=Object.setPrototypeOf(new Date(Date.prototype.getTime.call(v)),datePrototype);
+  if(transfers?.has(v)||v instanceof ArrayBuffer){
+   checkTransfer(v);
+   o=new ArrayBuffer(bufferLength(v),bufferResizable(v)?{maxByteLength:bufferLimit(v)}:undefined);
+   if(transfers?.has(v))transfers.set(v,o);
+   else new Uint8Array(o).set(new Uint8Array(v))
+  }else if(v instanceof Date||Object.getPrototypeOf(v)===hostDatePrototype)o=Object.setPrototypeOf(new Date(Date.prototype.getTime.call(v)),datePrototype);
   else if(v instanceof RegExp)o=new RegExp(v.source,v.flags);
-  else if(v instanceof ArrayBuffer){
-   o=new ArrayBuffer(v.byteLength);
-   new Uint8Array(o).set(new Uint8Array(v))
-  }else if(ArrayBuffer.isView(v)){
+  else if(ArrayBuffer.isView(v)){
    const buffer=clone(v.buffer);
    o=v instanceof DataView?new DataView(buffer,v.byteOffset,v.byteLength):new globalThis[typedArrayName.call(v)](buffer,v.byteOffset,v.length)
   }else if(v instanceof DOMException)o=new DOMException(v.message,v.name);
@@ -653,7 +861,27 @@ function cloneGraph(value,datePrototype){
 }
 function structuredClone(value,options=undefined){
  if(!arguments.length||options!=null&&typeof options!=="object"&&typeof options!=="function")throw new TypeError("Invalid structuredClone arguments");
- return cloneGraph(value,Date.prototype)
+ const transfer=options?.transfer;
+ if(transfer===undefined)return cloneGraph(value,Date.prototype);
+ const buffers=new Map();
+ for(const buffer of transfer){
+  if(buffer===null||typeof buffer!=="object")throw new TypeError("Expected a transferable object");
+  checkTransfer(buffer);
+  if(buffers.has(buffer))
+   throw new DOMException("Invalid or duplicate transfer","DataCloneError");
+  buffers.set(buffer,null)
+ }
+ // Getters can change or detach a buffer while the graph is being read.
+ const result=cloneGraph(value,Date.prototype,buffers);
+ // Use captured intrinsics throughout the commit, including map traversal.
+ eachTransfer(buffers,(copy,buffer)=>{
+  checkTransfer(buffer);
+  if(!copy)return;
+  if(bufferResizable(copy))resizeBuffer(copy,bufferLength(buffer));
+  copyBytes(new cloneBytes(copy),new cloneBytes(buffer))
+ });
+ eachTransfer(buffers,(_,buffer)=>transferBuffer(buffer,0));
+ return result
 }
 webGlobals({URL,URLSearchParams,Request,Response,Headers,Blob,File,FormData,EventTarget,Event,CustomEvent,DOMException,AbortSignal,AbortController,TextEncoder,TextDecoder});
 globalThis.structuredClone=structuredClone;

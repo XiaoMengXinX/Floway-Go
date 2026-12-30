@@ -73,6 +73,7 @@ func (a *retainedAttempt) record(r core.OperationResult) {
 	switch e.Kind {
 	case core.FailureAborted:
 	case core.FailureTransport:
+		a.dump.SetUpstream(a.upstream)
 		a.failed(e.Cause)
 	default:
 		a.dump.Error("upstream", a.upstream)

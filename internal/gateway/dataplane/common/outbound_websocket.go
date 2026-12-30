@@ -237,5 +237,5 @@ func (s *OutboundWebSocketSlot) RetainActive() func() {
 		return nil
 	}
 	e.retained = true
-	return func() { closeConnection(e, core.CloseReason("inbound websocket closed")) }
+	return func() { closeConnection(e, core.CloseReason("detached outbound websocket drain finished")) }
 }

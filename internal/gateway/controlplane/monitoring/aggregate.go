@@ -82,11 +82,13 @@ func (g *usageGroup) accumulate(r contracts.UsageRecord) error {
 		return err
 	}
 	if cost != nil {
+		total := "0"
 		if g.cost != nil {
-			*cost, err = pricing.AddDecimalStrings(*g.cost, *cost)
-			if err != nil {
-				return err
-			}
+			total = *g.cost
+		}
+		*cost, err = pricing.AddDecimalStrings(total, *cost)
+		if err != nil {
+			return err
 		}
 		g.cost = cost
 	}

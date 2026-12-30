@@ -185,14 +185,18 @@ func (rt routes) exchange(ctx context.Context, o, record *j.Object, id string) r
 	var patch *j.Object
 	var err error
 	opts := options(record, id)
-	if raw, ok := o.Object("json"); ok {
-		patch, err = g.ImportJSON(text(raw, "raw_json"), raw.Field("source_index"))
-	} else if callback, ok := o.Object("callback"); ok {
+	callback, isCallback := o.Object("callback")
+	if isCallback {
 		f, e := rt.Resolve(ctx, opts)
 		if e != nil {
 			return failure(400, e.Error())
 		}
-		patch, err = g.ImportCallback(ctx, f, text(callback, "code"), text(callback, "verifier"))
+		if err := httpx.AbortReason(ctx); err != nil {
+			return internal(err)
+		}
+		patch, err = g.ImportCallback(context.WithoutCancel(ctx), f, text(callback, "code"), text(callback, "verifier"))
+	} else if raw, ok := o.Object("json"); ok {
+		patch, err = g.ImportJSON(text(raw, "raw_json"), raw.Field("source_index"))
 	} else {
 		manual, _ := o.Object("manual")
 		patch, err = g.ImportManual(manual)
@@ -202,6 +206,10 @@ func (rt routes) exchange(ctx context.Context, o, record *j.Object, id string) r
 		return failure(400, msg)
 	}
 	if id != "" {
+		if !isCallback && ctx.Err() != nil {
+			return internal(ctx.Err())
+		}
+		ctx = context.WithoutCancel(ctx)
 		_, load, err := rt.Storage()
 		if err != nil {
 			return internal(err)
@@ -260,7 +268,7 @@ func (rt routes) refresh(ctx context.Context, record *j.Object, id string) respo
 		}
 		return internal(err)
 	}
-	saved, err := db.Upstreams.GetByID(ctx, id)
+	saved, err := db.Upstreams.GetByID(context.WithoutCancel(ctx), id)
 	if err != nil {
 		return internal(err)
 	}
@@ -286,7 +294,16 @@ func actionFailure(err error) response {
 }
 
 func ensureAccess(ctx context.Context, ref g.AccountRef, f httpx.Fetcher, force bool) (*j.Object, error) {
-	token, err := ref.EnsureAccessToken(ctx, g.AccessOptions{Fetcher: f, Force: force})
+	if err := httpx.AbortReason(ctx); err != nil {
+		return nil, err
+	}
+	// A control-plane refresh times out the waiter, not the token exchange.
+	// A provider may already have invalidated the previous refresh token.
+	ctx = context.WithoutCancel(ctx)
+	fetch := func(_ context.Context, url string, init httpx.FetchInit) (*httpx.Response, error) {
+		return f(ctx, url, init)
+	}
+	token, err := ref.EnsureAccessToken(ctx, g.AccessOptions{Fetcher: fetch, Force: force})
 	var terminal *g.OAuthSessionTerminatedError
 	var only *g.AccessOnlyCredentialError
 	if errors.As(err, &terminal) {
@@ -396,7 +413,7 @@ func (rt routes) reset(ctx context.Context, o, record *j.Object, id string, cons
 	var messages []string
 	switch outcome.Field("code") {
 	case "reset", "already_redeemed":
-		if err := a.ref.ClearQuota(ctx); err != nil {
+		if err := a.ref.ClearQuota(context.WithoutCancel(ctx)); err != nil {
 			messages = append(messages, err.Error())
 		}
 	}

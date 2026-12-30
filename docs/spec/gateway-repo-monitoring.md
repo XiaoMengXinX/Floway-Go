@@ -64,9 +64,9 @@ Tables `performance_summary` and `performance_buckets` use dimensions `hour, key
 | `recordZeroOutputError(dims)` | Increment `requests` and `errors_no_output` by 1 |
 | `recordNeutral(dims)` | Increment `requests` and `neutral` by 1 |
 | `queryOverview(opts)`, `querySlices(opts)` | See below |
-| `listAll()` | Equivalent to `rowsFor()` |
+| `listAll()` | Equivalent to `rowsFor()`. Native SQLite reads summaries and buckets in one snapshot |
 | `set(record)` | In one atomic batch overwrite the summary, delete buckets for these dimensions and insert the supplied buckets. Duplicate `(metric, lower)` pairs roll back the whole batch |
-| `deleteAll()` | Delete buckets first, then summaries, in two independent statements |
+| `deleteAll()` | Delete buckets first, then summaries. Native SQLite runs both in a single transaction. Plugin adapters receive two separate calls |
 
 - `upsertSummary(dims, counts, mode)` treats missing columns as 0 in `add` mode. In `set` mode a missing column throws `upsertSummary('set'): missing count column <column>`.
 - `buildBucketStmt(dims, metric, {lower, upper})` inserts a row with count 1. On conflict increment by 1 and preserve `upper`.
@@ -125,10 +125,12 @@ Aggregation semantics
 - Each metric's quantity is an exact sum. Cost is the exact sum of `quantity * unitPrice` over rows with a unit price. It is null if all prices are absent and `"0"` for zero quantity with a price.
 - Sort metrics by the earliest `usage` rowid for that metric in the group, breaking ties by name with `localeCompare`.
 - `firstHour` and `lastHour` are the minimum and maximum hours across all visible rows in the bucket, regardless of filters.
-- Sort axis records by group using `localeCompare`. Sort `keyIds`, `models` and `upstreams` by code unit and `userIds` numerically.
+- Sort axis records by group using `localeCompare`. When groups compare equal, groups with metrics precede request-only groups. Sort `keyIds`, `models` and `upstreams` by code unit and `userIds` numerically.
 - Validate all visible metric rows in scope, including filtered-out rows. Error text matches `assembleUsageRecords`. Skip selector validation.
 
-The reference combines identical `(metric, quantity, unitPrice)` tuples into terms with occurrence counts and packs 64 terms per JSON row to reduce row transfers. This implementation detail produces the same results as row-by-row arithmetic. The application performs decimal arithmetic on term contents.
+Within each group, combine identical `(metric, quantity, unitPrice)` tuples and count their occurrences. For each metric, sort the distinct terms by quantity text and then price text, with null prices first. Split them into pages of 64 terms. Process pages across metrics in order of the earliest source row in each page. An unpriced term occupies a slot but adds no cost. A zero price still participates in addition.
+
+Order matters near the decimal operand limit. A sum over 1,000 significant digits may be returned as the final result, but using it in another addition fails. Within a bucket, metric errors take precedence over request count errors.
 
 Internal functions
 

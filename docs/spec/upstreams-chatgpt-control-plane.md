@@ -58,6 +58,8 @@ Return `{authorize_url}`. The dashboard stores the PKCE verifier. The server rec
 
 Check in order. A kind mismatch returns 400 as above. Empty `record.id` returns 400 with `refresh requires a persisted upstream`. Failure of `assertChatGPTUpstreamState(record.state)` returns 500. An account whose state differs from `active` returns 400 with `ChatGPT upstream is {state}; re-run OAuth exchange to recover`. Fetcher resolution failure returns 400.
 
+Once a control-plane token exchange starts, a client disconnect does not cancel it. The 15-second refresh timeout ends the caller’s wait. A late token response or an in-progress save can still update the account. On a late `invalid_grant`, the refresh checks for a concurrent rotation and can retry once with the new refresh token if the access token is stale. The callback exchange has no refresh timer.
+
 Check status against the request state and refresh using stored state. Force refresh and tolerate a missing account when writing back the refresh token.
 
 | Failure | Response |

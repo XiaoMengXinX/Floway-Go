@@ -129,17 +129,23 @@ func (r *Request) write(ctx context.Context, w io.Writer, head []byte) error {
 	return copyBody(w, source)
 }
 
-var uploadBuffers = sync.Pool{New: func() any { return new([bodyWriteChunkBytes]byte) }}
+var uploadBuffers = sync.Pool{New: func() any { return new([bodyWriteChunkBytes + 1]byte) }}
 
 // copyBody passes on every read of source as one write.
-func copyBody(w io.Writer, source io.Reader) error {
-	buf := uploadBuffers.Get().(*[bodyWriteChunkBytes]byte)
+func copyBody(w io.Writer, source *exactReader) error {
+	buf := uploadBuffers.Get().(*[bodyWriteChunkBytes + 1]byte)
 	defer func() {
 		clear(buf[:])
 		uploadBuffers.Put(buf)
 	}()
 	for {
-		n, err := source.Read(buf[:])
+		// At the declared boundary, leave space to detect an overrun in
+		// the same read before the final write completes the request.
+		size := bodyWriteChunkBytes
+		if source.remaining == bodyWriteChunkBytes {
+			size++
+		}
+		n, err := source.Read(buf[:size])
 		if n > 0 {
 			if _, err := w.Write(buf[:n]); err != nil {
 				return err

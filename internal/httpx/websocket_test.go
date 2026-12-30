@@ -67,7 +67,7 @@ func clientFrames(t *testing.T, stream *fakeStream) []string {
 			payload[i] ^= mask[i%4]
 		}
 		text := string(payload)
-		if len(text) > 20 {
+		if header.opcode != opClose && len(text) > 20 {
 			text = fmt.Sprintf("%s*%d", text[:1], len(text))
 		}
 		if !header.fin {
@@ -186,36 +186,34 @@ func TestWebSocketControlFramesInsideOfAMessage(t *testing.T) {
 	})
 }
 
-// TestWebSocketAbortInterruptsWrites runs in real time: the close frame waits
-// for a mutex, which synctest does not take for idleness.
 func TestWebSocketAbortInterruptsWrites(t *testing.T) {
-	t.Parallel()
-	stream := newFakeStream(nil, nil)
-	conn := connect(t, stream)
-	stream.mu.Lock()
-	stream.hangWrites = true
-	stream.mu.Unlock()
-	sent, closed := make(chan error, 1), make(chan struct{})
-	go func() { sent <- conn.SendBinary(context.Background(), []byte("x")) }()
-	for {
-		if writes, _ := stream.snapshot(); len(writes) == 2 {
-			break
+	synctest.Test(t, func(t *testing.T) {
+		stream := newFakeStream(nil, nil)
+		defer stream.release()
+		conn := connect(t, stream)
+		stream.hangWrites = true
+		sent, closed := make(chan error, 1), make(chan struct{})
+		go func() { sent <- conn.SendBinary(t.Context(), []byte("x")) }()
+		synctest.Wait()
+		go func() { conn.Close(CloseNormal, ""); close(closed) }()
+		synctest.Wait()
+		if !conn.IsOpen() {
+			t.Error("closed before the close frame was written")
 		}
-		time.Sleep(time.Millisecond)
-	}
-	go func() { conn.Close(CloseNormal, ""); close(closed) }()
-	<-conn.closing.Done()
-	if !conn.IsOpen() {
-		t.Error("closed before the close frame was written")
-	}
-	conn.Abort(errors.New("stop"))
-	<-closed
-	if err := <-sent; err == nil {
-		t.Error("the interrupted send succeeded")
-	}
-	if info, _ := conn.CloseInfo(); !info.WasClean || info.Code != CloseNormal {
-		t.Errorf("the first event does not count: %+v", info)
-	}
+		stop := errors.New("stop")
+		conn.Abort(stop)
+		<-closed
+		if err := <-sent; err == nil {
+			t.Error("the interrupted send succeeded")
+		}
+		if info, ok := conn.CloseInfo(); !ok || info != (CloseInfo{1011, "stop", false}) {
+			t.Errorf("close = %+v", info)
+		}
+		if _, err := conn.Read(t.Context()); err != stop {
+			t.Errorf("read = %v, want abort reason", err)
+		}
+		wantFrames(t, stream, "2:x")
+	})
 }
 
 func TestWebSocketReadCancellation(t *testing.T) {

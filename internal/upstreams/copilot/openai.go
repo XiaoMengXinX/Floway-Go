@@ -316,6 +316,9 @@ func CompactionResponse(input *j.Array, generated *j.Object) (*j.Object, error) 
 	slices.Reverse(retained)
 	out := j.NewArray(retained...)
 	for _, v := range array(generated, "output").All() {
+		if err := propertyReadFailure(v, "type"); err != nil {
+			return nil, err
+		}
 		if responses.IsCompactionItem(obj(v)) {
 			out.Append(v)
 		}

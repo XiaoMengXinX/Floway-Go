@@ -154,6 +154,20 @@ func TestAuthMiddlewareMissingCredentialsBeforeBindings(t *testing.T) {
 	}
 }
 
+type failedSSEWriter struct {
+	*httptest.ResponseRecorder
+	accepted   int
+	disconnect context.CancelCauseFunc
+}
+
+func (w failedSSEWriter) Write(p []byte) (int, error) {
+	n, _ := w.ResponseRecorder.Write(p[:w.accepted])
+	if w.disconnect != nil {
+		w.disconnect(errors.New("custom"))
+	}
+	return n, errors.New("write failed")
+}
+
 func TestServePipelineHTTP(t *testing.T) {
 	for _, tc := range []struct {
 		mode              string
@@ -169,7 +183,10 @@ func TestServePipelineHTTP(t *testing.T) {
 		{"sse", 200, "data: a\n\nb", ""},
 		{"stream error", 200, "data: a\n\nb", "Stream aborted"},
 		{"producer failure", 200, "data: a\n\nb", "broken"},
-		{"cancel stream", 200, "data: a\n\nb", "disconnected"},
+		{"cancel stream", 200, "data: a\n\nb", "Stream aborted"},
+		{"write failed", 200, "", "write failed"},
+		{"partial write", 200, "data", "write failed"},
+		{"disconnect during write", 200, "", "Stream aborted"},
 	} {
 		t.Run(tc.mode, func(t *testing.T) {
 			t.Parallel()
@@ -238,7 +255,16 @@ func TestServePipelineHTTP(t *testing.T) {
 				},
 			})
 			entry := compile(t, common.InboundHTTPRequest, common.InboundHTTPResponse, stage)
-			err := ServePipelineHTTP(w, r, common.CompiledGatewayHTTPRoute{Entry: entry, RenderHostError: render}, options)
+			var writer http.ResponseWriter = w
+			failedWrite := tc.mode == "write failed" || tc.mode == "partial write" || tc.mode == "disconnect during write"
+			if failedWrite {
+				fw := failedSSEWriter{ResponseRecorder: w, accepted: len(tc.body)}
+				if tc.mode == "disconnect during write" {
+					fw.disconnect = cancel
+				}
+				writer = fw
+			}
+			err := ServePipelineHTTP(writer, r, common.CompiledGatewayHTTPRoute{Entry: entry, RenderHostError: render}, options)
 			close(release)
 			a.work.Wait()
 			if tc.mode == "invalid status" {
@@ -248,8 +274,12 @@ func TestServePipelineHTTP(t *testing.T) {
 				}
 				return
 			}
-			if tc.mode == "producer failure" {
-				if err == nil || err.Error() != "broken" {
+			if failedWrite {
+				if err == nil || err.Error() != "write failed" {
+					t.Fatal(err)
+				}
+			} else if tc.mode == "producer failure" {
+				if err == nil || err.Error() != tc.streamError {
 					t.Fatal(err)
 				}
 			} else if err != nil {
@@ -272,10 +302,14 @@ func TestServePipelineHTTP(t *testing.T) {
 			}
 			record := a.writes[0]
 			capture := record.Capture.Response
-			if record.Meta.Field("model") != "after response" || record.Request.Path != "/v1/example" || string(record.Request.Body.Bytes) != "true" || string(capture.Body.Bytes) != tc.body || record.Meta.Field("responseBytes") != jsonx.Int(int64(len(tc.body))) {
+			captured := tc.body
+			if failedWrite {
+				captured = "data: a\n\n"
+			}
+			if record.Meta.Field("model") != "after response" || record.Request.Path != "/v1/example" || string(record.Request.Body.Bytes) != "true" || string(capture.Body.Bytes) != captured || record.Meta.Field("responseBytes") != jsonx.Int(int64(len(captured))) {
 				t.Fatal(record)
 			}
-			if tc.streamError == "" && !capture.Complete || tc.streamError != "" && (capture.Error == nil || *capture.Error != tc.streamError) {
+			if tc.streamError == "" && !capture.Complete || tc.streamError != "" && (capture.Complete || capture.Error == nil || *capture.Error != tc.streamError) {
 				t.Fatal(capture)
 			}
 			if tc.mode == "panic" && (w.Header().Get("X-Test") != "one, two" || w.Header().Get("Content-Type") != "application/json" || w.Header().Get("Set-Cookie") != "" || len(record.Response.Headers) != 3) {

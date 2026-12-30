@@ -256,9 +256,12 @@ Detach the signal after the handshake. Subsequent aborts have no effect on the c
 | Cancel readable (non-Error) | 1000, empty | 1000, empty, clean | None | Close |
 | Cancel readable (Error) | 1011, message | 1011, message, unclean | None | Abort |
 
-At boundary EOF the transport read side has ended, so close only the write side. Other close paths cancel reads. The first close determines `closeInfo`. Ignore subsequent events.
+At boundary EOF the transport read side has ended, so close only the write side. Other close paths cancel reads. The first event to complete closure determines `closeInfo`. While a close frame write is blocked, an abort, read failure or EOF can still determine the final outcome.
 
-- `close()` completes once the close frame is written, without awaiting a peer reply or validating the code. Concurrent `close()` calls share the first result and send only one frame. Calls after closure return immediately.
+- `close()` completes once its frame is written, without awaiting a peer reply or validating the code. Concurrent local calls share one frame. A protocol error queues its own close frame. The first close write to finish determines the outcome if the connection is still open. Already queued controls drain in order before the transport write half closes or aborts. Calls after closure return immediately.
+- The receive loop waits for each pong write. If a local close is already writing, a ping followed by an invalid frame or EOF queues only the pong. A direct invalid frame queues a second close (1002). Direct boundary EOF settles 1006 immediately and ends reads normally while the local write drains.
+- With a binary write blocked, the order in which control frames enter the queue matters. For a ping followed by a buffered RSV error, if the local close queues behind the pong, the observed order is binary → pong → local close → 1002. Without the ping, a protocol close queued first yields 1002 and a read error. A local close queued first yields its clean result. Both close frames reach the transport in either order.
+- An abort before the blocked write finishes settles 1011 immediately, fails reads with the abort reason and discards pending control frames. The active write may succeed or fail depending on how the transport responds to the abort. A local close already waiting behind it completes when the write returns.
 - If the reason passed to `abort` is not an Error, wrap it as `Error(String(reason ?? "WebSocket aborted"))`.
 - Queued messages remain readable after normal completion. Discard unread messages on error.
 

@@ -113,15 +113,23 @@ func (d Deps) planReplaceModelsWrite(ctx context.Context, c Change) (modelsPlan,
 		return modelsPlan{}, nil
 	}
 	kindChanged := prev.Kind != next.Kind
-	configChanged := !repo.EqualStoredConfig(prev.Config, next.Config)
-	optionsChanged := !repo.EqualStoredConfig(prev.OptionOverrides, next.OptionOverrides)
-	transportChanged := !repo.EqualStoredConfig(fallbackArray(prev.ProxyFallbackList), fallbackArray(next.ProxyFallbackList))
+	sameConfig, err := repo.EqualStoredConfig(prev.Config, next.Config)
+	if err != nil {
+		return modelsPlan{}, err
+	}
+	sameOptions, err := repo.EqualStoredConfig(prev.OptionOverrides, next.OptionOverrides)
+	if err != nil {
+		return modelsPlan{}, err
+	}
+	sameTransport, err := repo.EqualStoredConfig(fallbackArray(prev.ProxyFallbackList), fallbackArray(next.ProxyFallbackList))
+	if err != nil {
+		return modelsPlan{}, err
+	}
 	var old repo.ManualModelValues
 	manual := c.manualInput()
 	manualChanged := false
 	if reg.CatalogMode != shared.RemoteCatalog {
 		if supportsManualModelsForKind(prev.Kind) {
-			var err error
 			old, err = d.Repo.UpstreamModels.ListManualModels(ctx, prev.ID)
 			if err != nil {
 				return modelsPlan{}, err
@@ -135,12 +143,16 @@ func (d Deps) planReplaceModelsWrite(ctx context.Context, c Change) (modelsPlan,
 			if err != nil {
 				return modelsPlan{}, err
 			}
-			manualChanged = !repo.EqualStoredConfig(jsonx.NewArray(old...), value)
+			same, err := repo.EqualStoredConfig(jsonx.NewArray(old...), value)
+			if err != nil {
+				return modelsPlan{}, err
+			}
+			manualChanged = !same
 		}
 	}
 	cache := prev.ModelsCache
-	if !kindChanged && !configChanged && !optionsChanged && !manualChanged {
-		if transportChanged {
+	if !kindChanged && sameConfig && sameOptions && !manualChanged {
+		if !sameTransport {
 			if cache.LastError != nil {
 				return planWrite(nil, repo.MarkModelsCacheStale, true), nil
 			}
@@ -205,7 +217,13 @@ func (d Deps) planReplaceModelsWrite(ctx context.Context, c Change) (modelsPlan,
 			return modelsPlan{}, err
 		}
 		var options shared.Options
-		if optionsChanged || !repo.EqualStoredConfig(previousDefaults, defaults) {
+		if sameOptions {
+			sameOptions, err = repo.EqualStoredConfig(previousDefaults, defaults)
+			if err != nil {
+				return modelsPlan{}, err
+			}
+		}
+		if !sameOptions {
 			options = shared.ResolveEffectiveOptions(defaults, next.OptionOverrides)
 		}
 		for _, row := range auto {
@@ -220,7 +238,7 @@ func (d Deps) planReplaceModelsWrite(ctx context.Context, c Change) (modelsPlan,
 			}
 			entries = append(entries, e)
 		}
-		stale := transportChanged && cache.LastError != nil
+		stale := !sameTransport && cache.LastError != nil
 		for _, m := range old.Configs() {
 			id, _ := m.String("upstreamModelId")
 			if !ids[id] {
@@ -233,7 +251,7 @@ func (d Deps) planReplaceModelsWrite(ctx context.Context, c Change) (modelsPlan,
 		}
 		return planWrite(entries, repo.PreserveModelsCache, cache.FetchedAt == nil), nil
 	}
-	if !kindChanged && !configChanged && optionsChanged {
+	if !kindChanged && sameConfig && !sameOptions {
 		return planWrite(nil, repo.MarkModelsCacheStale, true), nil
 	}
 	return planWrite([]repo.UpstreamModelEntry{}, repo.ClearModelsCache, true), nil

@@ -190,7 +190,11 @@ func WrapMeteredStream[T any](scope *pipeline.StageScope, stream pipeline.Stream
 					err = e
 				}
 			}
-			if p != nil {
+			// Token predicates signal malformed events by throwing a JS TypeError.
+			// Return it directly so the pipeline does not wrap it as a Go panic.
+			if thrown, ok := p.(*jsonx.TypeError); ok {
+				err = thrown
+			} else if p != nil {
 				panic(p)
 			}
 			if err == nil {
@@ -220,6 +224,12 @@ func WrapMeteredStream[T any](scope *pipeline.StageScope, stream pipeline.Stream
 			}
 			if options.IsInBandError != nil && options.IsInBandError(item.Value) {
 				inBand = true
+				// Before a disconnect the foreground reports the error itself.
+				if dump != nil && services.AttemptRetention != nil && services.AttemptRetention.ForegroundAborted() {
+					if err := dump.Failed("Upstream SSE reported an error"); err != nil {
+						return err
+					}
+				}
 			}
 			if options.Accumulator != nil {
 				if err := options.Accumulator.Observe(item.Value); err != nil {
@@ -227,11 +237,6 @@ func WrapMeteredStream[T any](scope *pipeline.StageScope, stream pipeline.Stream
 				}
 			}
 			yield(item)
-		}
-		if inBand && dump != nil && services.AttemptRetention != nil && services.AttemptRetention.ForegroundAborted() {
-			if err := dump.Failed("Upstream SSE reported an error"); err != nil {
-				return err
-			}
 		}
 		return settle(StreamUsageCompletionStatus{CompletedNormally: true}, inBand)
 	})

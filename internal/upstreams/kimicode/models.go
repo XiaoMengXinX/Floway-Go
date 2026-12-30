@@ -178,7 +178,7 @@ func projectCatalog(v any, opts s.Options, warn func(...any)) ([]s.Model, error)
 		}
 	}
 	merged := map[string]bool{}
-	fast := map[*catalogRow]*catalogRow{}
+	fastByStandardID := map[string]*catalogRow{}
 	for _, row := range rows {
 		base := standard[row.id]
 		if !row.fast || base == nil {
@@ -186,10 +186,10 @@ func projectCatalog(v any, opts s.Options, warn func(...any)) ([]s.Model, error)
 		}
 		a, b := ParseModelName(base.display), ParseModelName(row.display)
 		if a != nil && b != nil && *a == *b {
-			fast[base] = row
+			fastByStandardID[base.wire] = row
 		}
 	}
-	for _, row := range fast {
+	for _, row := range fastByStandardID {
 		merged[row.wire] = true
 	}
 	published := rows[:0]
@@ -209,7 +209,7 @@ func projectCatalog(v any, opts s.Options, warn func(...any)) ([]s.Model, error)
 	}
 	models := make([]s.Model, 0, len(published))
 	for _, row := range published {
-		m, err := row.model(opts, fast[row])
+		m, err := row.model(opts, fastByStandardID[row.wire])
 		if err != nil {
 			return nil, err
 		}

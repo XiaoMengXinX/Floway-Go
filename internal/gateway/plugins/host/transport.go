@@ -32,7 +32,10 @@ func (s *pluginDuplex) Read(dst []byte) (int, error) {
 	return n, nil
 }
 func (s *pluginDuplex) Write(src []byte) (int, error) {
-	_, err := method(s.ctx, s.stream, "write", src)
+	return s.write(s.ctx, src)
+}
+func (s *pluginDuplex) write(ctx context.Context, src []byte) (int, error) {
+	_, err := method(ctx, s.stream, "write", src)
 	if err != nil {
 		return 0, err
 	}
@@ -45,6 +48,39 @@ func (s *pluginDuplex) AbortWrite(reason error) {
 	_, _ = method(context.WithoutCancel(s.ctx), s.stream, "abort", reason)
 }
 func (s *pluginDuplex) CloseWrite() { _, _ = method(context.WithoutCancel(s.ctx), s.stream, "close") }
+
+type pluginWebSocketStream struct {
+	*pluginDuplex
+	drain context.Context
+	abort context.CancelCauseFunc
+}
+
+func (s *pluginWebSocketStream) Write(src []byte) (int, error) {
+	ctx, cancel := context.WithCancelCause(s.ctx)
+	defer cancel(nil)
+	defer context.AfterFunc(s.drain, func() { cancel(context.Cause(s.drain)) })()
+	n, err := s.write(ctx, src)
+	if cause := context.Cause(s.drain); cause != nil {
+		return 0, cause
+	}
+	return n, err
+}
+
+func (s *pluginWebSocketStream) CancelRead(reason error) {
+	// The source's cancel promise may depend on the sink being aborted.
+	_, _ = CallSync(context.WithoutCancel(s.ctx), s.stream.Field("cancel"), s.stream, reason)
+}
+
+func (s *pluginWebSocketStream) CloseWrite() {
+	_, _ = method(s.drain, s.stream, "close")
+}
+
+func (s *pluginWebSocketStream) AbortWrite(reason error) {
+	// writer.abort() signals the sink immediately but its promise waits for
+	// the in-flight write. Release both Go waits independently of that promise.
+	s.abort(reason)
+	_, _ = CallSync(context.WithoutCancel(s.ctx), s.stream.Field("abort"), s.stream, reason)
+}
 
 func duplex(ctx context.Context, v any) httpx.DuplexStream {
 	if handle, ok := v.(goHandle); ok {
@@ -139,6 +175,10 @@ func socketTransport(ctx context.Context, a []any) (any, error) {
 			return nil, err
 		}
 		return nativeDuplex(stream), nil
+	}
+	if stream, ok := transport.(*pluginDuplex); ok {
+		drain, abort := context.WithCancelCause(context.WithoutCancel(ctx))
+		transport = &pluginWebSocketStream{stream, drain, abort}
 	}
 	ws, err := httpx.ConnectWebSocket(ctx, transport, request)
 	if err != nil {
