@@ -179,8 +179,9 @@ func (c comparison) diff(want, got any) string {
 	switch want := want.(type) {
 	case jsonx.Number:
 		got, ok := got.(jsonx.Number)
+		// Only zero has two JS values with the same string. NaN's sign varies by CPU.
 		same = ok && want.IsRaw() == got.IsRaw() && want.String() == got.String() &&
-			math.Signbit(want.Float64()) == math.Signbit(got.Float64())
+			(want.Float64() != 0 || math.Signbit(want.Float64()) == math.Signbit(got.Float64()))
 	case []byte:
 		got, ok := got.([]byte)
 		same = ok && bytes.Equal(want, got)

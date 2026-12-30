@@ -3,6 +3,7 @@ package testvec_test
 import (
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -39,6 +40,9 @@ func TestDiff(t *testing.T) {
 		{`{"$rawNumber":"1"}`, 1, false},
 		{`0`, jsonx.Float(0), true},
 		{`{"$number":"-0"}`, 0, false},
+		{`{"$number":"-0"}`, math.Copysign(0, -1), true},
+		{`{"$number":"NaN"}`, math.Copysign(math.NaN(), -1), true},
+		{`{"$number":"NaN"}`, math.Copysign(math.NaN(), 1), true},
 		{`{"$number":"NaN"}`, jsonx.Float(0), false},
 		{`["a","b"]`, []string{"a", "b"}, true},
 		{`["a","b"]`, []string{"a"}, false},
