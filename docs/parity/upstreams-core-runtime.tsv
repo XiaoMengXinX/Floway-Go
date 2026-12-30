@@ -116,7 +116,8 @@ upstreams/core/runtime/src/opaque-trailer.ts	encodeOpaqueValue	function	export	4
 upstreams/core/runtime/src/opaque-trailer.ts	appendOpaqueTrailer	function	export	54	upstreams/core.AppendOpaqueTrailer	
 upstreams/core/runtime/src/opaque-trailer.ts	splitOpaqueTrailer	function	export	65	upstreams/core.SplitOpaqueTrailer	
 upstreams/core/runtime/src/opaque-trailer.ts	rawStringToBytes	function	local	77	upstreams/core.DecodeOpaqueValue	
-upstreams/core/runtime/src/opaque-trailer.ts	rawStringFromBytes	function	local	87	upstreams/core.OpaqueValue.Encode	
+upstreams/core/runtime/src/opaque-trailer.ts	applyCodeUnits	const	local	87		V8-specific typed alias; Go writes code units without a JavaScript iterator.
+upstreams/core/runtime/src/opaque-trailer.ts	rawStringFromBytes	function	local	93	upstreams/core.OpaqueValue.Encode	
 upstreams/core/runtime/src/outbound-websocket.ts	WebSocketStaleConnectionError	class	export	41	upstreams/core.WebSocketStaleConnectionError	
 upstreams/core/runtime/src/outbound-websocket.ts	WebSocketStaleConnectionError.constructor	constructor	export	42	upstreams/core.WebSocketStaleConnectionError	
 upstreams/core/runtime/src/outbound-websocket.ts	WebSocketMessageTooLargeError	class	export	51	upstreams/core.WebSocketMessageTooLargeError	

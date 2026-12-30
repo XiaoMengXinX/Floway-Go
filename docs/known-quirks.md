@@ -1,6 +1,6 @@
 # Compatibility notes
 
-The reference is [Menci/Floway at `afe4cc23`](https://github.com/Menci/Floway/commit/afe4cc233cc1115d3487f50d90ce884b9d9eccd1). These notes separate observable differences in the Go port from known behaviors in that reference.
+The reference is [Menci/Floway at `124b5fcb`](https://github.com/Menci/Floway/commit/124b5fcb717f04a48eddc1b1dac781c63a4bac5b). These notes separate observable differences in the Go port from known behaviors in that reference.
 
 ## Local compatibility patches
 

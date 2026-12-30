@@ -137,16 +137,20 @@ func dashboardModels(entries []repo.UpstreamModelEntry) *j.Array {
 	return data
 }
 
+func usesRemoteModelCache(runtime *core.Registration, u *repo.StoredUpstream) bool {
+	if decide := runtime.RequiresNetworkForModels; decide != nil {
+		return decide(StoredRecord(u))
+	}
+	return runtime.CatalogMode != shared.LocalManualCatalog
+}
+
 func (d Deps) LoadCachedModelsForDashboard(ctx context.Context, u *repo.StoredUpstream) (j.Value, error) {
 	reg, ok := d.Registry.Find(u.Kind)
-	if !ok {
+	if !ok || !usesRemoteModelCache(reg.Runtime, u) {
 		return j.NewArray(), nil
 	}
 	if u.ModelsCache.FetchedAt == nil {
 		return nil, nil
-	}
-	if reg.Runtime.CatalogMode == shared.LocalManualCatalog {
-		return j.NewArray(), nil
 	}
 	entries, err := d.Repo.UpstreamModels.ListByUpstream(ctx, u.ID, repo.AutoModel)
 	if err != nil {
@@ -176,8 +180,12 @@ func cacheStatus(cache repo.UpstreamModelsCacheState, count *int64) *j.Object {
 }
 
 func ModelsCacheStatus(registry cp.Registry, u *repo.StoredUpstream, count *int64) *j.Object {
-	if !registry.Has(u.Kind) {
+	reg, ok := registry.Find(u.Kind)
+	if !ok {
 		return cacheStatus(repo.UpstreamModelsCacheState{}, nil)
+	}
+	if !usesRemoteModelCache(reg.Runtime, u) {
+		return cacheStatus(repo.UpstreamModelsCacheState{}, count)
 	}
 	return cacheStatus(u.ModelsCache, count)
 }

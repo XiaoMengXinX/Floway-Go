@@ -5,7 +5,7 @@
 
 Floway-Go是面向编程助手和API客户端的自托管LLM网关。它提供Web管理面板，通过兼容OpenAI、Anthropic和Gemini的API接入ChatGPT、GitHub Copilot、Claude Code、Kimi Code、Azure、Vertex AI、Ollama及自定义HTTP服务。
 
-服务端采用Go独立重写，移植基准为[Menci/Floway](https://github.com/Menci/Floway)的[`afe4cc23`](https://github.com/Menci/Floway/commit/afe4cc233cc1115d3487f50d90ce884b9d9eccd1)。Dashboard和Plugin SDK[锁定到同一版本](web/release.json)。
+服务端采用Go独立重写，移植基准为[Menci/Floway](https://github.com/Menci/Floway)的[`124b5fcb`](https://github.com/Menci/Floway/commit/124b5fcb717f04a48eddc1b1dac781c63a4bac5b)。Dashboard和Plugin SDK[锁定到同一版本](web/release.json)。
 
 ## 性能
 
@@ -22,13 +22,10 @@ Floway-Go是面向编程助手和API客户端的自托管LLM网关。它提供We
 
 ## 启动
 
-在Bash或Zsh中输入管理员密码，再选择一种启动方式。
+在项目根目录设置管理员密码，再选择一种启动方式。请替换示例密码。
 
 ```sh
-printf '管理员密码: '
-read -rs ADMIN_KEY
-printf '\n'
-export ADMIN_KEY
+export ADMIN_KEY='replace-with-a-secret'
 ```
 
 **Docker**（Linux amd64和arm64）

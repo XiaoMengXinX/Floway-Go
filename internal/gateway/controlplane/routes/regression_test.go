@@ -155,6 +155,56 @@ func hostAction(t *testing.T, appCode string) *cp.Registration {
 	return hostRegistration(t, source)
 }
 
+func TestPluginModelCacheDecision(t *testing.T) {
+	for _, tc := range []struct {
+		name, mode, hook string
+		remote           bool
+	}{
+		{"undefined uses manual catalog", "local-manual", "undefined", false},
+		{"null uses remote catalog", "remote", "null", true},
+		{"hook overrides remote catalog", "remote", "() => false", false},
+		{"hook overrides manual catalog", "local-manual", "() => true", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newScenario(t, nil)
+			reg := hostRegistration(t, fmt.Sprintf(`export default () => ({
+			  setup(c) { c.registerUpstream({
+			    kind: "custom",
+			    runtime: {kind: "custom", catalogMode: %q, requiresNetworkForModels: %s,
+			      defaultOptions: {}, pipelines: {}, async getModels() { return [] }},
+			    createBodyFields: {}, normalizeConfig() { return {} },
+			    serializeBlueprint(base) { return {...base, kind: "custom"} },
+			    serializeRedacted(base) { return base }, serializeFull(base) { return base }
+			  }) }
+			})`, tc.mode, tc.hook))
+			setOverlay(t, s, reg)
+			addControlPlane(t, s, controlplane.Deps{})
+
+			w := scenarioRequest(s, "GET", "/api/upstreams/up_custom", "")
+			if w.Code != http.StatusOK {
+				t.Fatalf("response: %d %s", w.Code, w.Body)
+			}
+			body, err := j.Parse(w.Body.String())
+			if err != nil {
+				t.Fatal(err)
+			}
+			out := body.(*j.Object)
+			var fetchedAt j.Value
+			cached := 0
+			if tc.remote {
+				fetchedAt, cached = j.Int(1780271940000), 4
+			}
+			want := j.NewObject(j.M("fetchedAt", fetchedAt), j.M("lastError", nil), j.M("modelCount", j.Int(3)))
+			if got := out.Field("modelsCache"); !j.Equal(got, want) {
+				t.Errorf("modelsCache: got %v, want %v", got, want)
+			}
+			if models, ok := out.Array("cachedModels"); !ok || models.Len() != cached {
+				t.Errorf("cachedModels: got %v, want %d entries", out.Field("cachedModels"), cached)
+			}
+		})
+	}
+}
+
 func TestDynamicActionBuildFailureRetries(t *testing.T) {
 	s := newScenario(t, nil)
 	var builds atomic.Int64

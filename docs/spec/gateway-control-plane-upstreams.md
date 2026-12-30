@@ -39,9 +39,11 @@ Registration errors such as invalid stored configuration propagate directly. A s
 
 `reshapeModelForDashboard(model)` emits keys in order — `upstreamModelId`, `publicModelId` (the model’s `id`), `kind`, `endpoints`, `display_name` (unless undefined, preserving empty strings), `limits` (if it has keys), `pricing`, `generation`, `rerankTarget`, `decisionTarget` (when present), `opaqueBlobCompatibilityScope`, `optionOverrides` (when present). The result is a new object sharing nested object references with the input. Omit all other fields.
 
-`loadCachedModelsForDashboard(registry, record)` returns `[]` for an unregistered kind, and null if `fetchedAt` is null. Next, if `catalogMode` is `local-manual`, return `[]`. Otherwise return all models from `auto`, including disabled models, in `listByUpstream` order.
+Both projections use the registered runtime's `requiresNetworkForModels` decision when present, passing the stored record. Otherwise, only `local-manual` catalogs do not require remote fetching.
 
-`modelsCacheStatus(registry, record, modelCount)` returns `{fetchedAt, lastError, modelCount}`. All three fields are null for unregistered kinds. The `lastError` field is null or `{message, at}`.
+`loadCachedModelsForDashboard(registry, record)` returns `[]` for unregistered kinds and catalogs that do not fetch remotely, even when a cache timestamp is stored. A remote catalog with no `fetchedAt` returns null. Otherwise return all models from `auto`, including disabled models, in `listByUpstream` order.
+
+`modelsCacheStatus(registry, record, modelCount)` returns `{fetchedAt, lastError, modelCount}`. All three fields are null for unregistered kinds. Catalogs that do not fetch remotely return null for `fetchedAt` and `lastError` while preserving `modelCount`. Remote catalogs use the stored timestamp and error, projecting the error as null or `{message, at}`. Neither projection updates persisted cache state.
 
 ## 3. save-upstreams.ts
 

@@ -1,6 +1,6 @@
 # Floway-Go architecture
 
-Floway-Go is a clean-room implementation of the server in [Menci/Floway at `afe4cc23`](https://github.com/Menci/Floway/commit/afe4cc233cc1115d3487f50d90ce884b9d9eccd1). The target is the standalone Node deployment. The Go server reports the same `node` runtime kind. Cloudflare Workers is outside the scope of this port.
+Floway-Go is a clean-room implementation of the server in [Menci/Floway at `124b5fcb`](https://github.com/Menci/Floway/commit/124b5fcb717f04a48eddc1b1dac781c63a4bac5b). The target is the standalone Node deployment. The Go server reports the same `node` runtime kind. Cloudflare Workers is outside the scope of this port.
 
 The [configuration guide](configuration.md) covers deployment. The [behavior specifications](spec/README.md) describe the reference contract. The [asset manifest](../web/release.json) pins the Dashboard and Plugin SDK to the same upstream commit. [Compatibility notes](known-quirks.md) distinguish differences in the Go runtime from behavior shared with the reference.
 
