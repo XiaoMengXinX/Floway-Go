@@ -117,7 +117,7 @@ func ServeGeminiModelInfoWithProvider(w http.ResponseWriter, r *http.Request, lo
 	}
 	for _, v := range models.All() {
 		m := v.(*jsonx.Object)
-		if m.Field("baseModelId") == id || m.Field("name") == "models/"+id {
+		if m.Field("baseModelId") == id {
 			return writeGemini(w, r, m)
 		}
 	}

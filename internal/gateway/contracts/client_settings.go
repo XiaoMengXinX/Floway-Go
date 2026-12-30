@@ -349,7 +349,10 @@ func parseEarlyStreamOverride(raw jsonx.Value) (*EarlyStreamOverride, error) {
 			}
 			values[protocol] = *value
 		}
-		return normalizeProtocolOverride(&EarlyStreamOverride{PerProtocol: values}), nil
+		if len(values) == 0 {
+			return nil, nil
+		}
+		return &EarlyStreamOverride{PerProtocol: values}, nil
 	}
 	return nil, settingsError(path+".mode", "must be 'all' or 'per-protocol'")
 }
@@ -453,9 +456,11 @@ func ResolveClientSettings(global, user, key *ClientSettingsOverrides) ClientSet
 
 // Object returns the JSON form.
 func (s ClientSettings) Object() *jsonx.Object {
-	early := jsonx.NewObject(jsonx.M("mode", EarlyStreamOverride{}.Mode()), jsonx.M("value", s.EarlyStreamResponse.All))
+	var early *jsonx.Object
 	if s.EarlyStreamResponse.PerProtocol {
 		early = jsonx.NewObject(jsonx.M("mode", "per-protocol"))
+	} else {
+		early = jsonx.NewObject(jsonx.M("mode", "all"), jsonx.M("value", s.EarlyStreamResponse.All))
 	}
 	byProtocol := jsonx.NewObject()
 	for _, protocol := range StreamingHTTPProtocols {
