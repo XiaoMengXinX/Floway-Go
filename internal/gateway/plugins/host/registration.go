@@ -241,7 +241,7 @@ func Registration(raw *jsonx.Object) (*cp.Registration, error) {
 			return o
 		}
 	}
-	if rt.Has("requiresNetworkForModels") {
+	if hook := rt.Field("requiresNetworkForModels"); hook != jsonx.Undefined && hook != nil {
 		runtime.RequiresNetworkForModels = func(u *shared.UpstreamRecord) bool {
 			return mustValue[bool](syncMethod(rt, "requiresNetworkForModels", record(u)))
 		}
