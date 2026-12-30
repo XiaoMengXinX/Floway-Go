@@ -51,8 +51,29 @@ func RequiresNetworkForModels(upstream *shared.UpstreamRecord) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	return registration.ModelsNeedNetwork(upstream)
+}
+
+// HookFailure carries a plugin exception through a single-result driver callback.
+type HookFailure struct{ Err error }
+
+// CallHook preserves programming panics and returns plugin exceptions to the caller.
+func CallHook[A, R any](hook func(A) R, arg A) (result R, err error) {
+	defer func() {
+		if v := recover(); v != nil {
+			failure, ok := v.(HookFailure)
+			if !ok {
+				panic(v)
+			}
+			err = failure.Err
+		}
+	}()
+	return hook(arg), nil
+}
+
+func (registration *Registration) ModelsNeedNetwork(upstream *shared.UpstreamRecord) (bool, error) {
 	if registration.RequiresNetworkForModels != nil {
-		return registration.RequiresNetworkForModels(upstream), nil
+		return CallHook(registration.RequiresNetworkForModels, upstream)
 	}
 	return registration.CatalogMode != shared.LocalManualCatalog, nil
 }

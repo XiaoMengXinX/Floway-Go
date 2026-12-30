@@ -299,3 +299,27 @@ func TestFetchObjectTags(t *testing.T) {
 		t.Fatalf("Fetch object tags: %v, %v", got, err)
 	}
 }
+
+func TestNullishModelHooks(t *testing.T) {
+	for _, value := range []any{nil, jsonx.Undefined} {
+		rt := object("pipelines", object())
+		for _, key := range []string{"projectManualModels", "sameRemoteConnection", "optionDefaultsForRecord", "requiresNetworkForModels", "runScheduledTask"} {
+			rt.Define(key, value)
+		}
+		raw := object("runtime", rt)
+		for _, key := range []string{"mergeConfigPatch", "validateCreateState", "normalizeImportState", "stateSurvivesConfigChange", "validateManualModels", "projectResponse", "createRoutes"} {
+			raw.Define(key, value)
+		}
+		reg, err := Registration(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := reg.Runtime
+		if r.ProjectManualModels != nil || r.SameRemoteConnection != nil || r.OptionDefaultsForRecord != nil || r.RequiresNetworkForModels != nil || r.RunScheduledTask != nil {
+			t.Fatalf("unexpected runtime hook for %v", value)
+		}
+		if reg.MergeConfigPatch != nil || reg.ValidateCreateState != nil || reg.NormalizeImportState != nil || reg.StateSurvivesConfigChange != nil || reg.ValidateManualModels != nil || reg.ProjectResponse != nil || reg.CreateRoutes != nil {
+			t.Fatalf("unexpected hook for %v", value)
+		}
+	}
+}

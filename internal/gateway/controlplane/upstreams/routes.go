@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	ac "github.com/XiaoMengXinX/Floway-Go/internal/gateway/accesscontrol"
@@ -144,7 +145,11 @@ func (d Deps) response(ctx context.Context, u *repo.StoredUpstream, p projection
 	}
 	entries, _ := out.Array("proxy_fallback_list")
 	out.Set("proxy_fallback_list", pruneDeletedProxyEntries(entries, p.proxies))
-	out.Set("modelsCache", ModelsCacheStatus(d.Registry, u, p.count))
+	cache, err := ModelsCacheStatus(d.Registry, u, p.count)
+	if err != nil {
+		return nil, err
+	}
+	out.Set("modelsCache", cache)
 	out.Assign(extra)
 	return out, nil
 }
@@ -207,22 +212,26 @@ func (d Deps) listUpstreams(w http.ResponseWriter, r *http.Request) error {
 	out := make([]j.Value, len(visible))
 	for _, kind := range kinds {
 		err = d.lease(ctx, kind, func(ctx context.Context) error {
-			var tasks []func() error
+			var wg sync.WaitGroup
+			var once sync.Once
+			var firstErr error
 			for _, it := range byKind[kind] {
-				tasks = append(tasks, func() error {
+				wg.Go(func() {
 					id := it.u.ID
 					obj, err := d.response(ctx, it.u, projection{includeQuota: true, manual: manual[id], count: counts[id], proxies: known})
 					if err != nil {
-						return err
+						once.Do(func() { firstErr = err })
+						return
 					}
 					obj.Set("editLevel", permissions[id].Edit)
 					obj.Set("view", permissions[id].View)
 					obj.Set("reorderGroup", it.group)
 					out[it.index] = obj
-					return nil
 				})
 			}
-			return common.Parallel(tasks...)
+			// Keep the plugin leased until every projection has settled.
+			wg.Wait()
+			return firstErr
 		})
 		if err != nil {
 			return err

@@ -107,7 +107,7 @@ func serialization(c *testvec.Case) {
 	}
 	u := stored(c, vt.Arg(c, 0))
 	if symbol == "modelsCacheStatus" {
-		c.Check(up.ModelsCacheStatus(reg, u, number(c.Arg(1))), nil)
+		c.Check(up.ModelsCacheStatus(reg, u, number(c.Arg(1))))
 		return
 	}
 	a, _ := c.Arg(1).(*j.Array)

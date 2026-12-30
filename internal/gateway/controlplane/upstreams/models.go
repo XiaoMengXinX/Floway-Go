@@ -64,7 +64,10 @@ func (d Deps) FetchSavedModels(w http.ResponseWriter, r *http.Request) error {
 		if current == nil || current.Version != version {
 			return gw.WriteError(w, r, 409, conflict)
 		}
-		cache := ModelsCacheStatus(d.Registry, current, count)
+		cache, err := ModelsCacheStatus(d.Registry, current, count)
+		if err != nil {
+			return err
+		}
 		if refreshErr == nil {
 			return gw.WriteJSON(w, r, 200, j.NewObject(j.M("kind", u.Kind), j.M("data", dashboardModels(result.Entries)), j.M("modelsCache", cache)))
 		}

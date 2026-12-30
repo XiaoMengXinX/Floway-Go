@@ -46,12 +46,16 @@ func UpstreamRequiresNetworkForModels(u *shared.UpstreamRecord) (bool, error) {
 	return core.RequiresNetworkForModels(u)
 }
 
-func isRowDueForModelsRefresh(row *repo.EnabledUpstreamModelsCache, now int64) bool {
+func isRowDueForModelsRefresh(row *repo.EnabledUpstreamModelsCache, now int64) (bool, error) {
 	if last := row.ModelsCache.LastError; last != nil && now < modelsRefreshRetryAt(last) {
-		return false
+		return false, nil
 	}
-	network, err := UpstreamRequiresNetworkForModels(&shared.UpstreamRecord{ID: row.ID, Kind: row.Kind, Config: row.Config})
-	return err == nil && IsModelsCacheDue(row.ModelsCache, now, network)
+	reg, ok := core.Registry.Find(row.Kind)
+	if !ok {
+		return false, nil
+	}
+	network, err := reg.ModelsNeedNetwork(&shared.UpstreamRecord{ID: row.ID, Kind: row.Kind, Config: row.Config})
+	return err == nil && IsModelsCacheDue(row.ModelsCache, now, network), err
 }
 
 type RefreshTarget struct {
@@ -143,7 +147,11 @@ func (r *Refresher) forDue(ctx context.Context, now *int64, with WithUpstreamKin
 	visit := func(ctx context.Context, group []*cacheRow) error {
 		var due []DueRefresh
 		for _, row := range group {
-			if isRowDueForModelsRefresh(row, at) {
+			ready, err := isRowDueForModelsRefresh(row, at)
+			if err != nil {
+				return err
+			}
+			if ready {
 				due = append(due, DueRefresh{row.ID, row.Kind, row.Version})
 			}
 		}
@@ -278,7 +286,7 @@ func (r *Refresher) runSavedRefresh(ctx context.Context, target RefreshTarget, l
 		}
 		return RefreshResult{Kind: "not-due"}, nil
 	}
-	network, err := UpstreamRequiresNetworkForModels(&u.UpstreamRecord)
+	network, err := registration.ModelsNeedNetwork(&u.UpstreamRecord)
 	if err != nil {
 		return RefreshResult{}, err
 	}
@@ -359,13 +367,17 @@ func (r *Refresher) RefreshAllUpstreamModels(ctx context.Context, location *stri
 
 // ScheduleUpstreamModelsRefresh starts the task immediately. The scheduler
 // receives a wait function whose result is nil when a failure was logged.
-func (r *Refresher) ScheduleUpstreamModelsRefresh(ctx context.Context, u *repo.StoredUpstream, location *string, schedule func(wait func() *RefreshResult), with WithUpstreamKind) {
+func (r *Refresher) ScheduleUpstreamModelsRefresh(ctx context.Context, u *repo.StoredUpstream, location *string, schedule func(wait func() *RefreshResult), with WithUpstreamKind) error {
 	if !u.Enabled {
-		return
+		return nil
 	}
-	network, err := UpstreamRequiresNetworkForModels(&u.UpstreamRecord)
+	reg, ok := core.Registry.Find(u.Kind)
+	if !ok {
+		return nil
+	}
+	network, err := reg.ModelsNeedNetwork(&u.UpstreamRecord)
 	if err != nil || !network {
-		return
+		return err
 	}
 	target := RefreshTarget{u.ID, u.Version}
 	kind := u.Kind
@@ -392,4 +404,5 @@ func (r *Refresher) ScheduleUpstreamModelsRefresh(ctx context.Context, u *repo.S
 		}
 	}()
 	schedule(func() *RefreshResult { <-done; return settled })
+	return nil
 }

@@ -1,6 +1,7 @@
 package upstreams
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo"
@@ -38,4 +39,35 @@ func TestRenameSkipsModelNetworkCheck(t *testing.T) {
 	if err != nil || plan.refresh || plan.write != nil {
 		t.Fatalf("plan: %+v, %v", plan, err)
 	}
+}
+
+func TestModelHookFailures(t *testing.T) {
+	failure := errors.New("hook failed")
+	rt := &core.Registration{Kind: "failing-hooks",
+		OptionDefaultsForRecord:  func(*shared.UpstreamRecord) shared.Options { panic(core.HookFailure{Err: failure}) },
+		RequiresNetworkForModels: func(*shared.UpstreamRecord) bool { panic(core.HookFailure{Err: failure}) },
+	}
+	reg, err := cp.NewRegistry(&cp.Registration{Kind: rt.Kind, Runtime: rt})
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := &repo.StoredUpstream{UpstreamRecord: shared.UpstreamRecord{Kind: rt.Kind}}
+	for _, serialize := range []func(cp.Registry, *shared.UpstreamRecord, []j.Value) (*j.Object, error){SerializeUpstreamFull, SerializeUpstreamRedacted, SerializeUpstreamForExport} {
+		if _, err := serialize(reg, &u.UpstreamRecord, nil); err != failure {
+			t.Errorf("serialize: %v", err)
+		}
+	}
+	if _, err := ModelsCacheStatus(reg, u, nil); err != failure {
+		t.Errorf("status: %v", err)
+	}
+	if _, err := (Deps{Registry: reg}).LoadCachedModelsForDashboard(t.Context(), u); err != failure {
+		t.Errorf("cache: %v", err)
+	}
+	rt.RequiresNetworkForModels = func(*shared.UpstreamRecord) bool { panic(failure) }
+	defer func() {
+		if recover() != failure {
+			t.Error("programming panic did not propagate")
+		}
+	}()
+	ModelsCacheStatus(reg, u, nil)
 }

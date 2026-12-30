@@ -266,7 +266,7 @@ func (s *refreshScenario) run(c *testvec.Case, r *Refresher) (any, error) {
 		o := testvec.Arg[obj](c, 0)
 		u := &repo.StoredUpstream{UpstreamRecord: shared.UpstreamRecord{ID: field(o, "id"), Kind: field(o, "kind"), Config: o.Field("config"), Enabled: o.Field("enabled") == true}, Version: number(o, "version")}
 		settled := jsonx.NewArray()
-		r.ScheduleUpstreamModelsRefresh(ctx, u, location, func(wait func() *RefreshResult) {
+		err := r.ScheduleUpstreamModelsRefresh(ctx, u, location, func(wait func() *RefreshResult) {
 			s.trace.add("scheduler")
 			if result := wait(); result != nil {
 				settled.Append(refreshValue(*result))
@@ -274,7 +274,7 @@ func (s *refreshScenario) run(c *testvec.Case, r *Refresher) (any, error) {
 				settled.Append(jsonx.Undefined)
 			}
 		}, with)
-		return jsonx.NewObject(jsonx.M("scheduled", settled.Len()), jsonx.M("settled", settled)), nil
+		return jsonx.NewObject(jsonx.M("scheduled", settled.Len()), jsonx.M("settled", settled)), err
 	default:
 		o := testvec.Arg[obj](c, 0)
 		target := RefreshTarget{field(o, "upstreamId"), number(o, "version")}

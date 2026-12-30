@@ -199,10 +199,17 @@ return function(id,op,input,dead){
  const args=unpack(parse(input));
  if(op==="direct"){try{return stringify([true,actions.sync(...args)])}catch(e){return stringify([false,pack(e)])}}
  if(op==="resolve"){const pair=waiting.get(id);waiting.delete(id);pair[+args[0]](args[1]);return}
- const reject=e=>native("throw",id,stringify(pack(e)));
+ // Encoding can throw after the promise settles. Complete the pending Go call in either case.
+ const reply=(kind,v)=>{
+  let payload;
+  try{payload=stringify(kind==="ok"?v:pack(v))}
+  catch(e){kind="throw";payload=stringify(pack(e))}
+  native(kind,id,payload)
+ };
+ const reject=e=>reply("throw",e);
  try{
   const result=actions[op](...args);
-  Promise.resolve(result).then(v=>native("ok",id,stringify(v)),reject)
+  Promise.resolve(result).then(v=>reply("ok",v),reject)
  }catch(e){reject(e)}
 }
 })(__floway)`

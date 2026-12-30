@@ -161,8 +161,14 @@ func (d Deps) planReplaceModelsWrite(ctx context.Context, c Change) (modelsPlan,
 		if err != nil {
 			return modelsPlan{}, err
 		}
-		defaults := optionDefaults(reg, next)
-		previousDefaults := optionDefaults(reg, StoredRecord(prev))
+		defaults, err := optionDefaults(reg, next)
+		if err != nil {
+			return modelsPlan{}, err
+		}
+		previousDefaults, err := optionDefaults(reg, StoredRecord(prev))
+		if err != nil {
+			return modelsPlan{}, err
+		}
 		entries, err := projectManualEntries(reg, next, manual)
 		if err != nil {
 			return modelsPlan{}, err
@@ -224,11 +230,14 @@ func (d Deps) finishWrite(ctx context.Context, c Change, saved *repo.StoredUpstr
 		return nil, &zodx.RequestError{Status: 409, Message: "Upstream " + c.Next.ID + " changed concurrently"}
 	}
 	if plan.refresh {
-		d.refresher().ScheduleUpstreamModelsRefresh(context.WithoutCancel(ctx), saved, c.RuntimeLocation, func(wait func() *catalog.RefreshResult) {
+		err = d.refresher().ScheduleUpstreamModelsRefresh(context.WithoutCancel(ctx), saved, c.RuntimeLocation, func(wait func() *catalog.RefreshResult) {
 			if c.Scheduler != nil {
 				c.Scheduler(func() { wait() })
 			}
 		}, d.WithUpstreamKind)
+		if err != nil {
+			return nil, err
+		}
 	}
 	return saved, nil
 }

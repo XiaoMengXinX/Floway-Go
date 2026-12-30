@@ -17,13 +17,13 @@ func StoredRecord(u *repo.StoredUpstream) *shared.UpstreamRecord {
 	return u.UpstreamRecord.WithStoredFields(host.StoredFields(u))
 }
 
-func optionDefaults(reg *core.Registration, u *shared.UpstreamRecord) shared.Options {
+func optionDefaults(reg *core.Registration, u *shared.UpstreamRecord) (shared.Options, error) {
 	if reg.OptionDefaultsForRecord != nil {
-		if defaults := reg.OptionDefaultsForRecord(u); defaults != nil {
-			return defaults
+		if defaults, err := core.CallHook(reg.OptionDefaultsForRecord, u); err != nil || defaults != nil {
+			return defaults, err
 		}
 	}
-	return reg.DefaultOptions
+	return reg.DefaultOptions, nil
 }
 
 func fallbackArray(entries []shared.ProxyFallbackEntry) *j.Array {
@@ -82,7 +82,11 @@ func SerializeUpstreamRedacted(registry cp.Registry, u *shared.UpstreamRecord, m
 	if !ok {
 		return serializeDegraded(u, j.NewObject()), nil
 	}
-	return reg.SerializeRedacted(serializeBase(u, optionDefaults(reg.Runtime, u)), u, manual)
+	defaults, err := optionDefaults(reg.Runtime, u)
+	if err != nil {
+		return nil, err
+	}
+	return reg.SerializeRedacted(serializeBase(u, defaults), u, manual)
 }
 
 func SerializeUpstreamFull(registry cp.Registry, u *shared.UpstreamRecord, manual []j.Value) (*j.Object, error) {
@@ -90,7 +94,11 @@ func SerializeUpstreamFull(registry cp.Registry, u *shared.UpstreamRecord, manua
 	if !ok {
 		return serializeDegraded(u, cp.CloneValue(u.Config)), nil
 	}
-	return reg.SerializeFull(serializeBase(u, optionDefaults(reg.Runtime, u)), u, manual)
+	defaults, err := optionDefaults(reg.Runtime, u)
+	if err != nil {
+		return nil, err
+	}
+	return reg.SerializeFull(serializeBase(u, defaults), u, manual)
 }
 
 func SerializeUpstreamForExport(registry cp.Registry, u *shared.UpstreamRecord, manual []j.Value) (*j.Object, error) {
@@ -112,7 +120,7 @@ func SerializeUpstreamBlueprint(registry cp.Registry, kind string) (*j.Object, e
 	if err != nil {
 		return nil, err
 	}
-	return reg.SerializeBlueprint(CreateUpstreamBlueprintBase(reg.Runtime.DefaultOptions)), nil
+	return core.CallHook(reg.SerializeBlueprint, CreateUpstreamBlueprintBase(reg.Runtime.DefaultOptions))
 }
 
 func ReshapeModelForDashboard(model shared.Model) *j.Object {
@@ -137,16 +145,24 @@ func dashboardModels(entries []repo.UpstreamModelEntry) *j.Array {
 	return data
 }
 
-func usesRemoteModelCache(runtime *core.Registration, u *repo.StoredUpstream) bool {
-	if decide := runtime.RequiresNetworkForModels; decide != nil {
-		return decide(StoredRecord(u))
+func usesRemoteModelCache(runtime *core.Registration, u *repo.StoredUpstream) (bool, error) {
+	record := &u.UpstreamRecord
+	if runtime.RequiresNetworkForModels != nil {
+		record = StoredRecord(u)
 	}
-	return runtime.CatalogMode != shared.LocalManualCatalog
+	return runtime.ModelsNeedNetwork(record)
 }
 
 func (d Deps) LoadCachedModelsForDashboard(ctx context.Context, u *repo.StoredUpstream) (j.Value, error) {
 	reg, ok := d.Registry.Find(u.Kind)
-	if !ok || !usesRemoteModelCache(reg.Runtime, u) {
+	if !ok {
+		return j.NewArray(), nil
+	}
+	network, err := usesRemoteModelCache(reg.Runtime, u)
+	if err != nil {
+		return nil, err
+	}
+	if !network {
 		return j.NewArray(), nil
 	}
 	if u.ModelsCache.FetchedAt == nil {
@@ -179,13 +195,17 @@ func cacheStatus(cache repo.UpstreamModelsCacheState, count *int64) *j.Object {
 	return j.NewObject(j.M("fetchedAt", nullableInt(cache.FetchedAt)), j.M("lastError", last), j.M("modelCount", nullableInt(count)))
 }
 
-func ModelsCacheStatus(registry cp.Registry, u *repo.StoredUpstream, count *int64) *j.Object {
+func ModelsCacheStatus(registry cp.Registry, u *repo.StoredUpstream, count *int64) (*j.Object, error) {
 	reg, ok := registry.Find(u.Kind)
 	if !ok {
-		return cacheStatus(repo.UpstreamModelsCacheState{}, nil)
+		return cacheStatus(repo.UpstreamModelsCacheState{}, nil), nil
 	}
-	if !usesRemoteModelCache(reg.Runtime, u) {
-		return cacheStatus(repo.UpstreamModelsCacheState{}, count)
+	network, err := usesRemoteModelCache(reg.Runtime, u)
+	if err != nil {
+		return nil, err
 	}
-	return cacheStatus(u.ModelsCache, count)
+	if !network {
+		return cacheStatus(repo.UpstreamModelsCacheState{}, count), nil
+	}
+	return cacheStatus(u.ModelsCache, count), nil
 }

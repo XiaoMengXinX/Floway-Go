@@ -7,6 +7,7 @@ import (
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
+	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/jsvalue"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core"
 	cp "github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/controlplane"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/shared"
@@ -117,6 +118,29 @@ func mustValue[T any](v any, err error) T {
 	return v.(T)
 }
 
+func hookResult[T any](v T, err error) T {
+	if err != nil {
+		panic(core.HookFailure{Err: err})
+	}
+	return v
+}
+
+func hasHook(o *jsonx.Object, key string) bool {
+	v := o.Field(key)
+	return v != nil && v != jsonx.Undefined
+}
+
+func serializeRecord(o *jsonx.Object, key string, args ...any) (*jsonx.Object, error) {
+	v, err := syncMethod(o, key, args...)
+	if err != nil {
+		return nil, err
+	}
+	if obj, ok := v.(*jsonx.Object); ok {
+		return obj, nil
+	}
+	return nil, jsonx.TypeErrorf("%s() must return an object", key)
+}
+
 // Registration adapts a staged registration after the driver's shape and
 // pipeline checks. The retained JS methods use their control-plane or runtime
 // receiver except for hooks extracted by the caller.
@@ -163,49 +187,47 @@ func Registration(raw *jsonx.Object) (*cp.Registration, error) {
 		}
 		return CallSync(context.Background(), f, jsonx.Undefined, record(u))
 	}
-	if raw.Has("mergeConfigPatch") {
+	if hasHook(raw, "mergeConfigPatch") {
 		reg.MergeConfigPatch = func(existing, patch any) (any, error) {
 			return syncMethod(raw, "mergeConfigPatch", record(existing.(*shared.UpstreamRecord)), patch)
 		}
 	}
-	if raw.Has("validateCreateState") {
+	if hasHook(raw, "validateCreateState") {
 		reg.ValidateCreateState = func(v any) (any, error) { return syncMethod(raw, "validateCreateState", v) }
 	}
-	if raw.Has("normalizeImportState") {
+	if hasHook(raw, "normalizeImportState") {
 		reg.NormalizeImportState = func(v any) (any, error) { return syncMethod(raw, "normalizeImportState", v) }
 	}
-	if raw.Has("stateSurvivesConfigChange") {
+	if hasHook(raw, "stateSurvivesConfigChange") {
 		reg.StateSurvivesConfigChange = func(a, b any) (bool, error) {
 			v, err := CallSync(context.Background(), raw.Field("stateSurvivesConfigChange"), jsonx.Undefined, a, b)
 			return v == true, err
 		}
 	}
-	if raw.Has("validateManualModels") {
+	if hasHook(raw, "validateManualModels") {
 		reg.ValidateManualModels = func(v any) ([]shared.ModelConfig, error) {
 			out, err := CallSync(context.Background(), raw.Field("validateManualModels"), jsonx.Undefined, v)
 			return modelList(out), err
 		}
 	}
 	reg.SerializeBlueprint = func(base *jsonx.Object) *jsonx.Object {
-		return mustValue[*jsonx.Object](syncMethod(raw, "serializeBlueprint", base))
+		return hookResult(serializeRecord(raw, "serializeBlueprint", base))
 	}
 	serializer := func(name string) cp.RecordSerializer {
 		return func(base *jsonx.Object, u *shared.UpstreamRecord, manual []jsonx.Value) (*jsonx.Object, error) {
-			v, err := syncMethod(raw, name, base, record(u), manual)
-			o, _ := v.(*jsonx.Object)
-			return o, err
+			return serializeRecord(raw, name, base, record(u), manual)
 		}
 	}
 	reg.SerializeFull = serializer("serializeFull")
 	reg.SerializeRedacted = serializer("serializeRedacted")
-	if raw.Has("projectResponse") {
+	if hasHook(raw, "projectResponse") {
 		reg.ProjectResponse = func(ctx context.Context, u *shared.UpstreamRecord, quota bool) (*jsonx.Object, error) {
 			v, err := method(ctx, raw, "projectResponse", record(u), object("includeQuota", quota))
 			o, _ := v.(*jsonx.Object)
 			return o, err
 		}
 	}
-	if raw.Has("createRoutes") {
+	if hasHook(raw, "createRoutes") {
 		reg.CreateRoutes = func(d cp.RouteDeps) http.Handler { return mustValue[http.Handler](createRoutes(raw, d)) }
 	}
 	runtime.GetModels = func(ctx context.Context, u *shared.UpstreamRecord, req core.ModelsRequest) ([]shared.Model, error) {
@@ -225,34 +247,34 @@ func Registration(raw *jsonx.Object) (*cp.Registration, error) {
 		}
 		return modelList(v), err
 	}
-	if rt.Has("projectManualModels") {
+	if hasHook(rt, "projectManualModels") {
 		runtime.ProjectManualModels = func(u *shared.UpstreamRecord, manual []shared.ModelConfig) ([]shared.Model, error) {
 			v, err := syncMethod(rt, "projectManualModels", record(u), manual)
 			return modelList(v), err
 		}
 	}
-	if rt.Has("optionDefaultsForRecord") {
+	if hasHook(rt, "optionDefaultsForRecord") {
 		runtime.OptionDefaultsForRecord = func(u *shared.UpstreamRecord) shared.Options {
-			v, err := syncMethod(rt, "optionDefaultsForRecord", record(u))
-			if err != nil {
-				panic(err)
-			}
-			o, _ := v.(*jsonx.Object)
+			o, _ := hookResult(syncMethod(rt, "optionDefaultsForRecord", record(u))).(*jsonx.Object)
 			return o
 		}
 	}
-	if hook := rt.Field("requiresNetworkForModels"); hook != jsonx.Undefined && hook != nil {
+	if hasHook(rt, "requiresNetworkForModels") {
 		runtime.RequiresNetworkForModels = func(u *shared.UpstreamRecord) bool {
-			return mustValue[bool](syncMethod(rt, "requiresNetworkForModels", record(u)))
+			v := hookResult(syncMethod(rt, "requiresNetworkForModels", record(u)))
+			if v == nil || v == jsonx.Undefined {
+				return runtime.CatalogMode != shared.LocalManualCatalog
+			}
+			return jsvalue.Truthy(v)
 		}
 	}
-	if rt.Has("sameRemoteConnection") {
+	if hasHook(rt, "sameRemoteConnection") {
 		runtime.SameRemoteConnection = func(a, b *shared.UpstreamRecord) (bool, error) {
 			v, e := syncMethod(rt, "sameRemoteConnection", record(a), record(b))
 			return v == true, e
 		}
 	}
-	if rt.Has("runScheduledTask") {
+	if hasHook(rt, "runScheduledTask") {
 		runtime.RunScheduledTask = func(ctx context.Context, u *shared.UpstreamRecord, task core.ScheduledTask) error {
 			makeFetcher := asyncCallback(func(ctx context.Context, args []any) (any, error) {
 				input, err := readRecord(args[0].(*jsonx.Object))
