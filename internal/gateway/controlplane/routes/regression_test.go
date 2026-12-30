@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -362,7 +363,7 @@ func TestDynamicActionChecksRegistrationOnCacheHit(t *testing.T) {
 }
 
 func demoRegistration() *cp.Registration {
-	serialize := func(base *j.Object, u *upstreamshared.UpstreamRecord, _ []j.Value) (*j.Object, error) {
+	serialize := func(base *j.Object, u *upstreamshared.UpstreamRecord, _ []j.Value) (j.Value, error) {
 		out := base.ShallowCopy()
 		out.Set("kind", u.Kind)
 		out.Set("config", u.Config)
@@ -637,5 +638,200 @@ func TestDynamicActionWildcardMatchesRoot(t *testing.T) {
 	w := scenarioRequest(s, "GET", "/api/upstreams/demo/", "")
 	if w.Code != 200 || w.Body.String() != "yes" {
 		t.Fatalf("response: %d %q", w.Code, w.Body.String())
+	}
+}
+
+func TestPluginSerializerConsumers(t *testing.T) {
+	const missingList = "Cannot read properties of undefined (reading 'filter')"
+	for _, tc := range []struct {
+		name, body     string
+		exportJSON     string
+		dashboardError string
+	}{
+		{"object", "return {proxy_fallback_list: []}", `{"proxy_fallback_list":[]}`, ""},
+		{"primitive proxies", "return {proxy_fallback_list: [1,'x']}", `{"proxy_fallback_list":[1,"x"]}`, ""},
+		{"null proxy", "return {proxy_fallback_list: [null]}", `{"proxy_fallback_list":[null]}`, "Cannot read properties of null (reading 'id')"},
+		{"undefined proxy", "return {proxy_fallback_list: [undefined]}", `{"proxy_fallback_list":[null]}`, "Cannot read properties of undefined (reading 'id')"},
+		{"missing list", "return {}", "{}", missingList},
+		{"invalid list", "return {proxy_fallback_list: 1}", `{"proxy_fallback_list":1}`, "entries.filter is not a function"},
+		{"null", "return null", "null", "Cannot read properties of null (reading 'proxy_fallback_list')"},
+		{"undefined", "return undefined", "null", "Cannot read properties of undefined (reading 'proxy_fallback_list')"},
+		{"string", "return 'sample'", `"sample"`, missingList},
+		{"number", "return 42", "42", missingList},
+		{"array", "return [1, undefined]", "[1,null]", missingList},
+		{"function", "return () => 123", "null", missingList},
+		{"symbol", "return Symbol('x')", "null", missingList},
+		{"date", "return new Date(0)", `"1970-01-01T00:00:00.000Z"`, missingList},
+		{"map", "return new Map()", "{}", missingList},
+		{"nested", "return {a: () => 1, b: [Symbol('x')], c: new Date(0)}", `{"b":[null],"c":"1970-01-01T00:00:00.000Z"}`, missingList},
+		{"toJSON", "return {toJSON(key) { return [key, 'value'] }}", `["%d","value"]`, missingList},
+		{"exception", "throw new Error('boom')", "", "boom"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newScenario(t, nil)
+			reg := hostRegistration(t, fmt.Sprintf(`export default () => ({
+				setup(c) {
+					function serialize() { %s }
+					c.registerUpstream({
+						kind: "azure", runtime: {kind: "azure", catalogMode: "local-manual",
+							defaultOptions: {}, pipelines: {}, async getModels() { return [] }},
+						createBodyFields: {}, normalizeConfig() { return {} },
+						serializeBlueprint(base) { return {...base, kind: "azure"} },
+						serializeRedacted: serialize, serializeFull: serialize
+					})
+				}
+			})`, tc.body))
+			setOverlay(t, s, reg)
+			addControlPlane(t, s, controlplane.Deps{})
+			stored, err := s.Repo.Upstreams.ListIDs(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			index := slices.Index(stored, "up_azure")
+			if index <= 0 {
+				t.Fatal("expected a nonzero index for up_azure")
+			}
+			w := scenarioRequest(s, "GET", "/api/export", "")
+			if tc.exportJSON == "" {
+				if w.Code != 500 || !strings.Contains(w.Body.String(), `"message":"boom"`) {
+					t.Fatalf("export: %d %s", w.Code, w.Body)
+				}
+			} else {
+				if w.Code != 200 {
+					t.Fatalf("export: %d %s", w.Code, w.Body)
+				}
+				value, err := j.Parse(w.Body.String())
+				if err != nil {
+					t.Fatal(err)
+				}
+				data, _ := value.(*j.Object).Object("data")
+				rows, _ := data.Array("upstreams")
+				if rows.Len() != len(stored) {
+					t.Fatalf("exported %d of %d upstreams", rows.Len(), len(stored))
+				}
+				got, err := j.Encode(rows.At(index))
+				want := strings.ReplaceAll(tc.exportJSON, "%d", fmt.Sprint(index))
+				if err != nil || string(got) != want {
+					t.Fatalf("exported upstream %d: got %s (%v), want %s", index, got, err, want)
+				}
+			}
+			for _, path := range []string{"/api/upstreams", "/api/upstreams/up_azure"} {
+				w := scenarioRequest(s, "GET", path, "")
+				if tc.dashboardError == "" {
+					if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"proxy_fallback_list":[]`) {
+						t.Fatalf("%s: %d %s", path, w.Code, w.Body)
+					}
+				} else if w.Code != 500 || !strings.Contains(w.Body.String(), `"type":"internal_error"`) || !strings.Contains(w.Body.String(), tc.dashboardError) {
+					t.Fatalf("%s: %d %s", path, w.Code, w.Body)
+				}
+			}
+		})
+	}
+}
+
+func TestPluginSerializerOrder(t *testing.T) {
+	s := newScenario(t, nil)
+	if err := s.Repo.Upstreams.DeleteAll(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for i, id := range []string{"a", "b", "c"} {
+		_, err := s.DB.Exec(`INSERT INTO upstreams (id,kind,name,enabled,sort_order,created_at,updated_at,config_json,state_json,option_overrides,disabled_public_model_ids,proxy_fallback_list_json,hue,version)
+ VALUES (?,'custom',?,1,?,'c','u','{}','{}','{}','[]','[]',1,?)`, id, id, i, i+1)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	reg := hostRegistration(t, `export default ()=>({setup(c){
+  let encoded=false, count=0, ids=[], order=[], ticks=0, source, defaults;
+  function checkTick(){if(ticks)throw Error("early tick");Promise.resolve().then(()=>ticks++)}
+  c.registerUpstream({
+   kind:'custom',runtime:{kind:'custom',catalogMode:'local-manual',defaultOptions:{},pipelines:{},async getModels(){return []},
+    optionDefaultsForRecord(u){source=u;defaults={};return defaults}},
+   createBodyFields:{}, normalizeConfig(){return {}}, serializeBlueprint(b){return b},
+   serializeFull(base,u){
+    if(source!==u||defaults!==base.option_defaults)throw Error("record identity");
+    if(encoded)throw Error('early encoding');
+    count++;
+    return {toJSON(key){checkTick();encoded=true;return [key,count,JSON.rawJSON('"\\u0061"')]}}
+   },
+   async projectResponse(u){
+    ticks=0; ids.push(u.id); u.name='projected-'+u.id;
+    return {toJSON(){checkTick();return this},nested:new Date(0),get atProjection(){return order.length}}
+   },
+   serializeRedacted(base,u){
+    if(base.option_overrides===u.optionOverrides || base.proxy_fallback_list===u.proxyFallbackList ||
+       base.disabled_public_model_ids===u.disabledPublicModelIds)throw Error("aliased base");
+    order.push(u.id);
+    const row={name:base.name,ids:ids.join(),order:order.join()};
+    return Object.defineProperty(row,'proxy_fallback_list',{value:[,
+       {id:'gone',get unused(){throw Error('filtered')}},
+       {id:'direct_fetch'}]})
+   }
+  })
+ }})`)
+	setOverlay(t, s, reg)
+	addControlPlane(t, s, controlplane.Deps{})
+	w := scenarioRequest(s, "GET", "/api/export", "")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"upstreams":[["0",3,"\u0061"],["1",3,"\u0061"],["2",3,"\u0061"]]`) {
+		t.Fatalf("export: %d %.600s", w.Code, w.Body)
+	}
+	w = scenarioRequest(s, "GET", "/api/upstreams", "")
+	value, err := j.Parse(w.Body.String())
+	rows, ok := value.(*j.Array)
+	if w.Code != 200 || err != nil || !ok || rows.Len() != 3 {
+		t.Fatalf("list: %d %s (%v)", w.Code, w.Body, err)
+	}
+	for i, id := range []string{"a", "b", "c"} {
+		row := rows.At(i).(*j.Object)
+		proxies, _ := j.Encode(row.Field("proxy_fallback_list"))
+		if row.Field("name") != "projected-"+id || row.Field("ids") != "a,b,c" || row.Field("order") != []string{"a", "a,b", "a,b,c"}[i] || row.Field("atProjection") != j.Int(int64(i+1)) || row.Field("nested") != "1970-01-01T00:00:00.000Z" || string(proxies) != `[{"id":"direct_fetch"}]` {
+			t.Fatalf("row %d: %s", i, w.Body)
+		}
+	}
+}
+
+func TestPluginSerializerThrownValues(t *testing.T) {
+	for _, tc := range []struct{ expression, message, cause string }{
+		{"'boom'", "boom", `"boom"`},
+		{"null", "", "null"},
+		{"undefined", "", ""},
+		{"{a:1}", "", `{"a":1}`},
+		{"new Date(0)", "", `"1970-01-01T00:00:00.000Z"`},
+		{"(()=>1)", "", ""},
+		{"Symbol('x')", "", ""},
+		{"new class {reason='failed'}", "", `{"reason":"failed"}`},
+		{"1n", "", `"1"`},
+	} {
+		t.Run(tc.expression, func(t *testing.T) {
+			s := newScenario(t, nil)
+			reg := hostRegistration(t, fmt.Sprintf(`export default ()=>({setup(c){
+				function serialize(){throw %s}
+				c.registerUpstream({
+					kind:"azure",runtime:{kind:"azure",catalogMode:"local-manual",defaultOptions:{},pipelines:{},async getModels(){return []}},
+					createBodyFields:{}, normalizeConfig(){return {}}, serializeBlueprint(b){return {...b,kind:"azure"}},
+					serializeFull:serialize,serializeRedacted:serialize
+				})
+			}})`, tc.expression))
+			setOverlay(t, s, reg)
+			addControlPlane(t, s, controlplane.Deps{})
+			for _, path := range []string{"/api/export", "/api/upstreams", "/api/upstreams/up_azure"} {
+				w := scenarioRequest(s, "GET", path, "")
+				v, err := j.Parse(w.Body.String())
+				if w.Code != 500 || err != nil {
+					t.Fatalf("%s: %d %v", path, w.Code, err)
+				}
+				detail, ok := v.(*j.Object).Object("error")
+				if !ok || detail.Field("name") != "Error" || detail.Field("message") != tc.message || detail.Has("cause") != (tc.cause != "") {
+					t.Errorf("%s: %.160s", path, w.Body)
+					continue
+				}
+				if tc.cause != "" {
+					got, err := j.Encode(detail.Field("cause"))
+					if err != nil || string(got) != tc.cause {
+						t.Errorf("%s: cause = %s (%v)", path, got, err)
+					}
+				}
+			}
+		})
 	}
 }

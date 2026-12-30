@@ -9,18 +9,19 @@ import (
 )
 
 func TestOIDCCompleteBody(t *testing.T) {
-	for _, text := range []string{"", "  callback ", strings.Repeat("😀", 4096), strings.Repeat("😀", 4096) + "x"} {
+	max := strings.Repeat("a", 8180) + strings.Repeat("😀", 12)
+	for _, text := range []string{"", "  callback ", max} {
 		result, err := schemas.OIDCCompleteBody.Run(t.Context(), j.NewObject(j.M("callback", text), j.M("extra", true)))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if j.UTF16Len(text) > 8192 {
-			if len(result.Issues) == 0 {
-				t.Error("accepted long callback")
-			}
-		} else if len(result.Issues) != 0 || result.Value.(*j.Object).Len() != 1 || result.Value.(*j.Object).Field("callback") != text {
+		if len(result.Issues) != 0 || result.Value.(*j.Object).Len() != 1 || result.Value.(*j.Object).Field("callback") != text {
 			t.Errorf("unexpected callback result %v", result)
 		}
+	}
+	result, err := schemas.OIDCCompleteBody.Run(t.Context(), j.NewObject(j.M("callback", max+" ")))
+	if err != nil || len(result.Issues) != 1 || result.Issues[0].Message != "Too big: expected string to have <=8192 characters" {
+		t.Fatalf("callback: %v, %v", result.Issues, err)
 	}
 }
 
@@ -32,7 +33,8 @@ func TestSingleSignOnValidation(t *testing.T) {
 		want  string
 	}{
 		{"enabled", true, ""},
-		{"providerName", strings.Repeat("😀", 33), "Provider name must be at most 64 characters"},
+		{"providerName", " " + strings.Repeat("😀", 64) + " ", ""},
+		{"providerName", strings.Repeat("😀", 65), "Provider name must be at most 64 characters"},
 		{"issuer", " /relative ", "Issuer URL must be an absolute URL"},
 		{"issuer", "http://example.test", "Issuer URL must use https, except on a loopback address"},
 		{"publicOrigin", "https://example.test", `Unrecognized key: "publicOrigin"`},

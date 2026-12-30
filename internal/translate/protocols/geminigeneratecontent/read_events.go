@@ -284,16 +284,9 @@ func (c *readChoice) end(reason ir.FinishReason) error {
 	if err := c.endItem(status); err != nil {
 		return err
 	}
-	// A late delta may extend the final plain text part before the IR rejects it.
-	parts := c.native.Array().ShallowCopy()
-	if last := parts.Len() - 1; last >= 0 {
-		part := parts.At(last).(*jsonx.Object)
-		if part.Has("text") {
-			parts.Set(last, part.ShallowCopy())
-		}
-	}
-	turn := jsonx.NewArray(wireContent("model", parts))
-	state := jsonx.NewArray(jsonx.NewObject(jsonx.M("parts", c.states.ShallowCopy())))
+	// Sidecars encoded at stream end also include signatures arriving after choice_end.
+	turn := jsonx.NewArray(wireContent("model", c.native.Array()))
+	state := jsonx.NewArray(jsonx.NewObject(jsonx.M("parts", c.states)))
 	c.reader.turns.OnAssistantTurn(c.Index(), turn, state)
 	return c.End(reason)
 }

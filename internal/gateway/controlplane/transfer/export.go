@@ -9,6 +9,7 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/controlplane/schemas"
 	common "github.com/XiaoMengXinX/Floway-Go/internal/gateway/controlplane/shared"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/controlplane/upstreams"
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/plugins/host"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo"
 	gw "github.com/XiaoMengXinX/Floway-Go/internal/gateway/runtime"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/websearch"
@@ -66,20 +67,57 @@ func (d Deps) exportData(w http.ResponseWriter, r *http.Request, q *j.Object) er
 	if err != nil {
 		return err
 	}
-	rows := make([]j.Value, len(stored))
-	err = byKind(ctx, len(stored), func(i int) string { return stored[i].Kind }, d.WithUpstreamKind, func(_ context.Context, i int) error {
-		u := stored[i]
-		row, err := upstreams.SerializeUpstreamForExport(d.Registry, upstreams.StoredRecord(u), manual[u.ID])
-		rows[i] = row
-		return err
-	})
+	// Serializer errors take precedence over invalid search settings, but
+	// JSON encoding (including plugin toJSON) must wait for valid settings.
+	config, configErr := websearch.ParseWebSearchConfigStrict(data.SearchConfig.Object())
+	rows, err := d.serializeExportRows(ctx, stored, manual, configErr == nil)
 	if err != nil {
 		return err
 	}
 	at := time.UnixMilli(d.Now()).UTC().Format("2006-01-02T15:04:05.000Z")
-	data.SearchConfig, err = websearch.ParseWebSearchConfigStrict(data.SearchConfig.Object())
-	if err != nil {
-		return err
+	if configErr != nil {
+		return configErr
 	}
+	data.SearchConfig = config
 	return gw.WriteJSON(w, r, 200, j.NewObject(j.M("version", j.Int(schemas.ExportVersion)), j.M("exportedAt", at), j.M("data", data.wire(j.NewArray(rows...)))))
+}
+
+func (d Deps) serializeExportRows(ctx context.Context, stored []*repo.StoredUpstream, manual map[string]repo.ManualModelValues, encode bool) ([]j.Value, error) {
+	rows := make([]j.Value, len(stored))
+	var batch host.ExportBatch
+	remaining := len(stored)
+	err := byKindBatch(ctx, len(stored), func(i int) string { return stored[i].Kind }, d.WithUpstreamKind, func(ctx context.Context, kind string, indices []int) error {
+		reg, _ := d.Registry.Find(kind)
+		for _, index := range indices {
+			u := stored[index]
+			value, err := upstreams.PrepareExport(reg, upstreams.StoredRecord(u), manual[u.ID])
+			if err != nil {
+				return err
+			}
+			rows[index] = value
+		}
+		remaining -= len(indices)
+		if err := batch.AddKind(ctx, rows, indices); err != nil {
+			return err
+		}
+		if remaining == 0 {
+			if !encode {
+				return batch.Flush(ctx, rows)
+			}
+			return batch.Encode(ctx, rows)
+		}
+		// Lazy activation may evict the plugin when the lease ends.
+		if d.WithUpstreamKind != nil && !d.EagerPlugins {
+			return batch.Flush(ctx, rows)
+		}
+		return nil
+	})
+	if err != nil {
+		// A queued plugin serializer precedes any later native or lease error.
+		if earlier := batch.Flush(ctx, rows); earlier != nil {
+			return nil, earlier
+		}
+		return nil, err
+	}
+	return rows, nil
 }

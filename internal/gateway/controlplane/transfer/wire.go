@@ -69,7 +69,9 @@ func upstreamObject(u Upstream) *j.Object {
 		j.M("disabledPublicModelIds", stringsArray(r.DisabledPublicModelIDs)), j.M("proxyFallbackList", array(r.ProxyFallbackList, shared.ProxyFallbackEntry.Object)),
 		j.M("modelPrefix", prefix), j.M("hue", j.Float(r.Hue)), j.M("config", r.Config), j.M("state", r.State))
 	o := j.NewObject(j.M("record", record))
-	if u.ManualModels != nil {
+	if u.RawManualModels != nil {
+		o.Set("manualModels", *u.RawManualModels)
+	} else if u.ManualModels != nil {
 		o.Set("manualModels", array(u.ManualModels, func(model shared.ModelConfig) *j.Object { return model }))
 	}
 	return o

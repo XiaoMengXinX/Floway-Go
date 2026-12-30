@@ -22,8 +22,9 @@ import (
 )
 
 type Upstream struct {
-	Record       shared.UpstreamRecord
-	ManualModels []shared.ModelConfig
+	Record          shared.UpstreamRecord
+	ManualModels    []shared.ModelConfig
+	RawManualModels *j.Value
 }
 
 type Data struct {
@@ -177,7 +178,7 @@ func uniqueIDs[T any](items []T, collection, label string, id func(T) string) er
 }
 
 var siteSettingsSchema = z.StrictObject(
-	z.F("siteName", z.String().Refine(func(v j.Value) bool { return j.UTF16Len(v.(string)) <= schemas.SiteNameMaxLength }, "Too big: expected string to have <=64 characters").Nullable()),
+	z.F("siteName", z.String().Max(schemas.SiteNameMaxLength).Nullable()),
 	z.F("publicOrigin", schemas.PublicOriginSchema),
 	z.F("offloadLargeRequestFields", z.Boolean().Nullable()),
 )

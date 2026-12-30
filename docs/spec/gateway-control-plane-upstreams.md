@@ -33,13 +33,17 @@ For registered kinds evaluate `runtime.optionDefaultsForRecord(upstream)` for th
 
 `createUpstreamBlueprintBase(optionDefaults)` initializes the base without `hue`. Strings are empty, `enabled: false`, numbers are zero, `option_overrides: {}`, both lists are `[]` and `model_prefix: null`.
 
+For `GET /api/export`, retain each `serializeFull` result by reference at its original index in `data.upstreams`. Finish all [serializer calls](gateway-control-plane-transfer.md#exportdata) before encoding the array. A serializer exception aborts the export before any result is encoded.
+
+Encode in array order using JavaScript JSON semantics. Getters and `toJSON` observe mutations by later serializers. Call `toJSON` with the decimal index string even if the method is non-enumerable. Preserve strings, numbers, arrays and the exact tokens of `JSON.rawJSON` values. Both `null` and `undefined` elements encode as `null`. An encoding exception fails the entire export.
+
 Registration errors such as invalid stored configuration propagate directly. A single invalid record therefore causes the entire `GET /api/upstreams` request to return 500.
 
 ## 2. upstreams/models-cache-projection.ts
 
 `reshapeModelForDashboard(model)` emits keys in order — `upstreamModelId`, `publicModelId` (the model’s `id`), `kind`, `endpoints`, `display_name` (unless undefined, preserving empty strings), `limits` (if it has keys), `pricing`, `generation`, `rerankTarget`, `decisionTarget` (when present), `opaqueBlobCompatibilityScope`, `optionOverrides` (when present). The result is a new object sharing nested object references with the input. Omit all other fields.
 
-Both projections use the registered runtime's `requiresNetworkForModels` decision when present, passing the stored record. Otherwise, only `local-manual` catalogs do not require remote fetching.
+Both projections test the JavaScript truthiness of `requiresNetworkForModels(record)`. A hook returning `null` or `undefined` selects local behavior. Without the hook, only `local-manual` catalogs use local behavior.
 
 `loadCachedModelsForDashboard(registry, record)` returns `[]` for unregistered kinds and catalogs that do not fetch remotely, even when a cache timestamp is stored. A remote catalog with no `fetchedAt` returns null. Otherwise return all models from `auto`, including disabled models, in `listByUpstream` order.
 
@@ -52,7 +56,7 @@ Save the upstream, determine how to update the model catalog in the same transac
 | Internal function | Behavior |
 |---|---|
 | `supportsManualModelsForKind(kind)` | True for a registered kind whose `catalogMode` differs from `remote` |
-| `projectManualEntries(record, models)` | For each result of `registration.projectManualModels(record, models)` add `source: "manual"`. Return an empty list if the function is absent |
+| `projectManualEntries(record, models)` | For each result of `registration.projectManualModels(record, models)` add `source: "manual"`. Return an empty list if the function is absent or returns `null` or `undefined` |
 
 Below, “network required” means `upstreamRequiresNetworkForModels(next)`. The `set-fresh` action always writes `MODEL_CATALOG_REVISION` and the current time. “Refresh” means calling `scheduleUpstreamModelsRefresh` after saving. Equality compares text from `serializeStoredConfig`, so key order and undefined do not affect comparisons.
 
@@ -70,7 +74,7 @@ Below, “network required” means `upstreamRequiresNetworkForModels(next)`. Th
 First determine which components changed.
 
 - `kind`, `config`, `optionOverrides` (options) and `proxyFallbackList` (transport).
-- Manual models. If the next kind supports manual models and `nextManualModels` is supplied, compare it with the database list. Treat the old list as empty if the previous kind lacks support. Reuse the old list when omitted.
+- Manual models. For a kind that supports manual models, compare the supplied list with the stored one (empty if the previous kind lacks support). Omission and `undefined` reuse the stored list unchanged. An explicit `[]` clears it. A plugin action passing `null` retains the stored definitions but counts as a change for catalog planning.
 
 An input change means a change in kind, config, options or manual models. Use the first matching row.
 
@@ -87,9 +91,9 @@ An input change means a change in kind, config, options or manual models. Use th
 | `remote`, only options changed among inputs (transport may also change) | No write | `mark-stale` | Yes |
 | `remote`, other cases | Empty list | `clear-cache` | Yes |
 
-For `hybrid` with unchanged kind and `sameRemoteConnection(previous, next)` true, retain fetched models first, then decide whether to refresh.
+For `hybrid` with unchanged kind and a truthy `sameRemoteConnection(previous, next)` result, retain fetched models first, then decide whether to refresh.
 
-1. Start with the manual projection, then append stored `auto` models except those whose `upstreamModelId` appears in the manual list.
+1. Read the manual `upstreamModelId` values before running the defaults and projection hooks. Append stored `auto` models to the manual projection, excluding IDs from that initial set.
 2. If options or kind defaults (`optionDefaultsForRecord` evaluated separately for previous and next) change, replace retained models’ `options` with `resolveEffectiveOptions(nextDefaults, [next.optionOverrides])`.
 3. If a manual model was removed or transport changed with a `lastError`, apply `mark-stale` and refresh. Otherwise apply `preserve` and refresh only if the catalog has never been fetched.
 
@@ -100,7 +104,7 @@ Treat registrations lacking `sameRemoteConnection` as a connection change.
 | Function | Behavior |
 |---|---|
 | `insertUpstream(mode, next, manualModels, refreshContext, withUpstreamKind?)` | Follow the plan above using `upstreams.insert` (`explicit`) or `insertAtEnd` (`end`). A null result throws `HTTPException(409, "Upstream <id> changed concurrently")`. Refresh if needed and return the saved record |
-| `saveUpstream({previous, next, manualModels, refreshContext}, withUpstreamKind?)` | A null `previous` is equivalent to `insertUpstream("explicit", …)`. Otherwise call `upstreams.replace`, setting `replaceState` according to whether the two states produce different `serializeStoredState` text. Write `manualModels` as supplied. If omitted, write an empty list only when the previous kind supports manual models and the next one does not. Handle conflicts and refresh as above |
+| `saveUpstream({previous, next, manualModels, refreshContext}, withUpstreamKind?)` | A null `previous` is equivalent to `insertUpstream("explicit", …)`. Otherwise call `upstreams.replace`, setting `replaceState` according to whether the two states produce different `serializeStoredState` text. Write supplied arrays. For omitted or `undefined` `manualModels`, write an empty list only when the previous kind supports manual models and the next one does not. Handle conflicts and refresh as above |
 | `appendUpstream(next, {manualModels?, refreshContext, withUpstreamKind?})` | `insertUpstream("end", …)` |
 | `saveUpstreams(changes, withUpstreamKind?)` | Await each `saveUpstream` in order. Return undefined if all succeed. Rethrow the first failure unchanged, preserving completed writes and skipping subsequent changes |
 
@@ -115,7 +119,7 @@ Treat registrations lacking `sameRemoteConnection` as a connection change.
 | Symbol | Behavior |
 |---|---|
 | `loadKnownProxyIds()` | Set of all proxy IDs |
-| `pruneDeletedProxyEntries(entries, known)` | Keep only direct IDs and existing proxies. Affects only the response, leaving the database unchanged |
+| `pruneDeletedProxyEntries(entries, known)` | Keep only direct IDs and existing proxies. Use `entries.filter`, skipping array holes. A missing or null list, a non-callable `filter` or a nullish entry raises a TypeError. The database stays unchanged |
 | `normalizeModelPrefixField(input)` | Call `normalizeModelPrefix` and convert exceptions to error text |
 | `validateProxyFallbackList(entries, known)` | Report the first entry that is neither a direct ID nor an existing proxy as `unknown proxy id in fallback list: <id>` |
 | `sameIds(left, right)` | Equal lengths and pairwise equal items |
@@ -133,20 +137,32 @@ API key restrictions only affect upstreams without an overall grant in step 2. T
 
 ### Response composition
 
-First await `projectResponse` (default `{}`), then perform base serialization. Combine the results into one object in the order below. Later duplicate keys replace earlier values without changing their positions.
+Await `projectResponse(record, {includeQuota})` (default `{}`) before building the base. Reuse the same record so the serializer sees any mutations. Compose the Dashboard response in this order. Later keys replace earlier values in place.
 
-1. The result of `serializeUpstreamRedacted` or `serializeUpstreamFull` with `proxy_fallback_list` processed by `pruneDeletedProxyEntries`.
+1. Spread the serializer result, then read `proxy_fallback_list` directly from the original result, even if non-enumerable. This reads an enumerable getter twice. Replace the list with the result of `pruneDeletedProxyEntries`. Filter by `entry.id` (including inherited IDs) and keep each matching object intact. Ignore other properties of discarded entries.
 2. Set `modelsCache` to `modelsCacheStatus(registry, record, modelCount)` using `modelCount` from `countActiveByUpstream` or null if absent.
-3. The result of `registration.projectResponse(record, {includeQuota})`.
+3. Spread the projection’s own enumerable properties, including array indices and class instance fields.
 4. Route-specific keys.
 
-Use full serialization when `edit` is `full` and redacted serialization otherwise. Set `includeQuota` to `view` or full access. It is always true for listing and creation.
+Detail and update use full serialization for `edit: full` and redacted serialization otherwise. Set `includeQuota` to `view` or full access. Listing and creation always use redacted serialization with `includeQuota: true`. A proxy filtering error stops before cache hooks and returns 500. POST and PATCH writes remain committed.
 
-Detail and update routes read manual models only if the registration provides `validateManualModels`. Listing batch-reads manual models for all visible items and likewise passes the result or `[]` to the serializer depending on method availability.
+Detail and update read manual models when `validateManualModels !== undefined`. Listing batch-reads all visible items and uses the same test to pass stored models or `[]` to the serializer. Reading never invokes the validator.
+
+For the following hooks, only `undefined` selects the default. Explicit `null` fails when called.
+
+| Hook | HTTP status and message |
+|---|---|
+| `mergeConfigPatch` | 400 `registration.mergeConfigPatch is not a function` |
+| `validateCreateState` | 400 `Invalid state for <kind>: registration.validateCreateState is not a function` |
+| `validateManualModels` on POST or PATCH | 400 `validator is not a function` |
+| `stateSurvivesConfigChange` | 500 `stateSurvives is not a function` |
+| `projectResponse` | 500 `registration.projectResponse is not a function` |
 
 ### GET /api/upstreams: listUpstreams
 
-Read all upstreams, known proxy IDs and model counts in parallel, then resolve permissions. If any items are visible, batch-read manual models, acquire leases group by group in first-seen kind order, generate responses concurrently within each group and restore original positions. Preserve standard order and include only upstreams where `view` is true or `edit` differs from `off`. Always use redacted serialization, even for full access, then add `editLevel`, `view` and `reorderGroup`.
+Read all upstreams, known proxy IDs and model counts in parallel, then resolve permissions. Keep rows where `view` is true or `edit` differs from `off`. If any are visible, batch-read their manual models and acquire leases by kind in first-seen order.
+
+Within each kind, start projections concurrently in record order. For immediately fulfilled promises, call all projections before running serializers in record order. Without a projection hook, call serializers directly in record order. Add `editLevel`, `view` and `reorderGroup` to each redacted result and restore the original row order.
 
 `reorderGroup` identifies contiguous runs that can be reordered together. In overall upstream order (including invisible upstreams), consecutive full-access upstreams share the first ID in their run. An upstream without full access receives null and breaks the run.
 
@@ -215,10 +231,10 @@ Check in order.
 Then apply these rules.
 
 - Retain omitted fields and set `updatedAt` to the current time. Even an empty body triggers a save and a new version.
-- If `stateSurvivesConfigChange` exists and returns false for (old config, new config), set state to null.
+- If present, call `stateSurvivesConfigChange(oldConfig, newConfig)`. Clear state on a falsy result. A truthy value such as `1` preserves state.
 - Save via `saveUpstream`. Concurrent changes yield 409.
 
-After saving, resolve permissions again and read model counts in parallel. A failure here yields 500 with the save already in effect. Choose the representation using **post-save** permissions, then add `editLevel` (at request start) and `view` (after saving). The response uses the submitted `manual_models` list or the original list if omitted.
+After saving, resolve permissions again and read model counts in parallel. A failure here yields 500 with the save already in effect. Choose the representation using **post-save** permissions, then add `editLevel` (at request start) and `view` (after saving). Use the validated manual models for both save and response. Keep the stored list if `manual_models` was omitted or the validator returned `undefined`, even for a submitted `[]`.
 
 ### DELETE /api/upstreams/:id: deleteUpstream
 

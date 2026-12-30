@@ -8,11 +8,10 @@ import (
 
 const passkeyNameLimit = "Passkey name must be at most 64 characters"
 
-var RenamePasskeyBody = z.Object(
-	z.F("name", z.String().Trim().Min(1, "Passkey name is required").Refine(maxUTF16Length(contracts.PasskeyNameMaxLength), passkeyNameLimit)),
-)
+var PasskeyNameSchema = z.String().Trim().Min(1, "Passkey name is required").Max(contracts.PasskeyNameMaxLength, passkeyNameLimit)
+var RenamePasskeyBody = z.Object(z.F("name", PasskeyNameSchema))
 
-var challengeID = z.F("challengeId", z.String().Min(1).Refine(maxUTF16Length(128), "Too big: expected string to have <=128 characters"))
+var challengeID = z.F("challengeId", z.String().Min(1).Max(128))
 
 func passkeyResponse(response z.Schema) z.Field {
 	return z.F("response", z.Object(
@@ -26,7 +25,7 @@ func passkeyResponse(response z.Schema) z.Field {
 }
 
 var PasskeyRegistrationFinishBody = z.Object(challengeID,
-	z.F("name", z.String().Trim().Refine(maxUTF16Length(contracts.PasskeyNameMaxLength), passkeyNameLimit).ExactOptional()),
+	z.F("name", z.String().Trim().Max(contracts.PasskeyNameMaxLength, passkeyNameLimit).ExactOptional()),
 	passkeyResponse(z.Object(
 		z.F("clientDataJSON", z.String().Min(1)),
 		z.F("attestationObject", z.String().Min(1)),

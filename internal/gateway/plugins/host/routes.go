@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"reflect"
 	"strings"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo"
@@ -19,6 +20,143 @@ type Routes struct {
 	*Reference
 	prefix     string
 	background func(*http.Request) platform.BackgroundScheduler
+}
+
+const manualModelActions = `
+ manualRoutes:(f,t,save,fullUpstreamActionError)=>pack(Reflect.apply(f,t,[{
+  // The async callback packs ordinary arrays by value. Capture the original
+  // before crossing that boundary, just as for a validator result.
+  saveUpstream:async({manualModels,...change})=>save(change,()=>manualModels),
+  fullUpstreamActionError
+ }])),
+ manualInput:(f,t,v)=>{
+  const value=Reflect.apply(f,t,[v]);
+  if(value==null)return pack(value);
+  const id=++serial;
+  refs.set(id,value);
+  return ["ref",id]
+ },
+ manualConfig:value=>pack(stringify(storedJSON(value))),
+ manualPresent:items=>items.length>0,
+ manualRows:items=>pack(manualModelRows(items)),
+ manualIDs:effectiveManual=>{
+  const map=effectiveManual.map;
+  if(typeof map!=="function")throw new TypeError("effectiveManual.map is not a function");
+  return pack(Reflect.apply(map,effectiveManual,[m=>{
+   if(m==null)throw new TypeError("Cannot read properties of "+m+" (reading 'upstreamModelId')");
+   const id=m.upstreamModelId;
+   return typeof id==="string"?id:null
+  }]))
+ },
+ projectManual:(f,t,u,manual)=>{
+  const models=Reflect.apply(f,t,[u,manual])??[];
+  // Only the first model for a given ID and kind reaches JSON storage.
+  const seen=new Map(),rows=[];
+  for(const m of models){
+   const {id,kind}=m;
+   if(!id)continue;
+   let kinds=seen.get(id);
+   if(!kinds)seen.set(id,kinds=new Set());
+   if(kinds.has(kind))continue;
+   kinds.add(kind);
+   rows.push([{id,kind,upstreamModelId:m.upstreamModelId},m])
+  }
+  return pack(rows.map(([key,m])=>[key,stringify(storedJSON(m))]))
+ },
+`
+
+func manualModelsInput(ctx context.Context, f *Function, receiver, v any) (cp.ManualModelsInput, error) {
+	value, err := f.realm.run(ctx, "manualInput", f, receiver, v)
+	if err != nil || value == jsonx.Undefined {
+		return cp.ManualModelsInput{}, err
+	}
+	return cp.ManualModelsInput{Raw: &value}, nil
+}
+
+func manualRef(manual cp.ManualModelsInput) *Reference {
+	if !manual.HasRawValue() {
+		return nil
+	}
+	// manualInput returns a reference for every non-nullish JS value.
+	return (*manual.Raw).(*Reference)
+}
+
+// Serialize each projection as a root value so its toJSON receives the same
+// key as a single model write. Its index fields come from the original object.
+func manualJSON(ctx context.Context, ref *Reference, action string, args ...any) (jsonx.Value, error) {
+	value, err := ref.realm.run(ctx, action, append([]any{ref}, args...)...)
+	if err != nil || value == jsonx.Undefined {
+		return value, err
+	}
+	if action == "projectManual" {
+		rows := value.(*jsonx.Array)
+		for i, row := range rows.All() {
+			pair := row.(*jsonx.Array)
+			model, err := repo.ProjectedModel(pair.At(0).(*jsonx.Object), pair.At(1))
+			if err != nil {
+				return nil, err
+			}
+			rows.Set(i, model)
+		}
+		return rows, nil
+	}
+	return jsonx.Parse(value.(string))
+}
+
+// StoredManualModels snapshots the input at comparison time, before projection.
+func StoredManualModels(ctx context.Context, manual cp.ManualModelsInput) (jsonx.Value, error) {
+	if ref := manualRef(manual); ref != nil {
+		return manualJSON(ctx, ref, "manualConfig")
+	}
+	a := jsonx.NewArray()
+	for _, m := range manual.Models {
+		a.Append(m)
+	}
+	return a, nil
+}
+
+// ManualModelsForWrite reads the rows after any mutations by projection.
+func ManualModelsForWrite(ctx context.Context, manual cp.ManualModelsInput) ([]repo.ManualModelRow, error) {
+	ref := manualRef(manual)
+	if ref == nil {
+		return repo.ManualModelRows(manual.Models), nil
+	}
+	value, err := ref.realm.run(ctx, "manualRows", ref)
+	if err != nil {
+		return nil, err
+	}
+	var rows []repo.ManualModelRow
+	err = readRepoValue(ctx, reflect.ValueOf(&rows).Elem(), value)
+	return rows, err
+}
+
+func HasManualModels(ctx context.Context, manual cp.ManualModelsInput) (bool, error) {
+	if ref := manualRef(manual); ref != nil {
+		present, err := ref.realm.run(ctx, "manualPresent", ref)
+		return present == true, err
+	}
+	return len(manual.Models) > 0, nil
+}
+
+func ManualModelIDs(ctx context.Context, manual cp.ManualModelsInput) (map[string]bool, error) {
+	ids := make(map[string]bool, len(manual.Models))
+	if ref := manualRef(manual); ref != nil {
+		value, err := ref.realm.run(ctx, "manualIDs", ref)
+		if err != nil {
+			return nil, err
+		}
+		for _, id := range asArray(value).All() {
+			if id, ok := id.(string); ok {
+				ids[id] = true
+			}
+		}
+	} else {
+		for _, m := range manual.Models {
+			id, _ := m.String("upstreamModelId")
+			ids[id] = true
+		}
+	}
+	return ids, nil
 }
 
 func createRoutes(raw *jsonx.Object, d cp.RouteDeps) (http.Handler, error) {
@@ -41,9 +179,11 @@ func createRoutes(raw *jsonx.Object, d cp.RouteDeps) (http.Handler, error) {
 		if change.Next, err = readRecord(next); err != nil {
 			return nil, err
 		}
-		if v, ok := input.Get("manualModels"); ok {
-			change.ManualModels = modelList(v)
+		manual, err := manualModelsInput(ctx, a[1].(*Function), jsonx.Undefined, jsonx.Undefined)
+		if err != nil {
+			return nil, err
 		}
+		change.ManualModels, change.RawManualModels = manual.Models, manual.Raw
 		refresh, _ := input.Object("refreshContext")
 		if location, ok := refresh.String("runtimeLocation"); ok {
 			change.RuntimeLocation = &location
@@ -61,7 +201,11 @@ func createRoutes(raw *jsonx.Object, d cp.RouteDeps) (http.Handler, error) {
 		}
 		return object("status", status, "error", message), nil
 	})
-	app, err := syncMethod(raw, "createRoutes", object("saveUpstream", save, "fullUpstreamActionError", check))
+	f, ok := raw.Field("createRoutes").(*Function)
+	if !ok {
+		return nil, jsonx.TypeErrorf("%s is not a function", raw.Field("createRoutes"))
+	}
+	app, err := f.realm.run(context.Background(), "manualRoutes", f, raw, save, check)
 	if err != nil {
 		return nil, err
 	}
@@ -178,8 +322,9 @@ func fetcher(f httpx.Fetcher) any {
 	if f == nil {
 		return jsonx.Undefined
 	}
-	return fetchCallback(func(ctx context.Context, a []any) (any, error) {
+	return fetchCallback(func(_ context.Context, a []any) (any, error) {
 		init := a[1].(*jsonx.Object)
+		ctx := a[2].(goHandle).value.(context.Context)
 		opts := httpx.FetchInit{Method: str(init.Field("method"))}
 		h, _ := init.Array("headers")
 		for _, v := range h.All() {
@@ -200,39 +345,12 @@ func fetcher(f httpx.Fetcher) any {
 type fetchCallback callback
 
 func repoBindings() callback {
-	var current *repo.Repo
-	return func(_ context.Context, _ []any) (any, error) {
+	return func(_ context.Context, cached []any) (any, error) {
 		db, err := repo.Get()
 		if err != nil {
 			return nil, err
 		}
-		if db == current {
-			return nil, nil
-		}
-		current = db
-		ups := object("getById", asyncCallback(func(ctx context.Context, a []any) (any, error) {
-			u, err := db.Upstreams.GetByID(ctx, str(a[0]))
-			if err != nil || u == nil {
-				return nil, err
-			}
-			return storedRecord(u), nil
-
-		}), "saveState", saveState(db.Upstreams.SaveState),
-			"listMeta", asyncCallback(func(ctx context.Context, _ []any) (any, error) {
-				// A plugin can pass the already-started query to the background scheduler.
-				list, err := db.Upstreams.ListMeta(context.WithoutCancel(ctx))
-				if err != nil {
-					return nil, err
-				}
-				a := jsonx.NewArray()
-				for _, u := range list {
-					a.Append(object("id", u.ID, "name", u.Name, "kind", u.Kind, "enabled", u.Enabled, "sortOrder", u.SortOrder, "hue", u.Hue))
-				}
-				return a, nil
-			}))
-		o := stores(db)
-		o.Set("upstreams", ups)
-		return object("stores", o, "restoreUsers", restoreUsers(db)), nil
+		return nativeRepo(db, cached), nil
 	}
 }
 

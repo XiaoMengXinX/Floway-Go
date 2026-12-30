@@ -356,8 +356,11 @@ func TestFormatAndUndefinedFields(t *testing.T) {
 	requireError(t, err, "TypeError", "Cannot read properties of null (reading 'type')")
 	item := parseObject(t, `{"type":"tool_result","tool_kind":"custom"}`)
 	item.Define("is_error", jsonx.Undefined)
+	_, err = writeClientItem(item)
+	requireError(t, err, "TypeError", "output is not iterable")
+	item.Set("output", "ok")
 	out, err := writeClientItem(item)
-	if err != nil || out.Has("status") {
+	if err != nil || out.Has("status") || out.Field("output") != "ok" {
 		t.Fatal(out, err)
 	}
 	format := parseObject(t, `{"type":"json_schema"}`)

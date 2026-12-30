@@ -51,12 +51,18 @@ type HostOptions struct {
 	// does not start then, but cleanup that is already under way goes on. If nil,
 	// only DrainBackground waits for background work.
 	WaitUntil func(*Task) error
+	// WaitUntilContext takes precedence over WaitUntil and receives the
+	// context of the operation registering the task.
+	WaitUntilContext func(context.Context, *Task) error
 	// OnBackgroundError receives failures of background work. An error it
 	// returns becomes the outcome of the Task. The default logs the failure.
 	OnBackgroundError func(err error, source BackgroundErrorSource) error
 	// OnLog receives log entries after redaction; DefaultLogSink if nil.
-	OnLog      LogSink
-	Assertions AssertionMode
+	OnLog LogSink
+	// OnLogContext takes precedence over OnLog for hosts with synchronous
+	// callbacks that must reenter the caller's execution context.
+	OnLogContext func(context.Context, LogEntry)
+	Assertions   AssertionMode
 }
 
 // Task is a piece of background work.
@@ -83,15 +89,22 @@ type Host struct{ Scope }
 // NewHost returns a host whose calls are aborted when ctx ends, with the same
 // cause.
 func NewHost(ctx context.Context, options HostOptions) *Host {
+	waitUntil := options.WaitUntilContext
+	if wait := options.WaitUntil; waitUntil == nil && wait != nil {
+		waitUntil = func(_ context.Context, task *Task) error { return wait(task) }
+	}
 	sink := options.OnLog
-	if sink == nil {
+	if log := options.OnLogContext; log != nil {
+		sink = func(e LogEntry) { log(context.Background(), e) }
+	} else if sink == nil {
 		sink = DefaultLogSink
 	}
 	h := &hostState{
 		external:          ctx,
 		assertions:        options.Assertions.enabled(),
-		waitUntil:         options.WaitUntil,
+		waitUntil:         waitUntil,
 		onBackgroundError: options.OnBackgroundError,
+		onLogContext:      options.OnLogContext,
 		sink:              RedactLogSink(sink),
 		watcherDone:       make(chan struct{}),
 	}
@@ -112,6 +125,11 @@ func NewHost(ctx context.Context, options HostOptions) *Host {
 // by WaitUntil interrupts cleanup immediately and is returned instead. Closing
 // again does nothing.
 func (h *Host) Close() error {
+	return h.CloseContext(context.Background())
+}
+
+// CloseContext passes ctx to synchronous cleanup and task registration.
+func (h *Host) CloseContext(ctx context.Context) error {
 	host := h.state.host
 	host.mu.Lock()
 	if h.state.closed {
@@ -128,7 +146,7 @@ func (h *Host) Close() error {
 	host.pending++
 	host.mu.Unlock()
 	defer host.addPending(-1)
-	if err := h.state.cleanup(); err != nil {
+	if err := h.state.cleanup(ctx); err != nil {
 		return err
 	}
 	host.stopForwarding()
@@ -165,8 +183,9 @@ type hostState struct {
 	detached bool // external has no effect any more
 
 	assertions        bool
-	waitUntil         func(*Task) error
+	waitUntil         func(context.Context, *Task) error
 	onBackgroundError func(error, BackgroundErrorSource) error
+	onLogContext      func(context.Context, LogEntry)
 	sink              LogSink
 }
 
@@ -217,8 +236,8 @@ const (
 
 // submit offers a task before starting the worker. Refused cleanup still runs
 // and settles the task, but no longer counts towards DrainBackground.
-func (h *hostState) submit(source BackgroundErrorSource, onRefusal refusal, work func() error) error {
-	finish, refused := h.register(source, onRefusal)
+func (h *hostState) submit(ctx context.Context, source BackgroundErrorSource, onRefusal refusal, work func() error) error {
+	finish, refused := h.register(ctx, source, onRefusal)
 	if finish != nil {
 		go guard(work, finish)
 	}
@@ -227,10 +246,10 @@ func (h *hostState) submit(source BackgroundErrorSource, onRefusal refusal, work
 
 // register returns the completion callback for a task, including cleanup
 // that must run even if the platform refused it.
-func (h *hostState) register(source BackgroundErrorSource, onRefusal refusal) (func(error), error) {
+func (h *hostState) register(ctx context.Context, source BackgroundErrorSource, onRefusal refusal) (func(error), error) {
 	task := &Task{done: make(chan struct{})}
 	h.addPending(1)
-	refused := h.offer(task)
+	refused := h.offer(ctx, task)
 	if refused != nil {
 		h.addPending(-1)
 		if onRefusal == stopIfRefused {
@@ -255,7 +274,7 @@ func (h *hostState) register(source BackgroundErrorSource, onRefusal refusal) (f
 }
 
 // offer calls WaitUntil. A panic refuses the task like an error.
-func (h *hostState) offer(task *Task) (refused error) {
+func (h *hostState) offer(ctx context.Context, task *Task) (refused error) {
 	if h.waitUntil == nil {
 		return nil
 	}
@@ -264,7 +283,7 @@ func (h *hostState) offer(task *Task) (refused error) {
 			refused = newPanicError(value)
 		}
 	}()
-	return h.waitUntil(task)
+	return h.waitUntil(ctx, task)
 }
 
 func (h *hostState) addPending(n int) {

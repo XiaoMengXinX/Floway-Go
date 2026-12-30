@@ -74,10 +74,11 @@ func TestManualModelValues(t *testing.T) {
 	}
 	manual := jsonx.NewArray(jsonx.NewArray(), jsonx.NewObject(jsonx.M("upstreamModelId", "m")))
 	for _, serialize := range []cp.RecordSerializer{controlplane.Registration.SerializeFull, controlplane.Registration.SerializeRedacted} {
-		out, err := serialize(jsonx.NewObject(), record(raw), manual.Items())
+		value, err := serialize(jsonx.NewObject(), record(raw), manual.Items())
 		if err != nil {
 			t.Fatal(err)
 		}
+		out := value.(*jsonx.Object)
 		if !jsonx.Equal(out.Field("manual_models"), manual) {
 			t.Fatalf("got %#v", out.Field("manual_models"))
 		}

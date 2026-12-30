@@ -271,9 +271,20 @@ func turnToIR(turn Turn, start int) ([]ir.Turn, error) {
 	return []ir.Turn{result}, nil
 }
 
+func inlineMIMEType(data *jsonx.Object, expression string) (string, error) {
+	if mime, ok := data.String("mimeType"); ok {
+		return mime, nil
+	}
+	if _, err := common.ReadableObject(data.Field("mimeType"), "toLowerCase"); err != nil {
+		return "", err
+	}
+	return "", jsonx.TypeErrorf("%s.toLowerCase is not a function", expression)
+}
+
 func inlinePart(part *jsonx.Object, response bool) (*jsonx.Object, error) {
 	value := part.Field("inlineData")
-	if !response && !jsvalue.Truthy(value) {
+	hasData := jsvalue.Truthy(value)
+	if !response && !hasData {
 		return nil, shared.NewInputError("Expected inline data.")
 	}
 	data, err := common.ReadableObject(value, "mimeType")
@@ -281,13 +292,18 @@ func inlinePart(part *jsonx.Object, response bool) (*jsonx.Object, error) {
 		return nil, err
 	}
 	kind := "file"
-	switch data.Field("mimeType") {
-	case "image/jpeg", "image/png", "image/gif", "image/webp":
-		kind = "image"
-	default:
-		mime, _ := data.String("mimeType")
-		if strings.HasPrefix(shared.LowerCase(mime), "audio/") {
-			kind = "audio"
+	if hasData {
+		mime, err := inlineMIMEType(data, "value")
+		if err != nil {
+			return nil, err
+		}
+		switch mime {
+		case "image/jpeg", "image/png", "image/gif", "image/webp":
+			kind = "image"
+		default:
+			if strings.HasPrefix(shared.LowerCase(mime), "audio/") {
+				kind = "audio"
+			}
 		}
 	}
 	media := jsonx.NewObject(jsonx.M("source_kind", "base64"))

@@ -34,7 +34,7 @@ func normalize(record *s.UpstreamRecord) (any, error) {
 }
 
 func serializer(redacted bool) cp.RecordSerializer {
-	return func(base *j.Object, record *s.UpstreamRecord, manual []j.Value) (*j.Object, error) {
+	return cp.ObjectSerializer(func(base *j.Object, record *s.UpstreamRecord, manual []j.Value) (*j.Object, error) {
 		u, err := vendor.AssertRecord(record)
 		if err != nil {
 			return nil, err
@@ -61,7 +61,7 @@ func serializer(redacted bool) cp.RecordSerializer {
 		}
 		out.Set("state", state)
 		return out, nil
-	}
+	})
 }
 
 func blueprint(base *j.Object) *j.Object {

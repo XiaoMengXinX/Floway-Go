@@ -8,17 +8,13 @@ import (
 	z "github.com/XiaoMengXinX/Floway-Go/internal/zodx"
 )
 
-func maxUTF16Length(limit int) func(j.Value) bool {
-	return func(v j.Value) bool { return j.UTF16Len(v.(string)) <= limit }
-}
-
-var OIDCCompleteBody = z.Object(z.F("callback", z.String().Refine(maxUTF16Length(8192), "Too big: expected string to have <=8192 characters")))
+var OIDCCompleteBody = z.Object(z.F("callback", z.String().Max(8192)))
 
 const sessionLengthError = "Session length must be a whole number of hours, at most 8760"
 
 var SingleSignOnSettingsSchema = z.StrictObject(
 	z.F("enabled", z.Boolean()),
-	z.F("providerName", z.String().Trim().Refine(maxUTF16Length(contracts.SingleSignOnProviderNameMaxLength), "Provider name must be at most 64 characters")),
+	z.F("providerName", z.String().Trim().Max(contracts.SingleSignOnProviderNameMaxLength, "Provider name must be at most 64 characters")),
 	z.F("issuer", z.String().Trim()),
 	z.F("clientId", z.String().Trim()),
 	z.F("clientSecret", z.String().Trim()),

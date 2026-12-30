@@ -84,8 +84,10 @@ func TestWebStreamBrands(t *testing.T) {
  const read=broken.readable.getReader().read(),write=broken.writable.getWriter().write(1);
  for(const p of [read,write])check(await p.then(()=>false,e=>e===failure),"transform error");
  const t=new TransformStream({start(c){ctrl=c}});brand(t,TransformStream);brand(ctrl,TransformStreamDefaultController);
- await ReadableStream.from([42]).pipeTo(t.writable);
- check(!t.writable.locked&&(await t.readable.getReader().read()).value===42,"pipe")
+ const pipe=ReadableStream.from([42]).pipeTo(t.writable);
+ const result=await t.readable.getReader().read();
+ await pipe;
+ check(!t.writable.locked&&result.value===42,"pipe")
 })`)
 	if err != nil {
 		t.Fatal(err)

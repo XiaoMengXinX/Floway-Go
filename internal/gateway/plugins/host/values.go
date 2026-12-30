@@ -248,6 +248,8 @@ func (r *realm) decode(v any) any {
 		return r.ref(integer(a.At(1)))
 	case "fn":
 		return &Function{r.ref(integer(a.At(1)))}
+	case "recordError":
+		return &recordError{message: str(a.At(1)), cause: str(a.At(2))}
 	case "err":
 		e := &Exception{Name: str(a.At(2)), Message: str(a.At(3)), Stack: str(a.At(4))}
 		retain(e, r.ref(integer(a.At(1))))

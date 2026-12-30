@@ -58,7 +58,38 @@ function storedJSON(value){
  if(value===null||typeof value!=="object")return value;
  if(Array.isArray(value))return value.map(storedJSON);
  if(value instanceof Set)return Array.from(value,storedJSON).sort();
- return Object.fromEntries(Object.keys(value).sort().filter(k=>value[k]!==undefined).map(k=>[k,storedJSON(value[k])]))
+ return Object.fromEntries(Object.keys(value).sort().map(k=>[k,storedJSON(value[k])]).filter(([,v])=>v!==undefined))
+}
+function manualModelRows(items){
+ if(!Array.isArray(items)){
+  if(!(items.length>0))return [];
+  if(typeof items.slice!=="function")throw new TypeError("items.slice is not a function");
+  items=items.slice(0);
+  if(typeof items.map!=="function")throw new TypeError("group.map is not a function")
+ }
+ return items.map(m=>{
+  if(m==null)throw new TypeError("Cannot read properties of "+m+" (reading 'upstreamModelId')");
+  return {upstreamModelId:m.upstreamModelId,publicModelId:m.publicModelId?.trim()||m.upstreamModelId,
+   kind:m.kind,configJson:stringify(storedJSON(m))}
+ })
+}
+function installUpstreamWrites(store){
+ const methods=Object.getPrototypeOf(store);
+ for(const name of ["insert","insertAtEnd","replace"]){
+  const write=methods[name];
+  methods[name]=async input=>{
+   const args={...input};
+   if(args.manualModels!==undefined&&(name!=="replace"||args.manualModels!==null))args.manualModels=manualModelRows(args.manualModels);
+   args.upstream={...args.upstream};
+   args.upstream.config=storedJSON(args.upstream.config);
+   args.upstream.state=storedJSON(args.upstream.state);
+   if(name==="replace"){
+    args.previous={...args.previous};
+    args.previous.state=storedJSON(args.previous.state)
+   }
+   return write(args)
+  }
+ }
 }
 Object.assign(modules["@floway-dev/gateway-repo"],go.repoHelpers,{
  initRepo(db){repo=db},

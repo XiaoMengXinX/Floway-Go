@@ -69,27 +69,64 @@ func TestWebSocketInterruptDetection(t *testing.T) {
 	}
 }
 
-func TestWebSocketExpiredContinuation(t *testing.T) {
-	t.Run("local", func(t *testing.T) { checkExpiredContinuation(t, "false", `"next"`, 400) })
-	t.Run("durable", func(t *testing.T) { checkExpiredContinuation(t, "true", `"next"`, 400) })
-	t.Run("missing item takes precedence", func(t *testing.T) {
-		checkExpiredContinuation(t, "true", `[{"type":"item_reference","id":"missing"}]`, 404)
-	})
+type blobBacking struct {
+	*writeRecorder
+	files platform.FileStore
 }
 
-func checkExpiredContinuation(t *testing.T, store, input string, wantStatus int) {
-	durable := &writeRecorder{memoryBacking: newSessionMemory().scoped(nil)}
-	ctx := context.WithValue(t.Context(), backingFactoryKey{}, func(*repo.Repo, int64, int64, platform.FileStore) (backing, error) {
-		return durable, nil
+func (b *blobBacking) insertItems(ctx context.Context, rows []storedItem) error {
+	for i, row := range rows {
+		payload, err := j.UnspillAll(ctx, row.Payload, b.files, nil)
+		if err != nil {
+			return err
+		}
+		rows[i].Payload = payload.(*j.Object)
+	}
+	return b.writeRecorder.insertItems(ctx, rows)
+}
+
+func TestWebSocketExpiredContinuation(t *testing.T) {
+	const missing = `[{"type":"item_reference","id":"missing"}]`
+	for _, tc := range []struct {
+		name, store, input string
+		pack               bool
+		status             int
+	}{
+		{"local", "false", `"next"`, false, 400},
+		{"durable", "true", `"next"`, true, 400},
+		{"missing item takes precedence", "true", missing, true, 404},
+		{"missing pack", "true", `"next"`, false, 500},
+		{"missing pack before missing item", "true", missing, false, 500},
+	} {
+		t.Run(tc.name, func(t *testing.T) { checkExpiredContinuation(t, tc.store, tc.input, tc.pack, tc.status) })
+	}
+}
+
+func checkExpiredContinuation(t *testing.T, store, input string, pack bool, wantStatus int) {
+	files := &hostedMock{files: j.NewObject(), trace: func(*j.Array) {}}
+	if pack {
+		files.files.Set("virtual", "eA==")
+	}
+	auth := &c.GatewayAuth{APIKey: &repo.APIKey{ID: "key", ServerSecret: repo.GenerateServerSecret()}, ClientSettings: &contracts.ClientSettings{}}
+	memory := newSessionMemory()
+	h, err := c.ResponsesContentHasherFor(auth)
+	mustOK(t, err)
+	durable := &writeRecorder{memoryBacking: newSessionMemory().scoped(h)}
+	ctx := context.WithValue(t.Context(), backingFactoryKey{}, func(_ *repo.Repo, _, _ int64, source platform.FileStore) (backing, error) {
+		return &blobBacking{durable, source}, nil
 	})
 	host := p.NewHost(ctx, p.HostOptions{})
 	defer host.Close()
-	auth := &c.GatewayAuth{APIKey: &repo.APIKey{ID: "key", ServerSecret: repo.GenerateServerSecret()}, ClientSettings: &contracts.ClientSettings{}}
-	memory := newSessionMemory()
-	lazy := j.NewText(j.BlobChunk(j.BlobRef{FileKey: "virtual", Encoding: j.BlobUTF8, TextByteLength: 1, RawByteLength: 1}))
-	row := storedItem{APIKeyID: "key", ID: "msg", Payload: j.NewObject(j.M("item", j.NewObject(j.M("type", "message"), j.M("role", "user"), j.M("content", lazy)))), RefreshedAt: float64(time.Now().UnixMilli())}
-	memory.items[itemKey(row)] = row
-	memory.snapshots[repo.ScopedOpenAIResponsesKey("key", "prev")] = snapshot{APIKeyID: "key", ID: "prev", ItemIDs: j.NewArray("msg"), RefreshedAt: row.RefreshedAt}
+	digest := h.NewBlobTextHasher()
+	mustOK(t, digest.UpdateUTF8("x"))
+	lazy := j.NewText(j.BlobChunk(j.BlobRef{FileKey: "virtual", TextHash: digest.Digest(), Encoding: j.BlobUTF8, TextByteLength: 1, RawByteLength: 1}))
+	seed := newStateStore("key", h, memory, nil, false)
+	yesterday := time.Now().UTC().Truncate(24 * time.Hour).Add(-24 * time.Hour)
+	seed.now = func() time.Time { return yesterday }
+	item := hostedSchema(`{"id":"msg","type":"message","role":"user"}`)
+	item.Set("content", lazy)
+	mustOK(t, seed.stageInputItems(j.NewArray(item)))
+	mustOK(t, seed.commitSnapshot(ctx, "prev", false, nil))
 	var sent string
 	closed, finished := 0, 0
 	s := &wsSession{memory: memory, ws: c.WebSocketSessionContext{
@@ -101,7 +138,7 @@ func checkExpiredContinuation(t *testing.T, store, input string, wantStatus int)
 		BeginJSONTurn: func(o c.TurnOptions) (c.JSONTurn, error) {
 			v, err := j.Parse(o.Message.Text)
 			mustOK(t, err)
-			return c.JSONTurn{Value: v, Services: &c.GatewayServices{Auth: auth, StartedAt: o.StartedAt}, HasExpiredBlobs: func(input j.Value) bool {
+			return c.JSONTurn{Value: v, Services: &c.GatewayServices{Auth: auth, StartedAt: o.StartedAt, FileStore: files}, HasExpiredBlobs: func(input j.Value) bool {
 				keys := map[string]bool{}
 				c.CollectBlobFileKeys(input, keys)
 				if !keys["virtual"] || len(keys) != 1 {
@@ -110,19 +147,45 @@ func checkExpiredContinuation(t *testing.T, store, input string, wantStatus int)
 				return true
 			}, Finish: func(status *int, keys func() map[string]bool) {
 				finished++
-				if status == nil || *status != wantStatus || len(keys()) != 0 {
-					t.Fatal(status, keys())
+				if status == nil {
+					t.Fatal("missing archive status")
+				}
+				if *status != wantStatus || len(keys()) != 0 {
+					t.Fatalf("archive status %d, want %d, retained keys %v", *status, wantStatus, keys())
 				}
 			}}, nil
 		},
 	}}
 	message := c.WSTextMessage(`{"type":"response.create","event_id":"e","model":"m","input":` + input + `,"previous_response_id":"prev","generate":false,"store":` + store + `}`)
 	mustOK(t, (&wsTurn{wsSession: s, activeTurn: &activeTurn{id: "next"}}).run(&message))
-	if len(durable.inserts)+len(durable.refreshes)+len(durable.snapshotsWritten) != 0 {
+	if store == "true" && pack {
+		if len(durable.inserts) != 1 || len(durable.refreshes) != 0 || len(durable.snapshotsWritten) != 1 {
+			t.Fatalf("backfill writes: %+v", durable)
+		}
+		snap := durable.snapshotsWritten[0]
+		if snap.RefreshedAt <= float64(yesterday.UnixMilli()) || durable.items[repo.ScopedOpenAIResponsesKey("key", "msg")].RefreshedAt != snap.RefreshedAt {
+			t.Fatal("retention not renewed", snap, durable.items)
+		}
+		files.files.Delete("virtual")
+		reconnect := newStateStore("key", h, newSessionMemory(), durable, false)
+		loaded, err := reconnect.loadSnapshot(ctx, "prev")
+		mustOK(t, err)
+		if loaded == nil || !j.Equal(loaded.ItemIDs, j.NewArray("msg")) || reconnect.getItemByID("msg").Field("content") != "x" {
+			t.Fatal("reconnect lost history", loaded)
+		}
+	} else if len(durable.inserts)+len(durable.refreshes)+len(durable.snapshotsWritten) != 0 {
 		t.Fatalf("expired continuation reached durable storage: %+v", durable)
 	}
 	if finished != 1 || len(memory.snapshots) != 0 {
 		t.Fatal(finished, memory.snapshots)
+	}
+	if wantStatus == 500 {
+		frame := hostedSchema(sent)
+		details := obj(frame, "error")
+		if closed != 0 || hType(frame) != "error" || integer(frame.Field("status")) != 500 || frame.Field("event_id") != "e" || details.Field("code") != "internal_error" || details.Field("message") != "External lazy-text blob missing: virtual" {
+			t.Fatal(closed, sent)
+		}
+		return
 	}
 	if wantStatus == 404 {
 		if closed != 0 || sent != `{"type":"error","status":404,"error":{"message":"Item with id 'missing' not found.","type":"invalid_request_error","param":"input","code":"invalid_request_error"},"event_id":"e"}` {

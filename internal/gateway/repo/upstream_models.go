@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo/sqldb"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/shared"
 )
@@ -16,6 +17,25 @@ const jsonInsertChunkSize = 100
 // ifVersion makes a statement on the rows of an upstream depend on the statement
 // before it, which gives the upstream a new version if it is allowed to.
 const ifVersion = "EXISTS (SELECT 1 FROM upstreams WHERE id = ? AND version = ?)"
+
+var projectedJSON jsonx.Symbol
+
+// ProjectedModel keeps the serialized payload independent of the fields used
+// for deduplication and indexing.
+func ProjectedModel(fields *jsonx.Object, payload jsonx.Value) (shared.Model, error) {
+	if text, ok := payload.(string); ok {
+		value, err := jsonx.Parse(text)
+		if err != nil {
+			return nil, err
+		}
+		if model, ok := value.(*jsonx.Object); ok {
+			model.Assign(fields)
+			fields = model
+		}
+	}
+	fields.SetSymbol(&projectedJSON, payload)
+	return fields, nil
+}
 
 // dedupeModelsForStorage drops models without an id and, of models with the same
 // id and kind, all but the first.
@@ -42,7 +62,11 @@ func modelsReplacementStatements(id string, version int64, models []UpstreamMode
 	for i, entry := range models {
 		modelID, kind := entry.Model.Field("id"), entry.Model.Field("kind")
 		keys.Append(jsonx.NewArray(modelID, kind))
-		rows[i] = jsonx.NewArray(modelID, entry.Model.Field("upstreamModelId"), kind, string(entry.Source), encodeUpstreamModel(entry.Model))
+		payload, ok := entry.Model.Symbol(&projectedJSON)
+		if !ok {
+			payload = encodeUpstreamModel(entry.Model)
+		}
+		rows[i] = jsonx.NewArray(modelID, entry.Model.Field("upstreamModelId"), kind, string(entry.Source), payload)
 	}
 	statements := []Statement{statement(`DELETE FROM upstream_models WHERE upstream_id = ? AND `+ifVersion+`
 		AND (model_id, kind) NOT IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?))`,
@@ -64,12 +88,31 @@ func modelsReplacementStatements(id string, version int64, models []UpstreamMode
 	return statements
 }
 
-func manualModelsReplacementStatements(id string, version int64, models []shared.ModelConfig) []Statement {
+// ManualModelRow keeps the indexed columns separate from the stored JSON.
+// A plugin's toJSON can change the serialized fields without changing its IDs.
+type ManualModelRow struct {
+	UpstreamModelID, PublicModelID, Kind, ConfigJSON jsonx.Value
+}
+
+func ManualModelRows(models []shared.ModelConfig) []ManualModelRow {
+	if models == nil {
+		return nil
+	}
+	rows := make([]ManualModelRow, len(models))
+	for i, model := range models {
+		rows[i] = ManualModelRow{
+			UpstreamModelID: model.Field("upstreamModelId"), PublicModelID: shared.PublicModelID(model),
+			Kind: model.Field("kind"), ConfigJSON: encodeUpstreamModel(model),
+		}
+	}
+	return rows
+}
+
+func manualModelsReplacementStatements(id string, version int64, models []ManualModelRow) []Statement {
 	statements := []Statement{statement("DELETE FROM upstream_manual_models WHERE upstream_id = ? AND "+ifVersion, id, id, version)}
 	rows := make([]jsonx.Value, len(models))
 	for i, model := range models {
-		rows[i] = jsonx.NewArray(jsonx.Int(int64(i)), model.Field("upstreamModelId"), shared.PublicModelID(model),
-			model.Field("kind"), encodeUpstreamModel(model))
+		rows[i] = jsonx.NewArray(jsonx.Int(int64(i)), model.UpstreamModelID, model.PublicModelID, model.Kind, model.ConfigJSON)
 	}
 	for chunk := range slices.Chunk(rows, jsonInsertChunkSize) {
 		statements = append(statements, statement(`INSERT INTO upstream_manual_models
@@ -91,7 +134,7 @@ func syncDisabledStatement(id string, version int64, disabledIDs string) Stateme
 // childWriteStatements write the models of an upstream if it has the given
 // version. If manualModels or the models of write are nil, those stored stay, but
 // the latter are disabled according to syncDisabledIDs unless that is empty.
-func childWriteStatements(id string, version int64, manualModels []shared.ModelConfig, write *UpstreamModelsWrite, syncDisabledIDs string) []Statement {
+func childWriteStatements(id string, version int64, manualModels []ManualModelRow, write *UpstreamModelsWrite, syncDisabledIDs string) []Statement {
 	var statements []Statement
 	if manualModels != nil {
 		statements = manualModelsReplacementStatements(id, version, manualModels)
@@ -176,7 +219,7 @@ func lastPositions(ids []string) map[string]int {
 }
 
 var (
-	singleModelSQL = modelResolutionSQL(`SELECT `+upstreamColumnsAliased+`, ?1, 0, m.model_json
+	singleModelSQL = modelResolutionSQL(`SELECT `+upstreamColumnsAliased+`, ?1 AS input_id, 0 AS prefixed, m.model_json
 		FROM upstream_models AS m `+activeUpstreamJoin+`
 		WHERE m.model_id = (SELECT ?1) AND m.disabled = 0 AND (`+unprefixedCondition+`)`, "m.kind")
 	batchModelsSQL = modelResolutionSQL(`WITH requested AS MATERIALIZED (
@@ -280,13 +323,13 @@ func (s *UpstreamModelStore) Resolve(ctx context.Context, resolution ModelResolu
 	return matches, nil
 }
 
-// ListCatalog returns the models of the selected upstreams, in scan order.
-// An inclusion list uses the model ID index. Repeated IDs group models by kind.
-func (s *UpstreamModelStore) ListCatalog(ctx context.Context, filter CatalogFilter) (*UpstreamCatalog, error) {
-	catalog := &UpstreamCatalog{Upstreams: []*CatalogUpstream{}, ModelsByUpstream: map[string][]jsonx.Value{}}
-	if filter.Include != nil && len(filter.Include) == 0 {
-		return catalog, nil
-	}
+type catalogModelRow struct {
+	upstreamID, kind string
+	modelID          jsonx.Value
+	model            jsonx.Value
+}
+
+func (s *UpstreamModelStore) readCatalog(ctx context.Context, filter CatalogFilter) ([]*CatalogUpstream, []catalogModelRow, error) {
 	condition := "u.enabled = 1"
 	var args []any
 	if filter.Include != nil {
@@ -297,8 +340,17 @@ func (s *UpstreamModelStore) ListCatalog(ctx context.Context, filter CatalogFilt
 		condition += " AND u.id NOT IN (SELECT value FROM json_each(?))"
 		args = append(args, jsonArray(filter.Exclude))
 	}
-	var err error
-	catalog.Upstreams, err = queryAll(ctx, s.database, func(scan scanFunc) (*CatalogUpstream, error) {
+	var q queryer = s.db
+	if _, custom := s.db.Driver().(pairDriver); !custom {
+		// Hold SQLite's only connection so Replace cannot run between the two reads.
+		conn, err := s.db.Conn(ctx)
+		if err != nil {
+			return nil, nil, sqldb.AsError(err)
+		}
+		defer conn.Close()
+		q = conn
+	}
+	readUpstream := func(scan scanFunc) (*CatalogUpstream, error) {
 		var upstream CatalogUpstream
 		var kind string
 		var prefix modelPrefixColumns
@@ -314,27 +366,14 @@ func (s *UpstreamModelStore) ListCatalog(ctx context.Context, filter CatalogFilt
 		}
 		upstream.ModelPrefix, err = prefix.parse(upstream.ID)
 		return &upstream, err
-	}, "SELECT id, kind, name, hue, model_prefix, model_prefix_addressable, model_prefix_listed FROM upstreams AS u WHERE "+
-		condition+" ORDER BY "+upstreamOrder, args...)
-	if err != nil {
-		return nil, err
-	}
-	if filter.PreserveIncludeOrder && filter.Include != nil {
-		positions := lastPositions(filter.Include)
-		slices.SortStableFunc(catalog.Upstreams, func(a, b *CatalogUpstream) int { return cmp.Compare(positions[a.ID], positions[b.ID]) })
 	}
 
-	type modelRow struct {
-		upstreamID, kind string
-		modelID          jsonx.Value
-		model            jsonx.Value
-	}
 	order := "m.upstream_id, m.rowid"
 	if filter.Include != nil {
 		order = "m.upstream_id, m.model_id, m.rowid"
 	}
-	rows, err := queryAll(ctx, s.database, func(scan scanFunc) (modelRow, error) {
-		var row modelRow
+	readModel := func(scan scanFunc) (catalogModelRow, error) {
+		var row catalogModelRow
 		var modelJSON string
 		err := scan(&row.upstreamID, &modelJSON)
 		if err == nil {
@@ -347,14 +386,33 @@ func (s *UpstreamModelStore) ListCatalog(ctx context.Context, filter CatalogFilt
 			row.kind, _ = obj.String("kind")
 		}
 		return row, err
-	}, `SELECT m.upstream_id, m.model_json FROM upstreams AS u CROSS JOIN upstream_models AS m ON m.upstream_id = u.id
-		WHERE m.disabled = 0 AND `+condition+" ORDER BY "+order, args...)
+	}
+	return queryPair(ctx, q,
+		"SELECT id, kind, name, hue, model_prefix, model_prefix_addressable, model_prefix_listed FROM upstreams AS u WHERE "+
+			condition+" ORDER BY "+upstreamOrder, readUpstream,
+		`SELECT m.upstream_id, m.model_json FROM upstreams AS u CROSS JOIN upstream_models AS m ON m.upstream_id = u.id
+		WHERE m.disabled = 0 AND `+condition+" ORDER BY "+order, readModel, args...)
+}
+
+// ListCatalog returns the models of the selected upstreams, in scan order.
+// An inclusion list uses the model ID index. Repeated IDs group models by kind.
+func (s *UpstreamModelStore) ListCatalog(ctx context.Context, filter CatalogFilter) (*UpstreamCatalog, error) {
+	catalog := &UpstreamCatalog{Upstreams: []*CatalogUpstream{}, ModelsByUpstream: map[string][]jsonx.Value{}}
+	if filter.Include != nil && len(filter.Include) == 0 {
+		return catalog, nil
+	}
+	upstreams, rows, err := s.readCatalog(ctx, filter)
 	if err != nil {
 		return nil, err
 	}
+	catalog.Upstreams = upstreams
+	if filter.PreserveIncludeOrder && filter.Include != nil {
+		positions := lastPositions(filter.Include)
+		slices.SortStableFunc(catalog.Upstreams, func(a, b *CatalogUpstream) int { return cmp.Compare(positions[a.ID], positions[b.ID]) })
+	}
 	for len(rows) > 0 {
 		id := rows[0].upstreamID
-		n := slices.IndexFunc(rows, func(row modelRow) bool { return row.upstreamID != id })
+		n := slices.IndexFunc(rows, func(row catalogModelRow) bool { return row.upstreamID != id })
 		if n < 0 {
 			n = len(rows)
 		}
@@ -363,7 +421,7 @@ func (s *UpstreamModelStore) ListCatalog(ctx context.Context, filter CatalogFilt
 		seen := map[jsonx.Value]bool{}
 		for _, row := range group {
 			if seen[row.modelID] {
-				slices.SortStableFunc(group, func(a, b modelRow) int { return jsonx.Compare(a.kind, b.kind) })
+				slices.SortStableFunc(group, func(a, b catalogModelRow) int { return jsonx.Compare(a.kind, b.kind) })
 				break
 			}
 			seen[row.modelID] = true

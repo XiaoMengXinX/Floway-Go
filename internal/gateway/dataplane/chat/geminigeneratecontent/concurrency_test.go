@@ -6,15 +6,107 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/contracts"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/common"
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/websearch"
 	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	p "github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
 	wire "github.com/XiaoMengXinX/Floway-Go/internal/protocols/common"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core"
 )
+
+type batchSearch struct {
+	websearch.Backend
+	websearch.Store
+	started chan struct{}
+	usage   atomic.Int64
+}
+
+func (b *batchSearch) Record(_ context.Context, record contracts.WebSearchUsageRecord) error {
+	b.usage.Add(record.Requests)
+	return nil
+}
+
+func (b *batchSearch) Search(_ context.Context, q object) (object, error) {
+	<-b.started
+	return fields("type", "ok", "results", j.NewArray(fields("title", q.Field("query"), "source", "https://example.org/"))), nil
+}
+
+func (b *batchSearch) SearchImages(context.Context, object) (object, error) {
+	<-b.started
+	return fields("type", "ok", "images", j.NewArray()), nil
+}
+
+func TestLocalSearchBatchValidation(t *testing.T) {
+	for _, kind := range []string{webType, imageType} {
+		t.Run(kind, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				b := &batchSearch{started: make(chan struct{})}
+				service := websearch.CreateLocalWebSearchService(websearch.ServiceOptions{Store: b})
+				runner := toolRunner{search: localService{service}}
+				long := strings.Repeat("x", 1001)
+				queries := j.NewArray("first", long, "last")
+				out, err := runner.runSearch(t.Context(), &backend{Type: "configured", Impl: b}, kind, queries, 1, b.started)
+				check(t, err)
+				if got := b.usage.Load(); got != 2 {
+					t.Fatalf("recorded %d searches, want 2", got)
+				}
+				const msg = "Search query must be at most 1000 characters."
+				response := field(out.result, "response")
+				if kind == imageType {
+					if !j.Equal(arr(response, "errors"), j.NewArray(fields("query", long, "error", msg))) {
+						t.Fatal(quoted(response))
+					}
+					return
+				}
+				result := str(response, "result")
+				for _, want := range []string{`source_title="first"`, `index="1.2.1", snippet="Search failed: ` + msg + `"`, `source_title="last"`} {
+					var ok bool
+					_, result, ok = strings.Cut(result, want)
+					if !ok {
+						t.Fatalf("missing %q in order: %s", want, quoted(response))
+					}
+				}
+			})
+		})
+	}
+}
+
+func TestDispatchBatchFailureBeforeBackend(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		cause := errors.New("search failed")
+		_, err := dispatchBatch(t.Context(), 1, nil, func(context.Context, int, chan<- struct{}) (object, error) {
+			return nil, cause
+		})
+		if err != cause {
+			t.Fatalf("got %v, want %v", err, cause)
+		}
+	})
+}
+
+func TestDispatchBatchCancellationBeforeBackend(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancelCause(t.Context())
+		defer cancel(nil)
+		cause := errors.New("request canceled")
+		started := make(chan struct{})
+		_, err := dispatchBatch(ctx, 2, started, func(ctx context.Context, i int, _ chan<- struct{}) (object, error) {
+			if i != 0 {
+				t.Error("dispatched another query after cancellation")
+			}
+			cancel(cause)
+			<-started
+			return nil, ctx.Err()
+		})
+		if err != cause {
+			t.Fatalf("got %v, want %v", err, cause)
+		}
+	})
+}
 
 type blockedSearch struct {
 	*fixture

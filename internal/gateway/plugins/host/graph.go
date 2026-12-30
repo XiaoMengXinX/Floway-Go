@@ -33,7 +33,29 @@ func edge(v any) p.Edge {
 	return out
 }
 
-func buildGraph(_ context.Context, args []any) (result any, err error) {
+func branchTargets(raw any) p.Targets {
+	o := asObject(raw)
+	if o == nil {
+		return nil
+	}
+	targets := make(p.Targets, 0, o.Len())
+	for key, value := range o.All() {
+		target := p.BranchTarget{Key: key}
+		if fn, ok := value.(*Function); ok {
+			target.ResolveContext = func(ctx context.Context) (*p.Pipeline, error) {
+				v, err := CallSync(ctx, fn, jsonx.Undefined)
+				graph, _ := v.(*p.Pipeline)
+				return graph, err
+			}
+		} else {
+			target.Pipeline, _ = value.(*p.Pipeline)
+		}
+		targets = append(targets, target)
+	}
+	return targets
+}
+
+func buildGraph(ctx context.Context, args []any) (result any, err error) {
 	// Core stage constructors use MustStep for static definitions. Plugins
 	// supply these declarations dynamically, so expose validation as a throw.
 	defer func() {
@@ -71,7 +93,7 @@ func buildGraph(_ context.Context, args []any) (result any, err error) {
 		return p.DefineSpace(), nil
 	case "compile":
 		graph, _ := args[1].(*p.Pipeline)
-		return p.Compile(graph)
+		return p.CompileContext(ctx, graph)
 	case "compose":
 		def := p.PipelineDef{Name: name, Request: spec(request), Response: spec(response)}
 		for _, v := range asArray(o.Field("spaces")).All() {
@@ -113,12 +135,13 @@ func buildGraph(_ context.Context, args []any) (result any, err error) {
 		return p.DefineBranch(def)
 	case "bind":
 		b := args[1].(*p.Branch)
-		targets := p.Targets{}
-		for k, v := range asObject(args[2]).All() {
-			graph, _ := v.(*p.Pipeline)
-			targets = append(targets, p.BranchTarget{Key: k, Pipeline: graph})
+		if factory, ok := args[2].(*Function); ok {
+			return b.BindFactoryContext(func(ctx context.Context) (p.Targets, error) {
+				v, err := CallSync(ctx, factory, jsonx.Undefined)
+				return branchTargets(v), err
+			})
 		}
-		return b.Bind(targets)
+		return b.Bind(branchTargets(args[2]))
 	case "decode":
 		return core.NewDecodeProtocolResponseStage(core.ProtocolOp(str(o.Field("op"))), core.DecodeResponseOptions{Name: name}), nil
 	case "responses":
@@ -196,11 +219,11 @@ func graphBindings() *jsonx.Object {
 		ops.Set(string(op), object("slug", op.Slug()))
 		spaces.Set(string(op), op.Space())
 	}
-	return object("ops", ops, "spaces", spaces, "space", core.UpstreamSpace,
+	return object("ops", ops, "isProtocolError", callback(isProtocolError), "spaces", spaces, "space", core.UpstreamSpace,
 		"send", core.SendHTTPStage, "read", core.ReadHTTPResponseStage, "beta", core.AttachAnthropicBetaHeaderStage, "create", callback(buildGraph))
 }
 
-const graphSource = `
+const graphSource = protocolOpsSource + `
 const graph=go.graph.create;
 const need=Symbol(),opt=Symbol(),svc=Symbol(),dynamicEdge=Symbol();
 function required(){return need}
@@ -211,32 +234,36 @@ function slots(o,pipeline=false){
  return Object.fromEntries(Object.entries(o).map(([k,v])=>[k,v===(pipeline?required:need)?1:v===(pipeline?optional:opt)?2:0]))
 }
 function edge(e){if(e)return {needs:slots(e.needs),provides:slots(e.provides),consumes:e.consumes}}
-// Crossing the bridge copies objects. Remember which request fields retained
-// their identity so the native pipeline can check open-set handoffs.
+// Preserve field identity for open-set handoffs. Native fields also need a
+// snapshot because in-place JS edits must reach the next Go stage.
 async function runStage(execute,req,s){
+ if(s.local)pipelineResponse(req);
  if(!s.next&&!s.to){
   const result=await execute(req,makeScope(s));
-  const body=result?.response?.value?.body;
+  if(s.local)return pipelineRequest(s,result);
+  const body=s.gateway&&result?.response?.value?.body;
   if(streams.has(body))responseBodies.add(body);
   return result
  }
- // A plugin can mutate an object without replacing it.
- const objects=new WeakMap();
+ const objects=new WeakMap(),primitives=new Map();
+ function identities(v){return typeof v==="bigint"||typeof v==="symbol"?primitives:objects}
  function remember(record,handles){
-  for(const [key,v] of Object.entries(record)){
-   if(v===null||typeof v!=="object")continue;
-   let fields=objects.get(v);
-   if(!fields)objects.set(v,fields=new Map());
-   fields.set(key,{snapshot:stringify(pack(v)),handle:handles?.[key]})
+  for(const [key,raw] of Object.entries(record)){
+   const v=pipelineUnwrap(raw);
+   if(s.local ? !pipelineByRef(v) : v===null||typeof v!=="object")continue;
+   const index=identities(v);
+   let fields=index.get(v);
+   if(!fields)index.set(v,fields=new Map());
+   fields.set(key,{snapshot:s.local?undefined:stringify(pack(v)),handle:handles?.[key]})
   }
  }
  function original(k,v){
-  const field=objects.get(v)?.get(k);
-  if(field&&field.snapshot===stringify(pack(v)))return field
+  const field=identities(v).get(v)?.get(k);
+  if(field&&(s.local||field.snapshot===stringify(pack(v))))return field
  }
  remember(req);
  const wrap=fn=>(r,options)=>{
-  const call=fn(r,Object.keys(r).filter(k=>{const f=original(k,r[k]);return f&&!f.handle}),options);
+  const call=fn(pipelineRequest(s,r),Object.keys(r).filter(k=>{const f=original(k,r[k]);return f&&!f.handle}),options);
   const wait=call.wait;
   call.wait=async()=>{
    const [record,handles]=await wait();
@@ -251,7 +278,7 @@ async function runStage(execute,req,s){
  if(!result)return result;
  const out={...result};
  for(const k of Object.keys(out)){
-  out[k]=original(k,out[k])?.handle??out[k]
+  out[k]=original(k,out[k])?.handle??pipelineField(s,out[k])
  }
  return out
 }
@@ -260,8 +287,18 @@ function stage(d){
  const v=d.services;
  const services=v&&typeof v==="object"&&!Array.isArray(v)
   ?Object.fromEntries(Object.entries(v).map(([k,m])=>[k,serviceMarker(m)])):serviceMarker(v);
- const execute=d.execute;
- return {name:d.name,execute:(req,s)=>runStage(execute,req,s),shortCircuit:slots(d.shortCircuit),services}
+ const run=d.execute;
+ async function execute(req,s){
+  try{
+   // An abort between launch and this turn follows the synchronous part of execute.
+   const queued=s.check(true),controller=queued&&new AbortController();
+   if(controller)s.queuedSignal=controller.signal;
+   const pending=runStage(run,req,s);
+   if(controller)controller.abort(queued[0]);
+   return await pending
+  }catch(e){throw pipelineException(s,e)}
+ }
+ return {name:d.name,execute,shortCircuit:slots(d.shortCircuit),services}
 }
 function defineStep(d){return graph("step",{...stage(d),request:edge(d.request),response:edge(d.response)})}
 function defineTerminal(d){return graph("terminal",{...stage(d),request:slots(d.request),response:slots(d.response)})}
@@ -269,14 +306,13 @@ function defineBranch(d){
  const dyn=d.to?.[dynamicEdge],edges=dyn?{all:dyn}:d.to;
  const to=Object.fromEntries(Object.entries(edges??{}).map(([k,v])=>[k,{request:edge(v.request),response:edge(v.response)}]));
  const b=graph("branch",{...stage(d),request:slots(d.request),to,dynamic:!!dyn});
- b.to=targets=>graph("bind",b,Object.fromEntries(Object.entries(typeof targets==="function"?targets():targets).map(([k,t])=>[k,typeof t==="function"?t():t])));
+ b.to=targets=>graph("bind",b,targets);
  return b
 }
 function compose(d){return graph("compose",{name:d.name,request:slots(d.request,true),response:slots(d.response,true),spaces:d.spaces,stages:d.stages})}
 function compile(p){return graph("compile",p)}
-const resultBrand=new WeakSet();
-function ok(value){const r={ok:true,value};resultBrand.add(r);return r}
-function err(error){const r={ok:false,error};resultBrand.add(r);return r}
+function ok(value){return {ok:true,value}}
+function err(error){return {ok:false,error}}
 const secrets=new WeakMap();
 function secret(v){const o={};Object.defineProperties(o,{toString:{value:()=>"[REDACTED]"},toJSON:{value:()=>"[REDACTED]"}});secrets.set(o,v);return o}
 const isSecret=v=>secrets.has(v);
@@ -294,13 +330,14 @@ const U=modules["@floway-dev/upstream"],US=modules["@floway-dev/upstream-shared"
 const UPSTREAM_REQUEST={upstream:required,model:required,payload:required};
 Object.assign(U,{UPSTREAM_REQUEST,UPSTREAM_ANTHROPIC_REQUEST:{...UPSTREAM_REQUEST,anthropicBeta:required},
  UPSTREAM_OPENAI_RESPONSES_REQUEST:{...UPSTREAM_REQUEST,action:required},OPERATION_RESPONSE:{response:required,"outbound.dialStartedAt":optional},
- PROTOCOL_OPS:freeze(go.graph.ops),upstreamSpace:go.graph.space,protocolOpSpaces:go.graph.spaces,
+ PROTOCOL_OPS:protocolOps(go.graph.ops),upstreamSpace:go.graph.space,protocolOpSpaces:go.graph.spaces,
  sendHttpStage:go.graph.send,readHttpResponseStage:go.graph.read,attachAnthropicBetaHeaderStage:go.graph.beta,
  createBuildHttpRequestStage:function createBuildHttpRequestStage(op,d){return graph("build",{op,...d,needs:slots(d.needs)})},
  createDecodeProtocolResponseStage:(op,d)=>graph("decode",{op,...d}),
  createDecodeOpenAIResponsesStage:d=>graph("responses",d??{}),
  createFilterInboundHeadersStage:d=>graph("filter",{name:d.name,match:k=>d.allow.some(x=>typeof x==="string"?same(k,x):x.test(k))}),
- operationOk:(head,body)=>ok({head,body}),protocolError:(status,error,headers=[])=>err({kind:"protocol",head:{status,headers},error}),
+ operationOk:(head,body)=>carryResources(ok({head,body}),streams.has(body)?body:undefined),
+ protocolError:(status,error,headers=[])=>err({kind:"protocol",head:{status,headers},error}),
  rawError:(head,body)=>err({kind:"raw",head,body}),transportError:(error,head)=>err({kind:"transport",error,...head?{head}:{}}),
  abortedError:(signal,fallbackReason)=>err({kind:"aborted",reason:signal?.reason??fallbackReason}),
  isUnauthorizedOperationResponse:r=>!r.ok&&["raw","protocol"].includes(r.error.kind)&&r.error.head.status===401

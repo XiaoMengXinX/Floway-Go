@@ -27,6 +27,12 @@ func (s *Scope) Context() context.Context {
 	return s.state.signal
 }
 
+// AssertionsEnabled reports whether the host checks resources nested in values.
+func (s *Scope) AssertionsEnabled() bool { return s.state.host.assertions }
+
+// HostContext returns the context passed to NewHost without observing the call's signal.
+func (s *Scope) HostContext() context.Context { return s.state.host.external }
+
 // HostAborted reports whether the caller canceled the host itself.
 func (s *Scope) HostAborted() bool { return s.state.host.external.Err() != nil }
 
@@ -38,7 +44,8 @@ func (s *Scope) Run(compiled *Compiled, req Record, services any) *Call {
 }
 
 func (s *Scope) RunWithOptions(compiled *Compiled, req Record, services any, options RunCallOptions) *Call {
-	return s.state.launch(options.Signal, &Call{kind: callRun}, "run", Record{}, func() (entry, error) {
+	opts := CallOptions{Signal: options.Signal, ParentAbortPending: options.ParentAbortPending}
+	return s.state.launch(opts, &Call{kind: callRun}, "run", Record{}, func() (entry, error) {
 		if compiled == nil || compiled.root == nil {
 			return entry{}, errors.New("run() expects a CompiledPipeline created by compile")
 		}
@@ -56,7 +63,12 @@ func (s *Scope) RunWithOptions(compiled *Compiled, req Record, services any, opt
 // running is awaited in the background. Values already read from the response
 // remain valid.
 func (s *Scope) Cancel(call *Call) error {
-	state := s.state
+	return CancelContext(context.Background(), s, call)
+}
+
+// CancelContext passes the caller's context to synchronous disposal hooks.
+func CancelContext(ctx context.Context, s Holder, call *Call) error {
+	state := s.holder()
 	state.host.mu.Lock()
 	if err := state.assertOpen("cancel"); err != nil {
 		state.host.mu.Unlock()
@@ -73,12 +85,17 @@ func (s *Scope) Cancel(call *Call) error {
 	state.host.pending++
 	state.host.mu.Unlock()
 	defer state.host.addPending(-1)
-	return rest.finish()
+	return rest.finish(ctx)
 }
 
 // Discard gives up a stream that the scope owns, opened or not.
 func (s *Scope) Discard(r Resource) error {
-	state := s.state
+	return DiscardContext(context.Background(), s, r)
+}
+
+// DiscardContext passes the caller's context to synchronous disposal hooks.
+func DiscardContext(ctx context.Context, s Holder, r Resource) error {
+	state := s.holder()
 	state.host.mu.Lock()
 	if err := state.assertOpen("discard"); err != nil {
 		state.host.mu.Unlock()
@@ -93,7 +110,7 @@ func (s *Scope) Discard(r Resource) error {
 		state.host.mu.Unlock()
 		return errors.New("Cannot discard Resource: holder does not hold active custody")
 	}
-	return handle.discardLocked()
+	return handle.discardLocked(ctx)
 }
 
 // StageScope is the scope of a stage and of the producers it creates. Producers
@@ -106,6 +123,22 @@ func (s *StageScope) child(state *scopeState) *StageScope { return newStageScope
 // Services returns the effective services of this stage. See [ServicesOf].
 func (s *StageScope) Services() any { return s.state.stage.services }
 
+// AbortSinceStart returns the cause of an abort after launch. Checking for a
+// queued abort must not keep an otherwise unused signal linked to its parent.
+func (s *StageScope) AbortSinceStart() error {
+	n := s.state.node
+	if n.preAborted {
+		return nil
+	}
+	n.forwardAbort()
+	n.host.tree.Lock()
+	defer n.host.tree.Unlock()
+	if n.aborted() {
+		return context.Cause(n.ctx)
+	}
+	return nil
+}
+
 // ServicesOf returns the services of scope as the interface that a stage needs.
 // It panics if they do not implement it.
 func ServicesOf[T any](scope interface{ Services() any }) T { return scope.Services().(T) }
@@ -117,6 +150,15 @@ func (s *StageScope) Log() *Logger {
 		state.log = NewLogger(state.stage.node.name, state.host.sink)
 	})
 	return state.log
+}
+
+// LogContext binds a synchronous log sink to the current caller.
+func (s *StageScope) LogContext(ctx context.Context) *Logger {
+	log := s.state.host.onLogContext
+	if log == nil {
+		return s.Log()
+	}
+	return NewLogger(s.state.stage.node.name, RedactLogSink(func(e LogEntry) { log(ctx, e) }))
 }
 
 // Worker is work that outlives the call it was started from.
@@ -149,7 +191,7 @@ func (s *StepScope) Next(req Record) *Call {
 func (s *StepScope) NextWithOptions(req Record, options CallOptions) *Call {
 	stage := s.state.stage
 	step := stage.pipeline.steps[stage.index]
-	return s.state.launch(options.Signal, &Call{kind: callStep}, "next", stage.request, func() (entry, error) {
+	return s.state.launch(options, &Call{kind: callStep}, "next", stage.request, func() (entry, error) {
 		if s.state.host.assertions {
 			context := fmt.Sprintf(`stage "%s" next()`, step.name)
 			if err := assertHandoff(req, stage.request, step.request.provides, step.request.consumes, context); err != nil {
@@ -202,7 +244,7 @@ func (s *BranchScope) ToWithOptions(key string, req Record, options CallOptions)
 	stage := s.state.stage
 	branch := stage.pipeline.tail.(*BoundBranch)
 	declared := branch.edgeForTarget(key)
-	return s.state.launch(options.Signal, &Call{kind: callBranch, edge: declared}, "to."+key, stage.request, func() (entry, error) {
+	return s.state.launch(options, &Call{kind: callBranch, edge: declared}, "to."+key, stage.request, func() (entry, error) {
 		target := stage.compiled.target(stage.pipeline, key)
 		if target == nil {
 			return entry{}, fmt.Errorf(`Branch "%s" has no target "%s"`, branch.name, key)
@@ -335,10 +377,10 @@ func (s *scopeState) sever(call *Call) severed {
 	return rest
 }
 
-func (s severed) finish() error {
+func (s severed) finish(ctx context.Context) error {
 	if call := s.pending; call != nil {
 		host := s.owner.host
-		finish, refused := host.register(SourceCancelledCall, startIfRefused)
+		finish, refused := host.register(ctx, SourceCancelledCall, startIfRefused)
 		host.mu.Lock()
 		if call.state == callPending {
 			call.onComplete = finish
@@ -349,7 +391,7 @@ func (s severed) finish() error {
 		return refused
 	}
 	for _, r := range s.discarded {
-		if err := r.discardFrom(s.owner); err != nil {
+		if err := r.discardFrom(ctx, s.owner); err != nil {
 			return err
 		}
 	}
@@ -359,8 +401,8 @@ func (s severed) finish() error {
 // cleanup cancels each call together with its response before moving on to
 // the next call, then discards the remaining resources. A refusal interrupts
 // the sequence at that operation.
-func (s *scopeState) cleanup() error {
-	if err := s.discardCustody(); err != nil {
+func (s *scopeState) cleanup(ctx context.Context) error {
+	if err := s.discardCustody(ctx); err != nil {
 		return err
 	}
 	s.host.mu.Lock()
@@ -370,20 +412,20 @@ func (s *scopeState) cleanup() error {
 }
 
 // Keep the cancellation lease through disposal, including asynchronous hooks.
-func (s *scopeState) discardCustody() error {
+func (s *scopeState) discardCustody(ctx context.Context) error {
 	host := s.host
 	host.mu.Lock()
 	s.closed = true
 	for len(s.calls) > 0 {
 		rest := s.sever(s.calls[0])
 		host.mu.Unlock()
-		if err := rest.finish(); err != nil {
+		if err := rest.finish(ctx); err != nil {
 			return err
 		}
 		host.mu.Lock()
 	}
 	for len(s.resources) > 0 {
-		if err := s.resources[0].discardLocked(); err != nil {
+		if err := s.resources[0].discardLocked(ctx); err != nil {
 			return err
 		}
 		host.mu.Lock()
@@ -413,7 +455,7 @@ func (s *scopeState) settleResources(outbound []*resource, stage *stageNode) err
 		if r.state != resourceSettled {
 			return leak()
 		}
-		err := r.discardLocked()
+		err := r.discardLocked(context.Background())
 		s.host.mu.Lock()
 		if err != nil {
 			return err
@@ -495,7 +537,7 @@ func (s *scopeState) checkTransfer(outbound []*resource) error {
 
 // An unopened stream hook can consume or hand off moved custody. Only the
 // original, still unused items are automatically relinquished on success.
-func (s *scopeState) cleanupRemainingMovedCustody(calls []*Call, resources []Resource) error {
+func (s *scopeState) cleanupRemainingMovedCustody(ctx context.Context, calls []*Call, resources []Resource) error {
 	host := s.host
 	host.mu.Lock()
 	s.closed = true
@@ -503,7 +545,7 @@ func (s *scopeState) cleanupRemainingMovedCustody(calls []*Call, resources []Res
 		if slices.Contains(s.calls, call) {
 			rest := s.sever(call)
 			host.mu.Unlock()
-			if err := rest.finish(); err != nil {
+			if err := rest.finish(ctx); err != nil {
 				return err
 			}
 			host.mu.Lock()
@@ -512,7 +554,7 @@ func (s *scopeState) cleanupRemainingMovedCustody(calls []*Call, resources []Res
 	for _, item := range resources {
 		r := item.handle()
 		if r.owner == s && r.state == resourceUnopened {
-			if err := r.discardLocked(); err != nil {
+			if err := r.discardLocked(ctx); err != nil {
 				return err
 			}
 			host.mu.Lock()

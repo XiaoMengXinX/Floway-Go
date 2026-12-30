@@ -233,7 +233,11 @@ func TestOIDCRoutes(t *testing.T) {
 			t.Fatalf("%d %s", w.Code, w.Body)
 		}
 	}
-	for _, body := range []string{`{}`, `{"callback":false}`, `{"callback":"` + strings.Repeat("😀", 4097) + `"}`} {
+	maxCallback := strings.Repeat("😀", 8192)
+	if w := f.request("POST", `{"callback":"`+maxCallback+`"}`, "", nil); w.Code != 404 || w.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("valid callback did not reach handler: %d %s", w.Code, w.Body)
+	}
+	for _, body := range []string{`{}`, `{"callback":false}`, `{"callback":"` + maxCallback + `😀"}`} {
 		if w := f.request("POST", body, "", nil); w.Code != 400 || w.Header().Get("Cache-Control") != "" {
 			t.Fatalf("%d %s", w.Code, w.Body)
 		}

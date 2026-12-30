@@ -97,7 +97,7 @@ type UpstreamModelsWrite struct {
 // UpstreamInsertion describes a new upstream.
 type UpstreamInsertion struct {
 	Upstream     shared.UpstreamRecord
-	ManualModels []shared.ModelConfig
+	ManualModels []ManualModelRow
 	ModelsWrite  *UpstreamModelsWrite // may be nil
 }
 
@@ -109,7 +109,7 @@ type UpstreamReplacement struct {
 	// ReplaceState tells whether to write the state. If nil, it is written if it
 	// differs from that of Previous.
 	ReplaceState *bool
-	ManualModels []shared.ModelConfig // nil to keep them
+	ManualModels []ManualModelRow     // nil to keep them
 	ModelsWrite  *UpstreamModelsWrite // nil to keep models and cache state
 }
 
@@ -438,21 +438,31 @@ func (s *UpstreamStore) Reorder(ctx context.Context, expectedIDs []string, assig
 	return metas, nil
 }
 
+func (s *UpstreamStore) batchHit(ctx context.Context, method, id string, statements []Statement) (bool, error) {
+	changes, err := s.runBatch(ctx, statements, func(i int, _ jsonx.Value) error {
+		if i == 0 {
+			return omittedChanges("upstreams." + method + "(" + id + ")")
+		}
+		return nil
+	})
+	return err == nil && changes[0] != 0, err
+}
+
 // Insert adds an upstream with its models and returns it, or nil if the id
 // exists.
 func (s *UpstreamStore) Insert(ctx context.Context, insertion UpstreamInsertion) (*StoredUpstream, error) {
 	if err := s.before(ctx, "upstreams.insert"); err != nil {
 		return nil, err
 	}
-	return s.insert(ctx, "?", []any{insertion.Upstream.SortOrder}, insertion)
+	return s.insert(ctx, "insert", "?", []any{insertion.Upstream.SortOrder}, insertion)
 }
 
 // InsertAtEnd is Insert with a SortOrder above all others.
 func (s *UpstreamStore) InsertAtEnd(ctx context.Context, insertion UpstreamInsertion) (*StoredUpstream, error) {
-	return s.insert(ctx, "(SELECT COALESCE(MAX(sort_order) + 1, 0) FROM upstreams)", nil, insertion)
+	return s.insert(ctx, "insertAtEnd", "(SELECT COALESCE(MAX(sort_order) + 1, 0) FROM upstreams)", nil, insertion)
 }
 
-func (s *UpstreamStore) insert(ctx context.Context, sortOrder string, sortOrderArgs []any, insertion UpstreamInsertion) (*StoredUpstream, error) {
+func (s *UpstreamStore) insert(ctx context.Context, method, sortOrder string, sortOrderArgs []any, insertion UpstreamInsertion) (*StoredUpstream, error) {
 	version, err := s.nextRowVersion(0)
 	if err != nil {
 		return nil, err
@@ -473,8 +483,8 @@ func (s *UpstreamStore) insert(ctx context.Context, sortOrder string, sortOrderA
 	statements := []Statement{statement("INSERT INTO upstreams ("+upstreamColumns+") VALUES (?, ?, ?, ?, ?, "+sortOrder+
 		", ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, 0, ?) ON CONFLICT (id) DO NOTHING", args...)}
 	statements = append(statements, childWriteStatements(upstream.ID, version, insertion.ManualModels, insertion.ModelsWrite, "")...)
-	changes, err := s.batch(ctx, statements...)
-	if err != nil || changes[0] == 0 {
+	hit, err := s.batchHit(ctx, method, upstream.ID, statements)
+	if err != nil || !hit {
 		return nil, err
 	}
 	return s.GetByID(ctx, upstream.ID)
@@ -527,8 +537,8 @@ func (s *UpstreamStore) Replace(ctx context.Context, replacement UpstreamReplace
 	statements := []Statement{statement(query+" WHERE id = ? AND version = ?", append(args, upstream.ID, previous.Version)...)}
 	statements = append(statements,
 		childWriteStatements(upstream.ID, version, replacement.ManualModels, replacement.ModelsWrite, syncDisabledIDs)...)
-	changes, err := s.batch(ctx, statements...)
-	if err != nil || changes[0] == 0 {
+	hit, err := s.batchHit(ctx, "replace", upstream.ID, statements)
+	if err != nil || !hit {
 		return nil, err
 	}
 	return s.GetByID(ctx, upstream.ID)
@@ -544,7 +554,7 @@ func equalText(a, b *string) bool {
 // Delete removes an upstream with its models and backoffs and reports whether it
 // existed.
 func (s *UpstreamStore) Delete(ctx context.Context, id string) (bool, error) {
-	return s.execHit(ctx, "DELETE FROM upstreams WHERE id = ?", id)
+	return s.requireHit(ctx, "upstreams.delete("+id+")", "DELETE FROM upstreams WHERE id = ?", id)
 }
 
 // DeleteAll removes all upstreams.
@@ -563,12 +573,17 @@ func (s *UpstreamStore) PublishModelsRefresh(ctx context.Context, refresh Upstre
 	if err != nil {
 		return nil, err
 	}
+	for _, entry := range refresh.Models {
+		if entry.Model == nil {
+			return nil, jsonx.TypeErrorf("Cannot read properties of null (reading 'id')")
+		}
+	}
 	assignments, args := cacheAssignments(UpstreamModelsCacheAction{SetModelsCacheFresh, refresh.Revision, refresh.FetchedAt})
 	args = append([]any{version}, args...)
 	statements := []Statement{statement("UPDATE upstreams SET version = ?"+assignments+" WHERE id = ? AND version = ?",
 		append(args, refresh.ID, refresh.Version)...)}
-	changes, err := s.batch(ctx, append(statements, modelsReplacementStatements(refresh.ID, version, refresh.Models)...)...)
-	if err != nil || changes[0] == 0 {
+	hit, err := s.batchHit(ctx, "publishModelsRefresh", refresh.ID, append(statements, modelsReplacementStatements(refresh.ID, version, refresh.Models)...))
+	if err != nil || !hit {
 		return nil, err
 	}
 	return &version, nil
@@ -577,7 +592,7 @@ func (s *UpstreamStore) PublishModelsRefresh(ctx context.Context, refresh Upstre
 // RecordModelsRefreshFailure reports whether the upstream is still at the given
 // version, which remains the same.
 func (s *UpstreamStore) RecordModelsRefreshFailure(ctx context.Context, failure UpstreamModelsRefreshFailure) (bool, error) {
-	return s.execHit(ctx, `UPDATE upstreams SET models_cache_error_message = ?, models_cache_error_at = ?,
+	return s.requireHit(ctx, "upstreams.recordModelsRefreshFailure("+failure.ID+")", `UPDATE upstreams SET models_cache_error_message = ?, models_cache_error_at = ?,
 			models_cache_failure_count = models_cache_failure_count + 1
 		WHERE id = ? AND version = ?`, failure.Error.Message, failure.Error.At, failure.ID, failure.Version)
 }
@@ -617,7 +632,7 @@ func (s *UpstreamStore) SaveState(ctx context.Context, id string, mutate func(st
 		if equalText(next, stored.state) {
 			return nil
 		}
-		saved, err := s.execHit(ctx, "UPDATE upstreams SET state_json = ? WHERE id = ? AND state_json IS ? AND version = ?",
+		saved, err := s.requireHit(ctx, "upstreams.saveState("+id+")", "UPDATE upstreams SET state_json = ? WHERE id = ? AND state_json IS ? AND version = ?",
 			next, id, stored.state, stored.version)
 		if err != nil || saved {
 			return err

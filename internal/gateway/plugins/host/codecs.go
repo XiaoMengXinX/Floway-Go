@@ -2,9 +2,6 @@ package host
 
 import (
 	"bytes"
-	"compress/flate"
-	"compress/gzip"
-	"compress/zlib"
 	"context"
 	"io"
 	"mime"
@@ -106,47 +103,4 @@ func decodeForm(_ context.Context, a []any) (any, error) {
 			fields.Append(jsonx.NewArray(p.FormName(), string(b)))
 		}
 	}
-}
-
-func compression(_ context.Context, a []any) (any, error) {
-	format := str(a[0])
-	b := a[1].([]byte)
-	var buf bytes.Buffer
-	if a[2] == true {
-		in := bytes.NewReader(b)
-		var r io.ReadCloser
-		var err error
-		switch format {
-		case "gzip":
-			r, err = gzip.NewReader(in)
-		case "deflate":
-			r, err = zlib.NewReader(in)
-		case "deflate-raw":
-			r = flate.NewReader(in)
-		}
-		if err != nil {
-			return nil, jsonx.TypeErrorf("")
-		}
-		defer r.Close()
-		if _, err = buf.ReadFrom(r); err != nil {
-			return nil, jsonx.TypeErrorf("")
-		}
-	} else {
-		var w io.WriteCloser
-		switch format {
-		case "gzip":
-			w = gzip.NewWriter(&buf)
-		case "deflate":
-			w = zlib.NewWriter(&buf)
-		case "deflate-raw":
-			w, _ = flate.NewWriter(&buf, flate.DefaultCompression)
-		}
-		if _, err := w.Write(b); err != nil {
-			return nil, err
-		}
-		if err := w.Close(); err != nil {
-			return nil, err
-		}
-	}
-	return buf.Bytes(), nil
 }

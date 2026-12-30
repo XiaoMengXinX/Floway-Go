@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"context"
 	"errors"
 	"reflect"
 	"runtime"
@@ -242,7 +243,7 @@ func (r *resource) create(scope *scopeState, resources []Resource, calls []*Call
 		}
 		if err != nil {
 			host.mu.Unlock()
-			if refused := r.endChild(); refused != nil {
+			if refused := r.endChild(context.Background()); refused != nil {
 				return refused
 			}
 			return err
@@ -338,37 +339,41 @@ func openResource(scope *scopeState, r *resource) (any, error) {
 }
 
 // discard ends custody unless that has already happened.
-func (r *resource) discard() error { return r.discardFrom(nil) }
+func (r *resource) discard() error { return r.discardFrom(context.Background(), nil) }
 
-func (r *resource) discardFrom(owner *scopeState) error {
+func (r *resource) discardFrom(ctx context.Context, owner *scopeState) error {
 	host := r.child.host
 	host.mu.Lock()
 	if r.owner == nil || owner != nil && r.owner != owner {
 		host.mu.Unlock()
 		return nil
 	}
-	return r.discardLocked()
+	return r.discardLocked(ctx)
 }
 
 // discardLocked drops host.mu. Reserve the registration before giving up
 // custody so a concurrent Close and DrainBackground cannot miss the hook.
-func (r *resource) discardLocked() error {
+func (r *resource) discardLocked(ctx context.Context) error {
 	host := r.child.host
 	r.release(resourceDiscarded)
 	host.pending++
 	host.mu.Unlock()
 	defer host.addPending(-1)
-	return r.startDispose()
+	return r.startDispose(ctx)
 }
 
 // startDispose runs the dispose hook of a resource that was just discarded.
-func (r *resource) startDispose() error {
+func (r *resource) startDispose(ctx context.Context) error {
 	host := r.child.host
-	background, failure := invokeHook(r.hooks.dispose)
+	dispose := r.hooks.dispose
+	if r.stream != nil {
+		dispose = func() (func() error, error) { return r.stream.dispose(ctx) }
+	}
+	background, failure := invokeHook(dispose)
 	if failure == nil && background != nil {
-		return host.submit(SourceResourceDispose, startIfRefused, func() (err error) {
+		return host.submit(ctx, SourceResourceDispose, startIfRefused, func() (err error) {
 			defer func() {
-				if refused := r.endChild(); refused != nil {
+				if refused := r.endChild(context.Background()); refused != nil {
 					recover()
 					err = refused
 				}
@@ -376,11 +381,11 @@ func (r *resource) startDispose() error {
 			return background()
 		})
 	}
-	if refused := r.endChild(); refused != nil {
+	if refused := r.endChild(ctx); refused != nil {
 		return refused
 	}
 	if failure != nil {
-		return host.submit(SourceResourceDispose, startIfRefused, func() error { return failure })
+		return host.submit(ctx, SourceResourceDispose, startIfRefused, func() error { return failure })
 	}
 	return nil
 }
@@ -413,7 +418,7 @@ func (r *resource) finish() error {
 
 // fail ends custody after the resource broke, abandoning what its child holds.
 func (r *resource) fail() error {
-	if err := r.endChild(); err != nil {
+	if err := r.endChild(context.Background()); err != nil {
 		return err
 	}
 	r.releaseOwned()
@@ -421,7 +426,7 @@ func (r *resource) fail() error {
 }
 
 // Abnormal exit consumes the child lifecycle even when cleanup is interrupted.
-func (r *resource) endChild() error {
+func (r *resource) endChild(ctx context.Context) error {
 	host := r.child.host
 	host.mu.Lock()
 	ended := r.childEnded
@@ -430,7 +435,7 @@ func (r *resource) endChild() error {
 	if ended {
 		return nil
 	}
-	return r.child.cleanup()
+	return r.child.cleanup(ctx)
 }
 
 func (r *resource) releaseOwned() {

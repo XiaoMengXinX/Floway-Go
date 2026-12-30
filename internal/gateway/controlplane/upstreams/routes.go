@@ -14,6 +14,7 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/controlplane/routing"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/controlplane/schemas"
 	common "github.com/XiaoMengXinX/Floway-Go/internal/gateway/controlplane/shared"
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/plugins/host"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo"
 	gw "github.com/XiaoMengXinX/Floway-Go/internal/gateway/runtime"
 	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
@@ -48,7 +49,10 @@ func (d Deps) lease(ctx context.Context, kind string, fn func(context.Context) e
 
 func (d Deps) RouteDeps() cp.RouteDeps {
 	save := func(ctx context.Context, input cp.Change) (*repo.StoredUpstream, error) {
-		c := Change{Next: input.Next, ManualModels: input.ManualModels, RuntimeLocation: input.RuntimeLocation, Scheduler: input.Scheduler}
+		c := Change{
+			Next: input.Next, ManualModels: input.ManualModels, RawManualModels: input.RawManualModels,
+			RuntimeLocation: input.RuntimeLocation, Scheduler: input.Scheduler,
+		}
 		if input.Previous != nil {
 			c.Previous = &repo.StoredUpstream{UpstreamRecord: *input.Previous, Version: input.PreviousVersion, ModelsCache: input.PreviousModelsCache}
 		}
@@ -103,49 +107,115 @@ func (d Deps) loadKnownProxyIDs(ctx context.Context) (map[string]bool, error) {
 	return known, nil
 }
 
-func pruneDeletedProxyEntries(entries *j.Array, known map[string]bool) *j.Array {
+func dashboardRecord(value j.Value, known map[string]bool) (*j.Object, error) {
+	if value == nil || value == j.Undefined {
+		return nil, nullishPropertyError(value, "proxy_fallback_list")
+	}
+	out, ok := value.(*j.Object)
+	if !ok || out == nil {
+		return nil, nullishPropertyError(j.Undefined, "filter")
+	}
+	filtered, err := pruneDeletedProxyEntries(out.Field("proxy_fallback_list"), known)
+	if err != nil {
+		return nil, err
+	}
+	out.Set("proxy_fallback_list", filtered)
+	return out, nil
+}
+
+func nullishPropertyError(value j.Value, key string) error {
+	return j.TypeErrorf("Cannot read properties of %s (reading '%s')", zodx.StringOf(value), key)
+}
+
+func pruneDeletedProxyEntries(value j.Value, known map[string]bool) (*j.Array, error) {
+	if value == nil || value == j.Undefined {
+		return nil, nullishPropertyError(value, "filter")
+	}
+	entries, ok := value.(*j.Array)
+	if !ok {
+		return nil, j.TypeErrorf("entries.filter is not a function")
+	}
 	out := j.NewArray()
 	for _, v := range entries.All() {
-		id, _ := v.(*j.Object).String("id")
-		if shared.IsDirectFallbackID(id) || known[id] {
+		if v == nil || v == j.Undefined {
+			return nil, nullishPropertyError(v, "id")
+		}
+		entry, _ := v.(*j.Object)
+		if id, ok := entry.String("id"); ok && (shared.IsDirectFallbackID(id) || known[id]) {
 			out.Append(v)
 		}
 	}
-	return out
+	return out, nil
 }
 
 type projection struct {
 	full, includeQuota bool
-	manual             repo.ManualModelValues
+	manual             j.Value
 	count              *int64
 	proxies            map[string]bool
 }
 
 func (d Deps) response(ctx context.Context, u *repo.StoredUpstream, p projection) (*j.Object, error) {
 	reg, _ := d.Registry.Find(u.Kind)
-	record := StoredRecord(u)
+	rows, err := dashboardRows(ctx, reg, []cp.DashboardInput{{Record: u, Manual: p.manual, Count: p.count, Full: p.full, IncludeQuota: p.includeQuota}}, p.proxies)
+	if err != nil {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+func dashboardRows(ctx context.Context, reg *cp.Registration, rows []cp.DashboardInput, known map[string]bool) ([]*j.Object, error) {
+	if reg == nil || reg.ValidateManualModels == nil {
+		for i := range rows {
+			rows[i].Manual = j.NewArray()
+		}
+	}
+	if reg != nil && reg.SerializeDashboard != nil {
+		return reg.SerializeDashboard(ctx, rows, known)
+	}
+	out := make([]*j.Object, len(rows))
+	if len(rows) == 1 {
+		row, err := nativeResponse(ctx, reg, rows[0], known)
+		out[0] = row
+		return out, err
+	}
+	var wg sync.WaitGroup
+	var once sync.Once
+	var firstErr error
+	for i, in := range rows {
+		wg.Go(func() {
+			value, err := nativeResponse(ctx, reg, in, known)
+			if err != nil {
+				once.Do(func() { firstErr = err })
+				return
+			}
+			out[i] = value
+		})
+	}
+	wg.Wait()
+	return out, firstErr
+}
+
+func nativeResponse(ctx context.Context, reg *cp.Registration, in cp.DashboardInput, known map[string]bool) (*j.Object, error) {
+	record := StoredRecord(in.Record)
 	var extra *j.Object
 	if reg != nil && reg.ProjectResponse != nil {
 		var err error
-		extra, err = reg.ProjectResponse(ctx, record, p.includeQuota)
+		extra, err = reg.ProjectResponse(ctx, record, in.IncludeQuota)
 		if err != nil {
 			return nil, err
 		}
 	}
-	if reg == nil || reg.ValidateManualModels == nil {
-		p.manual = nil
-	}
-	serialize := SerializeUpstreamRedacted
-	if p.full {
-		serialize = SerializeUpstreamFull
-	}
-	out, err := serialize(d.Registry, record, p.manual)
+	manual, _ := in.Manual.(*j.Array)
+	value, err := serializeRecord(reg, record, manual.Items(), in.Full)
 	if err != nil {
 		return nil, err
 	}
-	entries, _ := out.Array("proxy_fallback_list")
-	out.Set("proxy_fallback_list", pruneDeletedProxyEntries(entries, p.proxies))
-	cache, err := ModelsCacheStatus(d.Registry, u, p.count)
+	out, err := dashboardRecord(value, known)
+	if err != nil {
+		return nil, err
+	}
+	cache, err := recordCacheStatus(reg, record, in.Record.ModelsCache, in.Count)
 	if err != nil {
 		return nil, err
 	}
@@ -212,30 +282,33 @@ func (d Deps) listUpstreams(w http.ResponseWriter, r *http.Request) error {
 	out := make([]j.Value, len(visible))
 	for _, kind := range kinds {
 		err = d.lease(ctx, kind, func(ctx context.Context) error {
-			var wg sync.WaitGroup
-			var once sync.Once
-			var firstErr error
-			for _, it := range byKind[kind] {
-				wg.Go(func() {
-					id := it.u.ID
-					obj, err := d.response(ctx, it.u, projection{includeQuota: true, manual: manual[id], count: counts[id], proxies: known})
-					if err != nil {
-						once.Do(func() { firstErr = err })
-						return
-					}
-					obj.Set("editLevel", permissions[id].Edit)
-					obj.Set("view", permissions[id].View)
-					obj.Set("reorderGroup", it.group)
-					out[it.index] = obj
-				})
+			items := byKind[kind]
+			reg, _ := d.Registry.Find(kind)
+			rows := make([]cp.DashboardInput, len(items))
+			for i, it := range items {
+				id := it.u.ID
+				rows[i] = cp.DashboardInput{Record: it.u, Manual: j.NewArray(manual[id]...), Count: counts[id], IncludeQuota: true}
 			}
-			// Keep the plugin leased until every projection has settled.
-			wg.Wait()
-			return firstErr
+			values, err := dashboardRows(ctx, reg, rows, known)
+			if err != nil {
+				return err
+			}
+			for i, it := range items {
+				id := it.u.ID
+				obj := values[i]
+				obj.Set("editLevel", permissions[id].Edit)
+				obj.Set("view", permissions[id].View)
+				obj.Set("reorderGroup", it.group)
+				out[it.index] = obj
+			}
+			return nil
 		})
 		if err != nil {
 			return err
 		}
+	}
+	if err := host.EncodeRecordRows(ctx, out); err != nil {
+		return err
 	}
 	return gw.WriteJSON(w, r, 200, j.NewArray(out...))
 }
@@ -337,7 +410,7 @@ func (d Deps) getUpstream(w http.ResponseWriter, r *http.Request) error {
 			}
 		}
 		full := perm.Edit == ac.EditFull
-		out, err := d.response(ctx, u, projection{full: full, includeQuota: perm.View || full, manual: manual, count: count, proxies: known})
+		out, err := d.response(ctx, u, projection{full: full, includeQuota: perm.View || full, manual: j.NewArray(manual...), count: count, proxies: known})
 		if err != nil {
 			return err
 		}

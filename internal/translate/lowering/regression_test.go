@@ -211,14 +211,80 @@ func TestStandaloneToolTextMutation(t *testing.T) {
 	}
 }
 
-func TestResponsesHistoricalCustomCollision(t *testing.T) {
-	plan, err := lowering.LowerResponsesCustomTools(parseJSON(t, `{"input":[{"type":"function_call","name":"x","namespace":null},{"type":"custom_tool_call","name":"x","input":"a"}]}`))
+func checkRestoredEvent(t *testing.T, restore lowering.StreamRestorer, event, want string) {
+	t.Helper()
+	events, err := restore.Push(parseJSON(t, event))
 	if err != nil {
 		t.Fatal(err)
 	}
-	input, _ := plan.Payload.Array("input")
-	if input.At(1).(*jsonx.Object).Field("name") != "x_2" {
-		t.Fatal(encodeLowering(t, input))
+	if got := encodeLowering(t, events); got != "["+want+"]" {
+		t.Errorf("got %s, want [%s]", got, want)
+	}
+}
+
+func TestResponsesHistoricalCustomCollision(t *testing.T) {
+	const function = `{"type":"function_call","call_id":"c1","name":"x","namespace":null,"arguments":"{}"}`
+	const custom = `{"type":"custom_tool_call","call_id":"c2","name":"x","input":"v"}`
+	const lowered = `{"call_id":"c2","type":"function_call","name":"x_2","arguments":"{\"input\":\"v\"}"}`
+	for _, tc := range []struct{ name, history, want string }{
+		{"function first", function + "," + custom, function + "," + lowered},
+		{"custom first", custom + "," + function, lowered + "," + function},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			plan, err := lowering.LowerResponsesCustomTools(parseJSON(t, `{"input":[`+tc.history+`],"tool_choice":{"type":"custom","name":"x"}}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := encodeLowering(t, plan.Payload); got != `{"input":[`+tc.want+`],"tool_choice":{"type":"function","name":"x_2"}}` {
+				t.Error(got)
+			}
+
+			restore := plan.NewStreamRestorer(func() string { return "new" }, logger)
+			const plain = `{"type":"response.output_item.added","output_index":0,"item":{"type":"function_call","id":"fc_1","name":"x"}}`
+			checkRestoredEvent(t, restore, plain, plain)
+			checkRestoredEvent(t, restore,
+				`{"type":"response.output_item.added","output_index":1,"item":{"type":"function_call","id":"fc_2","name":"x_2"}}`,
+				`{"type":"response.output_item.added","output_index":1,"item":{"type":"custom_tool_call","id":"ctc_2","name":"x","input":""}}`)
+		})
+	}
+}
+
+func TestResponsesHistoricalFunctionShadowsQualifiedCustom(t *testing.T) {
+	plan, err := lowering.LowerResponsesCustomTools(parseJSON(t, `{"tools":[{"type":"namespace","name":"a","tools":[{"type":"custom","name":"x"}]}],"input":[{"type":"function_call","name":"a.x","namespace":null}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	restore := plan.NewStreamRestorer(func() string { return "new" }, logger)
+	for _, event := range []string{
+		`{"type":"response.output_item.added","output_index":0,"item":{"type":"function_call","id":"fc_2","name":"a.x"}}`,
+		`{"type":"response.completed","response":{"output":[],"tool_choice":{"type":"function","name":"a.x"}}}`,
+	} {
+		checkRestoredEvent(t, restore, event, event)
+	}
+}
+
+func TestResponsesHistoricalNullNamespaceSelector(t *testing.T) {
+	for _, tc := range []struct{ name, extraTool, wire string }{
+		{"history only", "", "x"},
+		{"declared custom", `,{"type":"custom","name":"x"}`, "x_2"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			plan, err := lowering.LowerResponsesCustomTools(parseJSON(t, `{"tools":[{"type":"function","name":"x"}`+tc.extraTool+`],"input":[{"type":"custom_tool_call","name":"x","namespace":null,"input":"v"}],"tool_choice":{"type":"custom","name":"x"}}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			input, _ := plan.Payload.Array("input")
+			if got := encodeLowering(t, input); got != `[{"namespace":null,"type":"function_call","name":"`+tc.wire+`","arguments":"{\"input\":\"v\"}"}]` {
+				t.Error(got)
+			}
+			if got := encodeLowering(t, plan.Payload.Field("tool_choice")); got != `{"type":"function","name":"`+tc.wire+`"}` {
+				t.Error(got)
+			}
+			tools, _ := plan.Payload.Array("tools")
+			if tc.extraTool != "" && tools.At(1).(*jsonx.Object).Field("name") != tc.wire {
+				t.Error(encodeLowering(t, tools))
+			}
+		})
 	}
 }
 

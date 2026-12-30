@@ -3,6 +3,7 @@ package scheduled
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"sync"
@@ -73,10 +74,18 @@ func errorText(err error) string {
 	if named, ok := err.(interface{ ErrorName() string }); ok {
 		name = named.ErrorName()
 	}
-	if err.Error() == "" {
-		return name
+	message := name
+	if err.Error() != "" {
+		message += ": " + err.Error()
 	}
-	return name + ": " + err.Error()
+	if aggregate, ok := err.(*catalog.AggregateError); ok {
+		for _, item := range aggregate.Errors {
+			message += "\n  " + errorText(item)
+		}
+	} else if cause := errors.Unwrap(err); cause != nil {
+		message += " (caused by " + errorText(cause) + ")"
+	}
+	return message
 }
 
 func every(d time.Duration, enqueue func() *renewal) func() {

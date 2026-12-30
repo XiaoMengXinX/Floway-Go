@@ -155,7 +155,7 @@ func (r *hostedRound) captureUpstreamSnapshot(response *j.Object) {
 		r.merge.maxCalls = response.Field("max_tool_calls")
 	}
 }
-func (m *mergeState) echoedTools(active []*hostedTool) any {
+func (m *mergeState) echoedTools(active []*hostedTool) (any, error) {
 	tools := m.tools
 	if nullish(tools) {
 		tools = m.snapshot.Field("tools")
@@ -190,7 +190,11 @@ func (r *hostedRound) syntheticPrologueResponse(status string) (*j.Object, error
 	out.Set("status", status)
 	out.Set("error", nil)
 	out.Set("incomplete_details", nil)
-	out.Set("tools", m.echoedTools(r.active))
+	tools, err := m.echoedTools(r.active)
+	if err != nil {
+		return nil, err
+	}
+	out.Set("tools", tools)
 	out.Set("tool_choice", restoreEchoedToolChoice(out.Field("tool_choice"), r.active))
 	return out, nil
 }
@@ -323,7 +327,7 @@ func (r *hostedRound) consumeEvent(event *j.Object) error {
 				r.answer = true
 			}
 			entry.index = r.merge.allocate()
-			if entry.id == "" {
+			if itemID(item) == "" {
 				entry.id = j.Undefined
 			}
 			if isCallBatchItem(item) {

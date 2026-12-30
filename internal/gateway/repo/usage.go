@@ -2,6 +2,7 @@ package repo
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"slices"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo/sqldb"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/pricing"
+	"github.com/XiaoMengXinX/Floway-Go/internal/zodx"
 )
 
 type UsageStore struct{ *database }
@@ -56,7 +58,21 @@ func (s *UsageStore) Record(ctx context.Context, r contracts.UsageRecord) error 
 	for _, m := range metrics {
 		batch = append(batch, statement(addMetric, append(args, m.Metric, m.Quantity, m.UnitPrice)...))
 	}
-	changes, err := s.record(ctx, batch...)
+	var changes []int64
+	if _, custom := s.db.Driver().(batchDriver); custom {
+		changes, err = s.runBatch(ctx, batch, func(i int, v jsonx.Value) error {
+			if i == 0 {
+				return nil
+			}
+			text, err := zodx.ToString(v)
+			if err != nil {
+				return err
+			}
+			return fmt.Errorf("Invalid usage metric %s change count: %s", metrics[i-1].Metric, text)
+		})
+	} else {
+		changes, err = s.record(ctx, batch...)
+	}
 	if err != nil {
 		return err
 	}
@@ -81,17 +97,23 @@ func (s *UsageStore) addMetricWithCompareAndSwap(ctx context.Context, identity [
 		if err != nil {
 			return err
 		}
-		var changed bool
+		var changed int64
 		if old == nil {
-			changed, err = s.execHit(ctx, insertMetric+" ON CONFLICT DO NOTHING", append(args, m.Quantity, m.UnitPrice)...)
+			changed, err = s.execCount(ctx, insertMetric+" ON CONFLICT DO NOTHING", append(args, m.Quantity, m.UnitPrice)...)
 		} else {
 			sum, errAdd := pricing.AddDecimalStrings(*old, m.Quantity)
 			if errAdd != nil {
 				return errAdd
 			}
-			changed, err = s.execHit(ctx, "UPDATE usage SET quantity=? WHERE "+where+" AND quantity=?", append(append([]any{sum}, args...), *old)...)
+			changed, err = s.execCount(ctx, "UPDATE usage SET quantity=? WHERE "+where+" AND quantity=?", append(append([]any{sum}, args...), *old)...)
 		}
-		if err != nil || changed {
+		if err == ErrMissingChanges {
+			if old == nil {
+				return errorText("SQL runtime did not report inserted usage row count")
+			}
+			return errorText("SQL runtime did not report updated usage row count")
+		}
+		if err != nil || changed > 0 {
 			return err
 		}
 	}
@@ -152,40 +174,42 @@ func (r usageRow) bucketKey() string {
 }
 
 func (s *UsageStore) rows(ctx context.Context, where string, args ...any) ([]contracts.UsageRecord, error) {
-	// Keep both reads on the same SQLite snapshot across concurrent record batches.
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, sqldb.AsError(err)
-	}
-	defer tx.Rollback()
-
-	var results [2][]usageRow
-	parts := [2]string{"metric,quantity,unit_price FROM usage", "requests FROM usage_requests"}
-	for index, part := range parts {
-		tail := part + where
-		if index == 0 {
-			tail += " ORDER BY rowid"
-		}
-		rows, err := queryAllOn(ctx, tx, func(scan scanFunc) (usageRow, error) {
-			var r usageRow
-			cols := []any{&r.keyID, &r.model, &r.upstream, &r.hour, &r.selector}
-			if index == 0 {
-				cols = append(cols, &r.metric.Metric, &r.metric.Quantity, &r.metric.UnitPrice)
-			} else {
-				cols = append(cols, &r.requests)
-			}
-			err := scan(cols...)
-			return r, err
-		}, "SELECT "+usageDimensions+","+tail, args...)
+	var q queryer = s.db
+	var tx *sql.Tx
+	if _, custom := s.db.Driver().(pairDriver); !custom {
+		// Keep both reads on the same SQLite snapshot across concurrent record batches.
+		var err error
+		tx, err = s.db.BeginTx(ctx, nil)
 		if err != nil {
-			return nil, err
+			return nil, sqldb.AsError(err)
 		}
-		results[index] = rows
+		defer tx.Rollback()
+		q = tx
 	}
-	if err := tx.Commit(); err != nil {
-		return nil, sqldb.AsError(err)
+
+	readMetric := func(scan scanFunc) (usageRow, error) {
+		var r usageRow
+		err := scan(&r.keyID, &r.model, &r.upstream, &r.hour, &r.selector, &r.metric.Metric, &r.metric.Quantity, &r.metric.UnitPrice)
+		return r, err
 	}
-	return assembleUsageRecords(results)
+	readRequests := func(scan scanFunc) (usageRow, error) {
+		var r usageRow
+		err := scan(&r.keyID, &r.model, &r.upstream, &r.hour, &r.selector, &r.requests)
+		return r, err
+	}
+	const prefix = "SELECT " + usageDimensions + ","
+	metrics, requests, err := queryPair(ctx, q,
+		prefix+"metric,quantity,unit_price FROM usage"+where+" ORDER BY rowid", readMetric,
+		prefix+"requests FROM usage_requests"+where, readRequests, args...)
+	if err != nil {
+		return nil, err
+	}
+	if tx != nil {
+		if err := tx.Commit(); err != nil {
+			return nil, sqldb.AsError(err)
+		}
+	}
+	return assembleUsageRecords([2][]usageRow{metrics, requests})
 }
 
 func parseStoredMetric(m contracts.UsageMetricRecord) error {

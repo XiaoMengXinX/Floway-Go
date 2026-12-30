@@ -8,8 +8,10 @@ import (
 
 	models "github.com/XiaoMengXinX/Floway-Go/internal/gateway/catalog"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo"
+	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/shared"
+	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/custom"
 )
 
 type hookStore struct {
@@ -27,24 +29,66 @@ func (s hookStore) ListEnabledModelsCacheRows(context.Context) ([]*repo.EnabledU
 
 func TestNullishModelHookResult(t *testing.T) {
 	r := testRealm(t)
-	for _, value := range []string{"null", "undefined"} {
-		fn, err := r.run(t.Context(), "evaluate", "() => "+value)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, mode := range []string{"local-manual", "remote", "hybrid"} {
-			t.Run(value+"/"+mode, func(t *testing.T) {
-				rt := object("pipelines", object(), "catalogMode", mode, "requiresNetworkForModels", &Function{fn.(*Reference)})
-				reg, err := Registration(object("kind", "test", "runtime", rt))
+	module, err := ServerImport("@floway-dev/upstream")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const kind = "network-test"
+	for _, mode := range []string{"local-manual", "remote", "hybrid"} {
+		fallback := mode != "local-manual"
+		for _, tc := range []struct {
+			name, field string
+			want        any
+		}{
+			{"missing", "", fallback},
+			{"null", "requiresNetworkForModels:null", fallback},
+			{"undefined", "requiresNetworkForModels:undefined", fallback},
+			{"returns-null", "requiresNetworkForModels:()=>null", nil},
+			{"returns-undefined", "requiresNetworkForModels:()=>undefined", jsonx.Undefined},
+			{"returns-false", "requiresNetworkForModels:()=>false", false},
+			{"returns-true", "requiresNetworkForModels:()=>true", true},
+		} {
+			t.Run(tc.name+"/"+mode, func(t *testing.T) {
+				rt, err := r.run(t.Context(), "inspect", mode, "catalogMode=>({catalogMode,pipelines:{},"+tc.field+"})")
 				if err != nil {
 					t.Fatal(err)
 				}
-				got, err := reg.Runtime.ModelsNeedNetwork(&shared.UpstreamRecord{Kind: "test"})
-				if err != nil || got != (mode != "local-manual") {
-					t.Fatalf("network = %v, err = %v", got, err)
+				reg, err := Registration(object("kind", kind, "runtime", rt))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err = core.Registry.SetPluginOverlay(kind, []*core.Registration{reg.Runtime}); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { core.Registry.ClearPluginOverlay(kind) })
+				got, err := core.RequiresNetworkForModels(&shared.UpstreamRecord{Kind: kind})
+				if err != nil || got != (tc.want == true) {
+					t.Errorf("network = %v, want %v, err = %v", got, tc.want == true, err)
+				}
+				raw, err := r.run(t.Context(), "inspect", module, `m=>m.upstreamRequiresNetworkForModels({kind:"network-test"})`)
+				if err != nil || raw != tc.want {
+					t.Errorf("JS result = %v, want %v, err = %v", raw, tc.want, err)
 				}
 			})
 		}
+	}
+}
+
+func TestCustomModelNetworkExport(t *testing.T) {
+	r := testRealm(t)
+	module, err := ServerImport("@floway-dev/upstream")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const owner = "network-custom-test"
+	if _, err = core.Registry.SetPluginOverlay(owner, []*core.Registration{custom.Registration}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { core.Registry.ClearPluginOverlay(owner) })
+	got, err := r.run(t.Context(), "inspect", module, `m=>[true,false].map(enabled=>
+		m.upstreamRequiresNetworkForModels({kind:"custom",config:{modelsFetch:{enabled}}}))`)
+	if err != nil || !jsonx.Equal(got, jsonx.NewArray(true, false)) {
+		t.Fatalf("custom network decisions = %v, err = %v", got, err)
 	}
 }
 
@@ -105,7 +149,7 @@ func TestModelHookErrors(t *testing.T) {
 	}
 }
 
-func TestInvalidSerializerResult(t *testing.T) {
+func TestInvalidBlueprintResult(t *testing.T) {
 	r := testRealm(t)
 	for _, value := range []string{"null", "undefined"} {
 		fn, err := r.run(t.Context(), "evaluate", "() => "+value)
@@ -113,15 +157,9 @@ func TestInvalidSerializerResult(t *testing.T) {
 			t.Fatal(err)
 		}
 		f := &Function{fn.(*Reference)}
-		reg, err := Registration(object("kind", "test", "runtime", object("pipelines", object()), "serializeBlueprint", f, "serializeRedacted", f, "serializeFull", f))
+		reg, err := Registration(object("kind", "test", "runtime", object("pipelines", object()), "serializeBlueprint", f))
 		if err != nil {
 			t.Fatal(err)
-		}
-		if _, err := reg.SerializeRedacted(object(), nil, nil); err == nil {
-			t.Errorf("accepted redacted record %s", value)
-		}
-		if _, err := reg.SerializeFull(object(), nil, nil); err == nil {
-			t.Errorf("accepted full record %s", value)
 		}
 		if _, err := core.CallHook(reg.SerializeBlueprint, object()); err == nil {
 			t.Errorf("accepted blueprint %s", value)

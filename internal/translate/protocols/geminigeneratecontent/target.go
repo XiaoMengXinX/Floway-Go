@@ -44,8 +44,8 @@ type MatchedCall struct {
 	Order  int
 }
 
-func restoredCalls(turn *ir.Restored) ([]composition.RestoredCall[*string], error) {
-	var calls []composition.RestoredCall[*string]
+func restoredCalls(turn *ir.Restored) ([]composition.RestoredCall[jsonx.Value], error) {
+	var calls []composition.RestoredCall[jsonx.Value]
 	for _, content := range turn.Turn.(*jsonx.Array).All() {
 		for _, value := range partsOf(content).All() {
 			part, err := common.ReadableObject(value, "functionCall")
@@ -57,18 +57,16 @@ func restoredCalls(turn *ir.Restored) ([]composition.RestoredCall[*string], erro
 				continue
 			}
 			name, _ := call.String("name")
-			c := composition.RestoredCall[*string]{Name: name}
-			if id, _ := call.String("id"); id != "" {
-				c.Data = &id
-			}
-			calls = append(calls, c)
+			calls = append(calls, composition.RestoredCall[jsonx.Value]{Name: name, Data: call.Field("id")})
 		}
 	}
 	if len(calls) != len(turn.SourceCallIDs) {
 		return nil, errors.New("Authenticated round-trip call IDs do not match restored Gemini GenerateContent function calls")
 	}
 	for i, sourceID := range turn.SourceCallIDs {
-		if id := calls[i].Data; id != nil && sourceID != *id {
+		if id := calls[i].Data; id == jsonx.Undefined || id == "" {
+			calls[i].Data = nil
+		} else if sourceID != id {
 			return nil, errors.New("Authenticated round-trip call ID does not match restored Gemini GenerateContent wire call ID")
 		}
 		if id, ok := sourceID.(string); ok {
@@ -80,15 +78,12 @@ func restoredCalls(turn *ir.Restored) ([]composition.RestoredCall[*string], erro
 
 func WriteRequest(request ir.Header, turns []ir.Turn, options composition.Options) (*jsonx.Object, ReadContext, error) {
 	matches := map[*jsonx.Object]MatchedCall{}
-	turns, err := composition.AssignCallIDs(turns, composition.CallIDOptions[*string]{
+	turns, err := composition.AssignCallIDs(turns, composition.CallIDOptions[jsonx.Value]{
 		RestoredCalls: restoredCalls,
-		OnMatch: func(result *jsonx.Object, call composition.MatchedCall[*string]) {
+		OnMatch: func(result *jsonx.Object, call composition.MatchedCall[jsonx.Value]) {
 			id := call.CallID
 			if call.Restored != nil {
-				id = nil
-				if wireID := call.Restored.Data; wireID != nil {
-					id = *wireID
-				}
+				id = call.Restored.Data
 			}
 			matches[result] = MatchedCall{call.Name, id, call.Order}
 		},

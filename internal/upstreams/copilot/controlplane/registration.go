@@ -44,7 +44,7 @@ func blueprint(base *j.Object) *j.Object {
 }
 
 func serialize(redact bool) cp.RecordSerializer {
-	return func(base *j.Object, r *shared.UpstreamRecord, _ []j.Value) (*j.Object, error) {
+	return cp.ObjectSerializer(func(base *j.Object, r *shared.UpstreamRecord, _ []j.Value) (*j.Object, error) {
 		r, err := copilot.AssertUpstreamRecord(r)
 		if err != nil {
 			return nil, err
@@ -79,5 +79,5 @@ func serialize(redact bool) cp.RecordSerializer {
 			state = j.NewObject(j.M("copilotToken", token), j.M("seat", snapshot("seat")), j.M("quotaSnapshot", snapshot("quotaSnapshot")))
 		}
 		return serialized(base, config, state), nil
-	}
+	})
 }

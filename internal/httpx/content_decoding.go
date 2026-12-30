@@ -131,6 +131,17 @@ func NewGzipReader(src io.ReadCloser) io.ReadCloser {
 	return &decodingReader{src: src, open: openGzip, rejectTrailing: true}
 }
 
+// CopyGzip streams a single member into a decoder's output buffer. The
+// caller publishes full chunks and discards the pending chunk on failure.
+func CopyGzip(dst io.Writer, src io.Reader, buf []byte) error {
+	r := &decodingReader{src: io.NopCloser(src), rejectTrailing: true, open: func(input *bufio.Reader) (io.Reader, error) {
+		g := &gzipReader{deferTrailer: true}
+		return g, g.Reset(input)
+	}}
+	_, err := io.CopyBuffer(dst, r, buf)
+	return err
+}
+
 type openFunc func(src *bufio.Reader) (io.Reader, error)
 
 // decoderFunc returns a function that makes copies of template.
@@ -158,7 +169,7 @@ type gzipReader struct {
 	decompressor io.ReadCloser
 	digest       uint32
 	size         uint32
-	tail         [8]byte
+	deferTrailer bool
 }
 
 func newGzipReader(src *bufio.Reader) (*gzipReader, error) {
@@ -273,16 +284,35 @@ func (r *gzipReader) Read(p []byte) (int, error) {
 	if err != io.EOF {
 		return n, err
 	}
-	if _, err := io.ReadFull(r.src, r.tail[:]); err != nil {
-		return n, unexpectedEOF(err)
+	// Check all available trailer fields before publishing the final bytes.
+	// A split trailer must not block the consumer waiting for those bytes.
+	if n > 0 && (r.deferTrailer || r.src.Buffered() < 4) {
+		return n, nil
 	}
-	if binary.LittleEndian.Uint32(r.tail[:4]) != r.digest {
-		return n, &zlibError{"Z_DATA_ERROR", "incorrect data check"}
+	crc, err := r.src.Peek(4)
+	if err != nil {
+		return 0, unexpectedEOF(err)
 	}
-	if binary.LittleEndian.Uint32(r.tail[4:]) != r.size {
-		return n, &zlibError{"Z_DATA_ERROR", "incorrect length check"}
+	if binary.LittleEndian.Uint32(crc) != r.digest {
+		return 0, &zlibError{"Z_DATA_ERROR", "incorrect data check"}
 	}
-	return n, io.EOF
+	if n > 0 && r.src.Buffered() < 8 {
+		return n, nil
+	}
+	trailer, err := r.src.Peek(8)
+	if err != nil {
+		return 0, unexpectedEOF(err)
+	}
+	if binary.LittleEndian.Uint32(trailer[4:]) != r.size {
+		return 0, &zlibError{"Z_DATA_ERROR", "incorrect length check"}
+	}
+	// Signal EOF on the next read so gzipMembers does not wait for
+	// another header before delivering the current member.
+	if n > 0 {
+		return n, nil
+	}
+	r.src.Discard(8)
+	return 0, io.EOF
 }
 
 func openGzip(src *bufio.Reader) (io.Reader, error) { return newGzipReader(src) }

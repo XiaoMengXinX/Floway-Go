@@ -7,7 +7,9 @@ import (
 	"slices"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo"
+	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/platform"
+	protocol "github.com/XiaoMengXinX/Floway-Go/internal/protocols/common"
 )
 
 type storedItem = repo.StoredOpenAIResponsesItem
@@ -21,6 +23,25 @@ type backing interface {
 	lookupSnapshot(context.Context, string, string) (*snapshot, error)
 	insertSnapshot(context.Context, snapshot) error
 }
+
+func snapshotLookupID(raw j.Value, durable bool) (string, error) {
+	// Node SQLite treats arrays and objects as named bindings. Connection
+	// memory uses the string form of the ID for its scoped key.
+	if durable {
+		switch v := raw.(type) {
+		case *j.Array:
+			if v.Len() > 0 {
+				return "", fmt.Errorf("Unknown named parameter '0'")
+			}
+		case *j.Object:
+			for key := range v.All() {
+				return "", fmt.Errorf("Unknown named parameter '%s'", key)
+			}
+		}
+	}
+	return protocol.ToString(raw)
+}
+
 type repoBacking struct {
 	db     *repo.Repo
 	cutoff int64

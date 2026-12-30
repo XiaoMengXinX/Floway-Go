@@ -100,6 +100,9 @@ var argumentConverters map[reflect.Type]func(any) any
 
 func init() {
 	argumentConverters = map[reflect.Type]func(any) any{
+		reflect.TypeFor[ManualModelRow](): func(v any) any {
+			return ManualModelRows([]*jsonx.Object{v.(*jsonx.Object)})[0]
+		},
 		reflect.TypeFor[accesscontrol.AccessRecordInput](): func(v any) any { return accesscontrol.RecordInputOf(v.(*jsonx.Object)) },
 		reflect.TypeFor[contracts.UserPreferences](): func(v any) any {
 			return must(contracts.ParseUserPreferences(v))

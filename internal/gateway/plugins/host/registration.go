@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"weak"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
@@ -130,15 +131,26 @@ func hasHook(o *jsonx.Object, key string) bool {
 	return v != nil && v != jsonx.Undefined
 }
 
-func serializeRecord(o *jsonx.Object, key string, args ...any) (*jsonx.Object, error) {
-	v, err := syncMethod(o, key, args...)
+// ErrManualModelsValidator identifies the method call used by imports.
+// Create and update extract the validator before invoking it.
+var ErrManualModelsValidator = jsonx.TypeErrorf("registration.validateManualModels is not a function")
+
+func registrationMethod(raw *jsonx.Object, name string, args ...any) (any, error) {
+	if _, ok := raw.Field(name).(*Function); !ok {
+		return nil, jsonx.TypeErrorf("registration.%s is not a function", name)
+	}
+	return syncMethod(raw, name, args...)
+}
+
+func serializeBlueprint(o, base *jsonx.Object) (*jsonx.Object, error) {
+	v, err := syncMethod(o, "serializeBlueprint", base)
 	if err != nil {
 		return nil, err
 	}
 	if obj, ok := v.(*jsonx.Object); ok {
 		return obj, nil
 	}
-	return nil, jsonx.TypeErrorf("%s() must return an object", key)
+	return nil, jsonx.TypeErrorf("serializeBlueprint() must return an object")
 }
 
 // Registration adapts a staged registration after the driver's shape and
@@ -187,51 +199,80 @@ func Registration(raw *jsonx.Object) (*cp.Registration, error) {
 		}
 		return CallSync(context.Background(), f, jsonx.Undefined, record(u))
 	}
-	if hasHook(raw, "mergeConfigPatch") {
+	if raw.Field("mergeConfigPatch") != jsonx.Undefined {
 		reg.MergeConfigPatch = func(existing, patch any) (any, error) {
-			return syncMethod(raw, "mergeConfigPatch", record(existing.(*shared.UpstreamRecord)), patch)
+			return registrationMethod(raw, "mergeConfigPatch", record(existing.(*shared.UpstreamRecord)), patch)
 		}
 	}
-	if hasHook(raw, "validateCreateState") {
-		reg.ValidateCreateState = func(v any) (any, error) { return syncMethod(raw, "validateCreateState", v) }
+	if raw.Field("validateCreateState") != jsonx.Undefined {
+		reg.ValidateCreateState = func(v any) (any, error) { return registrationMethod(raw, "validateCreateState", v) }
 	}
-	if hasHook(raw, "normalizeImportState") {
-		reg.NormalizeImportState = func(v any) (any, error) { return syncMethod(raw, "normalizeImportState", v) }
+	if raw.Field("normalizeImportState") != jsonx.Undefined {
+		reg.NormalizeImportState = func(v any) (any, error) { return registrationMethod(raw, "normalizeImportState", v) }
 	}
-	if hasHook(raw, "stateSurvivesConfigChange") {
+	if f := raw.Field("stateSurvivesConfigChange"); f != jsonx.Undefined {
 		reg.StateSurvivesConfigChange = func(a, b any) (bool, error) {
-			v, err := CallSync(context.Background(), raw.Field("stateSurvivesConfigChange"), jsonx.Undefined, a, b)
-			return v == true, err
+			if _, ok := f.(*Function); !ok {
+				return false, jsonx.TypeErrorf("stateSurvives is not a function")
+			}
+			v, err := CallSync(context.Background(), f, jsonx.Undefined, a, b)
+			return jsvalue.Truthy(v), err
 		}
 	}
-	if hasHook(raw, "validateManualModels") {
+	if f := raw.Field("validateManualModels"); f != jsonx.Undefined {
+		reg.ValidateManualModelsInput = func(v any, asMethod bool) (cp.ManualModelsInput, error) {
+			validator, ok := f.(*Function)
+			if !ok {
+				return cp.ManualModelsInput{}, ErrManualModelsValidator
+			}
+			receiver := jsonx.Value(jsonx.Undefined)
+			if asMethod {
+				receiver = raw
+			}
+			return manualModelsInput(context.Background(), validator, receiver, v)
+		}
 		reg.ValidateManualModels = func(v any) ([]shared.ModelConfig, error) {
-			out, err := CallSync(context.Background(), raw.Field("validateManualModels"), jsonx.Undefined, v)
-			return modelList(out), err
+			manual, err := reg.ValidateManualModelsInput(v, true)
+			if err != nil || !manual.HasRawValue() {
+				return nil, err
+			}
+			value, err := StoredManualModels(context.Background(), manual)
+			if err != nil {
+				return nil, err
+			}
+			return modelList(value), nil
 		}
 	}
 	reg.SerializeBlueprint = func(base *jsonx.Object) *jsonx.Object {
-		return hookResult(serializeRecord(raw, "serializeBlueprint", base))
+		return hookResult(serializeBlueprint(raw, base))
 	}
-	serializer := func(name string) cp.RecordSerializer {
-		return func(base *jsonx.Object, u *shared.UpstreamRecord, manual []jsonx.Value) (*jsonx.Object, error) {
-			return serializeRecord(raw, name, base, record(u), manual)
-		}
-	}
-	reg.SerializeFull = serializer("serializeFull")
-	reg.SerializeRedacted = serializer("serializeRedacted")
-	if hasHook(raw, "projectResponse") {
+	reg.SerializeFull = recordSerializer(raw, "serializeFull")
+	reg.SerializeRedacted = recordSerializer(raw, "serializeRedacted")
+	if raw.Field("projectResponse") != jsonx.Undefined {
 		reg.ProjectResponse = func(ctx context.Context, u *shared.UpstreamRecord, quota bool) (*jsonx.Object, error) {
+			if _, ok := raw.Field("projectResponse").(*Function); !ok {
+				return nil, jsonx.TypeErrorf("registration.projectResponse is not a function")
+			}
 			v, err := method(ctx, raw, "projectResponse", record(u), object("includeQuota", quota))
 			o, _ := v.(*jsonx.Object)
 			return o, err
+		}
+	}
+	if ref := retainedRef(raw); ref != nil {
+		reg.SerializeDashboard = dashboardSerializer(ref)
+		reg.PrepareExport = func(u *shared.UpstreamRecord, manual []jsonx.Value) jsonx.Value {
+			return &exportCall{ref, record(u), manual}
 		}
 	}
 	if hasHook(raw, "createRoutes") {
 		reg.CreateRoutes = func(d cp.RouteDeps) http.Handler { return mustValue[http.Handler](createRoutes(raw, d)) }
 	}
 	runtime.GetModels = func(ctx context.Context, u *shared.UpstreamRecord, req core.ModelsRequest) ([]shared.Model, error) {
-		v, err := method(ctx, rt, "getModels", record(u), object("fetcher", modelsFetcher(req), "repo", runtimeRepo(req.Repo), "manualModels", req.ManualModels))
+		f, ok := rt.Field("getModels").(*Function)
+		if !ok {
+			return nil, jsonx.TypeErrorf("registration.getModels is not a function")
+		}
+		v, err := f.realm.run(ctx, "getModels", f, rt, record(u), object("fetcher", modelsFetcher(req), "repo", runtimeRepo(req.Repo), "manualModels", req.ManualModels))
 		if e, ok := err.(*Exception); ok && e.Name == "UpstreamModelsUnavailableError" {
 			ref := retainedRef(e)
 			if ref == nil {
@@ -249,8 +290,7 @@ func Registration(raw *jsonx.Object) (*cp.Registration, error) {
 	}
 	if hasHook(rt, "projectManualModels") {
 		runtime.ProjectManualModels = func(u *shared.UpstreamRecord, manual []shared.ModelConfig) ([]shared.Model, error) {
-			v, err := syncMethod(rt, "projectManualModels", record(u), manual)
-			return modelList(v), err
+			return projectManualModels(rt, u, manual)
 		}
 	}
 	if hasHook(rt, "optionDefaultsForRecord") {
@@ -259,23 +299,22 @@ func Registration(raw *jsonx.Object) (*cp.Registration, error) {
 			return o
 		}
 	}
-	if hasHook(rt, "requiresNetworkForModels") {
+	if f := rt.Field("requiresNetworkForModels"); jsvalue.Truthy(f) {
 		runtime.RequiresNetworkForModels = func(u *shared.UpstreamRecord) bool {
-			v := hookResult(syncMethod(rt, "requiresNetworkForModels", record(u)))
-			if v == nil || v == jsonx.Undefined {
-				return runtime.CatalogMode != shared.LocalManualCatalog
-			}
-			return jsvalue.Truthy(v)
+			return jsvalue.Truthy(hookResult(syncMethod(rt, "requiresNetworkForModels", record(u))))
 		}
 	}
 	if hasHook(rt, "sameRemoteConnection") {
 		runtime.SameRemoteConnection = func(a, b *shared.UpstreamRecord) (bool, error) {
 			v, e := syncMethod(rt, "sameRemoteConnection", record(a), record(b))
-			return v == true, e
+			return jsvalue.Truthy(v), e
 		}
 	}
-	if hasHook(rt, "runScheduledTask") {
+	if f := rt.Field("runScheduledTask"); f != jsonx.Undefined {
 		runtime.RunScheduledTask = func(ctx context.Context, u *shared.UpstreamRecord, task core.ScheduledTask) error {
+			if _, ok := f.(*Function); !ok {
+				return jsonx.TypeErrorf("runScheduledTask is not a function")
+			}
 			makeFetcher := asyncCallback(func(ctx context.Context, args []any) (any, error) {
 				input, err := readRecord(args[0].(*jsonx.Object))
 				if err != nil {
@@ -284,11 +323,36 @@ func Registration(raw *jsonx.Object) (*cp.Registration, error) {
 				f, err := task.Fetcher(ctx, input)
 				return fetcher(f), err
 			})
-			_, err := method(ctx, rt, "runScheduledTask", record(u), object("repo", runtimeRepo(task.Repo), "fetcher", makeFetcher))
+			_, err := Call(ctx, f, jsonx.Undefined, record(u), object("repo", runtimeRepo(task.Repo), "fetcher", makeFetcher))
 			return err
 		}
 	}
+	retainRuntime(runtime, rt)
 	return reg, nil
+}
+
+// ProjectManualModels passes the validator's original value to plugin hooks.
+func ProjectManualModels(reg *core.Registration, u *shared.UpstreamRecord, manual cp.ManualModelsInput) ([]shared.Model, error) {
+	if ref := manualRef(manual); ref != nil {
+		if receiver, ok := runtimeReceivers.Load(weak.Make(reg)); ok && receiver.(runtimeReceiver).realm == ref.realm {
+			return projectManualModels(receiver.(runtimeReceiver).value, u, ref)
+		}
+		value, err := StoredManualModels(context.Background(), manual)
+		if err != nil {
+			return nil, err
+		}
+		manual.Models = modelList(value)
+	}
+	return reg.ProjectManualModels(u, manual.Models)
+}
+
+func projectManualModels(rt *jsonx.Object, u *shared.UpstreamRecord, manual any) ([]shared.Model, error) {
+	f, ok := rt.Field("projectManualModels").(*Function)
+	if !ok {
+		return nil, jsonx.TypeErrorf("%s is not a function", rt.Field("projectManualModels"))
+	}
+	v, err := manualJSON(context.Background(), f.Reference, "projectManual", rt, record(u), manual)
+	return modelList(v), err
 }
 
 func runtimeRepo(repo *core.RuntimeRepo) *jsonx.Object {
@@ -307,17 +371,29 @@ func runtimeRepo(repo *core.RuntimeRepo) *jsonx.Object {
 		}),
 		"saveState", saveState(repo.Upstreams.SaveState)),
 		"recordUpstreamMetric", asyncCallback(func(ctx context.Context, a []any) (any, error) {
+			if len(a) < 5 {
+				return nil, jsonx.TypeErrorf("Invalid upstream metric observation")
+			}
+			value, validValue := jsonx.ReadFinite(a[3])
+			timestamp, validTime := jsonx.ReadFinite(a[4])
+			if !validValue || !validTime {
+				return nil, jsonx.TypeErrorf("Invalid upstream metric observation")
+			}
 			identity, err := shared.NormalizeMetricIdentity(a[1], a[2])
 			if err != nil {
 				return nil, err
 			}
-			value, _ := jsonx.ReadFinite(a[3])
-			timestamp, _ := jsonx.ReadFinite(a[4])
 			return jsonx.Undefined, repo.RecordUpstreamMetric(ctx, str(a[0]), shared.MetricSample{MetricIdentity: identity, Timestamp: timestamp, Value: value})
 		}))
 }
 func saveState(save func(context.Context, string, func(any, int64) (any, error)) error) asyncCallback {
 	return func(ctx context.Context, a []any) (any, error) {
-		return jsonx.Undefined, save(ctx, str(a[0]), func(state any, version int64) (any, error) { return Call(ctx, a[1], jsonx.Undefined, state, version) })
+		return jsonx.Undefined, save(ctx, str(a[0]), func(state any, version int64) (any, error) {
+			f, ok := a[1].(*Function)
+			if !ok {
+				return nil, jsonx.TypeErrorf("%s is not a function", a[1])
+			}
+			return f.realm.run(ctx, "mutateState", f, state, version)
+		})
 	}
 }

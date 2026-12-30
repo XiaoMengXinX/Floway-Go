@@ -38,6 +38,8 @@ func nativeSchema(s zodx.Schema) callback {
 }
 func bindings() *jsonx.Object {
 	started := time.Now()
+	// Only synchronous bindings access this map, under the realm lock.
+	timers := make(map[int]*time.Timer)
 	return object(
 		"now", callback(func(context.Context, []any) (any, error) {
 			return float64(time.Since(started)) / float64(time.Millisecond), nil
@@ -69,16 +71,27 @@ func bindings() *jsonx.Object {
 		"repo", repoBindings(),
 		"location", callback(func(context.Context, []any) (any, error) { return gw.GetRuntimeLocation(), nil }),
 		"names", shared.HostServerModuleSpecifiers,
-		"sleep", asyncCallback(func(ctx context.Context, a []any) (any, error) {
-			n, _ := jsonx.ReadFinite(a[0])
-			t := time.NewTimer(time.Duration(n * float64(time.Millisecond)))
-			defer t.Stop()
-			select {
-			case <-ctx.Done():
-				return nil, context.Cause(ctx)
-			case <-t.C:
-				return nil, nil
-			}
+		"startTimer", callback(func(ctx context.Context, a []any) (any, error) {
+			active := ctx.(*callbackContext)
+			id := active.realm.next()
+			ms, _ := jsonx.ReadFinite(a[0])
+			fire := a[1].(*Function)
+			parent := context.WithoutCancel(active.Context)
+			timers[id] = time.AfterFunc(time.Duration(ms*float64(time.Millisecond)), func() {
+				_, _ = CallSync(parent, fire, jsonx.Undefined, id)
+			})
+			return id, nil
+		}),
+		"resetTimer", callback(func(_ context.Context, a []any) (any, error) {
+			ms, _ := jsonx.ReadFinite(a[1])
+			timers[integer(a[0])].Reset(time.Duration(ms * float64(time.Millisecond)))
+			return nil, nil
+		}),
+		"stopTimer", callback(func(_ context.Context, a []any) (any, error) {
+			id := integer(a[0])
+			timers[id].Stop()
+			delete(timers, id)
+			return nil, nil
 		}),
 		"parse", callback(func(_ context.Context, a []any) (any, error) { return jsonx.Parse(str(a[0])) }),
 		"partial", callback(func(_ context.Context, a []any) (any, error) { return jsonx.ParsePartial(str(a[0])) }),

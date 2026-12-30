@@ -19,6 +19,11 @@ type DetachedWorker func(context.Context, any, *Logger, *DetachedScope) error
 
 // DetachWithOptions registers work before committing a custody transfer.
 func (s *StageScope) DetachWithOptions(options DetachOptions, worker DetachedWorker) error {
+	return s.DetachWithOptionsContext(context.Background(), options, worker)
+}
+
+// DetachWithOptionsContext uses caller only during synchronous registration.
+func (s *StageScope) DetachWithOptionsContext(caller context.Context, options DetachOptions, worker DetachedWorker) error {
 	state := s.state
 	host := state.host
 	host.mu.Lock()
@@ -30,7 +35,7 @@ func (s *StageScope) DetachWithOptions(options DetachOptions, worker DetachedWor
 	host.pending++
 	host.mu.Unlock()
 	defer host.addPending(-1)
-	finish, err := host.register(SourceDetachedWorker, stopIfRefused)
+	finish, err := host.register(caller, SourceDetachedWorker, stopIfRefused)
 	if err != nil {
 		return err
 	}
@@ -59,7 +64,7 @@ func (s *StageScope) DetachWithOptions(options DetachOptions, worker DetachedWor
 			host.mu.Unlock()
 		}
 		if err != nil {
-			if refused := child.cleanup(); refused != nil {
+			if refused := child.cleanup(context.Background()); refused != nil {
 				err = refused
 			}
 		}

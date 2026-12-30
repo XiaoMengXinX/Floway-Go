@@ -115,16 +115,12 @@ func platformBindings() *jsonx.Object {
 		}))
 }
 func jsonBindings() *jsonx.Object {
-	forgiving := func(f func(string) ([]byte, error)) callback {
+	decodeBytes := func(f func(string) ([]byte, error)) callback {
 		return func(_ context.Context, a []any) (any, error) {
-			b, err := f(str(a[0]))
-			if err != nil {
-				return nil, nil
-			}
-			return b, nil
+			return f(str(a[0]))
 		}
 	}
-	decode := func(f func(string) ([]byte, bool)) callback {
+	canonical := func(f func(string) ([]byte, bool)) callback {
 		return func(_ context.Context, a []any) (any, error) {
 			v, ok := f(str(a[0]))
 			if !ok {
@@ -154,7 +150,6 @@ func jsonBindings() *jsonx.Object {
 		"jsonEscapedUtf8ByteLength", callback(func(_ context.Context, a []any) (any, error) {
 			return jsonx.JSONEscapedUTF8ByteLength(a[0].([]byte)), nil
 		}),
-		"encodeJsonBody", callback(func(_ context.Context, a []any) (any, error) { return jsonx.Encode(a[0]) }),
 		"canonicalBase64DecodedByteLength", base64Length(jsonx.CanonicalBase64DecodedLen),
 		"strictBinaryLazyBase64DecodedByteLength", base64Length(jsonx.StrictLazyBase64DecodedLen),
 		"matchInlineDataUrlPrefix", callback(func(_ context.Context, a []any) (any, error) {
@@ -167,19 +162,19 @@ func jsonBindings() *jsonx.Object {
 			}
 			return object("header", out.Header, "mimeType", out.MimeType, "rest", out.Rest), nil
 		}),
-		"emitJsonStringContentBytes", callback(func(_ context.Context, a []any) (any, error) {
-			out := jsonx.NewArray()
-			for b := range jsonx.EscapedChunks(str(a[0])) {
-				out.Append(b)
-			}
-			return out, nil
-		}),
 		"parseJsonNumber", callback(func(_ context.Context, a []any) (any, error) { return jsonx.ParseNumber(a[0], str(a[1])) }),
 		"encodeBase64url", callback(func(_ context.Context, a []any) (any, error) {
 			return base64.RawURLEncoding.EncodeToString(a[0].([]byte)), nil
 		}),
-		"decodeCanonicalBase64", decode(jsonx.DecodeCanonicalBase64), "decodeCanonicalBase64url", decode(jsonx.DecodeCanonicalBase64URL),
-		"decodeForgivingBase64", forgiving(jsonx.DecodeForgivingBase64), "decodeForgivingBase64url", forgiving(jsonx.DecodeForgivingBase64URL), "decodeHex", forgiving(jsonx.DecodeHex),
+		"decodeCanonicalBase64", canonical(jsonx.DecodeCanonicalBase64), "decodeCanonicalBase64url", canonical(jsonx.DecodeCanonicalBase64URL),
+		"decodeForgivingBase64", decodeBytes(jsonx.DecodeForgivingBase64), "decodeForgivingBase64url", decodeBytes(jsonx.DecodeForgivingBase64URL), "decodeHex", decodeBytes(jsonx.DecodeHex),
+		"readSafeJsonInteger", callback(func(_ context.Context, a []any) (any, error) {
+			n, ok := jsonx.ReadSafeInteger(a[0])
+			if !ok {
+				return jsonx.Undefined, nil
+			}
+			return n, nil
+		}),
 		"requireFiniteJsonNumber", callback(func(_ context.Context, a []any) (any, error) { return jsonx.RequireFinite(a[0], str(a[1])) }),
 		"requireSafeJsonInteger", callback(func(_ context.Context, a []any) (any, error) { return jsonx.RequireSafeInteger(a[0], str(a[1])) }),
 		"requireNonNegativeSafeJsonInteger", callback(func(_ context.Context, a []any) (any, error) {
@@ -189,17 +184,7 @@ func jsonBindings() *jsonx.Object {
 		"sliceEndOutsideSurrogatePair", callback(func(_ context.Context, a []any) (any, error) {
 			return jsonx.SliceEndOutsideSurrogatePair(str(a[0]), integer(a[1]), integer(a[2])), nil
 		}),
-		"cloneJsonValue", callback(func(_ context.Context, a []any) (any, error) { return jsonx.Clone(a[0]), nil }),
-		"jsonByteChunks", callback(func(_ context.Context, a []any) (any, error) {
-			chunks := jsonx.NewArray()
-			for b, err := range jsonx.EncodeChunks(a[0]) {
-				if err != nil {
-					return nil, err
-				}
-				chunks.Append(b)
-			}
-			return chunks, nil
-		}))
+		"cloneJsonValue", callback(func(_ context.Context, a []any) (any, error) { return jsonx.Clone(a[0]), nil }))
 }
 
 // ConsoleMap preserves the entry order of a JavaScript Map logged by a plugin.
@@ -296,10 +281,72 @@ function replaceJsonValue(raw,key){
  }
  return value
 }
+const jsonSliceUnits=32768,jsonFlushUnits=16384;
+function* jsonStringContentBytes(text){
+ for(let start=0;start<text.length;){
+  let end=start+jsonSliceUnits;
+  if(text.codePointAt(end-1)>0xffff)end++;
+  yield web.encode(stringify(text.slice(start,end)).slice(1,-1));
+  start=end
+ }
+}
+// Keep containers in the realm so each getter runs only when its value is reached.
+function* jsonByteChunks(root){
+ const stack=[],ancestors=new Set();
+ let buffer="",value=replaceJsonValue(root,"");
+ function flush(){
+  const chunk=web.encode(buffer);
+  buffer="";
+  return chunk
+ }
+ function* writeLongString(text){
+  buffer+='"';
+  yield flush();
+  yield* jsonStringContentBytes(text);
+  buffer='"'
+ }
+ for(;;){
+  if(typeof value==="string"&&value.length>=jsonSliceUnits)yield* writeLongString(value);
+  else if(typeof value==="bigint")throw new TypeError("Do not know how to serialize a BigInt");
+  else if(value===null||typeof value!=="object")buffer+=stringify(value??null);
+  else if(isRawJson(value))buffer+=value.rawJSON;
+  else{
+   if(ancestors.has(value))throw new TypeError("Converting circular structure to JSON");
+   ancestors.add(value);
+   const keys=Array.isArray(value)?null:Object.keys(value);
+   stack.push({value,keys,length:keys?keys.length:value.length,next:0,wrote:false});
+   buffer+=keys?"{":"["
+  }
+  if(buffer.length>=jsonFlushUnits)yield flush();
+  while(stack.length){
+   const frame=stack.at(-1);
+   if(frame.next<frame.length){
+    const index=frame.next++,key=frame.keys?frame.keys[index]:String(index);
+    value=replaceJsonValue(frame.value[key],key);
+    if(frame.keys&&value===undefined)continue;
+    if(frame.wrote)buffer+=",";
+    frame.wrote=true;
+    if(frame.keys){
+     if(key.length>=jsonSliceUnits)yield* writeLongString(key);
+     else buffer+=stringify(key);
+     if(buffer.length>=jsonFlushUnits)yield flush();
+     buffer+=":"
+    }
+    break
+   }
+   ancestors.delete(frame.value);
+   stack.pop();
+   buffer+=frame.keys?"}":"]";
+   if(buffer.length>=jsonFlushUnits)yield flush()
+  }
+  if(!stack.length)break
+ }
+ if(buffer)yield flush()
+}
 const readNumber=x=>typeof x==="number"?x:isRawNumber(x)?Number(x.rawJSON):undefined;
 Object.assign(J,go.json,{unspillLazyFields,
  LazyTextBlobError,readLazyTextPrefix,readLazyBase64PrefixBytes,readLazyBase64Bytes,isRawJson,replaceJsonValue,
- emitJsonStringContentBytes(value,onBytes){for(const b of go.json.emitJsonStringContentBytes(value))onBytes(b)},
+ emitJsonStringContentBytes(value,onBytes){for(const b of jsonStringContentBytes(value))onBytes(b)},
  parseJSONWithRawNumbers:go.parse,parsePartialJSONWithRawNumbers:go.partial,rawJsonNumber:go.raw,
  canSpillStringAtSchema:s=>s===true||s!==undefined&&s.text===true,
  spillSchemaForArrayItem:s=>s===undefined||s===true?undefined:s.items,
@@ -316,12 +363,23 @@ Object.assign(J,go.json,{unspillLazyFields,
  isJsonNumber:x=>typeof x==="number"||isRawNumber(x),jsonNumberText:x=>x.rawJSON??String(x),jsonInteger:x=>go.parse(String(x)),
  isJsonObject:x=>cp.isRecord(x)&&!JSON.isRawJSON(x)&&!isLazyText(x),
  readFiniteJsonNumber:x=>Number.isFinite(readNumber(x))?readNumber(x):undefined,
- readSafeJsonInteger:x=>Number.isSafeInteger(readNumber(x))?readNumber(x):undefined,
+ readSafeJsonInteger(x){
+  if(Number.isSafeInteger(x))return x||0;
+  if(isRawNumber(x))return go.json.readSafeJsonInteger(x)
+ },
  lazy,createLazyText,concatTextValues,containsLazyText,isLazyText,unspillAllLazyText,unspillLazyText,
  isTextValue:x=>typeof x==="string"||isLazyText(x),isTextValueNonEmpty:x=>typeof x==="string"?!!x:x?.chunks?.some(c=>c.text||c.blob?.textByteLength>0)??false,
- jsonByteChunks:function* jsonByteChunks(v){yield* go.json.jsonByteChunks(v)}});
+ jsonByteChunks,encodeJsonBody:value=>concat([...jsonByteChunks(value)])});
 function btoa(s){const b=Uint8Array.from(String(s),c=>{if(c.charCodeAt(0)>255)throw new DOMException("Invalid character","InvalidCharacterError");return c.charCodeAt(0)});return web.base64(b)}
-function atob(s){const b=go.json.decodeForgivingBase64(String(s));if(!b)throw new DOMException(/^[A-Za-z0-9+/\s]+$/.test(s)?"The string to be decoded is not correctly encoded.":"Invalid character","InvalidCharacterError");return Array.from(b,n=>String.fromCharCode(n)).join("")}
+function atob(s){
+ const text=String(s);
+ let b;
+ try{b=go.json.decodeForgivingBase64(text)}catch(e){
+  if(!(e instanceof SyntaxError))throw e;
+  throw new DOMException(/^[A-Za-z0-9+/\s]+$/.test(s)?"The string to be decoded is not correctly encoded.":"Invalid character","InvalidCharacterError")
+ }
+ return Array.from(b,n=>String.fromCharCode(n)).join("")
+}
 Object.assign(globalThis,{atob,btoa,console:Object.fromEntries(["log","info","debug","warn","error"].map(k=>[k,(...args)=>{
  if(!go.console())return go.console(k,args.map(a=>typeof a==="string"?a:a instanceof Error?String(a):JSON.stringify(a)??String(a)));
  const maps=[];

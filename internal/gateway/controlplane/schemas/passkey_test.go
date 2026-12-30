@@ -9,7 +9,8 @@ import (
 )
 
 func TestPasskeyBodies(t *testing.T) {
-	max := strings.Repeat("😀", 32)
+	max := strings.Repeat("😀", 64)
+	challenge := strings.Repeat("😀", 128)
 	for _, tc := range []struct {
 		name  string
 		valid bool
@@ -25,15 +26,16 @@ func TestPasskeyBodies(t *testing.T) {
 		field string
 		value j.Value
 	}{
-		{"valid", nil}, {"challengeId", max + max + " "}, {"challengeId", ""}, {"name", nil}, {"name", max + "a"},
+		{"valid", " "}, {"valid", " " + max + " "}, {"challengeId", challenge + " "}, {"challengeId", ""}, {"name", nil}, {"name", max + "a"},
 		{"clientExtensionResults", nil}, {"clientExtensionResults", j.NewArray()}, {"authenticatorAttachment", "usb"},
 		{"transports", "internal"}, {"publicKeyAlgorithm", "-7"}, {"attestationObject", ""}, {"clientDataJSON", nil},
 	} {
 		inner := j.NewObject(j.M("attestationObject", "a"), j.M("clientDataJSON", "b"), j.M("unknown", true))
 		response := j.NewObject(j.M("id", "x"), j.M("rawId", "x"), j.M("type", "public-key"), j.M("clientExtensionResults", j.NewObject()), j.M("response", inner))
-		body := j.NewObject(j.M("challengeId", max+max), j.M("name", " "), j.M("response", response))
+		body := j.NewObject(j.M("challengeId", challenge), j.M("response", response))
 		switch tc.field {
 		case "valid":
+			body.Set("name", tc.value)
 			v, err := z.Parse(t.Context(), PasskeyRegistrationFinishBody, body)
 			if err != nil {
 				t.Fatal(err)
@@ -41,7 +43,7 @@ func TestPasskeyBodies(t *testing.T) {
 			parsed := v.(*j.Object)
 			outer, _ := parsed.Object("response")
 			fields, _ := outer.Object("response")
-			if parsed.Field("name") != "" || fields.Len() != 2 {
+			if parsed.Field("name") != strings.TrimSpace(tc.value.(string)) || fields.Len() != 2 {
 				t.Fatalf("parsed %v", parsed)
 			}
 			continue
@@ -55,6 +57,21 @@ func TestPasskeyBodies(t *testing.T) {
 		if _, err := z.Parse(t.Context(), PasskeyRegistrationFinishBody, body); err == nil {
 			t.Errorf("accepted %s = %v", tc.field, tc.value)
 		}
+	}
+}
+
+func TestPasskeyLoginChallengeLength(t *testing.T) {
+	inner := j.NewObject(j.M("clientDataJSON", "a"), j.M("authenticatorData", "b"), j.M("signature", "c"))
+	response := j.NewObject(j.M("id", "x"), j.M("rawId", "x"), j.M("type", "public-key"), j.M("clientExtensionResults", j.NewObject()), j.M("response", inner))
+	challenge := strings.Repeat("😀", 128)
+	body := j.NewObject(j.M("challengeId", challenge), j.M("response", response))
+	if _, err := z.Parse(t.Context(), PasskeyLoginFinishBody, body); err != nil {
+		t.Fatal(err)
+	}
+	body.Set("challengeId", challenge+" ")
+	result, err := PasskeyLoginFinishBody.Run(t.Context(), body)
+	if err != nil || len(result.Issues) != 1 || result.Issues[0].Message != "Too big: expected string to have <=128 characters" {
+		t.Fatalf("challengeId: %v, %v", result.Issues, err)
 	}
 }
 

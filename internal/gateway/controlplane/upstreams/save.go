@@ -5,22 +5,39 @@ import (
 	"time"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/catalog"
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/plugins/host"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/platform"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core"
+	cp "github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/controlplane"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/shared"
 	"github.com/XiaoMengXinX/Floway-Go/internal/zodx"
 )
 
 // Change keeps the version used to read Previous for the conditional write.
-// A nil ManualModels preserves existing definitions where supported.
+// Explicit null preserves definitions but counts as a change for catalog planning.
 type Change struct {
 	Previous        *repo.StoredUpstream
 	Next            *shared.UpstreamRecord
 	ManualModels    []shared.ModelConfig
+	RawManualModels *jsonx.Value
 	RuntimeLocation *string
 	Scheduler       platform.BackgroundScheduler
+}
+
+func (c Change) manualInput() cp.ManualModelsInput {
+	return cp.ManualModelsInput{Models: c.ManualModels, Raw: c.RawManualModels}
+}
+
+func effectiveManual(input cp.ManualModelsInput, stored repo.ManualModelValues) jsonx.Value {
+	if input.HasRawValue() {
+		return *input.Raw
+	}
+	if input.Models == nil {
+		return jsonx.NewArray(stored...)
+	}
+	return jsonx.NewArray(manualValues(input.Models)...)
 }
 
 type modelsPlan struct {
@@ -33,11 +50,11 @@ func supportsManualModelsForKind(kind string) bool {
 	return ok && reg.CatalogMode != shared.RemoteCatalog
 }
 
-func projectManualEntries(reg *core.Registration, u *shared.UpstreamRecord, manual []shared.ModelConfig) ([]repo.UpstreamModelEntry, error) {
+func projectManualEntries(reg *core.Registration, u *shared.UpstreamRecord, manual cp.ManualModelsInput) ([]repo.UpstreamModelEntry, error) {
 	if reg.ProjectManualModels == nil {
 		return []repo.UpstreamModelEntry{}, nil
 	}
-	models, err := reg.ProjectManualModels(u, manual)
+	models, err := host.ProjectManualModels(reg, u, manual)
 	if err != nil {
 		return nil, err
 	}
@@ -52,7 +69,7 @@ func planWrite(models []repo.UpstreamModelEntry, action repo.UpstreamModelsCache
 	return modelsPlan{write: &repo.UpstreamModelsWrite{Models: models, CacheAction: repo.UpstreamModelsCacheAction{Kind: action}}, refresh: refresh}
 }
 
-func (d Deps) localModels(reg *core.Registration, u *shared.UpstreamRecord, manual []shared.ModelConfig) (modelsPlan, error) {
+func (d Deps) localModels(reg *core.Registration, u *shared.UpstreamRecord, manual cp.ManualModelsInput) (modelsPlan, error) {
 	entries, err := projectManualEntries(reg, u, manual)
 	if err != nil {
 		return modelsPlan{}, err
@@ -63,7 +80,7 @@ func (d Deps) localModels(reg *core.Registration, u *shared.UpstreamRecord, manu
 	return plan, nil
 }
 
-func (d Deps) planInsertModelsWrite(next *shared.UpstreamRecord, manual []shared.ModelConfig) (modelsPlan, error) {
+func (d Deps) planInsertModelsWrite(ctx context.Context, next *shared.UpstreamRecord, manual cp.ManualModelsInput) (modelsPlan, error) {
 	reg, ok := core.Registry.Find(next.Kind)
 	if !ok {
 		return modelsPlan{}, nil
@@ -75,7 +92,11 @@ func (d Deps) planInsertModelsWrite(next *shared.UpstreamRecord, manual []shared
 	if !network {
 		return d.localModels(reg, next, manual)
 	}
-	if len(manual) == 0 {
+	present, err := host.HasManualModels(ctx, manual)
+	if err != nil {
+		return modelsPlan{}, err
+	}
+	if !present {
 		return modelsPlan{refresh: true}, nil
 	}
 	entries, err := projectManualEntries(reg, next, manual)
@@ -96,7 +117,7 @@ func (d Deps) planReplaceModelsWrite(ctx context.Context, c Change) (modelsPlan,
 	optionsChanged := !repo.EqualStoredConfig(prev.OptionOverrides, next.OptionOverrides)
 	transportChanged := !repo.EqualStoredConfig(fallbackArray(prev.ProxyFallbackList), fallbackArray(next.ProxyFallbackList))
 	var old repo.ManualModelValues
-	manual := c.ManualModels
+	manual := c.manualInput()
 	manualChanged := false
 	if reg.CatalogMode != shared.RemoteCatalog {
 		if supportsManualModelsForKind(prev.Kind) {
@@ -106,10 +127,15 @@ func (d Deps) planReplaceModelsWrite(ctx context.Context, c Change) (modelsPlan,
 				return modelsPlan{}, err
 			}
 		}
-		if manual == nil {
-			manual = old.Configs()
+		if manual.Models == nil && !manual.HasRawValue() {
+			manual.Models = old.Configs()
+			manualChanged = manual.Raw != nil
 		} else {
-			manualChanged = !repo.EqualStoredConfig(jsonx.NewArray(old...), jsonx.NewArray(manualValues(manual)...))
+			value, err := host.StoredManualModels(ctx, manual)
+			if err != nil {
+				return modelsPlan{}, err
+			}
+			manualChanged = !repo.EqualStoredConfig(jsonx.NewArray(old...), value)
 		}
 	}
 	cache := prev.ModelsCache
@@ -161,6 +187,11 @@ func (d Deps) planReplaceModelsWrite(ctx context.Context, c Change) (modelsPlan,
 		if err != nil {
 			return modelsPlan{}, err
 		}
+		// Defaults and projection hooks may mutate the validator's array in place.
+		ids, err := host.ManualModelIDs(ctx, manual)
+		if err != nil {
+			return modelsPlan{}, err
+		}
 		defaults, err := optionDefaults(reg, next)
 		if err != nil {
 			return modelsPlan{}, err
@@ -176,11 +207,6 @@ func (d Deps) planReplaceModelsWrite(ctx context.Context, c Change) (modelsPlan,
 		var options shared.Options
 		if optionsChanged || !repo.EqualStoredConfig(previousDefaults, defaults) {
 			options = shared.ResolveEffectiveOptions(defaults, next.OptionOverrides)
-		}
-		ids := make(map[string]bool, len(manual))
-		for _, m := range manual {
-			id, _ := m.String("upstreamModelId")
-			ids[id] = true
 		}
 		for _, row := range auto {
 			model, _ := row.Model.(shared.Model)
@@ -243,7 +269,14 @@ func (d Deps) finishWrite(ctx context.Context, c Change, saved *repo.StoredUpstr
 }
 
 func (d Deps) insertUpstream(ctx context.Context, c Change, atEnd bool) (*repo.StoredUpstream, error) {
-	plan, err := d.planInsertModelsWrite(c.Next, c.ManualModels)
+	plan, err := d.planInsertModelsWrite(ctx, c.Next, c.manualInput())
+	if err != nil {
+		return nil, err
+	}
+	if c.RawManualModels != nil && *c.RawManualModels == nil {
+		return nil, jsonx.TypeErrorf("Cannot read properties of null (reading 'length')")
+	}
+	manual, err := host.ManualModelsForWrite(ctx, c.manualInput())
 	if err != nil {
 		return nil, err
 	}
@@ -251,7 +284,7 @@ func (d Deps) insertUpstream(ctx context.Context, c Change, atEnd bool) (*repo.S
 	if atEnd {
 		insert = d.Repo.Upstreams.InsertAtEnd
 	}
-	saved, err := insert(ctx, repo.UpstreamInsertion{Upstream: *c.Next, ManualModels: c.ManualModels, ModelsWrite: plan.write})
+	saved, err := insert(ctx, repo.UpstreamInsertion{Upstream: *c.Next, ManualModels: manual, ModelsWrite: plan.write})
 	return d.finishWrite(ctx, c, saved, plan, err)
 }
 
@@ -263,9 +296,12 @@ func (d Deps) SaveUpstream(ctx context.Context, c Change) (*repo.StoredUpstream,
 	if err != nil {
 		return nil, err
 	}
-	manual := c.ManualModels
+	manual, err := host.ManualModelsForWrite(ctx, c.manualInput())
+	if err != nil {
+		return nil, err
+	}
 	if manual == nil && supportsManualModelsForKind(c.Previous.Kind) && !supportsManualModelsForKind(c.Next.Kind) {
-		manual = []shared.ModelConfig{}
+		manual = []repo.ManualModelRow{}
 	}
 	saved, err := d.Repo.Upstreams.Replace(ctx, repo.UpstreamReplacement{Previous: c.Previous, Upstream: *c.Next, ManualModels: manual, ModelsWrite: plan.write})
 	return d.finishWrite(ctx, c, saved, plan, err)

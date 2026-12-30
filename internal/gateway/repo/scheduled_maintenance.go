@@ -19,7 +19,10 @@ func singleRowChanged(changes int64, action string) (bool, error) {
 type ScheduledMaintenanceStore struct{ *database }
 
 func (s *ScheduledMaintenanceStore) change(ctx context.Context, action, query string, args ...any) (bool, error) {
-	changes, err := s.exec(ctx, query, args...)
+	changes, err := s.execCount(ctx, query, args...)
+	if err == ErrMissingChanges {
+		return false, fmt.Errorf("%s reported an invalid change count: undefined", action)
+	}
 	if err != nil {
 		return false, err
 	}

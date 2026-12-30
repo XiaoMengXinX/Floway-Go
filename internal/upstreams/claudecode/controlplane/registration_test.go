@@ -38,7 +38,7 @@ func TestSerializeRedactedClonesSnapshots(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	account := out.Field("state").(*j.Object).Field("accounts").(*j.Array).At(0).(*j.Object)
+	account := out.(*j.Object).Field("state").(*j.Object).Field("accounts").(*j.Array).At(0).(*j.Object)
 	gotQuota := account.Field("quotaSnapshot")
 	if gotQuota == quota {
 		t.Fatal("quotaSnapshot was not cloned")

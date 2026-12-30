@@ -606,7 +606,8 @@ func TestHostedLazyMask(t *testing.T) {
 	if err != nil || problem != nil || r == nil {
 		t.Fatal(problem, err)
 	}
-	echoed := restoreEchoedTools(r.payload.Field("tools"), r.active)
+	echoed, err := restoreEchoedTools(r.payload.Field("tools"), r.active)
+	mustOK(t, err)
 	if got := protocol.JSONText(echoed); got != `[{"type":"image_generation","input_image_mask":{"image_url":"data:image/png;base64,YWJj"}}]` {
 		t.Fatal(got)
 	}
@@ -634,5 +635,76 @@ func TestLazyResourceDefaults(t *testing.T) {
 	payload.Set("instructions", text("missing"))
 	if _, err := extractDefaults(t.Context(), payload, files); err == nil {
 		t.Fatal("missing instructions accepted")
+	}
+}
+
+func TestHostedClientCallLateID(t *testing.T) {
+	for _, id := range []string{"null", "42"} {
+		t.Run(id, func(t *testing.T) { testHostedClientCallLateID(t, id) })
+	}
+}
+
+func testHostedClientCallLateID(t *testing.T, id string) {
+	ctx := t.Context()
+	hash, err := repo.NewOpenAIResponsesContentHasher(strings.Repeat("ab", 32))
+	mustOK(t, err)
+	durable := &writeRecorder{memoryBacking: newSessionMemory().scoped(hash)}
+	commit := newCommitter(newStateStore("key", hash, nil, durable, true), "resp")
+	var frames []*j.Object
+	loop := &hostedLoop{hostedRequest: &hostedRequest{dispatchers: map[string]*hostedTool{"web_search": {}}}, merge: createMergeState(), yield: func(v p.Result[*j.Object]) {
+		frame, _, err := commit.apply(ctx, v.Value)
+		mustOK(t, err)
+		frames = append(frames, frame)
+	}}
+	round := hostedRound{hostedLoop: loop, iteration: 1, open: make(map[int64]*openHostedItem)}
+	for _, raw := range []string{
+		`{"type":"response.created","response":{"model":"m","output":[]}}`,
+		`{"type":"response.output_item.added","output_index":0,"item":{"type":"function_call","id":` + id + `,"call_id":"c","name":"foo"}}`,
+		`{"type":"response.function_call_arguments.delta","output_index":0,"item_id":"fc_done","delta":"{}"}`,
+		`{"type":"response.output_item.done","output_index":0,"item":{"type":"function_call","id":"fc_done","call_id":"c","name":"foo","arguments":"{}"}}`,
+		`{"type":"response.completed","response":{"output":[{"type":"function_call","id":"fc_done","call_id":"c","name":"foo","arguments":"{}"}]}}`,
+	} {
+		mustOK(t, round.consumeEvent(hostedSchema(raw)))
+	}
+	mustOK(t, loop.terminal(round.status, nil))
+	if len(frames) != 5 || protocol.JSONText(obj(frames[1], "item").Field("id")) != id || frames[2].Field("item_id") != "fc_done" {
+		t.Fatal(frames)
+	}
+	done := obj(frames[3], "item")
+	if itemID(done) != "fc_done" || hType(frames[4]) != "response.completed" || !j.Equal(obj(frames[4], "response").Field("output"), j.NewArray(done)) {
+		t.Fatal(protocol.JSONText(frames[3]), protocol.JSONText(frames[4]))
+	}
+	if len(durable.snapshotsWritten) != 1 || !j.Equal(durable.snapshotsWritten[0].ItemIDs, j.NewArray("fc_done")) {
+		t.Fatal(durable.snapshotsWritten)
+	}
+}
+
+func TestHostedMalformedToolsEcho(t *testing.T) {
+	for _, phase := range []string{"created", "completed"} {
+		for _, tc := range []struct{ tools, want string }{
+			{"null", "Cannot read properties of null (reading 'map')"},
+			{"{}", "tools.map is not a function"},
+			{"[null]", "Cannot read properties of null (reading 'type')"},
+		} {
+			t.Run(phase+"/"+tc.tools, func(t *testing.T) {
+				var emitted []string
+				loop := &hostedLoop{hostedRequest: &hostedRequest{}, merge: createMergeState(), yield: func(v p.Result[*j.Object]) { emitted = append(emitted, hType(v.Value)) }}
+				round := hostedRound{hostedLoop: loop, iteration: 1}
+				if phase == "completed" {
+					mustOK(t, round.consumeEvent(hostedSchema(`{"type":"response.created","response":{"model":"m","output":[]}}`)))
+				}
+				err := round.consumeEvent(hostedSchema(`{"type":"response.` + phase + `","response":{"model":"m","output":[],"tools":` + tc.tools + `}}`))
+				if phase == "completed" {
+					mustOK(t, err)
+					err = loop.terminal(round.status, nil)
+				}
+				if err == nil || err.Error() != tc.want || str(vectorError(err), "name") != "TypeError" {
+					t.Fatalf("error = %v, want TypeError %s", err, tc.want)
+				}
+				if phase == "created" && len(emitted) != 0 || phase == "completed" && strings.Join(emitted, ",") != "response.created" {
+					t.Fatal(emitted)
+				}
+			})
+		}
 	}
 }

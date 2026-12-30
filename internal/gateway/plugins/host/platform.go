@@ -2,16 +2,27 @@ package host
 
 const platformSource = `
 const go=unpack(parse(native("init",0)));
-const timers=new Set();
-function timer(f,ms,repeat,args){
- const token={};timers.add(token);
- async function run(){
-  do{await go.sleep(+ms||1);if(!timers.has(token))return;f(...args)}while(repeat&&timers.has(token));
-  timers.delete(token)
- }
- run();return token
+const timers=new Map(),timerIds=new WeakMap();
+function fireTimer(id){
+ // A timer may have been cleared while its callback waited for the realm.
+ timers.get(id)?.()
 }
-function clearTimer(t){timers.delete(t)}
+function timer(f,ms,repeat,args){
+ const delay=+ms||1,id=go.startTimer(delay,fireTimer);
+ const token={[Symbol.toPrimitive](){return id}};
+ timerIds.set(token,id);
+ timers.set(id,()=>{
+  try{f(...args)}catch(e){clearTimer(id);throw e}
+  if(!repeat)clearTimer(id);
+  else if(timers.has(id))go.resetTimer(id,delay)
+ });
+ return token
+}
+function clearTimer(t){
+ if(typeof t==="string"&&String(+t)===t)t=+t;
+ const id=typeof t==="number"?t:timerIds.get(t);
+ if(timers.delete(id))go.stopTimer(id)
+}
 Object.assign(globalThis,{global:globalThis,
  setTimeout:(f,ms,...args)=>timer(f,ms,false,args),clearTimeout:clearTimer,
  setInterval:(f,ms,...args)=>timer(f,ms,true,args),clearInterval:clearTimer,

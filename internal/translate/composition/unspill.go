@@ -55,7 +55,11 @@ func unspillAudioDataURLs(ctx context.Context, turns []ir.Turn, store jsonx.Blob
 			default:
 				continue
 			}
-			parts, _ := item.Array(key)
+			value := item.Field(key)
+			if value == jsonx.Undefined && key == "output" {
+				return nil, jsonx.TypeErrorf("Cannot read properties of undefined (reading 'some')")
+			}
+			parts, _ := value.(*jsonx.Array)
 			var updated *jsonx.Array
 			for k, v := range parts.All() {
 				part, _ := v.(*jsonx.Object)

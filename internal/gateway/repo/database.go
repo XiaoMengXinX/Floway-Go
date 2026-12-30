@@ -14,6 +14,9 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/zodx"
 )
 
+// ErrMissingChanges indicates that a SQL adapter omitted meta.changes.
+var ErrMissingChanges = errors.New("SQL adapter omitted meta.changes")
+
 // sqlNow is the current time as SQLite writes it.
 const sqlNow = `strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
 
@@ -114,8 +117,61 @@ func RunPreparedBatch(ctx context.Context, db *sql.DB, statements []BoundStateme
 	return changes, nil
 }
 
+// batchDriver runs bound statements on an adapter with its own transaction
+// boundary. Each result is the corresponding optional meta.changes value.
+type batchDriver interface {
+	Batch(context.Context, []Statement) ([]jsonx.Value, error)
+}
+
 func (d *database) batch(ctx context.Context, statements ...Statement) ([]int64, error) {
-	return RunStatements(ctx, d.db, statements)
+	return d.runBatch(ctx, statements, nil)
+}
+
+func (d *database) runBatch(ctx context.Context, statements []Statement, invalid func(int, jsonx.Value) error) ([]int64, error) {
+	adapter, ok := d.db.Driver().(batchDriver)
+	if !ok || len(statements) == 0 {
+		return RunStatements(ctx, d.db, statements)
+	}
+	bound := make([]Statement, len(statements))
+	for i, s := range statements {
+		bound[i] = statement(s.SQL, bindArgs(s.Args)...)
+	}
+	results, err := adapter.Batch(ctx, bound)
+	if err != nil {
+		return nil, err
+	}
+	changes := make([]int64, len(results))
+	for i, v := range results {
+		n, ok := jsonx.ReadSafeInteger(v)
+		if !ok && invalid != nil {
+			if err := invalid(i, v); err != nil {
+				return nil, err
+			}
+		}
+		changes[i] = n
+	}
+	return changes, nil
+}
+
+func omittedChanges(label string) error {
+	return errorText("SQLite driver omitted meta.changes for " + label)
+}
+
+func (d *database) execCount(ctx context.Context, query string, args ...any) (int64, error) {
+	return executeCount(ctx, d.db, statement(query, args...))
+}
+
+func (d *database) requireChanges(ctx context.Context, label, query string, args ...any) (int64, error) {
+	n, err := d.execCount(ctx, query, args...)
+	if err == ErrMissingChanges {
+		return 0, omittedChanges(label)
+	}
+	return n, err
+}
+
+func (d *database) requireHit(ctx context.Context, label, query string, args ...any) (bool, error) {
+	n, err := d.requireChanges(ctx, label, query, args...)
+	return n > 0, err
 }
 
 // exec runs one statement and returns how many rows it has changed.
@@ -128,9 +184,19 @@ func (d *database) execHit(ctx context.Context, query string, args ...any) (bool
 	return changes > 0, err
 }
 
-func execute(ctx context.Context, target interface {
+type execer interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
-}, s Statement) (int64, error) {
+}
+
+func execute(ctx context.Context, target execer, s Statement) (int64, error) {
+	n, err := executeCount(ctx, target, s)
+	if err == ErrMissingChanges {
+		return 0, nil
+	}
+	return n, err
+}
+
+func executeCount(ctx context.Context, target execer, s Statement) (int64, error) {
 	result, err := target.ExecContext(ctx, s.SQL, bindArgs(s.Args)...)
 	if err != nil {
 		return 0, sqldb.AsError(err)
@@ -191,6 +257,42 @@ type queryer interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }
 
+// A pairDriver starts both queries together and returns two ordered result sets.
+type pairDriver interface {
+	QueryPair(ctx context.Context, db *sql.DB, first, second string, args ...any) (*sql.Rows, error)
+}
+
+func queryPair[A, B any](ctx context.Context, q queryer, firstSQL string, readFirst func(scanFunc) (A, error),
+	secondSQL string, readSecond func(scanFunc) (B, error), args ...any) ([]A, []B, error) {
+	db, pool := q.(*sql.DB)
+	if !pool {
+		first, err := queryAllOn(ctx, q, readFirst, firstSQL, args...)
+		if err != nil {
+			return nil, nil, err
+		}
+		second, err := queryAllOn(ctx, q, readSecond, secondSQL, args...)
+		return first, second, err
+	}
+
+	rows, err := db.Driver().(pairDriver).QueryPair(ctx, db, firstSQL, secondSQL, bindArgs(args)...)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	first, err := readResultSet(rows, readFirst)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !rows.NextResultSet() {
+		if err := rows.Err(); err != nil {
+			return nil, nil, err
+		}
+		return nil, nil, errors.New("SQL adapter omitted second result set")
+	}
+	second, err := readResultSet(rows, readSecond)
+	return first, second, err
+}
+
 // queryAll returns what read makes of each row.
 func queryAll[T any](ctx context.Context, d *database, read func(scan scanFunc) (T, error), query string, args ...any) ([]T, error) {
 	return queryAllOn(ctx, d.db, read, query, args...)
@@ -202,6 +304,10 @@ func queryAllOn[T any](ctx context.Context, q queryer, read func(scan scanFunc) 
 		return nil, sqldb.AsError(err)
 	}
 	defer rows.Close()
+	return readResultSet(rows, read)
+}
+
+func readResultSet[T any](rows *sql.Rows, read func(scanFunc) (T, error)) ([]T, error) {
 	results := []T{}
 	for rows.Next() {
 		result, err := read(rows.Scan)

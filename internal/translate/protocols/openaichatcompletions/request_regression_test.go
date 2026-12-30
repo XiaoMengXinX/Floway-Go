@@ -72,6 +72,20 @@ func TestRequestNullFields(t *testing.T) {
 	checkError(t, err, "TypeError", "Cannot read properties of null (reading 'type')")
 }
 
+func TestAudioDataURLMIME(t *testing.T) {
+	convert := func(mime string) (*jsonx.Array, error) {
+		turns := tt.Turns(parseValue(t, `[{"kind":"client","items":[{"type":"message","role":"user","content":[{"type":"audio","audio":{"source_kind":"url","url":"data:`+mime+`;base64,QQ=="}}]}]}]`))
+		return ConversationFromIR(turns, nil)
+	}
+	got, err := convert("AUDIO/WAV")
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkValue(t, got, `[{"role":"user","content":[{"type":"input_audio","input_audio":{"data":"QQ==","format":"wav"}}]}]`)
+	_, err = convert("audİo/wav")
+	checkError(t, err, "TranslateInputException", "Cannot translate audio MIME type 'audİo/wav' to OpenAI Chat Completions.")
+}
+
 func TestConversationErrorBeforeHeader(t *testing.T) {
 	t.Parallel()
 	turns := tt.Turns(parseValue(t, `[{"kind":"client","items":[{"type":"message","role":"user","content":[{"type":"audio","audio":{"media_type":"audio/ogg"}}]}]}]`))

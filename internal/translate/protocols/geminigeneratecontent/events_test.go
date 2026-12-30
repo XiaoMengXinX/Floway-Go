@@ -119,7 +119,8 @@ func leaves(state jsonx.Value) *jsonx.Array {
 }
 
 func (p *streamProbe) OnAssistantTurn(choice int, turn, state jsonx.Value) {
-	p.turns.Append(jsonx.NewObject(jsonx.M("choice", num(choice)), jsonx.M("turn", turn), jsonx.M("fieldState", leaves(state))))
+	// Vectors record the turn at callback time, before any later frames.
+	p.turns.Append(jsonx.NewObject(jsonx.M("choice", num(choice)), jsonx.M("turn", jsonx.Clone(turn)), jsonx.M("fieldState", leaves(state))))
 }
 
 func (p *streamProbe) EncodeSidecar(choice int, digest []byte, turn, state jsonx.Value, text roundtrip.TextPlacements) (string, error) {

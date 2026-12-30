@@ -163,6 +163,7 @@ func TestErrorText(t *testing.T) {
 		{errors.New("failed"), "Error: failed"},
 		{jsonx.TypeErrorf("bad"), "TypeError: bad"},
 		{errors.New(""), "Error"},
+		{&catalog.AggregateError{Message: "Upstream scheduled tasks failed", Errors: []error{jsonx.WithCause(errors.New("Scheduled upstream task failed for u"), jsonx.TypeErrorf("invalid data"))}}, "AggregateError: Upstream scheduled tasks failed\n  Error: Scheduled upstream task failed for u (caused by TypeError: invalid data)"},
 	} {
 		if got := errorText(tc.err); got != tc.want {
 			t.Errorf("errorText(%v) = %q, want %q", tc.err, got, tc.want)

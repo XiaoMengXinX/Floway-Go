@@ -190,14 +190,16 @@ func parallel[T any](ctx context.Context, n int, run func(context.Context, int) 
 	return results, nil
 }
 
-func dispatchBatch[T any](ctx context.Context, n int, started chan<- struct{}, run func(context.Context, int, chan<- struct{}) (T, error)) ([]T, error) {
+func dispatchBatch[T any](parent context.Context, n int, started chan<- struct{}, run func(context.Context, int, chan<- struct{}) (T, error)) ([]T, error) {
 	results := make([]T, n)
-	ctx, cancel := context.WithCancelCause(ctx)
+	ctx, cancel := context.WithCancelCause(parent)
 	defer cancel(nil)
 	var wg sync.WaitGroup
-	for i := range n {
+	for i := 0; i < n && parent.Err() == nil; i++ {
 		sent := make(chan struct{})
+		done := make(chan struct{})
 		wg.Go(func() {
+			defer close(done)
 			v, err := run(ctx, i, sent)
 			if err != nil {
 				cancel(err)
@@ -205,7 +207,12 @@ func dispatchBatch[T any](ctx context.Context, n int, started chan<- struct{}, r
 			}
 			results[i] = v
 		})
-		<-sent
+		// Validation can finish a query before it reaches the backend.
+		select {
+		case <-sent:
+		case <-done:
+		case <-parent.Done():
+		}
 	}
 	if started != nil {
 		close(started)

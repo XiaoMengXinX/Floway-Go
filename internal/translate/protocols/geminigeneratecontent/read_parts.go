@@ -236,12 +236,9 @@ func (c *readChoice) readCall(index int, value jsonx.Value) error {
 }
 
 func (c *readChoice) readMedia(index int, blob, transcript *jsonx.Object, transcriptionPresent bool) error {
-	mime, ok := blob.String("mimeType")
-	if !ok {
-		if _, err := common.ReadableObject(blob.Field("mimeType"), "toLowerCase"); err != nil {
-			return err
-		}
-		return jsonx.TypeErrorf("part.inlineData.mimeType.toLowerCase is not a function")
+	mime, err := inlineMIMEType(blob, "part.inlineData.mimeType")
+	if err != nil {
+		return err
 	}
 	lower := shared.LowerCase(mime)
 	audio := transcriptionPresent || strings.HasPrefix(lower, "audio/")

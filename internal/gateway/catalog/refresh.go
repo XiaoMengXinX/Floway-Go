@@ -225,7 +225,7 @@ func (e *AggregateError) Error() string     { return e.Message }
 func (e *AggregateError) ErrorName() string { return "AggregateError" }
 func (e *AggregateError) Unwrap() []error   { return e.Errors }
 
-func tagModelEntries(mode shared.UpstreamCatalogMode, manual []shared.ModelConfig, models []shared.Model) []repo.UpstreamModelEntry {
+func tagModelEntries(mode shared.UpstreamCatalogMode, manual []shared.ModelConfig, models []shared.Model) ([]repo.UpstreamModelEntry, error) {
 	ids := make(map[string]bool)
 	if mode == shared.HybridCatalog {
 		for _, m := range manual {
@@ -235,12 +235,20 @@ func tagModelEntries(mode shared.UpstreamCatalogMode, manual []shared.ModelConfi
 	entries := make([]repo.UpstreamModelEntry, len(models))
 	for i, m := range models {
 		source := repo.AutoModel
-		if mode == shared.LocalManualCatalog || ids[field(m, "upstreamModelId")] {
+		switch mode {
+		case shared.LocalManualCatalog:
 			source = repo.ManualModel
+		case shared.HybridCatalog:
+			if m == nil {
+				return nil, jsonx.TypeErrorf("Cannot read properties of null (reading 'upstreamModelId')")
+			}
+			if ids[field(m, "upstreamModelId")] {
+				source = repo.ManualModel
+			}
 		}
 		entries[i] = repo.UpstreamModelEntry{Source: source, Model: m}
 	}
-	return entries
+	return entries, nil
 }
 
 func localOnlyModelsFetcher(_ context.Context, _ string, init httpx.FetchInit) (*httpx.Response, error) {
@@ -328,7 +336,10 @@ func (r *Refresher) runSavedRefresh(ctx context.Context, target RefreshTarget, l
 		}
 		return RefreshResult{}, err
 	}
-	entries := tagModelEntries(registration.CatalogMode, manual, models)
+	entries, err := tagModelEntries(registration.CatalogMode, manual, models)
+	if err != nil {
+		return RefreshResult{}, err
+	}
 	version, err := r.Upstreams.PublishModelsRefresh(ctx, repo.UpstreamModelsRefresh{
 		ID: u.ID, Version: u.Version, Revision: ModelCatalogRevision,
 		FetchedAt: r.Now().UnixMilli(), Models: entries,

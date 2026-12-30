@@ -128,7 +128,7 @@ The second generation parse only collects issues. The final output retains the r
 
 ## Passkey bodies
 
-Both finish bodies require an untrimmed `challengeId` string of 1–128 UTF-16 units and a `response` object. Registration also accepts an optional `name`. Trim names and enforce 64 UTF-16 units (`Passkey name must be at most 64 characters`). Missing or blank registration names default to `Passkey`. `renamePasskeyBody` requires a nonblank `name` (`Passkey name is required`).
+Both finish bodies require an untrimmed `challengeId` string of 1–128 Unicode code points and a `response` object. Trim Passkey names, then allow up to 64 Unicode code points (`Passkey name must be at most 64 characters`). Registration accepts an optional `name` and maps blanks to `undefined`. The handler defaults a missing or undefined name to `Passkey`. `renamePasskeyBody` requires a nonblank `name` (`Passkey name is required`).
 
 Require nonempty strings `id` and `rawId`, literal `type: "public-key"`, optional `authenticatorAttachment` (`platform` or `cross-platform`), an opaque object `clientExtensionResults` (`clientExtensionResults must be an object`) and a nested `response`. Strip unknown fields outside the opaque object. Optional fields reject null.
 
@@ -139,7 +139,7 @@ Require nonempty strings `id` and `rawId`, literal `type: "public-key"`, optiona
 
 See [single sign-on](gateway-control-plane-oidc.md) for `singleSignOnSettingsSchema`, `singleSignOnTestBody` and `oidcCompleteBody`.
 
-In `siteSettingsBody`, `site_name` may be a string, null or absent. Enforce a maximum of 64 characters (`site_name must be at most 64 characters`), counting UTF-16 code units before trimming. Then convert null, absence or a blank trimmed value to null. Otherwise use the trimmed text. Next require `public_origin` via `publicOriginSchema`. Then require `offload_large_request_fields` as a boolean or null without coercion. Strip extra keys. Return the first issue verbatim without a path as HTTP 400, e.g. `Invalid input: expected boolean, received undefined` for a missing override.
+In `siteSettingsBody`, `site_name` may be a string, null or absent. Enforce a maximum of 64 Unicode code points before trimming (`site_name must be at most 64 characters`). Then convert null, absence or a blank trimmed value to null. Otherwise use the trimmed text. Next require `public_origin` via `publicOriginSchema`. Then require `offload_large_request_fields` as a boolean or null without coercion. Strip extra keys. Return the first issue verbatim without a path as HTTP 400, e.g. `Invalid input: expected boolean, received undefined` for a missing override.
 
 `publicOriginSchema` maps null and blank strings to null. For other strings use [`parsePublicOrigin`](gateway-contracts.md#single-sign-on). Report `External URL must be an absolute URL` for `invalid`, `External URL must use https, except on a loopback address` for `https-required` and `External URL must be an origin without a path, such as <origin>` for `origin-only`. Use the serialized origin of the trimmed input in the example.
 

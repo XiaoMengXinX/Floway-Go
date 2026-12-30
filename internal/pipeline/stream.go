@@ -37,6 +37,9 @@ func AsStream[T any](v any) (Stream[T], bool) {
 
 // StreamOptions configures [NewStream].
 type StreamOptions struct {
+	// StartDisposeUnopened runs synchronously with the producer scope, returning
+	// any asynchronous continuation to be awaited before releasing moved custody.
+	StartDisposeUnopened func(context.Context, Holder) (func() error, error)
 	// OnDisposeUnopenedScope runs in the background with the producer’s custody before cleanup.
 	OnDisposeUnopenedScope func(*Scope) error
 	// MoveResources and MoveCalls pass from the creating scope to the scope of
@@ -89,13 +92,29 @@ func streamHolder(scope Holder) *scopeState {
 func NewStream[T any, S ProducerScope[S]](scope S, options StreamOptions, produce Producer[T, S]) (Stream[T], error) {
 	r := new(resource)
 	stream := &streamState{r: r, onDisposeUnopened: options.OnDisposeUnopened}
-	if hook := options.OnDisposeUnopenedScope; hook != nil {
+	start, hook := options.StartDisposeUnopened, options.OnDisposeUnopenedScope
+	if start != nil || hook != nil {
 		calls, resources := slices.Clone(options.MoveCalls), slices.Clone(options.MoveResources)
-		stream.disposeWithScope = func() error {
-			if err := hook(&Scope{r.child}); err != nil {
-				return err
+		stream.disposeWithScope = func(ctx context.Context) (func() error, error) {
+			var wait func() error
+			if start != nil {
+				var err error
+				wait, err = start(ctx, scope.child(r.child))
+				if err != nil {
+					return nil, err
+				}
+				if wait == nil {
+					return nil, r.child.cleanupRemainingMovedCustody(ctx, calls, resources)
+				}
+			} else {
+				wait = func() error { return hook(&Scope{r.child}) }
 			}
-			return r.child.cleanupRemainingMovedCustody(calls, resources)
+			return func() error {
+				if err := wait(); err != nil {
+					return err
+				}
+				return r.child.cleanupRemainingMovedCustody(context.Background(), calls, resources)
+			}, nil
 		}
 	}
 	stream.demand.L = &stream.mu
@@ -109,8 +128,7 @@ func NewStream[T any, S ProducerScope[S]](scope S, options StreamOptions, produc
 	}
 	r.stream = stream
 	r.hooks = resourceHooks{
-		open:    func() (any, error) { return stream, nil },
-		dispose: stream.dispose,
+		open: func() (any, error) { return stream, nil },
 	}
 	if err := r.create(streamHolder(scope), options.MoveResources, options.MoveCalls, nil); err != nil {
 		return Stream[T]{}, err
@@ -197,6 +215,11 @@ func (r *Reader[T]) AllContext(ctx context.Context) iter.Seq2[Result[T], error] 
 // first to keep that short.
 func (r *Reader[T]) Discard() error { return r.stream.r.discard() }
 
+// DiscardContext is Discard with a context for synchronous disposal hooks.
+func (r *Reader[T]) DiscardContext(ctx context.Context) error {
+	return r.stream.r.discardFrom(ctx, nil)
+}
+
 // PendingRead is a requested item. It can be waited for repeatedly or abandoned.
 type PendingRead[T any] struct{ read *readRequest }
 
@@ -248,7 +271,7 @@ type streamState struct {
 	r                 *resource
 	produce           func() error
 	onDisposeUnopened func() func() error
-	disposeWithScope  func() error
+	disposeWithScope  func(context.Context) (func() error, error)
 
 	mu           sync.Mutex
 	demand       sync.Cond // signals a new request or disposal
@@ -384,7 +407,7 @@ func (s *streamState) end(err error) {
 	}
 }
 
-func (s *streamState) dispose() (background func() error, err error) {
+func (s *streamState) dispose(ctx context.Context) (background func() error, err error) {
 	s.mu.Lock()
 	s.disposed = true
 	if s.producerDone {
@@ -404,9 +427,9 @@ func (s *streamState) dispose() (background func() error, err error) {
 	}
 	s.mu.Unlock()
 	if s.disposeWithScope != nil {
-		return s.disposeWithScope, nil
+		return s.disposeWithScope(ctx)
 	}
-	if err := s.r.child.discardCustody(); err != nil {
+	if err := s.r.child.discardCustody(ctx); err != nil {
 		return nil, err
 	}
 	if s.onDisposeUnopened == nil {
@@ -420,6 +443,14 @@ type streamPanickedError struct{ cause error }
 
 func (e *streamPanickedError) Error() string { return "Stream has already panicked" }
 func (e *streamPanickedError) Unwrap() error { return e.cause }
+
+// StreamPanicCause identifies a read after a producer panic and its original cause.
+func StreamPanicCause(err error) (error, bool) {
+	if e, ok := err.(*streamPanickedError); ok {
+		return e.cause, true
+	}
+	return nil, false
+}
 
 // Emitter receives the output of the function given to [TransformStream]. Items
 // become readable when the function returns. Every method panics with an error

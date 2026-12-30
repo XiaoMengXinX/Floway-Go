@@ -48,7 +48,7 @@ func serialized(base, config *jsonx.Object, manual []jsonx.Value) *jsonx.Object 
 }
 
 func serialize(redact bool) cp.RecordSerializer {
-	return func(base *jsonx.Object, record *shared.UpstreamRecord, manual []jsonx.Value) (*jsonx.Object, error) {
+	return cp.ObjectSerializer(func(base *jsonx.Object, record *shared.UpstreamRecord, manual []jsonx.Value) (*jsonx.Object, error) {
 		raw, err := normalizeConfig(record)
 		if err != nil {
 			return nil, err
@@ -62,7 +62,7 @@ func serialize(redact bool) cp.RecordSerializer {
 			config.Delete("apiKey")
 		}
 		return serialized(base, config, manual), nil
-	}
+	})
 }
 
 func blueprint(base *jsonx.Object) *jsonx.Object {

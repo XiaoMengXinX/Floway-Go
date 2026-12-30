@@ -19,6 +19,7 @@ type cancelNode struct {
 	host         *hostState
 	externalRoot *cancelNode
 	source       context.Context
+	preAborted   bool // source or parent was already aborted at launch
 
 	// Guarded by host.tree.
 	stop     func() bool
@@ -41,6 +42,7 @@ func (h *hostState) externalChild(signal context.Context) *cancelNode {
 	n := h.newCancelNode(nil)
 	n.externalRoot = n
 	n.source = signal
+	n.preAborted = signal.Err() != nil
 	stop := context.AfterFunc(signal, n.forwardAbort)
 	h.tree.Lock()
 	n.stop = stop
@@ -163,12 +165,14 @@ func (n *cancelNode) abort(reason error) {
 }
 
 // newChild returns a node for a call made by a scope that holds a lease on n.
-func (n *cancelNode) newChild() *cancelNode {
+func (n *cancelNode) newChild(parentAbortPending bool) *cancelNode {
 	child := n.host.newCancelNode(n)
 	child.externalRoot = n.externalRoot
+	n.forwardAbort()
 	n.host.tree.Lock()
 	defer n.unlockTree()
 	if n.aborted() {
+		child.preAborted = !parentAbortPending
 		child.abort(context.Cause(n.ctx))
 	} else {
 		child.link()

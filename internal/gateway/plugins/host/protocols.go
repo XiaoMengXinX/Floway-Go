@@ -51,7 +51,7 @@ func canonicalResponse(_ context.Context, a []any) (any, error) {
 }
 
 // iteratorBridge pulls one JS item per Go request and returns the iterator
-// on early exit. Only next/return cross the engine boundary.
+// on early exit. toIterator observes the original return promise in JS.
 func iteratorBridge[T any](ctx context.Context, it *jsonx.Object, decode func(any) T) iter.Seq2[T, error] {
 	return func(yield func(T, error) bool) {
 		for {
@@ -220,9 +220,27 @@ const protocols=go.protocols;
 for(const [k,ns] of Object.entries(protocols))Object.assign(modules["@floway-dev/protocols/"+k],ns);
 function fromIterator(src){
  const it=src[Symbol.asyncIterator]?.()??src[Symbol.iterator]();
- return {next:()=>it.next(),close:()=>it.return?.()}
+ return {next:()=>it.next(),async close(){await it.return?.()}}
 }
-async function* toIterator(it){try{while(true){const r=await it.next();if(r.done)return;yield r.value}}finally{await it.close()}}
+async function* toIterator(source,open,project){
+ let closing,failed=false;
+ const it=open({next:source.next,close(){
+  // Go's stop has no error result. Keep the rejection and its identity in JS.
+  closing=source.close();
+  return closing.catch(()=>{})
+ }});
+ try{
+  while(true){
+   const {done,value}=await it.next();
+   if(done)return;
+   yield project?project(value):value
+  }
+ }catch(e){failed=true;throw e}
+ finally{
+  await it.close();
+  if(!failed)await closing
+ }
+}
 const pc=modules["@floway-dev/protocols/common"];
 function captureExtras(source,known,into){
  const objectArray=v=>Array.isArray(v)&&v.every(J.isJsonObject);
@@ -246,7 +264,7 @@ function captureExtras(source,known,into){
  }
  for(const [key,v] of Object.entries(source))if(!known.has(key))merge(into,key,v,false)
 }
-async function* parseSSEStream(src){yield* toIterator(protocols.common.parseSSEStream(fromIterator(src)))}
+async function* parseSSEStream(src){yield* toIterator(fromIterator(src),protocols.common.parseSSEStream)}
 async function* decodeSSEFrames(src){
  let failure;
  async function* chunks(){

@@ -3,7 +3,6 @@ package repo
 import (
 	"context"
 
-	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo/sqldb"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 )
 
@@ -114,15 +113,7 @@ func (d *database) deleteCount(ctx context.Context, label, query string, args ..
 	if err := d.before(ctx, label); err != nil {
 		return 0, err
 	}
-	result, err := d.db.ExecContext(ctx, query, bindArgs(args)...)
-	if err != nil {
-		return 0, sqldb.AsError(err)
-	}
-	n, err := result.RowsAffected()
-	if err != nil {
-		return 0, errorText("SQLite driver omitted meta.changes for " + label)
-	}
-	return n, nil
+	return d.requireChanges(ctx, label, query, args...)
 }
 
 func (s *PasskeyStore) DeleteByIDForUser(ctx context.Context, id string, userID int64) (bool, error) {

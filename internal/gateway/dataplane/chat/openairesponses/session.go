@@ -42,15 +42,15 @@ func expandPrevious(ctx context.Context, payload *j.Object, s *stateStore) (*j.O
 	if nullish(raw) {
 		return payload, nil, nil
 	}
-	id, err := protocol.ToString(raw)
-	if err != nil {
-		return nil, nil, err
-	}
-	row, err := s.loadSnapshot(ctx, id)
+	row, err := s.loadSnapshot(ctx, raw)
 	if err != nil {
 		return nil, nil, err
 	}
 	if row == nil {
+		id, err := protocol.ToString(raw)
+		if err != nil {
+			return nil, nil, err
+		}
 		return nil, describeSessionError(true, id), nil
 	}
 	input := j.NewArray()
@@ -85,12 +85,11 @@ type sessionInput struct {
 	payload *j.Object
 }
 
-func resolveSessionInput(ctx context.Context, payload *j.Object, services *c.GatewayServices, memory *sessionMemory, expired func(j.Value) bool) (sessionInput, *sessionFailure, error) {
+func resolveSessionInput(ctx context.Context, payload *j.Object, services *c.GatewayServices, memory *sessionMemory) (sessionInput, *sessionFailure, error) {
 	s, err := createStore(ctx, services, memory, payload.Field("store"))
 	if err != nil {
 		return sessionInput{}, nil, err
 	}
-	s.hasExpiredBlobs = expired
 	orig := arr(payload, "input")
 	expanded, failure, err := expandPrevious(ctx, payload, s)
 	if err != nil {
@@ -262,7 +261,7 @@ func wrapSession(scope *p.StageScope, source chat.EventStream, s *stateStore, id
 
 var manageSessionStage = p.MustStep(p.StepDef{Name: baseName + ":manage-session", Request: p.Edge{Needs: payloadSpec, Provides: payloadSpec}, Response: responseEdge, ShortCircuit: c.GatewayCoreResponse,
 	Execute: func(ctx context.Context, req p.Record, s *p.StepScope) (p.Record, error) {
-		input, failure, err := resolveSessionInput(ctx, core.ObjectPayload.Get(req), p.ServicesOf[*c.GatewayServices](s), nil, nil)
+		input, failure, err := resolveSessionInput(ctx, core.ObjectPayload.Get(req), p.ServicesOf[*c.GatewayServices](s), nil)
 		if err != nil {
 			return p.Record{}, err
 		}

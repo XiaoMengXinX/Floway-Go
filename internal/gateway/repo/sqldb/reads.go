@@ -2,6 +2,7 @@ package sqldb
 
 import (
 	"context"
+	"database/sql"
 	"database/sql/driver"
 	"io"
 	"slices"
@@ -35,6 +36,27 @@ func (s *stmt) QueryContext(ctx context.Context, args []driver.NamedValue) (driv
 	}
 	r.first, r.more = true, more
 	return r, nil
+}
+
+// ColumnNames reports result columns without executing the statement, including
+// for writes with a RETURNING clause. db must be opened with Open.
+func ColumnNames(ctx context.Context, db *sql.DB, query string) ([]string, error) {
+	c, err := db.Conn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer c.Close()
+	var names []string
+	err = c.Raw(func(raw any) error {
+		s, _, err := raw.(*conn).prepareFirst(ctx, query)
+		if err != nil {
+			return err
+		}
+		defer s.Close()
+		names = (&rows{stmt: s}).Columns()
+		return nil
+	})
+	return names, err
 }
 
 func (r *rows) Columns() []string {

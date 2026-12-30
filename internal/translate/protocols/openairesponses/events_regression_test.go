@@ -94,15 +94,13 @@ func TestEventErrors(t *testing.T) {
 	}
 }
 
-func writeTextEvents(t *testing.T, tail ...ir.Record) ([]string, error) {
+func writeChoiceEvents(t *testing.T, tail ...ir.Record) ([]string, error) {
 	t.Helper()
 	turns := &turnLog{roundtrip.NewReferenceBuilder(), jsonx.NewArray()}
 	records := []ir.Record{
 		ir.Write{Kind: ir.Assign, Path: ir.Path{"model"}, Value: "m"},
 		ir.Start{},
 		ir.Write{Kind: ir.Initialize, Path: ir.ChoicePath(0), Value: parseObject(t, `{"items":[],"logprobs":[]}`)},
-		ir.Write{Kind: ir.Initialize, Path: ir.ItemPath(0, 0), Value: parseObject(t, `{"type":"message","content":[]}`)},
-		ir.Write{Kind: ir.Initialize, Path: ir.PartPath(0, 0, 0), Value: parseObject(t, `{"type":"text","text":""}`)},
 	}
 	records = append(records, tail...)
 	stream := func(yield func(ir.Record, error) bool) {
@@ -120,6 +118,46 @@ func writeTextEvents(t *testing.T, tail ...ir.Record) ([]string, error) {
 		events = append(events, kind(f.Event))
 	}
 	return events, nil
+}
+
+func writeTextEvents(t *testing.T, tail ...ir.Record) ([]string, error) {
+	t.Helper()
+	records := []ir.Record{
+		ir.Write{Kind: ir.Initialize, Path: ir.ItemPath(0, 0), Value: parseObject(t, `{"type":"message","content":[]}`)},
+		ir.Write{Kind: ir.Initialize, Path: ir.PartPath(0, 0, 0), Value: parseObject(t, `{"type":"text","text":""}`)},
+	}
+	return writeChoiceEvents(t, append(records, tail...)...)
+}
+
+func TestSplitTextInitialization(t *testing.T) {
+	for _, tc := range []struct{ kind, field string }{
+		{"text", "text"},
+		{"refusal", "refusal"},
+		{"function_call", "arguments"},
+		{"custom_tool_call", "input"},
+	} {
+		t.Run(tc.kind, func(t *testing.T) {
+			path := ir.ItemPath(0, 0)
+			seed := jsonx.NewObject(jsonx.M("type", tc.kind))
+			var records []ir.Record
+			if tc.kind == "text" || tc.kind == "refusal" {
+				records = append(records, ir.Write{Kind: ir.Initialize, Path: path, Value: parseObject(t, `{"type":"message","content":[]}`)})
+				path = ir.PartPath(0, 0, 0)
+			} else {
+				seed.Set("call_id", "c")
+				seed.Set("name", "f")
+			}
+			records = append(records,
+				ir.Write{Kind: ir.Initialize, Path: path, Value: seed},
+				ir.Write{Kind: ir.Initialize, Path: path.Join(tc.field), Value: ""},
+			)
+			events, err := writeChoiceEvents(t, records...)
+			requireError(t, err, "TypeError", "Cannot read properties of undefined (reading 'length')")
+			if !slices.Equal(events, []string{"response.created", "response.in_progress"}) {
+				t.Fatalf("events before failure: %v", events)
+			}
+		})
+	}
 }
 
 func TestLogprobOwnerLifecycle(t *testing.T) {

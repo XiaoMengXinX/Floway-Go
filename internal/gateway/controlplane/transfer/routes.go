@@ -25,6 +25,7 @@ type Deps struct {
 	Resolvers        gw.Resolvers
 	Now              func() int64
 	WithUpstreamKind catalog.WithUpstreamKind
+	EagerPlugins     bool
 	NotifyDisabled   func(context.Context, string, string)
 	Log              func(string, error)
 }

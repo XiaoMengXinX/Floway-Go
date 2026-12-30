@@ -365,15 +365,25 @@ func restoreEchoedToolChoice(value any, active []*hostedTool) any {
 	}
 	return value
 }
-func restoreEchoedTools(value any, active []*hostedTool) any {
+func restoreEchoedTools(value any, active []*hostedTool) (any, error) {
+	if value == j.Undefined {
+		return value, nil
+	}
+	if value == nil {
+		return nil, j.TypeErrorf("Cannot read properties of null (reading 'map')")
+	}
 	tools := hArr(value)
 	if tools == nil {
-		return value
+		return nil, j.TypeErrorf("tools.map is not a function")
 	}
 	out := tools.ShallowCopy()
 	for i, v := range tools.All() {
+		kind, err := jsProperty(v, "type")
+		if err != nil {
+			return nil, err
+		}
 		o := hObj(v)
-		if hType(o) == "function" && o.Field("namespace") == j.Undefined {
+		if kind == "function" && o.Field("namespace") == j.Undefined {
 			for _, t := range active {
 				if o.Field("name") == t.name && t.canonical != nil {
 					out.Set(i, t.canonical)
@@ -382,7 +392,7 @@ func restoreEchoedTools(value any, active []*hostedTool) any {
 			}
 		}
 	}
-	return out
+	return out, nil
 }
 func parseServerToolArguments(text string) *j.Object {
 	if text == "" {

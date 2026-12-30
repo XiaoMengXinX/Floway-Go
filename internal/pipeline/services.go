@@ -9,13 +9,19 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 )
 
-// RunCallOptions selects a cancellation source independent of the caller.
-type RunCallOptions struct{ Signal context.Context }
+// RunCallOptions controls cancellation for a run.
+type RunCallOptions struct {
+	Signal             context.Context
+	ParentAbortPending bool // as in CallOptions, ignored with an explicit Signal
+}
 
 // CallOptions applies to one downstream subtree. A nil map inherits services.
 type CallOptions struct {
 	Signal   context.Context
 	Services map[string]any
+	// ParentAbortPending marks a synchronous child started before the JS
+	// parent delivers a queued abort. It only affects AbortSinceStart.
+	ParentAbortPending bool
 }
 
 // ServiceSpec declares read and override markers for a step or branch.

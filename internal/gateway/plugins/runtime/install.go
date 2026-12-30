@@ -76,6 +76,8 @@ func (m *PluginManager) ValidateArchive(ctx context.Context, data []byte, db Rep
 
 func (m *PluginManager) InstallOrUpdate(ctx context.Context, data []byte, db Repository, files FileStore) (*jsonx.Object, error) {
 	defer m.enqueueSync()()
+	// The queued install owns persistence, activation and cleanup even if the uploader disconnects.
+	ctx = context.WithoutCancel(ctx)
 	loader, err := GetPluginServerLoader()
 	if err != nil {
 		return nil, err

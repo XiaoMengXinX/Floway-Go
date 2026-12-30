@@ -315,11 +315,17 @@ func TestNullishModelHooks(t *testing.T) {
 			t.Fatal(err)
 		}
 		r := reg.Runtime
-		if r.ProjectManualModels != nil || r.SameRemoteConnection != nil || r.OptionDefaultsForRecord != nil || r.RequiresNetworkForModels != nil || r.RunScheduledTask != nil {
+		if r.ProjectManualModels != nil || r.SameRemoteConnection != nil || r.OptionDefaultsForRecord != nil || r.RequiresNetworkForModels != nil || reg.CreateRoutes != nil {
 			t.Fatalf("unexpected runtime hook for %v", value)
 		}
-		if reg.MergeConfigPatch != nil || reg.ValidateCreateState != nil || reg.NormalizeImportState != nil || reg.StateSurvivesConfigChange != nil || reg.ValidateManualModels != nil || reg.ProjectResponse != nil || reg.CreateRoutes != nil {
-			t.Fatalf("unexpected hook for %v", value)
+		present := value == nil
+		if (r.RunScheduledTask != nil) != present || (reg.MergeConfigPatch != nil) != present || (reg.ValidateCreateState != nil) != present || (reg.NormalizeImportState != nil) != present || (reg.StateSurvivesConfigChange != nil) != present || (reg.ValidateManualModels != nil) != present || (reg.ProjectResponse != nil) != present {
+			t.Fatalf("unexpected method presence for %v", value)
+		}
+		if present {
+			if _, err := reg.ProjectResponse(t.Context(), nil, false); err == nil || err.Error() != "registration.projectResponse is not a function" {
+				t.Fatalf("null projectResponse: %v", err)
+			}
 		}
 	}
 }

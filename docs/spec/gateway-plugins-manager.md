@@ -125,6 +125,8 @@ Both call buildReport with metadata, archive.manifest, and inUse preserved, an e
 
 `PluginManager.installOrUpdate(bytes,repo,fileStore) → Promise<{report,created}>`
 
+Request cancellation during `setup` leaves activation running. On success, commit the new contributions and persist the evaluation as usual.
+
 1. Inside the queue, get the loader first, even for web-only or invalid archives. Audit and throw for rejected. Normally use the three parsed manifest identity fields, sha, and JSON.stringify(manifest). For incompatible, use the returned identity, sha, manifest, and manifestJson. Call getById and, for existing records, assertUpdateAllowed.
 2. Read now at this point. Use the new identity, sha, archiveKey, and manifestJson. Preserve existing enabled and createdAt, defaulting to true and now for new records. Set updatedAt=now. Normal evaluation is false followed by four nulls. For incompatible, use buildArchiveIncompatibleEvaluation. Call persistArchiveAndRecord first.
 3. For incompatible, deactivate across drivers, commit, and clear all web versions for this id. Prefer a non-null usage result from the earlier check, then inspect the new manifest if available, otherwise use []. Call buildArchiveIncompatibleReport. For normal packages, delete only the old web version if the sha changed, populate if web exists (even when disabled), then inspect usage for the new manifest.

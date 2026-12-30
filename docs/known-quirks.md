@@ -9,7 +9,7 @@ The reference is [Menci/Floway at `124b5fcb`](https://github.com/Menci/Floway/co
 
 ## Strict vector comparisons
 
-The 2026-12-30 replay for `afe4cc23` on macOS arm64 with Go 1.27.4 matched 55,765 of 55,776 distinct golden cases before the local compatibility patches. The eleven failing cases below retain the reference expectations. They cause `go test ./...` to return a nonzero status. The count covers [recorded inputs](spec/README.md#golden-vectors) only.
+The 2026-12-30 replay on macOS arm64 with Go 1.27.4 matched 55,769 of 55,780 distinct golden cases for `124b5fcb`, including the local expectations above. The eleven failing cases below retain the reference expectations. They cause `go test ./...` to return a nonzero status. The count covers [recorded inputs](spec/README.md#golden-vectors) only.
 
 | Package | Cases | Observable difference |
 |---|---:|---|
@@ -23,7 +23,7 @@ The 2026-12-30 replay for `afe4cc23` on macOS arm64 with Go 1.27.4 matched 55,76
 
 ## Other runtime differences
 
-- **Plugins.** QuickJS provides the [plugin host](spec/gateway-plugins-host.md) and selected Web APIs. Plugins that depend on Node-specific APIs, WebAssembly memory, table or global constructors, or the full SubtleCrypto, Performance and Navigator interfaces need separate testing. Streams backpressure, BYOB readers, transfer lists in `structuredClone` and complex `URLPattern` expressions can behave differently. The host buffers compression streams. An async cleanup after a terminal stream error may finish after the gateway returns the error.
+- **Plugins.** QuickJS provides the [plugin host](spec/gateway-plugins-host.md) and selected Web APIs. Plugins that depend on Node-specific APIs, WebAssembly memory, table or global constructors, or the full SubtleCrypto, Performance and Navigator interfaces need separate testing. Streams backpressure, BYOB readers, transfer lists in `structuredClone` and complex `URLPattern` expressions can behave differently. The host processes compression streams incrementally. If a gzip input chunk ends inside a DEFLATE block, a read may wait for more input even when Node already returns a prefix. In QuickJS, a break from a `for await...of` loop can finish before the iterator’s asynchronous `return()` settles. Await `return()` explicitly when the caller needs to observe a cleanup failure. An async cleanup after a terminal stream error may finish after the gateway returns the error.
 - **SQLite.** The current Go driver embeds SQLite 3.54.1. The reference Node runtime used 3.55.0. `sqlite_version()` exposes the difference. Extension support and uncommon SQL inputs may vary. The repository stores IDs as signed 64-bit integers. Imported IDs outside that range can pass numeric validation and fail during the write. Reading integers beyond JavaScript's safe range can raise `RangeError`.
 - **JSON.** Go uses iterative traversal or explicit depth limits for large lazy values. V8 stack limits vary with the call site and JIT state, so extremely deep input can fail at a different depth.
 - **HTTP and TLS.** Malformed gzip streams may produce different inner diagnostics from Node zlib. On the platform socket path, Go's `crypto/tls` applies the configured cipher suite list only to TLS versions before 1.3. Trust roots come from the embedded Mozilla bundle and optional extra CAs. See [TLS](spec/libs-http-tls.md).

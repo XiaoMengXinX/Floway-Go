@@ -134,7 +134,7 @@ Step 3 precedes step 4, so a catalog with an error that is not yet due yields `n
 
 When no network access is required, step 6 uses `localOnlyModelsFetcher` without creating a fetcher. Calling it immediately fails with `Unexpected network fetch while refreshing a local-only upstream catalog`.
 
-`getModels` receives `(record, {fetcher, repo: createUpstreamRuntimeRepo(repo), manualModels})`.
+`getModels` receives `(record, {fetcher, repo: createUpstreamRuntimeRepo(repo), manualModels})`. Spread the awaited result into an array in step 7. A non-iterable such as `undefined` or `{data: []}` raises `TypeError: (intermediate value) is not iterable`. Record the failure and leave the catalog intact.
 
 **Failure in steps 6 or 7**
 

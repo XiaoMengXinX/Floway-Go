@@ -236,6 +236,20 @@ func (u *outputUnit) callEvent(done bool, text, name any) *jsonx.Object {
 	return e
 }
 
+func (u *outputUnit) catchUpText(w *eventWriter, path ir.Path) error {
+	text, ok := w.c.Value(path).(string)
+	if !ok {
+		return jsonx.TypeErrorf("Cannot read properties of undefined (reading 'length')")
+	}
+	if text == "" {
+		return nil
+	}
+	if err := u.replay(w, path, text); err != nil {
+		return err
+	}
+	return u.write(w, ir.Write{Kind: ir.Append, Path: path, Value: text})
+}
+
 func (u *outputUnit) catchUp(w *eventWriter) error {
 	switch u.kind {
 	case "message":
@@ -243,15 +257,8 @@ func (u *outputUnit) catchUp(w *eventWriter) error {
 			if err := w.send(p.added(u)); err != nil {
 				return err
 			}
-			path := p.path.Join(p.field)
-			text := w.c.Value(path).(string)
-			if text != "" {
-				if err := u.replay(w, path, text); err != nil {
-					return err
-				}
-				if err := w.send(p.delta(u, text)); err != nil {
-					return err
-				}
+			if err := u.catchUpText(w, p.path.Join(p.field)); err != nil {
+				return err
 			}
 			if err := p.annotations(w, u); err != nil {
 				return err
@@ -260,13 +267,7 @@ func (u *outputUnit) catchUp(w *eventWriter) error {
 	case "reasoning":
 		return u.reasoningEvents(w, false)
 	case "function_call", "custom_tool_call":
-		path := u.path.Join(callField(u.kind))
-		if text := w.c.Value(path).(string); text != "" {
-			if err := u.replay(w, path, text); err != nil {
-				return err
-			}
-			return w.send(u.callEvent(false, text, nil))
-		}
+		return u.catchUpText(w, u.path.Join(callField(u.kind)))
 	}
 	return nil
 }

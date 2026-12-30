@@ -3,14 +3,19 @@ package transfer
 import (
 	"context"
 	"errors"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"testing"
 
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/plugins/host"
+	plugins "github.com/XiaoMengXinX/Floway-Go/internal/gateway/plugins/runtime"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo/migrations"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo/sqldb"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
+	"github.com/XiaoMengXinX/Floway-Go/internal/platform"
+	cp "github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/controlplane"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/shared"
 )
 
@@ -122,5 +127,62 @@ func TestMergeChecksRetainedEmails(t *testing.T) {
 	}
 	if err := validateUserEmails([]*repo.User{{ID: 2}}, existing); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestImportPluginModelColumns(t *testing.T) {
+	ctx := t.Context()
+	mod, err := host.LoadServerModule(ctx, "file:///manual-import.mjs", plugins.LoadOptions{HostImport: host.ServerImport, Source: `export default ()=>({
+		setup(){},registration:{
+			kind:"manual-import",runtime:{catalogMode:"local-manual",pipelines:{}},
+			normalizeConfig(u){return u.config},
+			validateManualModels(){return [{upstreamModelId:"m",publicModelId:" visible ",kind:"generation",
+				toJSON(key){return key?{publicModelId:1}:{label:"stored"}}
+			}]}
+		}
+	})`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := mod.(*host.Module).Value(ctx, "registration")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg, err := host.Registration(raw.(*jsonx.Object))
+	if err != nil {
+		t.Fatal(err)
+	}
+	registry, err := cp.NewRegistry(reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input, err := jsonx.Parse(`{"id":"up","kind":"manual-import","name":"test","enabled":false,"sort_order":1,"usage_refresh_interval_minutes":0,"created_at":"a","updated_at":"b","option_overrides":{},"hue":1,"config":{},"manual_models":[]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry, err := parseUpstream(ctx, input, registry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := sqldb.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err = migrations.Apply(ctx, db, migrations.Files); err != nil {
+		t.Fatal(err)
+	}
+	d := Deps{Repo: repo.New(db, repo.Options{}), Registry: registry}
+	d.Resolvers.Background = func(*http.Request) platform.BackgroundScheduler { return nil }
+	platform.InitEnv(func(string) (string, bool) { return "", false })
+	if err = d.restoreUpstreams(httptest.NewRequestWithContext(ctx, "POST", "/api/import", nil), []Upstream{entry}); err != nil {
+		t.Fatal(err)
+	}
+	var id, public, kind, config string
+	if err = db.QueryRow("SELECT upstream_model_id,public_model_id,kind,config_json FROM upstream_manual_models WHERE upstream_id='up'").Scan(&id, &public, &kind, &config); err != nil {
+		t.Fatal(err)
+	}
+	if id != "m" || public != "visible" || kind != "generation" || config != `{"label":"stored"}` {
+		t.Fatalf("manual model columns: %q %q %q %s", id, public, kind, config)
 	}
 }

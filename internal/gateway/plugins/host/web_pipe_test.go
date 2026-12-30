@@ -44,6 +44,30 @@ func TestWebPipe(t *testing.T) {
   }
   if(preventAbort)await dst.close()
  }
+ for(const abortFirst of [false,true]){
+  const ac=new AbortController(),pull=Promise.withResolvers(),events=[];
+  const src=new ReadableStream({pull(c){pull.resolve(c)}},{highWaterMark:0});
+  const dst=new WritableStream({
+   async write(v,c){await Promise.resolve();check(!c.signal.aborted,"abort during write");events.push(v)},
+   abort(e){events.push(e)}
+  });
+  const p=src.pipeTo(dst,{signal:ac.signal,preventCancel:true});
+  const ctrl=await pull.promise;
+  if(abortFirst)ac.abort(reason);
+  ctrl.enqueue(42);
+  if(!abortFirst)ac.abort(reason);
+  ctrl.close();
+  await rejected(src,dst,p);
+  const remaining=await Array.fromAsync(src);
+  check(events.pop()===reason,"sink abort reason");
+  if(abortFirst)check(!events.length&&remaining.length===1&&remaining[0]===42,"retain chunk enqueued after abort");
+  else check(events.length===1&&events[0]===42&&!remaining.length,"write chunk read before abort exactly once")
+ }
+ const ac=new AbortController(),blocked=new WritableStream({},{highWaterMark:0});
+ const waiting=new ReadableStream();
+ const pipe=waiting.pipeTo(blocked,{signal:ac.signal,preventCancel:true});
+ ac.abort(reason);
+ await rejected(waiting,blocked,pipe);
  let cancelled,controller;
  const src=new ReadableStream({cancel(e){cancelled=e}});
  const dst=new WritableStream({start(c){controller=c}});

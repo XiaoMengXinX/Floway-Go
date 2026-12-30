@@ -10,6 +10,7 @@ import (
 	ac "github.com/XiaoMengXinX/Floway-Go/internal/gateway/accesscontrol"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/controlplane/access"
 	common "github.com/XiaoMengXinX/Floway-Go/internal/gateway/controlplane/shared"
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/plugins/host"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo"
 	gw "github.com/XiaoMengXinX/Floway-Go/internal/gateway/runtime"
 	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
@@ -54,9 +55,16 @@ func normalizeConfig(reg *cp.Registration, u *shared.UpstreamRecord) error {
 	return nil
 }
 
-func validateManualModels(reg *cp.Registration, raw j.Value) ([]shared.ModelConfig, error) {
-	models, err := reg.ValidateManualModels(raw)
-	return models, validationError(err)
+func validateManualModels(reg *cp.Registration, raw j.Value) (cp.ManualModelsInput, error) {
+	if reg.ValidateManualModelsInput == nil {
+		models, err := reg.ValidateManualModels(raw)
+		return cp.ManualModelsInput{Models: models}, validationError(err)
+	}
+	manual, err := reg.ValidateManualModelsInput(raw, false)
+	if err == host.ErrManualModelsValidator {
+		return cp.ManualModelsInput{}, invalid("validator is not a function")
+	}
+	return manual, validationError(err)
 }
 
 func mergeConfigPatch(reg *cp.Registration, record *shared.UpstreamRecord, plugin bool, patch j.Value) (j.Value, error) {
@@ -125,13 +133,16 @@ func (d Deps) timestamp() string {
 	return time.UnixMilli(d.now()).UTC().Format("2006-01-02T15:04:05.000Z")
 }
 
-func (d Deps) change(r *http.Request, previous *repo.StoredUpstream, next *shared.UpstreamRecord, manual []shared.ModelConfig) (Change, error) {
+func (d Deps) change(r *http.Request, previous *repo.StoredUpstream, next *shared.UpstreamRecord, manual cp.ManualModelsInput) (Change, error) {
 	schedule, err := d.Resolvers.BackgroundSchedulerFromContext(r)
 	if err != nil {
 		return Change{}, err
 	}
 	location := gw.GetRuntimeLocation()
-	return Change{Previous: previous, Next: next, ManualModels: manual, RuntimeLocation: &location, Scheduler: schedule}, nil
+	return Change{
+		Previous: previous, Next: next, ManualModels: manual.Models, RawManualModels: manual.Raw,
+		RuntimeLocation: &location, Scheduler: schedule,
+	}, nil
 }
 
 func (d Deps) CreateUpstream(w http.ResponseWriter, r *http.Request, body *j.Object) error {
@@ -149,7 +160,7 @@ func (d Deps) CreateUpstream(w http.ResponseWriter, r *http.Request, body *j.Obj
 		if err = applyFields(u, body, known); err != nil {
 			return err
 		}
-		var manual []shared.ModelConfig
+		var manual cp.ManualModelsInput
 		if reg.ValidateManualModels != nil {
 			manual, err = validateManualModels(reg, body.Field("manual_models"))
 			if err != nil {
@@ -184,7 +195,7 @@ func (d Deps) CreateUpstream(w http.ResponseWriter, r *http.Request, body *j.Obj
 		if err != nil {
 			return err
 		}
-		out, err := d.response(ctx, saved, projection{includeQuota: true, manual: manualValues(manual), count: count, proxies: known})
+		out, err := d.response(ctx, saved, projection{includeQuota: true, manual: effectiveManual(manual, nil), count: count, proxies: known})
 		if err != nil {
 			return err
 		}
@@ -247,7 +258,7 @@ func (d Deps) updateUpstream(w http.ResponseWriter, r *http.Request, body *j.Obj
 		if err = applyFields(&next, body, known); err != nil {
 			return err
 		}
-		var manual []shared.ModelConfig
+		var manual cp.ManualModelsInput
 		if raw, ok := body.Get("manual_models"); ok {
 			manual, err = validateManualModels(reg, raw)
 			if err != nil {
@@ -273,9 +284,6 @@ func (d Deps) updateUpstream(w http.ResponseWriter, r *http.Request, body *j.Obj
 		if err != nil {
 			return err
 		}
-		if manual != nil {
-			responseManual = manualValues(manual)
-		}
 		saved, err := d.SaveUpstream(ctx, c)
 		if err != nil {
 			return err
@@ -295,7 +303,7 @@ func (d Deps) updateUpstream(w http.ResponseWriter, r *http.Request, body *j.Obj
 		}
 		after := perms[u.ID]
 		full := after.Edit == ac.EditFull
-		out, err := d.response(ctx, saved, projection{full: full, includeQuota: after.View || full, manual: responseManual, count: count, proxies: known})
+		out, err := d.response(ctx, saved, projection{full: full, includeQuota: after.View || full, manual: effectiveManual(manual, responseManual), count: count, proxies: known})
 		if err != nil {
 			return err
 		}

@@ -165,7 +165,7 @@ func (d Deps) restoreUpstreams(r *http.Request, ordered []Upstream) error {
 			return err
 		}
 		location := gw.GetRuntimeLocation()
-		_, err = writer.SaveUpstream(ctx, upstreams.Change{Previous: prev, Next: &u.Record, ManualModels: u.ManualModels, Scheduler: schedule, RuntimeLocation: &location})
+		_, err = writer.SaveUpstream(ctx, upstreams.Change{Previous: prev, Next: &u.Record, ManualModels: u.ManualModels, RawManualModels: u.RawManualModels, Scheduler: schedule, RuntimeLocation: &location})
 		return err
 	})
 }

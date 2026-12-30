@@ -41,7 +41,7 @@ Lists follow the order returned by repository methods such as `listAll` and `lis
 
 ### exportData
 
-Include performance only when `include_performance` is exactly `1`. Otherwise `performanceIncluded` is false and the `performance` key is absent. Read group membership first, then the remaining tables in parallel, then batch-read manual models by all upstream IDs. Acquire a plugin lease for each group of upstreams in first-seen kind order. Serialize each member in turn and place it at its original index. After processing all groups, use the current time for `exportedAt`. Export the default web search configuration if none was saved. Invalid stored values yield 500. Any invalid upstream configuration fails the entire export.
+Include performance only when `include_performance` is exactly `1`. Otherwise `performanceIncluded` is false and the `performance` key is absent. Read group membership first, then the remaining tables in parallel, then batch-read manual models by all upstream IDs. Acquire a plugin lease for each group of upstreams in first-seen kind order. Call each [upstream serializer](gateway-control-plane-upstreams.md#1-upstreamsserializets) in turn and retain its result at the original index until final JSON encoding. After processing all groups, use the current time for `exportedAt`. Export the default web search configuration if none was saved. Invalid stored values yield 500. Any invalid upstream configuration fails the entire export.
 
 Dangling proxy references are exported unchanged. Import rejects such files.
 
@@ -202,7 +202,7 @@ After each row, check in order against all payload users including deleted rows 
 **`passkeys`** uses strict records with all fields required in export order. Prefix the first row error with `invalid passkeys at index <i>: ` (zero-based).
 
 - Trim `id`, `publicKey` and `createdAt` and require nonempty strings. Import checks neither key encoding nor timestamp syntax. `lastUsedAt` accepts null or any verbatim string.
-- Require a positive integer `userId`, a trimmed `name` of 1–64 UTF-16 units and a nonnegative safe integer `counter`.
+- Require a positive integer `userId`, a trimmed `name` of 1–64 Unicode code points and a nonnegative safe integer `counter`.
 - Require `deviceType` to be `singleDevice` or `multiDevice`, boolean `backedUp`, a string array `transports` and string `aaguid`. Preserve transport order, duplicates and empty strings.
 
 After validating each row, check its owner against payload users including deleted rows (`user <id> does not match any user in the payload`), then reject bound users (`user <id> signs in through a provider and cannot have passkeys`), then reject repeated trimmed IDs (`duplicate passkey id <id>`). A user may have multiple credentials regardless of password or site origin.
@@ -211,7 +211,7 @@ After validating each row, check its owner against payload users including delet
 
 **`groupTransferSchema`** is strict. Its `validateInput` follows the user checks with `duplicate group id <id>` for duplicates. Require `name` to contain 1–64 characters without trimming (`name must be a non-empty string`, `name must be 64 characters or fewer`), `hue` to be an integer from 0 to 359, then check `createdAt` and `deletedAt`. Require `memberIds` to be an array of unique positive integers (`memberIds entries must be a positive integer`, `memberIds contains duplicates`).
 
-**`clientSettingsRecordSchema`** is strict.
+**`clientSettingsRecordSchema`** is strict. For user references, compare `Number(scopeId)` against the payload’s numeric user IDs, including values beyond the signed 64-bit range.
 
 | Condition | Message |
 |---|---|
@@ -231,7 +231,7 @@ After validating each row, check its owner against payload users including delet
 
 **`upstreamMetricsSchema`** uses strict `upstreamMetricWireSchema`. Require nonempty `upstreamId`, both `name` and `labels` present with arbitrary values, nonnegative integer `timestamp` and numeric `value`. Use default Zod messages, then call `normalizeUpstreamMetricIdentity(name, labels)`. Output keys in order — `upstreamId`, `name`, `labels`, `timestamp`, `value`. Sort label keys.
 
-**`siteSettingsSchema`** is strict in both modes. Require `siteName` first (null or a string of at most 64 UTF-16 units before trimming), then `publicOrigin` via [`publicOriginSchema`](gateway-control-plane-schemas.md#site-settings-import-and-export), then `offloadLargeRequestFields` (null or boolean). Trim names and map blanks to null. Use the first default Zod issue, including `Too big: expected string to have <=64 characters` for long names.
+**`siteSettingsSchema`** is strict in both modes. Require `siteName` first (null or a string of at most 64 Unicode code points before trimming), then `publicOrigin` via [`publicOriginSchema`](gateway-control-plane-schemas.md#site-settings-import-and-export), then `offloadLargeRequestFields` (null or boolean). Trim names and map blanks to null. Use the first default Zod issue, including `Too big: expected string to have <=64 characters` for long names.
 
 **`performanceSchema`** accepts arrays at the boundary (`record is not an object`).
 
@@ -264,7 +264,7 @@ Check in order and stop at the first error.
 | State | `normalizeImportState(wire.state)` or null if the function is absent | Deep-copy. Missing or undefined becomes null. Require JSON or report `state must be a valid JSON value` |
 | Config | `normalizeImportConfig` falling back to `normalizeConfig` | Deep-copy. Require the key and a JSON value or report `config must be a valid JSON value` |
 
-For registered kinds check manual models, state and config in order. For unregistered kinds check config, state and manual models. Report messages thrown by the registration verbatim.
+For registered kinds check manual models, state and config in order. For unregistered kinds check config, state and manual models. Report messages thrown by the registration verbatim. An explicit `null` for `validateManualModels` or `normalizeImportState` fails at that step with `registration.<hook> is not a function`.
 
 Return `{record, manualModels?}`. Ignore extra export fields such as `option_defaults` and `pluginUnavailable`.
 

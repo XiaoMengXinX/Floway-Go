@@ -65,7 +65,7 @@ Use `base` if free. Otherwise try `<base>_2` through `<base>_1000` in order. If 
 - `hostedToolChoiceToRestore(choice, hosted, toolName)` returns the choice if it selects a hosted type directly, if `allowed_tools` contains an unqualified hosted type, or if mode is `required` and it contains a selector named `toolName` of type `function`. Otherwise return undefined.
 - `isForcedServerToolChoice(choice, dispatchers)` matches `'required'`, a `function` whose name appears in the table, or `allowed_tools` with mode `required` containing an unqualified `function` whose name appears in the table.
 - `restoreEchoedToolChoice(choice, active)` returns the first entry’s `originalToolChoice` value where present, otherwise choice.
-- `restoreEchoedTools(tools, active)` preserves undefined. Replace an unqualified `function` whose name matches an entry’s `toolName` with its canonical declaration if available. Preserve everything else.
+- `restoreEchoedTools(tools, active)` preserves `undefined`. An explicit `null` raises `TypeError: Cannot read properties of null (reading 'map')` and `{}` raises `TypeError: tools.map is not a function`. A null array element fails when reading `type`. Replace an unqualified `function` whose name matches an entry’s `toolName` with its canonical declaration if available. Preserve everything else.
 
 ### 3.5 History expansion
 
@@ -110,7 +110,7 @@ Track dispatched slots, server and client calls, rejections, answer output, usag
 | `output_item.added`, `function_call` with registered name | Intercept by name alone. Buffer indexed events without allocating a downstream index |
 | `output_item.added`, other | For a native hosted item attempt one reservation in processing order. Forward even on failure. Every item except `reasoning` counts as answer output, even with empty content. `function_call` and `custom_tool_call` also set `sawClientToolCall`. Allocate a downstream index. For `message` without a nonempty ID, assign `msg_…`. Emit the event. |
 | `output_item.done`, intercepted | See below |
-| `output_item.done`, other | Ignore without a matching `added`. If the ID differs from that at `added`, use the ID from `added`. Emit and record in `accumulatedOutput`. |
+| `output_item.done`, other | Ignore without a matching `added`. Use the ID registered at `added` if available. Only a nonempty string counts as an initial client call ID. Other values leave later `item_id` and `done` IDs intact. Emit and record in `accumulatedOutput`. |
 | `function_call_arguments.delta`, `.done` | Buffer for intercepted indices. Otherwise apply `rewriteOutputIndex` and emit. Drop if the index is invalid or absent. |
 | Other event with an intercepted call’s index | Buffer |
 | Type `ping` or `keepalive` | Drop |
@@ -120,7 +120,7 @@ Track dispatched slots, server and client calls, rejections, answer output, usag
 
 `syntheticPrologueResponse(state, id, model, active, status)` uses `{...snapshot, id, object: 'response', model, output: [], status, error: null, incomplete_details: null}`, then restores `tools` and `tool_choice` if present. Throw `Error('Server-tool shim cannot synthesize an OpenAI Responses prologue envelope before an upstream response snapshot is captured.')` if there is no snapshot.
 
-`captureUpstreamSnapshot` saves the latest response, updating the echoed `tool_choice` and `max_tool_calls` at each first-round capture. For prologue and terminal tools, restore the first non-nullish round-one `tools` (including `[]`), falling back to the current snapshot. Prologue choice comes from the current snapshot. `captureTerminalEvent` returns `{status, usage}`. `failed` and `incomplete` also record the model if none is known. `completed` does not.
+`captureUpstreamSnapshot` saves the latest response, updating the echoed `tool_choice` and `max_tool_calls` at each first-round capture. For prologue and terminal tools, restore the first non-nullish round-one `tools` (including `[]`), falling back to the current snapshot’s `tools` even when null. Prologue choice comes from the current snapshot. `captureTerminalEvent` returns `{status, usage}`. `failed` and `incomplete` also record the model if none is known. `completed` does not.
 
 **Intercepted call handling for `done`**
 

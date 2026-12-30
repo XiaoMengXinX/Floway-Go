@@ -29,7 +29,6 @@ type stateStore struct {
 	committed        map[backing]map[string]persistedItem
 	hashes           map[*j.Object]string
 	now              func() time.Time
-	hasExpiredBlobs  func(j.Value) bool
 }
 
 func httpSessionWritesState(retention int64, store any) bool { return retention != 0 && store != false }
@@ -123,8 +122,12 @@ func (s *stateStore) loadItems(ctx context.Context, ids, hashes []string) error 
 	}
 	return nil
 }
-func (s *stateStore) loadSnapshot(ctx context.Context, id string) (*snapshot, error) {
+func (s *stateStore) loadSnapshot(ctx context.Context, rawID j.Value) (*snapshot, error) {
 	for _, b := range s.reads {
+		id, err := snapshotLookupID(rawID, b.durable())
+		if err != nil {
+			return nil, err
+		}
 		row, err := b.lookupSnapshot(ctx, s.key, id)
 		if err != nil {
 			return nil, err
@@ -148,7 +151,7 @@ func (s *stateStore) loadSnapshot(ctx context.Context, id string) (*snapshot, er
 			continue
 		}
 		result := row.Clone()
-		if s.writesState() && !s.expiredSnapshot(rows) {
+		if s.writesState() {
 			now := s.timestamp()
 			if err := s.commitAndRefreshItems(ctx, rows, now); err != nil {
 				return nil, err
@@ -171,18 +174,6 @@ func (s *stateStore) loadSnapshot(ctx context.Context, id string) (*snapshot, er
 	return nil, nil
 }
 
-// Backfill can read virtual blobs. Leave rejection to the hydrated input
-// check so a missing item still takes precedence over connection expiry.
-func (s *stateStore) expiredSnapshot(rows []*storedItem) bool {
-	if s.hasExpiredBlobs == nil {
-		return false
-	}
-	items := j.NewArray()
-	for _, row := range rows {
-		items.Append(row.Payload.Field("item"))
-	}
-	return s.hasExpiredBlobs(items)
-}
 func (s *stateStore) loadInputItems(ctx context.Context, source, original *j.Array) error {
 	var ids, hashes []string
 	seenIDs, seenHashes := map[string]bool{}, map[string]bool{}

@@ -36,7 +36,10 @@ func sessionBranch(_ context.Context, a []any) (any, error) {
 }
 
 func webSocketStage(_ context.Context, a []any) (any, error) {
-	o := asObject(a[0])
+	return core.NewSendResponsesWebSocketStage(webSocketOptions(asObject(a[0]))), nil
+}
+
+func webSocketOptions(o *jsonx.Object) core.SendResponsesWebSocketOptions {
 	opts := core.SendResponsesWebSocketOptions{
 		Name: textField(o, "name"), Needs: spec(o.Field("needs")), SupportsGracefulInterrupt: o.Field("supportsGracefulInterrupt") == true,
 		Build: func(input core.BuildInput) (core.WebSocketMessage, error) {
@@ -47,7 +50,7 @@ func webSocketStage(_ context.Context, a []any) (any, error) {
 			return core.WebSocketMessage{URL: textField(req, "url"), Headers: headers(req.Field("headers")), Message: obj(req, "message")}, err
 		},
 	}
-	if o.Has("resolveMaxMessageBytes") {
+	if hasHook(o, "resolveMaxMessageBytes") {
 		opts.MaxMessageBytes = func(lines []httpx.HeaderLine) (int64, bool) {
 			entries := jsonx.NewArray()
 			for _, h := range lines {
@@ -60,7 +63,7 @@ func webSocketStage(_ context.Context, a []any) (any, error) {
 			return jsonx.ReadSafeInteger(v)
 		}
 	}
-	if o.Has("createControlEventHandler") {
+	if hasHook(o, "createControlEventHandler") {
 		opts.NewControlEventHandler = func(u *shared.UpstreamSnapshot) core.ControlEventHandler {
 			fn, err := syncMethod(o, "createControlEventHandler", object("upstream", snapshot(u)))
 			if err != nil {
@@ -77,7 +80,7 @@ func webSocketStage(_ context.Context, a []any) (any, error) {
 			}
 		}
 	}
-	return core.NewSendResponsesWebSocketStage(opts), nil
+	return opts
 }
 
 func bufferedBody(o *jsonx.Object) common.BufferedHTTPBody {

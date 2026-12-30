@@ -244,6 +244,8 @@ type BranchTarget struct {
 	// Resolve, used instead of Pipeline, is called once per Compile. It allows
 	// pipelines to refer to each other.
 	Resolve func() *Pipeline
+	// ResolveContext receives the current compilation context for reentrant host callbacks.
+	ResolveContext func(context.Context) (*Pipeline, error)
 }
 
 // Targets lists the downstream pipelines of a branch in order. A repeated key
@@ -272,7 +274,7 @@ func objectLiteral[T any](items []T, name func(T) string) []T {
 type BoundBranch struct {
 	*Branch
 	targets Targets
-	factory func() Targets
+	factory func(context.Context) (Targets, error)
 }
 
 func (b *BoundBranch) missing() bool {
@@ -299,7 +301,7 @@ func (b *Branch) Bind(targets Targets) (*BoundBranch, error) {
 		}
 	}
 	for _, target := range targets {
-		if target.Pipeline.missing() && target.Resolve == nil {
+		if target.Pipeline.missing() && target.Resolve == nil && target.ResolveContext == nil {
 			return nil, fmt.Errorf(`Target "%s" on branch "%s" must be a Pipeline or a thunk returning a Pipeline`, target.Key, b.name)
 		}
 	}
@@ -311,6 +313,14 @@ func (b *Branch) Bind(targets Targets) (*BoundBranch, error) {
 // BindFactory connects a dynamic branch to the targets that factory returns. It
 // is called once per Compile, and must not return nil.
 func (b *Branch) BindFactory(factory func() Targets) (*BoundBranch, error) {
+	if factory == nil {
+		return b.Bind(nil)
+	}
+	return b.BindFactoryContext(func(context.Context) (Targets, error) { return factory(), nil })
+}
+
+// BindFactoryContext defers a host factory to the compilation that needs its targets.
+func (b *Branch) BindFactoryContext(factory func(context.Context) (Targets, error)) (*BoundBranch, error) {
 	if factory == nil {
 		return b.Bind(nil)
 	}

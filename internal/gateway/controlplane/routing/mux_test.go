@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/controlplane/routing"
+	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 )
 
 func TestPathValue(t *testing.T) {
@@ -46,5 +47,20 @@ func TestPathValue(t *testing.T) {
 		if w.Code != test.status || w.Body.String() != test.body {
 			t.Errorf("%s: got %d %q, want %d %q", test.path, w.Code, w.Body.String(), test.status, test.body)
 		}
+	}
+}
+
+type invalidCause struct{}
+
+func (invalidCause) Error() string           { return "invalid cause" }
+func (invalidCause) CauseValue() jsonx.Value { return make(chan int) }
+
+func TestUnencodableErrorStatus(t *testing.T) {
+	mux := routing.New(routing.Options{Output: func(string) {}})
+	mux.Public("GET", "/failure", func(http.ResponseWriter, *http.Request) error { return invalidCause{} })
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, httptest.NewRequest("GET", "/failure", nil))
+	if w.Code != http.StatusInternalServerError {
+		t.Fatalf("status %d, body %q", w.Code, w.Body)
 	}
 }

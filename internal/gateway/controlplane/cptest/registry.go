@@ -71,7 +71,7 @@ func stubModels(ctx context.Context, record *shared.UpstreamRecord, req core.Mod
 }
 
 func stubSerialize(redacted bool) cp.RecordSerializer {
-	return func(base *j.Object, record *shared.UpstreamRecord, _ []j.Value) (*j.Object, error) {
+	return func(base *j.Object, record *shared.UpstreamRecord, _ []j.Value) (j.Value, error) {
 		config, err := stubConfig(record)
 		if err != nil {
 			return nil, err

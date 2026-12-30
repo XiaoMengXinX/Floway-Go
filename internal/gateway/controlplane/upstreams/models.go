@@ -69,7 +69,11 @@ func (d Deps) FetchSavedModels(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		if refreshErr == nil {
-			return gw.WriteJSON(w, r, 200, j.NewObject(j.M("kind", u.Kind), j.M("data", dashboardModels(result.Entries)), j.M("modelsCache", cache)))
+			data, err := dashboardModels(result.Entries)
+			if err != nil {
+				return err
+			}
+			return gw.WriteJSON(w, r, 200, j.NewObject(j.M("kind", u.Kind), j.M("data", data), j.M("modelsCache", cache)))
 		}
 		message, err := catalog.ModelsRefreshErrorMessage(refreshErr)
 		if err != nil {

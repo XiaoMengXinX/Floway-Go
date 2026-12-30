@@ -54,7 +54,15 @@ function pack(v,seen=new Set(),retain=false,plain=false){
  return result
 }
 function packRefs(args){
- return ["a",...args.map(v=>v!==null&&(typeof v==="object"||typeof v==="function")?["ref",hold(v)]:pack(v))]
+ return ["a",...args.map(v=>{
+  if(typeof v==="bigint"){
+   // BigInt cannot key the WeakMap used by hold. Its value needs no identity cache.
+   const id=++serial;
+   refs.set(id,v);
+   return ["ref",id]
+  }
+  return v!==null&&(typeof v==="object"||typeof v==="function")?["ref",hold(v)]:pack(v)
+ })]
 }
 const finalizers=new FinalizationRegistry(id=>native("release",id));
 function unpack(a){
@@ -160,10 +168,30 @@ function instantiate(side,id,mod,resolve){
 `
 
 const entrySource = `
+function upstreamRecordBase(rt,u){
+ const defaults=rt.optionDefaultsForRecord?.(u)??rt.defaultOptions;
+ return {
+  id:u.id,name:u.name,enabled:u.enabled,usage_refresh_interval_minutes:u.usageRefreshIntervalMinutes,
+  sort_order:u.sortOrder,created_at:u.createdAt,updated_at:u.updatedAt,
+  option_overrides:{...u.optionOverrides},option_defaults:defaults,
+  disabled_public_model_ids:[...u.disabledPublicModelIds],
+  proxy_fallback_list:u.proxyFallbackList.map(({id,colos})=>colos===undefined?{id}:{id,colos:[...colos]}),
+  model_prefix:u.modelPrefix==null?null:structuredClone(u.modelPrefix),hue:u.hue
+ };
+}
 const actions={
+ getModels:async(f,t,...args)=>{
+  const result=await Reflect.apply(f,t,args),iterator=result?.[Symbol.iterator];
+  if(typeof iterator!=="function")throw new TypeError("(intermediate value) is not iterable");
+  // Nullish entries fail at publication. Other primitives have no model fields.
+  const models=Array.from({[Symbol.iterator]:()=>Reflect.apply(iterator,result,[])},
+   m=>m==null||typeof m==="object"&&!Array.isArray(m)?m:{});
+  return pack(models,new Set(),false,true)
+ },
  modelsError:e=>pack(e instanceof UpstreamModelsUnavailableError?{httpResponse:e.httpResponse,displayResponse:e.displayResponse}:null),
  get:(o,key)=>pack(o[key],new Set(),true),
  snapshot:o=>pack(o,new Set(),true,true),
+ repoFields:(o,keys)=>pack(Object.fromEntries(keys.map(k=>[k,o[k]]))),
  validateRoutes:(fn,deps)=>typeof fn(deps)?.fetch==="function",
  hasFetch:v=>typeof v?.fetch==="function",
  route:(app,method,path)=>{
@@ -172,6 +200,7 @@ const actions={
  },
  matches:(app,method,path)=>app.matching(method,path).some(r=>r.method!=="ALL"||!["*","/*"].includes(r.path)),
  request:async(app,url,init,env,prefix,variables)=>{
+  if(env.bindings?.repo)env.bindings.repo=nativeRepo(env.bindings.repo);
   const res=await app.fetch(new Request(url,init),env,undefined,prefix,variables);
   const reader=res.body?.getReader();
   return ["o",0,"status",res.status,"headers",pack([...res.headers]),"reader",reader?["ref",hold(reader)]:null]
@@ -187,11 +216,74 @@ const actions={
   if(typeof r!=="object"||r===null||r.kind!==kind)throw new Error('serializeBlueprint() must return an object with kind="'+kind+'"');
   return ["u"]
  },
+ serializeRecord:(f,t,args)=>{
+  if(args[0]===null)args[0]=upstreamRecordBase(t.runtime,args[1]);
+  return ["ref",hold({value:Reflect.apply(f,t,args)})]
+ },
+ serializeExports:async(groups,prior)=>{
+  const rows=prior??[];
+  // The serializer runs synchronously inside an async kind lease. Resume
+  // first at lease completion, then at the next group or final JSON write.
+  const serialize=async group=>{
+   if(!group)return;
+   const [reg,inputs]=group;
+   for(const [index,u,manual] of inputs){
+    const base=upstreamRecordBase(reg.runtime,u);
+    rows.push([index,{value:reg.serializeFull(base,u,manual)}])
+   }
+  };
+  const lease=async group=>{await serialize(group)};
+  for(const group of groups)await lease(group);
+  if(prior===null)return packRefs(rows.map(([,box])=>box));
+  rows.sort((a,b)=>a[0]-b[0]);
+  return pack(rows.map(([index,box])=>actions.encodeRecord(box,String(index))))
+ },
+ encodeExports:(rows,failed)=>pack(rows.map(([box,key],i)=>{
+  try{return actions.encodeRecord(box,key)}
+  catch(e){failed(i);throw e}
+ })),
+ dashboard:async(reg,inputs,allowed)=>{
+  const ids=new Set(allowed);
+  // Each row continues as soon as its projection settles. A later serializer
+  // can resolve a promise awaited by an earlier projection.
+  const results=await Promise.all(inputs.map(async ({u,includeQuota,full,manual,modelCount})=>{
+   if(reg.projectResponse!==undefined&&typeof reg.projectResponse!=="function")
+    throw new TypeError("registration.projectResponse is not a function");
+   const extra=reg.projectResponse===undefined?undefined:await reg.projectResponse(u,{includeQuota});
+   const rt=reg.runtime;
+   const base=upstreamRecordBase(rt,u);
+   const value=full?reg.serializeFull(base,u,manual):reg.serializeRedacted(base,u,manual);
+   const row={...value};
+   if(value==null)throw new TypeError("Cannot read properties of "+value+" (reading 'proxy_fallback_list')");
+   const entries=value.proxy_fallback_list;
+   if(entries==null)throw new TypeError("Cannot read properties of "+entries+" (reading 'filter')");
+   const filter=entries.filter;
+   if(typeof filter!=="function")throw new TypeError("entries.filter is not a function");
+   row.proxy_fallback_list=Reflect.apply(filter,entries,[entry=>{
+    if(entry==null)throw new TypeError("Cannot read properties of "+entry+" (reading 'id')");
+    return ids.has(entry.id)
+   }]);
+   const remote=rt.requiresNetworkForModels?rt.requiresNetworkForModels(u):rt.catalogMode!=="local-manual";
+   const {fetchedAt=null,lastError=null}=remote?u.modelsCache:{};
+   const modelsCache={fetchedAt,lastError:lastError&&{message:lastError.message,at:lastError.at},modelCount};
+   return {value:{...row,modelsCache,...extra}}
+  }));
+  return packRefs(results)
+ },
+ encodeRecords:rows=>pack(rows.map(([box,key,fields])=>actions.encodeRecord(box,key,fields))),
+ encodeRecord:({value},key,fields)=>{
+  if(fields)value={...value,...fields};
+  // The holder supplies the property key to toJSON, including array indices.
+  const text=stringify({__proto__:null,[key]:value},rawJSONReplacer);
+  return text==="{}"?"null":text.slice(stringify(key).length+2,-1)
+ },
  sync:(f,t,args)=>pack(Reflect.apply(f,t,args)),
  call:async(f,t,args)=>pack(await Reflect.apply(f,t,args)),
+ mutateState:(f,state,version)=>pack(storedJSON(f(state,version))),
  schema:async(s,v)=>pack(await s.run(v)),
  evaluate:s=>{const v=(0,eval)(s);return v==null?pack(v):["ref",hold(v)]},
  inspect:(o,f)=>pack((0,eval)(f)(o)),
+` + manualModelActions + `
 };
 return function(id,op,input,dead){
  if(dead)for(const handle of dead)refs.delete(handle);
@@ -206,7 +298,16 @@ return function(id,op,input,dead){
   catch(e){kind="throw";payload=stringify(pack(e))}
   native(kind,id,payload)
  };
- const reject=e=>reply("throw",e);
+ const reject=e=>{
+  if((op==="serializeRecord"||op==="serializeExports"||op==="encodeExports"||op==="dashboard"||op==="encodeRecord"||op==="encodeRecords")&&!(e instanceof Error)){
+   // Normalize non-Error causes before JS identity and JSON semantics are lost.
+   let cause;
+   try{cause=stringify(e,rawJSONReplacer)}catch{try{cause=stringify(String(e))}catch{}}
+   native("throw",id,stringify(["recordError",typeof e==="string"?e:"",cause]));
+   return
+  }
+  reply("throw",e)
+ };
  try{
   const result=actions[op](...args);
   Promise.resolve(result).then(v=>reply("ok",v),reject)

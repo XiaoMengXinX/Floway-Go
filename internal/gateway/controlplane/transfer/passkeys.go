@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/contracts"
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/controlplane/schemas"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo"
 	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	z "github.com/XiaoMengXinX/Floway-Go/internal/zodx"
@@ -13,7 +14,7 @@ import (
 var passkeySchema = z.StrictObject(
 	z.F("id", nonEmptyString("id")),
 	z.F("userId", positiveInteger("userId")),
-	z.F("name", z.String().Trim().Min(1, "Passkey name is required").Refine(func(v j.Value) bool { return j.UTF16Len(v.(string)) <= contracts.PasskeyNameMaxLength }, "Passkey name must be at most 64 characters")),
+	z.F("name", schemas.PasskeyNameSchema),
 	z.F("publicKey", nonEmptyString("publicKey")),
 	z.F("counter", nonNegativeSafeInteger("counter must be a non-negative integer")),
 	z.F("deviceType", z.Enum(contracts.PasskeyDeviceTypes...).Message("deviceType must be singleDevice or multiDevice")),

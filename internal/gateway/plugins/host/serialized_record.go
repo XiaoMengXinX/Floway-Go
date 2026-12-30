@@ -1,0 +1,244 @@
+package host
+
+import (
+	"context"
+	"encoding/json"
+	"slices"
+	"strconv"
+
+	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
+	cp "github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/controlplane"
+	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/shared"
+)
+
+// serializedRecord keeps the plugin's return value in its realm until the
+// response encoder reaches it. Later hooks can still mutate shared objects.
+type serializedRecord struct{ box *Reference }
+
+type exportCall struct {
+	reg    *Reference
+	record *jsonx.Object
+	manual []jsonx.Value
+}
+
+// ExportBatch keeps eager serializers and the final JSON encoding in one VM
+// turn. Crossing the Go bridge between kinds drains the entire job queue.
+type ExportBatch struct {
+	vm      *realm
+	groups  []any
+	indices []int
+}
+
+func (b *ExportBatch) AddKind(ctx context.Context, rows []jsonx.Value, indices []int) error {
+	first, plugin := rows[indices[0]].(*exportCall)
+	if !plugin {
+		if b.vm != nil {
+			b.groups = append(b.groups, nil)
+		}
+		return nil
+	}
+	if b.vm != nil && first.reg.realm != b.vm {
+		if err := b.Flush(ctx, rows); err != nil {
+			return err
+		}
+	}
+	b.vm = first.reg.realm
+	args := make([]any, len(indices))
+	for i, index := range indices {
+		call := rows[index].(*exportCall)
+		args[i] = []any{index, call.record, call.manual}
+	}
+	b.groups = append(b.groups, []any{first.reg, args})
+	b.indices = append(b.indices, indices...)
+	return nil
+}
+
+// Flush executes pending hooks before a lease ends. Preserve live JS objects
+// for toJSON until every kind has succeeded.
+func (b *ExportBatch) Flush(ctx context.Context, rows []jsonx.Value) error {
+	if b.vm == nil {
+		return nil
+	}
+	defer func() { *b = ExportBatch{} }()
+	refs, err := b.vm.run(ctx, "serializeExports", b.groups, nil)
+	if err != nil {
+		return err
+	}
+	for i, ref := range refs.(*jsonx.Array).All() {
+		rows[b.indices[i]] = &serializedRecord{ref.(*Reference)}
+	}
+	return nil
+}
+
+func (b *ExportBatch) Encode(ctx context.Context, rows []jsonx.Value) error {
+	if b.vm == nil {
+		return EncodeRecordRows(ctx, rows)
+	}
+	prior := make([]any, 0)
+	var indices []int
+	for i, row := range rows {
+		switch v := row.(type) {
+		case *serializedRecord:
+			if v.box.realm != b.vm {
+				if err := b.Flush(ctx, rows); err != nil {
+					return err
+				}
+				return EncodeRecordRows(ctx, rows)
+			}
+			prior = append(prior, []any{i, v.box})
+		case *exportCall:
+		default:
+			continue
+		}
+		indices = append(indices, i)
+	}
+	defer func() { *b = ExportBatch{} }()
+	result, err := b.vm.run(ctx, "serializeExports", b.groups, prior)
+	if err != nil {
+		return err
+	}
+	for i, text := range result.(*jsonx.Array).All() {
+		rows[indices[i]] = json.RawMessage(text.(string))
+	}
+	return nil
+}
+
+type recordBatch struct {
+	vm      *realm
+	indices []int
+	inputs  []any
+}
+
+type recordError struct{ message, cause string }
+
+func (e *recordError) Error() string { return e.message }
+func (e *recordError) CauseValue() jsonx.Value {
+	if e.cause == "" {
+		return jsonx.Undefined
+	}
+	return json.RawMessage(e.cause)
+}
+
+var dashboardBox jsonx.Symbol
+
+// EncodeRecordRows keeps an array's toJSON calls in the same JS turn. A
+// promise queued by one row must not run before the next row is encoded.
+func EncodeRecordRows(ctx context.Context, rows []jsonx.Value) error {
+	var batches []*recordBatch
+	byRealm := make(map[*realm]*recordBatch)
+	for i, row := range rows {
+		var box *Reference
+		var fields *jsonx.Object
+		switch v := row.(type) {
+		case *serializedRecord:
+			box = v.box
+		case *jsonx.Object:
+			if ref, ok := v.Symbol(&dashboardBox); ok {
+				box = ref.(*Reference)
+				fields = v.ShallowCopyWithout("toJSON")
+			}
+		}
+		if box == nil {
+			continue
+		}
+		b := byRealm[box.realm]
+		if b == nil {
+			b = &recordBatch{vm: box.realm}
+			byRealm[box.realm] = b
+			batches = append(batches, b)
+		}
+		b.indices = append(b.indices, i)
+		b.inputs = append(b.inputs, []any{box, strconv.Itoa(i), fields})
+	}
+
+	first := len(rows)
+	var failure error
+	for _, b := range batches {
+		var v any
+		var err error
+		_, export := rows[b.indices[0]].(*serializedRecord)
+		if len(batches) > 1 && export {
+			// Isolated realms each need one turn. Compare failures by array index.
+			n, _ := slices.BinarySearch(b.indices, first)
+			if n == 0 {
+				break
+			}
+			failed := -1
+			v, err = b.vm.run(ctx, "encodeExports", b.inputs[:n], func(i any) { failed = integer(i) })
+			if failed >= 0 && err != nil {
+				first, failure = b.indices[failed], err
+				continue
+			}
+		} else {
+			v, err = b.vm.run(ctx, "encodeRecords", b.inputs)
+		}
+		if err != nil {
+			return err
+		}
+		for i, text := range v.(*jsonx.Array).All() {
+			rows[b.indices[i]] = json.RawMessage(text.(string))
+		}
+	}
+	return failure
+}
+
+func recordSerializer(raw *jsonx.Object, name string) cp.RecordSerializer {
+	return func(base *jsonx.Object, u *shared.UpstreamRecord, manual []jsonx.Value) (jsonx.Value, error) {
+		f, ok := raw.Field(name).(*Function)
+		if !ok {
+			return nil, jsonx.TypeErrorf("%s is not a function", name)
+		}
+		v, err := f.realm.run(context.Background(), "serializeRecord", f, raw, []any{base, record(u), manual})
+		if err != nil {
+			return nil, err
+		}
+		return &serializedRecord{v.(*Reference)}, nil
+	}
+}
+
+func (r *serializedRecord) ToJSON(key string) (jsonx.Value, error) {
+	return encodeRecord(r.box, key, nil)
+}
+
+func encodeRecord(box *Reference, key string, fields *jsonx.Object) (jsonx.Value, error) {
+	text, err := box.realm.run(context.Background(), "encodeRecord", box, key, fields)
+	if err != nil {
+		return nil, err
+	}
+	return json.RawMessage(text.(string)), nil
+}
+
+// Keep projection, filtering and cache hooks in one realm so that no
+// intermediate getter, shared object or exception crosses the bridge.
+func dashboardSerializer(reg *Reference) cp.DashboardSerializer {
+	return func(ctx context.Context, inputs []cp.DashboardInput, known map[string]bool) ([]*jsonx.Object, error) {
+		ids := make([]string, 0, len(known)+len(shared.DirectFallbackIDs))
+		ids = append(ids, shared.DirectFallbackIDs...)
+		for id, ok := range known {
+			if ok {
+				ids = append(ids, id)
+			}
+		}
+		rows := jsonx.NewArray()
+		for _, in := range inputs {
+			var count any
+			if in.Count != nil {
+				count = *in.Count
+			}
+			rows.Append(object("u", storedRecord(in.Record), "includeQuota", in.IncludeQuota, "full", in.Full, "manual", in.Manual, "modelCount", count))
+		}
+		result, err := reg.realm.run(ctx, "dashboard", reg, rows, ids)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]*jsonx.Object, len(inputs))
+		for i, item := range result.(*jsonx.Array).All() {
+			box := item.(*Reference)
+			out[i] = object("toJSON", jsonx.ToJSONFunc(func(receiver jsonx.Value, key string) (jsonx.Value, error) {
+				return encodeRecord(box, key, receiver.(*jsonx.Object).ShallowCopyWithout("toJSON"))
+			}))
+			out[i].SetSymbol(&dashboardBox, box)
+		}
+		return out, nil
+	}
+}

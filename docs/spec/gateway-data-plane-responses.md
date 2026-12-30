@@ -314,6 +314,8 @@ Before translation, shallow-copy the payload and set `stream: true`. Render inpu
 
 ## 6. Response processing
 
+If the first-output check encounters a `response.completed` event with missing or null `output`, expose `TypeError` directly as `provider_specific_fields.name` without a nested cause in HTTP JSON, SSE and WebSocket errors.
+
 ### 6.1 `stages/normalize-usage.ts` and `lib/usage.ts`
 
 `normalizeOpenAIResponsesUsageStage` (`gateway:openai-responses:normalize-usage`) needs `upstream` and `model` and reads and writes `response`. On success, call `rewriteOpenAIResponsesInboundUsageEvent(event, model.options.usageCachedTokensAccounting === 'exclusive', "<upstream.id>/<model.id>")` for each event and pass through the original item if unchanged. Exceptions become stream panics. Because the stage runs below metering, these count as failures.
@@ -483,7 +485,7 @@ Both stages use `createEncodeInboundProtocolResponseStage` with `wrapNonJson` se
 2. If `sequence_number` is undefined, supply `nextSequence`. For a safe integer, set `nextSequence = max(nextSequence, value + 1)`.
 3. If the `response` key exists, update `announced`. Feed the event to the accumulator.
 4. If `isOpenAIResponsesErrorEvent` matches, record `upstreamFailure` and call `dump?.failed(message)`.
-   - With `error`, use `{code: error.code ?? 'server_error', message, type?, provider_specific_fields?}`.
+   - If the `error` key exists, read all fields from it and use `{code: error.code ?? 'server_error', message, type?, provider_specific_fields?}`. For a string or `false`, only the default code survives JSON encoding. For `null`, call `onError` with `TypeError: Cannot read properties of null (reading 'code')`.
    - Otherwise, if the `message` key exists, use `{code: code ?? 'server_error', message, provider_specific_fields?}`.
    - Otherwise use `{code: 'server_error', message: 'OpenAI Responses stream error'}`.
 5. Emit the event. For a terminal event also emit `[DONE]`. For `response.failed` additionally call `dump?.failed(response.error?.message ?? 'OpenAI Responses response.failed')`.

@@ -91,7 +91,7 @@ func (s *ExternalIdentityStore) UpdateSnapshot(ctx context.Context, issuer, subj
 }
 
 func (s *ExternalIdentityStore) ReleaseRemoved(ctx context.Context, userID int64) (bool, error) {
-	return s.execHit(ctx, `DELETE FROM external_identities WHERE user_id=? AND NOT EXISTS
+	return s.requireHit(ctx, "externalIdentities.releaseRemoved", `DELETE FROM external_identities WHERE user_id=? AND NOT EXISTS
 		(SELECT 1 FROM users WHERE id=external_identities.user_id AND deleted_at IS NULL)`, userID)
 }
 
@@ -193,6 +193,12 @@ func (r *Repo) RestoreUsers(ctx context.Context, input UsersRestoreInput) error 
 		device_type=excluded.device_type, backed_up=excluded.backed_up, transports_json=excluded.transports_json,
 		aaguid=excluded.aaguid, created_at=excluded.created_at, last_used_at=excluded.last_used_at`
 		statements = append(statements, stmt)
+	}
+	if len(statements) == 0 {
+		if adapter, ok := r.db.Driver().(batchDriver); ok {
+			_, err := adapter.Batch(ctx, nil)
+			return err
+		}
 	}
 	_, err := r.batch(ctx, statements...)
 	return err

@@ -25,7 +25,7 @@ func gatewayBindings() *jsonx.Object {
 		base.Set(f.Name, object("run", nativeSchema(f.Schema), "optional", f.Schema.Optional()))
 	}
 	return object("base", base, "seed", repo.SeedAdminUserID,
-		"shortId", unary(gw.ShortID),
+		"shortId", unary(gw.ShortID), "sqlRepo", callback(newSQLRepo),
 		"fetch", callback(func(context.Context, []any) (any, error) { return fetcher(platform.Fetcher()), nil }),
 		"negotiate", callback(func(_ context.Context, a []any) (any, error) {
 			return gw.NegotiateContentEncoding(str(a[0]), stringsOf(asArray(a[1]))), nil
@@ -51,23 +51,8 @@ func userObject(user *repo.User) *jsonx.Object {
 	}
 	return object("id", user.ID, "username", user.Username, "isAdmin", user.IsAdmin, "createdAt", user.CreatedAt)
 }
-func repoUsers(db *repo.Repo) *jsonx.Object {
-	return object("getById", asyncCallback(func(ctx context.Context, a []any) (any, error) {
-		u, err := db.Users.GetByID(ctx, int64(integer(a[0])))
-		return userObject(u), err
-	}))
-}
-func repoPlugins(db *repo.Repo) *jsonx.Object {
-	return object("getById", asyncCallback(func(ctx context.Context, a []any) (any, error) {
-		plugin, err := db.Plugins.GetByID(ctx, str(a[0]))
-		if err != nil || plugin == nil {
-			return nil, err
-		}
-		return object("id", plugin.ID, "name", plugin.Name, "version", plugin.Version, "sha256", plugin.SHA256, "archiveKey", plugin.ArchiveKey, "manifestJson", plugin.ManifestJSON, "enabled", plugin.Enabled, "createdAt", plugin.CreatedAt, "updatedAt", plugin.UpdatedAt), nil
-	}))
-}
 
-const gatewaySource = `
+const gatewaySource = repoSQLSource + `
 const gw=go.gateway;
 const RT=modules["@floway-dev/gateway-runtime"];
 Object.assign(RT,{
@@ -78,16 +63,53 @@ Object.assign(RT,{
  encodedJsonResponse:async(h,data,init)=>{init??={};const r=gw.encoded([...h],data,{...init,headers:[...new Headers(init.headers)]});return new Response(r.body,r)},
  internalErrorResponse:(c,e)=>c.json({error:{type:"internal_error",name:e.name,message:e.message,stack:e.stack,cause:e.cause,method:c.req.method,path:c.req.path}},500)
 });
-const restoreAccounts=new WeakMap();
+const repoAccounts=new WeakMap();
+function installRepo(target,db,bindings){
+ target.db=db;
+ Object.assign(target,bindings.stores);
+ repoAccounts.set(target,bindings);
+ installUpstreamWrites(target.upstreams);
+ const models=Object.getPrototypeOf(target.upstreamModels);
+ const resolve=models.resolve;
+ models.resolve=async input=>{
+  const rows=await resolve(input),byId=new Map();
+  for(const row of rows){
+   const {id}=row.upstream;
+   if(!byId.has(id))byId.set(id,row.upstream);
+   else row.upstream=byId.get(id)
+  }
+  return rows
+ };
+ const items=Object.getPrototypeOf(target.openaiResponsesItems);
+ const insertMany=items.insertMany;
+ items.insertMany=async(rows,cutoff,source)=>insertMany(rows,cutoff,source==null?undefined:repoFilesAdapter(source));
+ return target
+}
 class SqlRepo{
- constructor(db,files){Object.assign(this,db);this.db=db}
- async restoreUsers(input){await restoreAccounts.get(this)(input)}
+ constructor(db,files){
+  installRepo(this,db,pluginRepoBindings(db,files))
+ }
+ async readUserDirectory(){return repoAccounts.get(this).readUserDirectory()}
+ async restoreUsers(input){await repoAccounts.get(this).restoreUsers(input)}
+}
+// Only the process repo should keep its JS wrapper alive between requests.
+const nativeRepos=new Set();
+function nativeRepo(load){
+ const live=[];
+ for(const ref of nativeRepos){
+  const db=ref.deref();
+  if(db)live.push(db);else nativeRepos.delete(ref)
+ }
+ const bindings=load(...live.map(db=>repoAccounts.get(db).handle));
+ if(typeof bindings==="number")return live[bindings];
+ const db=installRepo(Object.create(SqlRepo.prototype),bindings.stores,bindings);
+ nativeRepos.add(new WeakRef(db));
+ return db
 }
 let repo,currentRepo;
 Object.assign(modules["@floway-dev/gateway-repo"],{SqlRepo,SEED_ADMIN_USER_ID:gw.seed,getRepo(){
  if(repo)return repo;
- const db=go.repo();
- if(db){currentRepo=new SqlRepo(db.stores);restoreAccounts.set(currentRepo,db.restoreUsers)}
+ currentRepo=nativeRepo(go.repo);
  return currentRepo
 }});
 globalThis.fetch=(input,init)=>gw.fetch()(input,init);
@@ -115,20 +137,24 @@ func WithBindings(ctx context.Context, b *gw.Bindings) context.Context {
 }
 
 func routeBindings(b *gw.Bindings) *jsonx.Object {
-	return object("repo", goHandle{b.Repo}, "fileStore", goHandle{b.FileStore}, "dumpStore", goHandle{b.DumpStore}, "dumpBroker", goHandle{b.DumpBroker}, "imageProcessor", goHandle{b.ImageProcessor}, "externalResourceFetcher", goHandle{b.ExternalResourceFetcher})
+	var load any
+	if db := b.Repo; db != nil {
+		load = callback(func(_ context.Context, cached []any) (any, error) {
+			return nativeRepo(db, cached), nil
+		})
+	}
+	return object("repo", load, "fileStore", goHandle{b.FileStore}, "dumpStore", goHandle{b.DumpStore}, "dumpBroker", goHandle{b.DumpBroker}, "imageProcessor", goHandle{b.ImageProcessor}, "externalResourceFetcher", goHandle{b.ExternalResourceFetcher})
+}
+
+func nativeRepo(db *repo.Repo, cached []any) any {
+	for i, handle := range cached {
+		if handle.(goHandle).value == db {
+			return i
+		}
+	}
+	instance := repoInstance(db)
+	instance.Set("handle", goHandle{db})
+	return instance
 }
 
 type goHandle struct{ value any }
-
-func stores(db *repo.Repo) *jsonx.Object {
-	return object("webSearchUsage", goHandle{db.WebSearchUsage}, "performance", goHandle{db.Performance},
-		"usage", goHandle{db.Usage}, "upstreamResponsesState", goHandle{db.UpstreamResponsesState}, "openaiResponsesSnapshots", goHandle{db.OpenAIResponsesSnapshots},
-		"openaiResponsesItems", goHandle{db.OpenAIResponsesItems}, "spilledFiles", spilledFiles(db.SpilledFiles), "expirationSweeps", goHandle{db.ExpirationSweeps},
-		"passkeys", passkeys(db.Passkeys), "passkeyChallenges", passkeyChallenges(db.PasskeyChallenges),
-		"singleSignOn", singleSignOn(db.SingleSignOn), "externalIdentities", goHandle{db.ExternalIdentities},
-		"userPreferences", goHandle{db.UserPreferences}, "groups", goHandle{db.Groups}, "accessRecords", goHandle{db.AccessRecords}, "sessions", goHandle{db.Sessions},
-		"apiKeys", goHandle{db.APIKeys}, "siteSettings", siteSettings(db.SiteSettings), "clientSettings", goHandle{db.ClientSettings}, "webSearchConfig", goHandle{db.WebSearchConfig},
-		"proxies", goHandle{db.Proxies}, "proxyBackoffs", goHandle{db.ProxyBackoffs}, "modelAliases", goHandle{db.ModelAliases},
-		"scheduledMaintenance", goHandle{db.ScheduledMaintenance}, "agentSetup", goHandle{db.AgentSetup},
-		"upstreamModels", goHandle{db.UpstreamModels}, "upstreamMetrics", goHandle{db.UpstreamMetrics}, "plugins", repoPlugins(db), "users", repoUsers(db))
-}

@@ -52,10 +52,13 @@ func TestModelHookFailures(t *testing.T) {
 		t.Fatal(err)
 	}
 	u := &repo.StoredUpstream{UpstreamRecord: shared.UpstreamRecord{Kind: rt.Kind}}
-	for _, serialize := range []func(cp.Registry, *shared.UpstreamRecord, []j.Value) (*j.Object, error){SerializeUpstreamFull, SerializeUpstreamRedacted, SerializeUpstreamForExport} {
+	for _, serialize := range []func(cp.Registry, *shared.UpstreamRecord, []j.Value) (j.Value, error){SerializeUpstreamFull, SerializeUpstreamRedacted} {
 		if _, err := serialize(reg, &u.UpstreamRecord, nil); err != failure {
 			t.Errorf("serialize: %v", err)
 		}
+	}
+	if _, err := SerializeUpstreamForExport(reg, &u.UpstreamRecord, nil); err != failure {
+		t.Errorf("export: %v", err)
 	}
 	if _, err := ModelsCacheStatus(reg, u, nil); err != failure {
 		t.Errorf("status: %v", err)

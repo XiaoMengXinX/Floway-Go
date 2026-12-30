@@ -166,7 +166,9 @@ func (m *Mux) ServeHTTP(dst http.ResponseWriter, r *http.Request) {
 	}
 	w.corsEnabled = true
 	if err := m.dispatch(w, r); err != nil && w.started != nil {
-		m.OnError(w, r, err)
+		if writeErr := m.OnError(w, r, err); writeErr != nil && w.started != nil {
+			w.WriteHeader(http.StatusInternalServerError)
+		}
 	}
 	if w.started != nil {
 		w.WriteHeader(200)

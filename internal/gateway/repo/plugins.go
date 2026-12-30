@@ -71,14 +71,14 @@ func (s *PluginStore) GetByID(ctx context.Context, id string) (*Plugin, error) {
 
 // Insert adds a plugin and reports whether its id was free.
 func (s *PluginStore) Insert(ctx context.Context, plugin *Plugin) (bool, error) {
-	return s.execHit(ctx, "INSERT INTO plugins ("+pluginColumns+`)
+	return s.requireHit(ctx, "plugins.insert("+plugin.ID+")", "INSERT INTO plugins ("+pluginColumns+`)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`, pluginValues(plugin)...)
 }
 
 // Update replaces everything but CreatedAt and reports whether the plugin
 // exists.
 func (s *PluginStore) Update(ctx context.Context, plugin *Plugin) (bool, error) {
-	return s.execHit(ctx, `UPDATE plugins SET name = ?2, version = ?3, sha256 = ?4, archive_key = ?5, manifest_json = ?6,
+	return s.requireHit(ctx, "plugins.update("+plugin.ID+")", `UPDATE plugins SET name = ?2, version = ?3, sha256 = ?4, archive_key = ?5, manifest_json = ?6,
 			enabled = ?7, archive_incompatible = ?8, archive_diagnostics_json = ?9, server_status = ?10,
 			server_diagnostics_json = ?11, server_compat_fingerprint = ?12, updated_at = ?13
 		WHERE id = ?1`, append(pluginValues(plugin)[:12], plugin.UpdatedAt)...)
@@ -87,7 +87,7 @@ func (s *PluginStore) Update(ctx context.Context, plugin *Plugin) (bool, error) 
 // UpdateEvaluation stores the evaluation of the archive with the given hash and
 // reports whether the plugin still has that archive.
 func (s *PluginStore) UpdateEvaluation(ctx context.Context, id, sha256 string, evaluation PluginEvaluation) (bool, error) {
-	return s.execHit(ctx, `UPDATE plugins SET archive_incompatible = ?, archive_diagnostics_json = ?, server_status = ?,
+	return s.requireHit(ctx, "plugins.updateEvaluation("+id+")", `UPDATE plugins SET archive_incompatible = ?, archive_diagnostics_json = ?, server_status = ?,
 			server_diagnostics_json = ?, server_compat_fingerprint = ?
 		WHERE id = ? AND sha256 = ?`,
 		evaluation.ArchiveIncompatible, evaluation.ArchiveDiagnosticsJSON, (*string)(evaluation.ServerStatus),
@@ -96,10 +96,10 @@ func (s *PluginStore) UpdateEvaluation(ctx context.Context, id, sha256 string, e
 
 // SetEnabled reports whether the plugin exists.
 func (s *PluginStore) SetEnabled(ctx context.Context, id string, enabled bool, updatedAt string) (bool, error) {
-	return s.execHit(ctx, "UPDATE plugins SET enabled = ?, updated_at = ? WHERE id = ?", enabled, updatedAt, id)
+	return s.requireHit(ctx, "plugins.setEnabled("+id+")", "UPDATE plugins SET enabled = ?, updated_at = ? WHERE id = ?", enabled, updatedAt, id)
 }
 
 // DeleteByID reports whether the plugin existed.
 func (s *PluginStore) DeleteByID(ctx context.Context, id string) (bool, error) {
-	return s.execHit(ctx, "DELETE FROM plugins WHERE id = ?", id)
+	return s.requireHit(ctx, "plugins.deleteById("+id+")", "DELETE FROM plugins WHERE id = ?", id)
 }

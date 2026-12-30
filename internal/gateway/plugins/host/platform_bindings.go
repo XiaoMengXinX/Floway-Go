@@ -125,8 +125,18 @@ func storage(s bytesStore) *jsonx.Object {
 	return result
 }
 
+func fetchContext(ctx context.Context, _ []any) (any, error) {
+	// Only the current synchronous turn owns the callbackContext.
+	request, cancel := context.WithCancel(ctx.(*callbackContext).Context)
+	return object("context", goHandle{request}, "cancel", callback(func(context.Context, []any) (any, error) {
+		cancel()
+		return nil, nil
+	})), nil
+}
+
 func platformDependencies() *jsonx.Object {
 	return object("policy", object("ttlMs", platform.ImageCacheTTL.Milliseconds(), "refreshIfOlderThanMs", platform.ImageCacheRefreshAge.Milliseconds()),
+		"fetchContext", callback(fetchContext),
 		"files", callback(func(context.Context, []any) (any, error) { return storage(platform.GetFileStore()), nil }),
 		"images", callback(func(context.Context, []any) (any, error) { return storage(platform.GetImageCacheStore()), nil }),
 		"external", callback(func(context.Context, []any) (any, error) {
@@ -190,11 +200,27 @@ function iterateReadableStream(stream){
   }
  }
 }
-function readBody(reader){
+function readBody(reader,signal,cancel){
  if(!reader)return null;
+ let abort;
+ function finish(){
+  reader=null;
+  signal?.removeEventListener("abort",abort);
+  cancel?.()
+ }
  return new ReadableStream({
-  async pull(c){const b=await reader.read();if(b===null)c.close();else c.enqueue(b)},
-  cancel:reason=>reader.cancel(reason)
+  start(c){
+   if(!signal)return;
+   abort=()=>{finish();c.error(signal.reason)};
+   signal.addEventListener("abort",abort,{once:true})
+  },
+  async pull(c){
+   let b;
+   try{b=await reader.read()}catch(e){if(reader)finish();throw e}
+   if(!reader)return;
+   if(b===null){finish();c.close()}else c.enqueue(b)
+  },
+  cancel(reason){const current=reader;finish();return current.cancel(reason)}
  },{highWaterMark:0})
 }
 function sleep(ms,signal){

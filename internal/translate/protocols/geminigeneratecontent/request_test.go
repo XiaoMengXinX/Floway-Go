@@ -27,6 +27,10 @@ func TestRequestErrors(t *testing.T) {
 		{"stop sequences", `{"generationConfig":{"stopSequences":false}}`, "TypeError", "config.stopSequences is not iterable"},
 		{"schema type", `{"generationConfig":{"responseSchema":{"type":{"toString":1}}}}`, "TypeError", "Cannot convert object to primitive value"},
 		{"inline data", `{"contents":[{"parts":[{"inlineData":false}]}]}`, "TranslateInputException", "Expected inline data."},
+		{"missing mime", `{"contents":[{"parts":[{"inlineData":{"data":"YQ=="}}]}]}`, "TypeError", "Cannot read properties of undefined (reading 'toLowerCase')"},
+		{"null mime", `{"contents":[{"parts":[{"inlineData":{"mimeType":null,"data":"YQ=="}}]}]}`, "TypeError", "Cannot read properties of null (reading 'toLowerCase')"},
+		{"numeric mime", `{"contents":[{"parts":[{"inlineData":{"mimeType":1,"data":"YQ=="}}]}]}`, "TypeError", "value.toLowerCase is not a function"},
+		{"attachment mime", `{"contents":[{"parts":[{"functionResponse":{"response":{},"parts":[{"inlineData":{"data":"YQ=="}}]}}]}]}`, "TypeError", "Cannot read properties of undefined (reading 'toLowerCase')"},
 		{"tools", `{"tools":{}}`, "TypeError", "(payload.tools ?? []).flatMap is not a function"},
 		{"contents", `{"contents":1}`, "TypeError", "contents is not iterable"},
 		{"system parts", `{"systemInstruction":{"parts":1}}`, "TypeError", "content?.parts?.map is not a function"},
@@ -339,5 +343,19 @@ func TestDocumentConversionBeforeOpening(t *testing.T) {
 	_, err := PayloadFromIR(header, []ir.Turn{{Kind: ir.ClientTurn, Items: []*jsonx.Object{message}}}, nil)
 	if err == nil || testvec.ErrorName(err) != "TranslateInputException" || err.Error() != "Cannot translate a file id reference to Gemini GenerateContent; send the content inline or by URL." {
 		t.Fatalf("got %T %v", err, err)
+	}
+}
+
+func TestFalsyFunctionResponseAttachments(t *testing.T) {
+	for _, val := range []string{"false", "0", `""`} {
+		content := parseObject(t, `{"parts":[{"functionResponse":{"name":"f","response":{},"parts":[{"inlineData":`+val+`}]}}]}`)
+		items, err := userParts(content)
+		if err != nil {
+			t.Errorf("%s: %v", val, err)
+			continue
+		}
+		if got := common.JSONText(ir.ValueAt(items[0], ir.Path{"output", 1})); got != `{"type":"file","file":{"source_kind":"base64"}}` {
+			t.Errorf("%s: got %s", val, got)
+		}
 	}
 }

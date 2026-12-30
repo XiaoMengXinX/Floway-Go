@@ -81,6 +81,8 @@ Each turn has one instance holding `loadedItems` (ID to item), `loadedByItemHash
 
 Return null if none succeeds.
 
+On WebSocket continuation with durable writes enabled, backfill or refresh the complete snapshot and its items even if the previous turn used `store: false` or a pack has expired. A missing pack during copying yields 500 `internal_error` before hydration can report a missing `item_reference` (404). Both errors leave the connection open. Check [pack expiry](gateway-data-plane-hosts.md#connection-pack-lifetime) only after hydration. A 404 or expiry-related 400 preserves completed writes for reconnection.
+
 `loadInputItems(sourceItems, inputItemsToStage)` sets `ids` to all nonempty IDs in `sourceItems`. When `writesState` is true, hash items in `inputItemsToStage` that lack IDs and are neither `item_reference` nor `compaction_trigger`. Call `loadItems` once.
 
 `stageInputItem(item)`
@@ -108,7 +110,7 @@ Insert serially in backing order, recording each successful batch. Then refresh 
 
 ### 2.3 Expansion and hydration
 
-`expandPreviousResponseId(payload, store)` returns `{ok: true, payload}` with the payload unchanged if `previous_response_id` is null or undefined. If `loadSnapshot` returns null, return `{ok: false, previousResponseId}`. Otherwise remove the field and prepend `{type: 'item_reference', id}` for each item ID in the snapshot to the original input. Even an empty string triggers lookup.
+`expandPreviousResponseId(payload, store)` returns `{ok: true, payload}` with the payload unchanged if `previous_response_id` is null or undefined. If `loadSnapshot` returns null, return `{ok: false, previousResponseId}`. Otherwise remove the field and prepend `{type: 'item_reference', id}` for each item ID in the snapshot to the original input. Even an empty string triggers lookup. Pass the original value to the backing. On durable lookup, Node SQLite treats `["R0"]` and `{"a":1}` as named parameters. They fail before dispatch with 500 `internal_error` and `Unknown named parameter '0'` or `Unknown named parameter 'a'`, respectively.
 
 `hydrateOpenAIResponsesPayload(payload, store)` processes items individually. Keep items without IDs. Replace loaded IDs with stored content, ignoring any content the client supplied alongside the ID. For an unloaded `item_reference` return `{ok: false, itemId}`. Keep other items. Return the original payload if nothing changed. Stored content may contain `LazyText`.
 

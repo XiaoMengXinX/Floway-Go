@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"maps"
@@ -37,6 +38,11 @@ func (c *Compiled) target(p *Pipeline, key string) *Pipeline {
 // and all pipelines it leads to. Error texts are shown to administrators as
 // plugin diagnostics.
 func Compile(p *Pipeline) (*Compiled, error) {
+	return CompileContext(context.Background(), p)
+}
+
+// CompileContext passes ctx to target factories and thunks during resolution.
+func CompileContext(ctx context.Context, p *Pipeline) (*Compiled, error) {
 	if p.missing() {
 		return nil, errors.New("compile expects a Pipeline created by compose")
 	}
@@ -69,7 +75,7 @@ func Compile(p *Pipeline) (*Compiled, error) {
 				return nil, err
 			}
 		case *BoundBranch:
-			targets, err := tail.resolve(p)
+			targets, err := tail.resolve(ctx, p)
 			if err != nil {
 				return nil, err
 			}
@@ -85,17 +91,28 @@ func Compile(p *Pipeline) (*Compiled, error) {
 	return compiled, nil
 }
 
-func (b *BoundBranch) resolve(p *Pipeline) ([]resolvedTarget, error) {
+func (b *BoundBranch) resolve(ctx context.Context, p *Pipeline) ([]resolvedTarget, error) {
 	targets := b.targets
 	if b.factory != nil {
-		if targets = b.factory(); targets == nil {
+		var err error
+		targets, err = b.factory(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if targets == nil {
 			return nil, fmt.Errorf(`Dynamic branch "%s" in pipeline "%s" target factory did not return a targets object`, b.name, p.name)
 		}
 	}
 	resolved := make([]resolvedTarget, 0, len(targets))
 	for _, target := range targets.unique() {
 		pipeline := target.Pipeline
-		if pipeline.missing() && target.Resolve != nil {
+		if pipeline.missing() && target.ResolveContext != nil {
+			var err error
+			pipeline, err = target.ResolveContext(ctx)
+			if err != nil {
+				return nil, err
+			}
+		} else if pipeline.missing() && target.Resolve != nil {
 			pipeline = target.Resolve()
 		}
 		if pipeline.missing() {

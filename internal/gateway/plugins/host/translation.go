@@ -146,7 +146,7 @@ const imageAPI=modules["@floway-dev/translate/images"];
 for(const [name,fn] of Object.entries(imageAPI))if(name.startsWith("route")){
  imageAPI[name]=(...args)=>{
   const r=fn(...args);
-  if(r.type==="trip"){const events=r.events;r.events=frames=>toIterator(events(fromIterator(frames)))}
+  if(r.type==="trip"){const events=r.events;r.events=frames=>toIterator(fromIterator(frames),events)}
   return r
  }
 }
@@ -159,7 +159,7 @@ for(const [name,fn] of Object.entries(go.translate.lowering))lower[name]=payload
 for(const [name,translate] of Object.entries(go.trips)){
  modules["@floway-dev/translate"][name]=async(payload,options)=>{
   const t=await translate(payload,options);
-  if(t.type==="trip"){const events=t.events;t.events=src=>toIterator(events(fromIterator(src)))}
+  if(t.type==="trip"){const events=t.events;t.events=src=>toIterator(fromIterator(src),events)}
   return t
  }
 }

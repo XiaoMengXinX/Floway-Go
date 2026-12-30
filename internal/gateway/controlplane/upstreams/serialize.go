@@ -77,33 +77,65 @@ func CreateUpstreamBlueprintBase(defaults shared.Options) *j.Object {
 	return out
 }
 
-func SerializeUpstreamRedacted(registry cp.Registry, u *shared.UpstreamRecord, manual []j.Value) (*j.Object, error) {
-	reg, ok := registry.Find(u.Kind)
-	if !ok {
+func recordBase(reg *cp.Registration, u *shared.UpstreamRecord) (*j.Object, error) {
+	defaults, err := optionDefaults(reg.Runtime, u)
+	if err != nil {
+		return nil, err
+	}
+	return serializeBase(u, defaults), nil
+}
+
+func SerializeUpstreamRedacted(registry cp.Registry, u *shared.UpstreamRecord, manual []j.Value) (j.Value, error) {
+	reg, _ := registry.Find(u.Kind)
+	return serializeRecord(reg, u, manual, false)
+}
+
+func SerializeUpstreamFull(registry cp.Registry, u *shared.UpstreamRecord, manual []j.Value) (j.Value, error) {
+	reg, _ := registry.Find(u.Kind)
+	return serializeRecord(reg, u, manual, true)
+}
+
+func serializeRecord(reg *cp.Registration, u *shared.UpstreamRecord, manual []j.Value, full bool) (j.Value, error) {
+	if reg == nil {
+		if full {
+			return serializeDegraded(u, cp.CloneValue(u.Config)), nil
+		}
 		return serializeDegraded(u, j.NewObject()), nil
 	}
-	defaults, err := optionDefaults(reg.Runtime, u)
+	base, err := recordBase(reg, u)
 	if err != nil {
 		return nil, err
 	}
-	return reg.SerializeRedacted(serializeBase(u, defaults), u, manual)
+	if full {
+		return reg.SerializeFull(base, u, manual)
+	}
+	return reg.SerializeRedacted(base, u, manual)
 }
 
-func SerializeUpstreamFull(registry cp.Registry, u *shared.UpstreamRecord, manual []j.Value) (*j.Object, error) {
-	reg, ok := registry.Find(u.Kind)
-	if !ok {
-		return serializeDegraded(u, cp.CloneValue(u.Config)), nil
+func SerializeUpstreamForExport(registry cp.Registry, u *shared.UpstreamRecord, manual []j.Value) (j.Value, error) {
+	reg, _ := registry.Find(u.Kind)
+	if reg != nil && reg.PrepareExport != nil {
+		return reg.SerializeFull(nil, u, manual)
 	}
-	defaults, err := optionDefaults(reg.Runtime, u)
-	if err != nil {
-		return nil, err
-	}
-	return reg.SerializeFull(serializeBase(u, defaults), u, manual)
+	return serializeNativeExport(reg, u, manual)
 }
 
-func SerializeUpstreamForExport(registry cp.Registry, u *shared.UpstreamRecord, manual []j.Value) (*j.Object, error) {
-	if registry.Has(u.Kind) {
-		return SerializeUpstreamFull(registry, u, manual)
+// PrepareExport keeps plugin calls pending so the host controls when the
+// serializer and its Promise callbacks run relative to the next kind.
+func PrepareExport(reg *cp.Registration, u *shared.UpstreamRecord, manual []j.Value) (j.Value, error) {
+	if reg != nil && reg.PrepareExport != nil {
+		return reg.PrepareExport(u, manual), nil
+	}
+	return serializeNativeExport(reg, u, manual)
+}
+
+func serializeNativeExport(reg *cp.Registration, u *shared.UpstreamRecord, manual []j.Value) (j.Value, error) {
+	if reg != nil {
+		base, err := recordBase(reg, u)
+		if err != nil {
+			return nil, err
+		}
+		return reg.SerializeFull(base, u, manual)
 	}
 	out := serializeBase(u, nil)
 	out.Set("kind", u.Kind)
@@ -135,14 +167,17 @@ func ReshapeModelForDashboard(model shared.Model) *j.Object {
 	return out
 }
 
-func dashboardModels(entries []repo.UpstreamModelEntry) *j.Array {
+func dashboardModels(entries []repo.UpstreamModelEntry) (*j.Array, error) {
 	data := j.NewArray()
 	for _, e := range entries {
 		if e.Source == repo.AutoModel {
+			if limits := e.Model.Field("limits"); limits == nil || limits == j.Undefined {
+				return nil, j.TypeErrorf("Cannot convert undefined or null to object")
+			}
 			data.Append(ReshapeModelForDashboard(e.Model))
 		}
 	}
-	return data
+	return data, nil
 }
 
 func usesRemoteModelCache(runtime *core.Registration, u *repo.StoredUpstream) (bool, error) {
@@ -196,16 +231,20 @@ func cacheStatus(cache repo.UpstreamModelsCacheState, count *int64) *j.Object {
 }
 
 func ModelsCacheStatus(registry cp.Registry, u *repo.StoredUpstream, count *int64) (*j.Object, error) {
-	reg, ok := registry.Find(u.Kind)
-	if !ok {
+	reg, _ := registry.Find(u.Kind)
+	return recordCacheStatus(reg, StoredRecord(u), u.ModelsCache, count)
+}
+
+func recordCacheStatus(reg *cp.Registration, record *shared.UpstreamRecord, cache repo.UpstreamModelsCacheState, count *int64) (*j.Object, error) {
+	if reg == nil {
 		return cacheStatus(repo.UpstreamModelsCacheState{}, nil), nil
 	}
-	network, err := usesRemoteModelCache(reg.Runtime, u)
+	network, err := reg.Runtime.ModelsNeedNetwork(record)
 	if err != nil {
 		return nil, err
 	}
 	if !network {
 		return cacheStatus(repo.UpstreamModelsCacheState{}, count), nil
 	}
-	return cacheStatus(u.ModelsCache, count), nil
+	return cacheStatus(cache, count), nil
 }

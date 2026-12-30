@@ -2,23 +2,17 @@ package host
 
 import (
 	"context"
-	"sync"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	p "github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
 )
 
-func newHostScope(_ context.Context, _ []any) (any, error) {
-	ctx, abort := context.WithCancelCause(context.Background())
-	var mu sync.Mutex
-	events := jsonx.NewArray()
-	appendEvent := func(name string, v ...any) {
-		mu.Lock()
-		defer mu.Unlock()
-		events.Append(jsonx.NewArray(name, jsonx.NewArray(v...)))
-	}
-	h := p.NewHost(ctx, p.HostOptions{
-		OnLog: func(l p.LogEntry) {
+type jsHostKey struct{}
+
+func newHostScope(_ context.Context, args []any) (any, error) {
+	onLog := args[0]
+	opts := p.HostOptions{
+		OnLogContext: func(ctx context.Context, l p.LogEntry) {
 			o := jsonx.NewObject()
 			for _, f := range l.Members() {
 				if fields, ok := f.Value.(p.Fields); ok {
@@ -27,29 +21,39 @@ func newHostScope(_ context.Context, _ []any) (any, error) {
 					o.Set(f.Name, f.Value)
 				}
 			}
-			appendEvent("onLog", o)
+			if _, err := CallSync(ctx, onLog, jsonx.Undefined, o); err != nil {
+				panic(err)
+			}
 		},
-		WaitUntil: func(t *p.Task) error {
-			appendEvent("waitUntil", asyncCallback(func(context.Context, []any) (any, error) { <-t.Done(); return jsonx.Undefined, t.Err() }))
-			return nil
-		},
-		OnBackgroundError: func(e error, source p.BackgroundErrorSource) error {
-			appendEvent("onBackgroundError", e, string(source))
-			return nil
-		},
-	})
+	}
+	if waitUntil, ok := args[1].(*Function); ok {
+		opts.WaitUntilContext = func(ctx context.Context, t *p.Task) error {
+			wait := asyncCallback(func(context.Context, []any) (any, error) {
+				return jsonx.Undefined, t.Err()
+			})
+			_, err := CallSync(ctx, waitUntil, jsonx.Undefined, wait)
+			return err
+		}
+	}
+	if report, ok := args[2].(*Function); ok {
+		opts.OnBackgroundError = func(e error, source p.BackgroundErrorSource) error {
+			_, err := CallSync(context.Background(), report, jsonx.Undefined, e, string(source))
+			return err
+		}
+	}
+	ctx, abort := context.WithCancelCause(context.WithValue(context.Background(), jsHostKey{}, true))
+	h := p.NewHost(ctx, opts)
 	o := scopeFunctions(&h.Scope, nil)
 	streamFunctions(o, &h.Scope, func(s *p.Scope) *jsonx.Object { return scopeFunctions(s, nil) })
-	o.Set("abort", callback(func(_ context.Context, a []any) (any, error) { abort(asError(a[0])); return jsonx.Undefined, nil }))
+	o.Set("abort", RegistrationCallback(func(reason any) { abort(asError(reason)) }))
 	o.Set("drain", asyncCallback(func(context.Context, []any) (any, error) {
 		h.DrainBackground()
-		mu.Lock()
-		defer mu.Unlock()
-		out := events
-		events = jsonx.NewArray()
-		return out, nil
+		return jsonx.Undefined, nil
 	}))
-	o.Set("close", asyncCallback(func(context.Context, []any) (any, error) { defer abort(nil); return jsonx.Undefined, h.Close() }))
+	o.Set("close", callback(func(ctx context.Context, _ []any) (any, error) {
+		defer abort(nil)
+		return jsonx.Undefined, h.CloseContext(ctx)
+	}))
 	return o, nil
 }
 
@@ -68,18 +72,33 @@ func observeAbort(ctx context.Context) callback {
 }
 
 const hostScopeSource = `
+function hostConsoleLog({level,message,error,stage,fields}){
+ const data={stage,...fields};
+ if(error===undefined)console[level](message,data);
+ else console[level](message,error,data)
+}
 function createHostScope(options){
  options??={};
- const s=go.hostScope();const scope=makeScope(s);
+ const {waitUntil,onBackgroundError}=options;
+ const onLog=options.onLog??hostConsoleLog;
  const signal=options.signal??new AbortController().signal;
- s.abort.retain=true;const abort=()=>s.abort(signal.reason);
+ const s=go.hostScope(
+  entry=>{
+   if(entry.error instanceof PipelineRef){
+    const error=entry.error.value;
+    entry.error=isSecret(error)?"[REDACTED]":error
+   }
+   onLog(entry)
+  },
+  waitUntil&&(wait=>{waitUntil(wait())}),
+  onBackgroundError&&((error,source)=>{onBackgroundError(pipelineUnwrap(error),source)})
+ );
+ const scope=makeScope(s);
+ const abort=()=>s.abort(signal.reason);
  if(signal.aborted)abort();else signal.addEventListener("abort",abort,{once:true});
  scope.signal=signal;
- scope.drainBackground=async()=>{
-  const events=await s.drain();
-  for(const [name,args] of events){if(name==="waitUntil")options.waitUntil?.(args[0]());else options[name]?.(...args)}
- };
- scope.close=async()=>{signal.removeEventListener("abort",abort);await s.close()};
+ scope.drainBackground=s.drain;
+ scope.close=()=>{try{s.close()}finally{signal.removeEventListener("abort",abort)}};
  return scope
 }
 P.createHostScope=createHostScope;

@@ -201,7 +201,7 @@ for(const [path,name,prefix] of [
 ]){
  const ns=modules["@floway-dev/protocols/"+path];
  ns["decode"+name+"Stream"]=async function*(frames,opts={}){
-  yield* toIterator(go.events.decode(name,fromIterator(frames),opts.expectedChoices??1,opts.onSSEFrame))
+  yield* toIterator(fromIterator(frames),input=>go.events.decode(name,input,opts.expectedChoices??1,opts.onSSEFrame))
  };
  if(name==="OpenAIResponses"){
   const decode=ns.decodeOpenAIResponsesStream;

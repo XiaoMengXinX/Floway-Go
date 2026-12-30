@@ -432,6 +432,16 @@ function usableBody(owner){
  if(owner.bodyUsed||owner.body?.locked)throw new TypeError("Body is unusable: Body has already been read");
  return owner.body
 }
+async function readBodyBytes(reader,signal){
+ const parts=[];
+ for(;;){
+  const {done,value:b}=await reader.read();
+  signal?.throwIfAborted();
+  if(done)return concat(parts);
+  if(!(b instanceof Uint8Array))throw new TypeError("Received non-Uint8Array chunk");
+  parts.push(b)
+ }
+}
 const bodyMethods={
  get headers(){return bodies.get(this).headers},
  get body(){return bodies.get(this).body},
@@ -439,15 +449,7 @@ const bodyMethods={
  textStream(){return (usableBody(this)??streamBytes(new Uint8Array())).pipeThrough(new TextDecoderStream())},
  async bytes(){
   const body=usableBody(this);
-  if(!body)return new Uint8Array();
-  const reader=body.getReader(),parts=[];
-  for(;;){
-   const {done,value:b}=await reader.read();
-   if(done)break;
-   if(!(b instanceof Uint8Array))throw new TypeError("Received non-Uint8Array chunk");
-   parts.push(b)
-  }
-  return concat(parts)
+  return body?readBodyBytes(body.getReader()):new Uint8Array()
  },
  async arrayBuffer(){return (await this.bytes()).buffer},
  async text(){return new TextDecoder().decode(await this.bytes())},
@@ -469,6 +471,7 @@ class Request{
  static #enums={
   cache:["default","no-store","reload","no-cache","force-cache","only-if-cached"],
   credentials:["same-origin","omit","include"],
+  duplex:["half"],
   mode:["cors","same-origin","no-cors"],
   redirect:["follow","manual","error"],
   referrerPolicy:["","no-referrer","no-referrer-when-downgrade","same-origin","origin","strict-origin","origin-when-cross-origin","strict-origin-when-cross-origin","unsafe-url"]
@@ -517,6 +520,7 @@ class Request{
   if(init.body instanceof ReadableStream&&this.keepalive)throw new TypeError("keepalive");
   let body=cloning?cloneBody(source,"unusable"):init.body??source?.body;
   if(body!=null&&["GET","HEAD"].includes(this.method))throw new TypeError("Request with GET/HEAD method cannot have body.");
+  if(init.body instanceof ReadableStream&&init.duplex===undefined)throw new TypeError("RequestInit: duplex option is required when sending a body.");
   const signal=init.signal===undefined?source?.signal:init.signal;
   this.#signal=signal?AbortSignal.any([signal]):new AbortController().signal;
   if(!cloning&&init.body==null&&source?.body){
@@ -571,9 +575,25 @@ class Response{
 }
 for(const ctor of [Request,Response])Object.defineProperties(ctor.prototype,Object.getOwnPropertyDescriptors(bodyMethods));
 function makeFetcher(f){return async(input,init)=>{
- const req=new Request(input,init);req.signal.throwIfAborted();
- const r=await f(req.url,{method:req.method,headers:[...req.headers],body:req.body?await req.bytes():null});
- return new Response(readBody(r.reader),r)
+ const req=new Request(input,init),signal=req.signal;
+ signal.throwIfAborted();
+ const options={method:req.method,headers:[...req.headers],body:null};
+ if(req.body){
+  const reader=req.body.getReader();
+  const abort=()=>reader.cancel(signal.reason).catch(()=>{});
+  signal.addEventListener("abort",abort,{once:true});
+  try{options.body=await readBodyBytes(reader,signal)}
+  finally{signal.removeEventListener("abort",abort);reader.releaseLock()}
+  signal.throwIfAborted()
+ }
+ const {context,cancel}=go.deps.fetchContext();
+ try{
+  const r=await raceSignal(f(req.url,options,context),signal);
+  signal.throwIfAborted();
+  const response=new Response(readBody(r.reader,signal,cancel),r);
+  if(!r.reader)cancel();
+  return response
+ }catch(e){cancel();throw e}
 }}
 // Host clones use the host Date prototype across the realm boundary.
 const hostDatePrototype=Object.create(Object.prototype,Object.getOwnPropertyDescriptors(Date.prototype));
@@ -648,6 +668,15 @@ JSON.rawJSON=function rawJSON(text){
  rawObjects.set(result,native);return result
 };
 JSON.isRawJSON=function isRawJSON(value){return rawObjects.has(value)||isRaw(value)};
+// Stringify calls toJSON only once. Unwrap raw proxies after that call and any user replacer.
+function rawJSONReplacer(key,value){return rawObjects.get(value)??value}
+JSON.stringify=new Proxy(stringify,{apply(fn,self,[value,replacer,space]){
+ if(typeof replacer==="function"){
+  const replace=replacer;
+  replacer=function(key,v){return rawJSONReplacer(key,Reflect.apply(replace,this,[key,v]))}
+ }else if(!Array.isArray(replacer))replacer=rawJSONReplacer;
+ return fn(value,replacer,space)
+}});
 JSON.parse=function(text,reviver){try{return parse(text,reviver)}catch(e){go.parse(String(text));throw e}};
 
 function parsePatternURL(pattern){

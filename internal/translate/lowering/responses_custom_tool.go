@@ -46,18 +46,18 @@ func newScope(namespace jsonx.Value) scope {
 
 func (s scope) isGrouped() bool { return s.grouped }
 
-// scopedName identifies a tool. The name is JSON text, in which a missing name
-// is the same as null.
+// Tool identity treats missing and null namespaces alike, even when the
+// original custom call retains an explicit null for allocation and restoration.
 type scopedName struct {
-	scope
-	name string
+	namespace jsonx.Value
+	name      string
 }
 
 func newScopedName(s scope, name jsonx.Value) scopedName {
 	if name == jsonx.Undefined {
 		name = nil
 	}
-	return scopedName{s, common.JSONText(name)}
+	return scopedName{s.namespace, common.JSONText(name)}
 }
 
 type responsesTool struct {
@@ -206,18 +206,11 @@ func newResponsesPlan(payload *jsonx.Object) (*responsesPlan, error) {
 		}
 		sets[s][name] = true
 	}
-	type candidate struct {
-		tool              *responsesTool
-		priorNullFunction bool
-	}
-	var customs []candidate
+	var customs []*responsesTool
 	addCustom := func(s scope, item, declaration *jsonx.Object) {
 		name := item.Field("name")
 		add(taken, s, name)
-		customs = append(customs, candidate{
-			tool:              &responsesTool{scope: s, originalName: name, declaration: declaration},
-			priorNullFunction: functions[newScope(nil)][name],
-		})
+		customs = append(customs, &responsesTool{scope: s, originalName: name, declaration: declaration})
 	}
 	addFunction := func(s scope, item *jsonx.Object) jsonx.Value {
 		name := item.Field("name")
@@ -274,10 +267,10 @@ func newResponsesPlan(payload *jsonx.Object) (*responsesPlan, error) {
 		switch typeOf(item) {
 		case "function_call":
 			s := scopeOf(item)
-			addFunction(s, item)
-			if s.isGrouped() && s.namespace == nil {
-				add(taken, scope{}, item.Field("name"))
+			if s.namespace == nil {
+				s = scope{}
 			}
+			addFunction(s, item)
 		case "custom_tool_call":
 			addCustom(scopeOf(item), item, nil)
 		}
@@ -286,18 +279,12 @@ func newResponsesPlan(payload *jsonx.Object) (*responsesPlan, error) {
 		return nil, err
 	}
 
-	for _, entry := range customs {
-		tool := entry.tool
+	for _, tool := range customs {
 		key := newScopedName(tool.scope, tool.originalName)
 		if plan.byOriginal[key] != nil {
 			continue
 		}
-		reserved := functions[tool.scope]
-		// Flat history sees null-namespace functions preceding its first call.
-		if !tool.isGrouped() && (entry.priorNullFunction || tool.declaration != nil && functions[newScope(nil)][tool.originalName]) {
-			reserved = nameSet{tool.originalName: true}
-		}
-		wireName, err := allocateLoweredCustomToolName(tool.originalName, reserved, taken[tool.scope])
+		wireName, err := allocateLoweredCustomToolName(tool.originalName, functions[tool.scope], taken[tool.scope])
 		if err != nil {
 			return nil, err
 		}
@@ -599,13 +586,10 @@ func (p *responsesPlan) resolveCall(item *jsonx.Object) (*responsesTool, error) 
 	if _, named := s.namespace.(string); named {
 		return nil, nil
 	}
-	if s.isGrouped() {
-		s = scope{}
-	} else {
-		s = newScope(nil)
-	}
-	if tool := p.byWire[newScopedName(s, name)]; tool != nil {
-		return tool, nil
+	if s.namespace != nil {
+		if tool := p.byWire[newScopedName(scope{}, name)]; tool != nil {
+			return tool, nil
+		}
 	}
 	tool, _, err := p.matchQualifiedWire(name)
 	return tool, err

@@ -230,14 +230,13 @@ func TestWebSocketContinuationBackfill(t *testing.T) {
 			}
 			payload := j.NewObject(j.M("previous_response_id", tc.previous), j.M("store", true),
 				j.M("input", j.NewArray(j.NewObject(j.M("type", "item_reference"), j.M("id", tc.missing)))))
-			expired := func(j.Value) bool { return false }
-			_, failure, err := resolveSessionInput(ctx, payload, services, memory, expired)
+			_, failure, err := resolveSessionInput(ctx, payload, services, memory)
 			mustOK(t, err)
 			if failure == nil || failure.status != 404 || failure.details.Field("message") != "Item with id '"+tc.missing+"' not found." {
 				t.Fatalf("expected missing item %s, got %+v", tc.missing, failure)
 			}
 			payload.Set("input", j.NewArray())
-			input, failure, err := resolveSessionInput(ctx, payload, services, newSessionMemory(), expired)
+			input, failure, err := resolveSessionInput(ctx, payload, services, newSessionMemory())
 			mustOK(t, err)
 			if failure != nil {
 				t.Fatalf("reconnect failed: %+v", failure)
@@ -247,5 +246,30 @@ func TestWebSocketContinuationBackfill(t *testing.T) {
 				t.Fatalf("recovered input %v", items)
 			}
 		})
+	}
+}
+
+func TestPreviousResponseIDBinding(t *testing.T) {
+	ctx := t.Context()
+	for _, tc := range []struct{ raw, want string }{
+		{`["prev"]`, "Unknown named parameter '0'"},
+		{`{"a":1}`, "Unknown named parameter 'a'"},
+	} {
+		for _, transport := range []string{"HTTP", "WebSocket"} {
+			t.Run(transport+"/"+tc.raw, func(t *testing.T) {
+				durable := &writeRecorder{memoryBacking: newSessionMemory().scoped(nil)}
+				mustOK(t, durable.memoryBacking.insertSnapshot(ctx, snapshot{APIKeyID: "key", ID: "prev", ItemIDs: j.NewArray()}))
+				var memory *sessionMemory
+				if transport == "WebSocket" {
+					memory = newSessionMemory()
+				}
+				store := newStateStore("key", nil, memory, durable, true)
+				payload := hostedSchema(`{"input":[],"previous_response_id":` + tc.raw + `}`)
+				out, failure, err := expandPrevious(ctx, payload, store)
+				if err == nil || err.Error() != tc.want || out != nil || failure != nil || len(durable.snapshotsWritten) != 0 {
+					t.Fatalf("payload %v, failure %+v, error %v, writes %v", out, failure, err, durable.snapshotsWritten)
+				}
+			})
+		}
 	}
 }

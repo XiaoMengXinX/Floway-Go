@@ -84,7 +84,10 @@ func writeClientItem(item *jsonx.Object) (*jsonx.Object, error) {
 			t = "custom_tool_call_output"
 		}
 		output := item.Field("output")
-		if parts, ok := item.Array("output"); ok {
+		if output == jsonx.Undefined {
+			return nil, jsonx.TypeErrorf("output is not iterable")
+		}
+		if parts, ok := output.(*jsonx.Array); ok {
 			var err error
 			output, err = writeParts(parts)
 			if err != nil {

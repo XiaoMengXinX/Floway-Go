@@ -273,7 +273,7 @@ func (t *wsTurn) run(message *httpx.Message) (err error) {
 }
 func (t *wsTurn) execute(services *c.GatewayServices, started time.Time, expired func(j.Value) bool) error {
 	ctx := t.ws.Scope.Context()
-	input, failure, err := resolveSessionInput(ctx, t.frame.payload, services, t.memory, expired)
+	input, failure, err := resolveSessionInput(ctx, t.frame.payload, services, t.memory)
 	if err != nil {
 		return err
 	}

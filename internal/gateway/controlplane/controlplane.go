@@ -28,6 +28,7 @@ import (
 
 type PluginManager interface {
 	cpplugins.Manager
+	LazyActivation() bool
 	WithPluginLease(context.Context, plugins.Requirements, func() (plugins.Repository, plugins.FileStore), func() (any, error)) (any, error)
 }
 
@@ -92,7 +93,8 @@ func CreateControlPlaneRoutes(m *routing.Mux, d Deps) func() {
 	cpdump.Register(m, cpdump.Deps{Repo: d.Repo, Resolvers: d.Resolvers})
 	access.Register(m, access.Deps{Repo: d.Repo})
 	transfer.Register(m, transfer.Deps{
-		Repo: d.Repo, Registry: d.Registry, Resolvers: d.Resolvers, Now: d.Now, WithUpstreamKind: d.withKind, NotifyDisabled: d.NotifyDisabled,
+		EagerPlugins: d.PluginManager != nil && !d.PluginManager.LazyActivation(),
+		Repo:         d.Repo, Registry: d.Registry, Resolvers: d.Resolvers, Now: d.Now, WithUpstreamKind: d.withKind, NotifyDisabled: d.NotifyDisabled,
 	})
 	return release
 }

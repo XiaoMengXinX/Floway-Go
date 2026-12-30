@@ -157,6 +157,8 @@ func (m *PluginManager) prepareLease(ctx context.Context, requirements Requireme
 	return ids, nil
 }
 
+func (m *PluginManager) LazyActivation() bool { return m.lazy }
+
 func (m *PluginManager) WithPluginLease(ctx context.Context, requirements Requirements, resolve func() (Repository, FileStore), fn func() (any, error)) (value any, err error) {
 	if !m.lazy {
 		return fn()

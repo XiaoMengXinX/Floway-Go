@@ -29,7 +29,7 @@ func redactedAccount(a *j.Object) *j.Object {
 }
 
 func serializer(redact bool) cp.RecordSerializer {
-	return func(base *j.Object, record *s.UpstreamRecord, _ []j.Value) (*j.Object, error) {
+	return cp.ObjectSerializer(func(base *j.Object, record *s.UpstreamRecord, _ []j.Value) (*j.Object, error) {
 		if err := cc.AssertUpstreamRecord(record); err != nil {
 			return nil, err
 		}
@@ -46,7 +46,7 @@ func serializer(redact bool) cp.RecordSerializer {
 			out.Set("state", cp.CloneValue(state))
 		}
 		return out, nil
-	}
+	})
 }
 
 var Registration = &cp.Registration{

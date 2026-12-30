@@ -12,7 +12,7 @@ import (
 func audioFormat(mime any) (string, error) {
 	text, _ := mime.(string)
 	essence, _, _ := strings.Cut(text, ";")
-	switch strings.ToLower(jsonx.Trim(essence)) {
+	switch shared.LowerCase(jsonx.Trim(essence)) {
 	case "audio/wav":
 		return "wav", nil
 	case "audio/mp3", "audio/mpeg":

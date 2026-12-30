@@ -78,8 +78,5 @@ func (s *SessionStore) DeleteByUserIDExcept(ctx context.Context, userID int64, e
 
 // DeleteExpired removes sessions whose fixed expiration has been reached.
 func (s *SessionStore) DeleteExpired(ctx context.Context, now string) (int64, error) {
-	if err := s.before(ctx, "sessions.deleteExpired"); err != nil {
-		return 0, err
-	}
-	return s.exec(ctx, "DELETE FROM sessions WHERE expires_at IS NOT NULL AND expires_at <= ?", now)
+	return s.deleteCount(ctx, "sessions.deleteExpired", "DELETE FROM sessions WHERE expires_at IS NOT NULL AND expires_at <= ?", now)
 }

@@ -2,6 +2,7 @@ package jsonx
 
 import (
 	"encoding/binary"
+	"encoding/json"
 	"iter"
 	"math"
 	"math/big"
@@ -337,6 +338,11 @@ func (e *encoder) encode(root Value) error {
 			err = e.string(v, `"`)
 		case Number:
 			err = e.number(v)
+		case json.RawMessage:
+			if !json.Valid(v) {
+				return SyntaxErrorf("Invalid encoded JSON value")
+			}
+			err = e.token(string(v))
 		case RawJSONValue:
 			if v.text == "" {
 				return SyntaxErrorf("Invalid value for JSON.rawJSON")

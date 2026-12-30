@@ -9,7 +9,7 @@ See [routing and validation](gateway-control-plane.md), [URL and scope contracts
 | Field | Contract |
 |---|---|
 | `enabled` | Boolean |
-| `providerName` | Trim string, maximum 64 UTF-16 units (`Provider name must be at most 64 characters`) |
+| `providerName` | Trim the string, then allow at most 64 Unicode code points (`Provider name must be at most 64 characters`) |
 | `issuer`, `clientId`, `clientSecret` | Trim strings. Preserve issuer trailing slashes |
 | `scopes` | Trim string, preserving interior whitespace |
 | `defaultGroupIds` | Ordered array of positive safe integers, possibly empty. Reject repeats with `Default groups contain duplicates` |
@@ -34,7 +34,7 @@ Both discovery checks validate metadata alone. A `SignInFailure` yields 400 `The
 Both public handlers set `Cache-Control: no-store` and load SSO and site settings concurrently before handling known failures. The site owns `publicOrigin`, which the strict SSO schema rejects. Enabled SSO with a null site origin raises `single_sign_on_settings is enabled while site_settings.public_origin is null` (500). Disabled SSO yields 404 `{"error":"Single sign-on is not enabled."}`. `loadOidcConfig` parses the issuer as a URL, appends `/login/callback` directly to stored `publicOrigin` for `redirectUri` and multiplies hours by 3600000 for `sessionTtlMs`. Use the configured client credentials, scopes and default groups. Both authorization operations receive the request's background scheduler.
 
 - GET `/auth/oidc/start` ignores caller parameters and Origin. Begin authorization, store the attempt cookie and redirect with 302 to the authorization URL. On known failure report it and redirect with 302 to `<publicOrigin>/?sso_error=<code>`.
-- POST `/auth/oidc/complete` first validates `oidcCompleteBody` before handler entry. Require an object with a string `callback` of at most 8192 UTF-16 units. Keep empty strings and whitespace. Strip extra fields. Return 400 with only `error` containing the first issue or `Invalid input` on schema failure.
+- POST `/auth/oidc/complete` first validates `oidcCompleteBody` before handler entry. Require an object with a string `callback` of at most 8192 Unicode code points. Keep empty strings and whitespace. Strip extra fields. Return 400 with only `error` containing the first issue or `Invalid input` on schema failure.
 
 Completion proceeds in order.
 
@@ -69,7 +69,17 @@ Look up the current scheme's name. Absence returns null without deletion. On pre
 
 Use oauth4webapi 3.8.9 behavior. Discovery, token exchange and JWKS requests use platform fetch with OAuth options, null for absent body and a fresh 10000 ms abort signal. Enable insecure HTTP only for HTTP issuers. Fetch exceptions yield `provider_unavailable` with `request to <request URL origin> failed: <diagnostic>`. For status ≥500 await cancellation of any body, then raise `provider_unavailable` with `<request URL origin> answered <status>`. Cancellation failures reach the enclosing stage. Pass other responses to OAuth processing.
 
-`fetchProviderMetadata` performs fresh GET discovery at the issuer path plus `/.well-known/openid-configuration` with a single joining slash. Validate the response and expected issuer, retaining extra metadata. Unclassified discovery failures give `misconfigured`. Check in order.
+`fetchProviderMetadata` performs fresh GET discovery at the issuer path plus `/.well-known/openid-configuration` with a single joining slash. Validate the response and expected issuer, retaining extra metadata. Unclassified discovery failures give `misconfigured`. Apply the following oauth4webapi diagnostics before checking endpoints.
+
+| Response | Diagnostic |
+|---|---|
+| HTTP 404 | `"response" is not a conform Authorization Server Metadata response (unexpected HTTP status code)` |
+| HTTP 200 with invalid JSON | `"response" content-type must be application/json` for `text/html`, `failed to parse "response" body as JSON` for `application/json` |
+| Array or null | `"response" body must be a top level object` |
+| Missing or empty `issuer` | `"response" body "issuer" property must be a string` or `"response" body "issuer" property must not be empty`, respectively |
+| Malformed issuer URL | `Invalid URL` |
+
+Check the metadata in order.
 
 1. Require `authorization_endpoint`, `token_endpoint` and `jwks_uri`. Missing gives `the provider's metadata names no <field>`. Null, non-string, invalid absolute URL or disallowed protocol gives `the provider's metadata has an invalid <field>`. Allow HTTPS and, for HTTP issuers, HTTP. Endpoint hosts need not match the issuer or be loopback.
 2. If present, `id_token_signing_alg_values_supported` must be a nonempty string array or give `the provider's metadata has an invalid id_token_signing_alg_values_supported`. If every entry starts with uppercase `HS` or equals `none`, give `the provider signs ID tokens only with <entries joined by comma and space>; choose an RSA or EC signing key for this client`.
@@ -84,7 +94,7 @@ Completion discovers metadata before callback verification. Select `client_secre
 
 1. Validate the full OAuth authorization response against server, client ID and expected state, including issuer rules and repeated security parameters. AuthorizationResponseError maps `access_denied` to `cancelled`, `server_error` and `temporarily_unavailable` to `provider_unavailable`, and other codes to `misconfigured`. Other validation errors give `rejected`.
 2. Form POST `grant_type=authorization_code`, callback code, configured redirect URI and `code_verifier` to the token endpoint. Send client ID and secret in the form for post authentication or use Basic with OAuth form-encoded credentials. Require a valid response including access token, token type and ID token. Check signing algorithm, required claims, issuer, audience, authorized party, times and nonce. Verify the signature against provider JWKS before accepting claims. Skip UserInfo. WWWAuthenticateChallengeError gives `misconfigured`. ResponseBodyError gives `expired` for `invalid_grant`, otherwise `misconfigured`. Other unclassified errors give `rejected`.
-3. Exactly empty `sub` gives `rejected` with `the ID token has an empty subject`. Keep `iss` and `sub` verbatim as issuer and subject. For `preferredUsername` take the first nonblank trimmed string among `preferred_username`, then `email`, else null. Independently choose email from `email`, then `preferred_username`, else null. Trim and lowercase each string candidate and require at most 254 UTF-16 units and Zod email validity. Ignore `email_verified`. Store the complete original validated claims as `idTokenClaims` and exclude provider tokens.
+3. Exactly empty `sub` gives `rejected` with `the ID token has an empty subject`. Keep `iss` and `sub` verbatim as issuer and subject. For `preferredUsername` take the first nonblank trimmed string among `preferred_username`, then `email`, else null. Independently choose email from `email`, then `preferred_username`, else null. Trim and lowercase each string candidate and require at most 254 UTF-16 units and Zod email validity. Ignore `email_verified`. Store all validated claims as `idTokenClaims` using JavaScript Number semantics for JSON numbers. Exclude provider tokens.
 
 ## Account resolution
 

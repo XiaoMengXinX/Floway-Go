@@ -188,11 +188,15 @@ func parseUpstream(ctx context.Context, v j.Value, reg cp.Registry) (u Upstream,
 	r.Config = raw.Field("config")
 	state, manual := raw.Field("state"), raw.Field("manual_models")
 	if registration, ok := reg.Find(r.Kind); ok {
-		if validate := registration.ValidateManualModels; validate != nil {
+		if validate := registration.ValidateManualModelsInput; validate != nil {
+			var input cp.ManualModelsInput
+			input, err = validate(manual, true)
+			u.ManualModels, u.RawManualModels = input.Models, input.Raw
+		} else if validate := registration.ValidateManualModels; validate != nil {
 			u.ManualModels, err = validate(manual)
-			if err != nil {
-				return u, err
-			}
+		}
+		if err != nil {
+			return u, err
 		}
 		if normalize := registration.NormalizeImportState; normalize != nil {
 			r.State, err = normalize(state)
@@ -223,8 +227,19 @@ func parseUpstream(ctx context.Context, v j.Value, reg cp.Registry) (u Upstream,
 	return u, err
 }
 
-// Keep each kind in one lease while retaining the payload's original indexes.
 func byKind(ctx context.Context, n int, kindAt func(int) string, lease catalog.WithUpstreamKind, visit func(context.Context, int) error) error {
+	return byKindBatch(ctx, n, kindAt, lease, func(ctx context.Context, _ string, indices []int) error {
+		for _, i := range indices {
+			if err := visit(ctx, i); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// Keep each kind in one lease while retaining the payload's original indexes.
+func byKindBatch(ctx context.Context, n int, kindAt func(int) string, lease catalog.WithUpstreamKind, visit func(context.Context, string, []int) error) error {
 	groups := map[string][]int{}
 	var order []string
 	for i := range n {
@@ -236,12 +251,7 @@ func byKind(ctx context.Context, n int, kindAt func(int) string, lease catalog.W
 	}
 	for _, kind := range order {
 		run := func(ctx context.Context) error {
-			for _, i := range groups[kind] {
-				if err := visit(ctx, i); err != nil {
-					return err
-				}
-			}
-			return nil
+			return visit(ctx, kind, groups[kind])
 		}
 		var err error
 		if lease != nil && kind != "" {

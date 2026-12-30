@@ -4,13 +4,17 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/controlplane/schemas"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/controlplane/transfer"
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/plugins/host"
 	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
 	cp "github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/controlplane"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/shared"
+	z "github.com/XiaoMengXinX/Floway-Go/internal/zodx"
 )
 
 func upstream(id, kind string) *j.Object {
@@ -161,6 +165,27 @@ func TestLargeImportIDDiagnostics(t *testing.T) {
 	}
 }
 
+func TestImportNullPluginHooks(t *testing.T) {
+	for _, hook := range []string{"normalizeImportState", "validateManualModels"} {
+		t.Run(hook, func(t *testing.T) {
+			reg, err := host.Registration(j.NewObject(j.M("kind", "zz"), j.M("runtime", j.NewObject()), j.M(hook, nil)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			registry, err := cp.NewRegistry(reg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			input := minimal(t)
+			input.Set("upstreams", j.NewArray(upstream("up_zz", reg.Kind)))
+			want := "invalid upstreams at index 0: registration." + hook + " is not a function"
+			if _, err := transfer.ParseImportData(t.Context(), input, registry, nil); err == nil || err.Error() != want {
+				t.Fatalf("want %q, got %v", want, err)
+			}
+		})
+	}
+}
+
 func TestImportPluginThrowsNull(t *testing.T) {
 	registry, err := cp.NewRegistry(&cp.Registration{Kind: "demo", NormalizeConfig: func(*shared.UpstreamRecord) (any, error) { return nil, &pipeline.Thrown{Value: nil} }})
 	if err != nil {
@@ -190,6 +215,41 @@ func TestImportLargeIDRoundTrip(t *testing.T) {
 	normalized, _ := data.Object().Array("users")
 	if got := normalized.At(users.Len() - 1).(*j.Object).Field("id"); got != j.Float(1<<63) {
 		t.Fatalf("id=%v", got)
+	}
+}
+
+func TestImportV40UnicodeNames(t *testing.T) {
+	name := strings.Repeat("😀", 64)
+	save := j.NewObject(j.M("site_name", name), j.M("public_origin", nil), j.M("offload_large_request_fields", nil))
+	saved, err := z.Parse(t.Context(), schemas.SiteSettingsBody, save)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := minimal(t)
+	site, _ := input.Object("siteSettings")
+	site.Set("siteName", saved.(*j.Object).Field("site_name"))
+	sso, _ := input.Object("singleSignOn")
+	sso.Set("providerName", " "+name+" ")
+	input.Set("passkeys", j.NewArray(j.NewObject(
+		j.M("id", "key"), j.M("userId", j.Int(1)), j.M("name", " "+name+" "), j.M("publicKey", "pk"),
+		j.M("counter", j.Int(0)), j.M("deviceType", "singleDevice"), j.M("backedUp", false),
+		j.M("transports", j.NewArray()), j.M("aaguid", ""), j.M("createdAt", "time"), j.M("lastUsedAt", nil),
+	)))
+	body := j.NewObject(j.M("version", j.Int(40)), j.M("mode", "replace"), j.M("data", input))
+	parsed, err := z.Parse(t.Context(), schemas.ImportBody, body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	registry, err := cp.NewRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := transfer.ParseImportData(t.Context(), parsed.(*j.Object).Field("data"), registry, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data.SiteSettings.SiteName == nil || *data.SiteSettings.SiteName != name || data.SingleSignOn.ProviderName != name || len(data.Passkeys) != 1 || data.Passkeys[0].Name != name {
+		t.Fatalf("unexpected imported names: %v", data.Object())
 	}
 }
 

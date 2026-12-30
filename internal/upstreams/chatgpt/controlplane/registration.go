@@ -48,7 +48,7 @@ func importState(v any) (any, error) {
 }
 
 func serialize(full bool) cp.RecordSerializer {
-	return func(base *j.Object, r *s.UpstreamRecord, _ []j.Value) (*j.Object, error) {
+	return cp.ObjectSerializer(func(base *j.Object, r *s.UpstreamRecord, _ []j.Value) (*j.Object, error) {
 		if err := g.AssertRecord(r); err != nil {
 			return nil, err
 		}
@@ -78,7 +78,7 @@ func serialize(full bool) cp.RecordSerializer {
 		redacted.Set("accessToken", token)
 		out.Set("state", j.NewObject(j.M("accounts", j.NewArray(redacted))))
 		return out, nil
-	}
+	})
 }
 
 func blueprint(base *j.Object) *j.Object {

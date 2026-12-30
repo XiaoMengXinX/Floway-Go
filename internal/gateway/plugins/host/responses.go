@@ -175,6 +175,6 @@ Object.assign(responses,{
  openaiResponsesCompactionToEvents:v=>go.responses.compaction(v),
  openaiResponsesResultToEvents:(v,opts)=>go.responses.expand(v,opts),
  openaiResponsesResultFromStreamEvent:v=>v.response??null,
- async *normalizeOpenAIResponsesStreamEvents(frames,opts={}){yield* toIterator(go.responses.normalize(fromIterator(frames)))}
+ async *normalizeOpenAIResponsesStreamEvents(frames,opts={}){yield* toIterator(fromIterator(frames),go.responses.normalize)}
 });
 `

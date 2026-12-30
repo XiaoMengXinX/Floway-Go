@@ -307,7 +307,11 @@ func (l *hostedLoop) synthesizeTerminalEnvelope(kind string, detail any) (*j.Obj
 	response.Set("model", m.model)
 	response.Set("status", kind)
 	response.Set("output", m.materializeAccumulatedOutput())
-	response.Set("tools", m.echoedTools(l.active))
+	tools, err := m.echoedTools(l.active)
+	if err != nil {
+		return nil, err
+	}
+	response.Set("tools", tools)
 	response.Set("tool_choice", restoreEchoedToolChoice(m.choice, l.active))
 	response.Set("max_tool_calls", m.maxCalls)
 	if m.usage != nil {

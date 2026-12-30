@@ -73,7 +73,7 @@ func (c *Call) StartErr() error { return c.startErr }
 // launch starts call with the stage that prepare returns. When it returns, the
 // resources in the request belong to that stage. known is a record already
 // verified.
-func (s *scopeState) launch(signal context.Context, call *Call, op string, known Record, prepare func() (entry, error)) *Call {
+func (s *scopeState) launch(options CallOptions, call *Call, op string, known Record, prepare func() (entry, error)) *Call {
 	call.owner, call.state, call.done = s, callPending, make(chan struct{})
 
 	s.host.mu.Lock()
@@ -109,10 +109,10 @@ func (s *scopeState) launch(signal context.Context, call *Call, op string, known
 		s.host.mu.Unlock()
 		return call.refuse(err)
 	}
-	if signal != nil {
-		call.node = s.host.externalChild(signal)
+	if options.Signal != nil {
+		call.node = s.host.externalChild(options.Signal)
 	} else {
-		call.node = s.node.newChild()
+		call.node = s.node.newChild(options.ParentAbortPending)
 	}
 	callee.signal, callee.node = call.node, call.node
 	callee.lease()
@@ -176,7 +176,7 @@ func (c *Call) complete(scope *scopeState, res Record, err error) {
 		err = assertExactSpec(res, scope.stage.compiled.root.response, "pipeline response")
 	}
 	if err != nil {
-		if refused := scope.cleanup(); refused != nil {
+		if refused := scope.cleanup(context.Background()); refused != nil {
 			err = refused
 		}
 		host.mu.Lock()
@@ -198,7 +198,7 @@ func (c *Call) complete(scope *scopeState, res Record, err error) {
 		return
 	}
 	host.mu.Unlock()
-	if err := (severed{owner: scope, discarded: outbound}).finish(); err != nil {
+	if err := (severed{owner: scope, discarded: outbound}).finish(context.Background()); err != nil {
 		// A refusal interrupts delivery before either the call or its
 		// cancellation task settles. Neither needs a waiting goroutine.
 		return

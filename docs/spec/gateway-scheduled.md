@@ -151,7 +151,7 @@ Delete files before removing registrations. If step 2 fails, retain the claim an
 
 ## 7. upstreams.ts
 
-`runUpstreamScheduledTasks(runtimeLocation, withUpstreamKind?)` reads all upstreams and concurrently runs the registered `runScheduledTask` for each upstream whose kind is registered with that hook, whose `enabled` flag is set, and whose `usageRefreshIntervalMinutes` exceeds 0. This value acts only as a switch here. The hook checks the interval itself.
+`runUpstreamScheduledTasks(runtimeLocation, withUpstreamKind?)` reads all upstreams and concurrently runs the registered `runScheduledTask` for each upstream whose kind is registered with that hook, whose `enabled` flag is set, and whose `usageRefreshIntervalMinutes` exceeds 0. The hook checks the interval itself. Skip an undefined hook. An explicit `null` fails with `TypeError: runScheduledTask is not a function` and follows the same aggregation rules as other failures.
 
 The hook receives `(record, {fetcher, repo})`. `repo` is `createUpstreamRuntimeRepo(repo)`. `fetcher(fresh)` creates a new fetcher for the supplied record (`createPerRequestFetcher(runtimeLocation, [fresh], repo)`) on every call so it uses the record's current proxy list.
 
