@@ -9,7 +9,7 @@ Floway-Go是面向编程助手和API客户端的自托管LLM网关。它提供We
 
 ## 性能
 
-在同一台Apple M1 Pro上，64并发时Go版的吞吐量达到原版的**3.24倍**，持续负载下的进程内存占用降低了**91.6%**。
+在同一台Apple M1 Pro上对比Go版`d722303`和原版`44436f24`。64并发时，Go版的吞吐量达到原版的**3.24倍**，持续负载下的RSS中位数降低了**91.6%**。
 
 | 指标 | 原版Node.js | Go版（4P） |
 |---|---:|---:|
@@ -22,21 +22,26 @@ Floway-Go是面向编程助手和API客户端的自托管LLM网关。它提供We
 
 ## 启动
 
-在项目根目录设置管理员密码，再选择一种启动方式。请替换示例密码。
+在Bash或Zsh中输入管理员密码，再选择一种启动方式。
 
 ```sh
-export ADMIN_KEY='replace-with-a-secret'
+printf '管理员密码: '
+read -rs ADMIN_KEY
+printf '\n'
+export ADMIN_KEY
 ```
 
-**Docker Compose**
+**Docker**（Linux amd64和arm64）
 
 ```sh
-docker compose up --build -d
+docker run -d --name floway --restart unless-stopped \
+  -p 127.0.0.1:8788:8788 -e ADMIN_KEY -v floway-data:/data \
+  ghcr.io/xiaomengxinx/floway-go:latest
 ```
 
-默认向宿主机所有网络接口发布端口`8788`，数据保存在`floway-data`卷中。
+此命令只向本机开放端口，数据保存在`floway-data`卷中。[使用Compose、固定版本和更新镜像](docs/configuration.md#docker-compose)
 
-**单文件运行**（Go 1.27.4和Make）
+**从源码构建单文件**（Go 1.27.4和Make，在项目根目录执行）
 
 ```sh
 make embed

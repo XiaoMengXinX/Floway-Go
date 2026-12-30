@@ -1,17 +1,10 @@
 # Running Floway-Go
 
-Follow the [quick start](../README.md) from the repository root. The server reads configuration from the process environment at startup. Use a separate API key for each client. The administrator password grants access to the control plane.
+The [quick start](../README.md) uses a prebuilt Docker image or a standalone binary built from source. The server reads configuration from the process environment at startup. Use a separate API key for each client. The administrator password grants access to the control plane.
 
 ## Starting the server
 
-Set `ADMIN_KEY` in the environment of the shell that starts the server or runs Compose. A password manager can generate and store the value. In Bash or Zsh, this alternative to the quick start keeps the value out of shell history.
-
-```sh
-printf 'Administrator password: '
-read -rs ADMIN_KEY
-printf '\n'
-export ADMIN_KEY
-```
+Set `ADMIN_KEY` in the shell that starts the server or runs Compose. Keep the password in a password manager so you can supply the same value when recreating the container.
 
 A native build uses Go 1.27.4. SQLite, QuickJS, image processing and compression are part of the binary. The server can run without Node.js or separately installed codec libraries.
 
@@ -19,7 +12,9 @@ A native build uses Go 1.27.4. SQLite, QuickJS, image processing and compression
 
 The [CI workflow](../.github/workflows/ci.yml) checks pull requests targeting `main`, pushes to `main` and version tags such as `v1.2.3`. It builds Linux amd64 and arm64 binaries. The `floway-linux-<arch>.tar.gz` artifacts include the Dashboard and SDK in the binary. The `floway-disk-linux-<arch>.tar.gz` artifacts load assets from disk. Both include `LICENSE` and `NOTICE`.
 
-After checks pass, pushes to `main` publish `ghcr.io/xiaomengxinx/floway-go:latest` and `sha-<full-commit>`. Version tags publish the matching image tag and a GitHub Release with both archives and `SHA256SUMS`. Download the checksum file alongside the desired archive and run `sha256sum --check --ignore-missing SHA256SUMS` before extracting it. Deployment is a separate manual step.
+After checks pass, the [image workflow](../.github/workflows/docker.yml) publishes `ghcr.io/xiaomengxinx/floway-go` for both architectures. Pushes to `main` update `latest`. A version tag publishes the corresponding image tag, such as `v1.2.3`. Both also publish `sha-<full-commit>`, using the Go repository commit. CI ends at publication. Each host controls when to deploy the image.
+
+The [release workflow](../.github/workflows/release.yml) attaches the two standalone archives (`floway-linux-amd64.tar.gz` and `floway-linux-arm64.tar.gz`) and `SHA256SUMS` to a GitHub Release for each version tag. Download the checksum file alongside the desired archive and run `sha256sum --check --ignore-missing SHA256SUMS` before extracting it. The disk builds and the separate Web archive are available as Actions artifacts.
 
 ## Web assets
 
@@ -61,17 +56,60 @@ For a server launched directly, the plugin cache uses the first nonempty value o
 
 ## Docker Compose
 
-The image build checks the Dashboard files and Plugin SDK against [web/release.json](../web/release.json). The digest covers the compact JSON map from relative file paths to SHA-256 hashes, sorted by path. It also precompresses eligible Dashboard assets. Keep the original files in `/app/web`. The server can compress them on demand if a precompressed file is missing or its digest differs.
+### Run the published image
 
-The [image](../Dockerfile) runs in production mode, listens on `0.0.0.0:8788` inside the container and serves the bundled directory at `/app/web`. [Compose](../compose.yaml) requires `ADMIN_KEY`, passes through `RUNTIME_LOCATION` and publishes the container port on all host interfaces by default. Set `FLOWAY_PORT` to change the published port. For local access only, bind the host side to loopback.
+For a fresh install, save this as `compose.yaml` in an empty directory. Export `ADMIN_KEY` as shown in the [quick start](../README.md) and run `docker compose up -d --pull always --wait`.
+
+```yaml
+name: floway
+services:
+  server:
+    image: ${FLOWAY_IMAGE:-ghcr.io/xiaomengxinx/floway-go:latest}
+    environment:
+      ADMIN_KEY: ${ADMIN_KEY:?set ADMIN_KEY}
+      RUNTIME_LOCATION: ${RUNTIME_LOCATION:-LOCAL}
+    ports:
+      - "127.0.0.1:8788:8788"
+    volumes:
+      - floway-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8788/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+    restart: unless-stopped
+volumes:
+  floway-data:
+```
+
+This example and the repository's Compose file use the volume `floway_floway-data` with the default project name. The README's `docker run` command uses `floway-data`. To reuse that existing volume, add `external: true` and `name: floway-data` under the top-level `volumes.floway-data` entry. Stop the old container before starting the new one. Run only one gateway against a given data volume.
+
+### Pin, update or roll back
+
+To pin a build, set `FLOWAY_IMAGE` in the Compose project's `.env` file to the full image reference, using a published tag or a digest such as `ghcr.io/xiaomengxinx/floway-go@sha256:<digest>`. The [upstream Web asset pin](../web/release.json) identifies a separate image.
+
+Before updating, record the running image's digest for rollback. Run the following commands from the directory containing the example above. If you pinned a build, change the pin to the desired version before pulling.
+
+```sh
+container=$(docker compose ps -q server)
+image_id=$(docker inspect -f '{{.Image}}' "$container")
+docker image inspect --format '{{json .RepoDigests}}' "$image_id"
+docker compose pull server
+docker compose up -d --wait server
+```
+
+Compose reports an unsuccessful health check to the caller. To roll back, set `FLOWAY_IMAGE` to the recorded repository digest and repeat the pull and start commands. Recreating the container preserves `/data/floway.db` and `/data/files/`. Startup applies pending database migrations. Switching images leaves those changes in place. Check schema compatibility before downgrading. For a recoverable snapshot, stop writes and copy the database and file store together.
+
+### Build the image locally
+
+The repository's [Compose file](../compose.yaml) builds from the local checkout and publishes port 8788 on all host interfaces by default. To restrict access to the local machine, run this from the repository root.
 
 ```sh
 FLOWAY_PORT=127.0.0.1:8788 docker compose up --build -d
 ```
 
-Compose mounts the logical volume `floway-data` at `/data` for `floway.db` and `files/`. With the default project name `floway`, Docker names the volume `floway_floway-data`. Changing the project name selects a different volume. Check the resolved name with `docker compose config --format json` under `volumes` before moving data. The rendered configuration includes `ADMIN_KEY`, so keep it private.
-
-Keep the volume when recreating the container. Startup applies pending migrations automatically. Before upgrading, stop writes and back up the database and file store together.
+The [Dockerfile](../Dockerfile) checks the Dashboard and SDK against the release pin and precompresses eligible assets. The image runs in production mode, listens on `0.0.0.0:8788` inside the container and serves `/app/web`. Keep the original files there. The server compresses them on demand if a precompressed file is missing or its digest differs.
 
 ## Dashboard sign-in
 
