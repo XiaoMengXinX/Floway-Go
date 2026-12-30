@@ -65,7 +65,7 @@ func AssertUpstreamRecord(record *s.UpstreamRecord) error {
 }
 
 var DefaultOptions = j.NewObject(
-	j.M("vendorDialect", "standard"), j.M("usageCachedTokensAccounting", "auto"), j.M("stripPromptCacheKey", false),
+	j.M("vendorDialect", "standard"), j.M("usageCachedTokensAccounting", "auto"), j.M("stripPromptCacheKey", false), j.M("onClientDisconnect", "cancel"),
 	j.M("instructionRole", "preserve"), j.M("inlineSystem", "rewrite-disallowed"), j.M("emptyToolsToolChoiceNone", false),
 	j.M("openaiChatCompletionsCustomTools", "native"), j.M("openaiResponsesCompaction", "shim"), j.M("openaiResponsesWebSearch", "native"),
 	j.M("openaiResponsesImageGeneration", "native"), j.M("openaiResponsesCollaboration", "shim"), j.M("openaiResponsesCustomTools", "native"),

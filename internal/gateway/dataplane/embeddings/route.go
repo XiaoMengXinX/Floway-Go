@@ -80,7 +80,7 @@ var OpenAIEmbeddingsRoute = common.DefineHTTPRoute(pipeline.MustCompose(pipeline
 			},
 		}),
 		common.RunFailoverStage,
-		common.NewRecordMeteringStage(core.OpenAIEmbeddings, common.RecordMeteringOptions{
+		common.NewRetainAttemptStage(core.OpenAIEmbeddings), common.NewRecordMeteringStage(core.OpenAIEmbeddings, common.RecordMeteringOptions{
 			Operation: "embeddings",
 			Usage: common.MeteringUsageOptions{ExtractFromResult: func(result any, ctx common.MeteringUsageContext) ([]common.UsageEntry, error) {
 				entry, err := common.UsageEntryFromTokenUsage(ctx.Identity, tokenUsageFromOpenAIEmbeddingsBody(result.(*jsonx.Object)))

@@ -77,6 +77,8 @@ function unpack(a){
  case "import":return hostImport(a[1]);
  case "freeze":return freeze(unpack(a[1]));
  case "secret":return secret(a[1]);
+ case "store":return Object.setPrototypeOf(unpack(a[1]),unpack(a[2]));
+ case "map":return new Map(unpack(a[1]));
  case "native":{const v={};values.set(v,a[1]);if(a[2])streams.add(v);finalizers.register(v,a[1]);return v}
  case "fetch":{
   const fetch=unpack(a[1]);

@@ -220,10 +220,13 @@ func (r *resource) create(scope *scopeState, resources []Resource, calls []*Call
 	r.child = scope.newChild()
 	host := scope.host
 	host.mu.Lock()
-	if err := scope.move(r.child, resources, calls); err != nil {
+	moving, err := scope.collectMovedCustody("createScopedResource", resources, calls)
+	if err != nil {
 		host.mu.Unlock()
 		return err
 	}
+	r.child.lease()
+	r.child.applyMovedCustody(moving, calls)
 	if setup != nil {
 		// While setup runs unlocked, Close must see outstanding custody and
 		// DrainBackground must cover cleanup even if setup fails.
@@ -252,40 +255,42 @@ func (r *resource) create(scope *scopeState, resources []Resource, calls []*Call
 	return nil
 }
 
-// move transfers custody to a new child scope, or changes nothing. host.mu must be held.
-func (s *scopeState) move(to *scopeState, resources []Resource, calls []*Call) error {
-	if err := s.assertOpen("createScopedResource"); err != nil {
-		return err
+// Collect and apply run under host.mu.
+func (s *scopeState) collectMovedCustody(op string, resources []Resource, calls []*Call) ([]*resource, error) {
+	if err := s.assertOpen(op); err != nil {
+		return nil, err
 	}
 	moving := make([]*resource, 0, len(resources))
 	for _, item := range resources {
 		r := resourceOf(item)
 		if r == nil {
-			return errors.New("Invalid Resource passed to createScopedResource moveResources")
+			return nil, errors.New("Invalid Resource passed to " + op + " moveResources")
 		}
 		if !slices.Contains(s.resources, r) || r.state != resourceUnopened || slices.Contains(moving, r) {
-			return errors.New("Cannot move Resource: holder does not own unopened custody")
+			return nil, errors.New("Cannot move Resource: holder does not own unopened custody")
 		}
 		moving = append(moving, r)
 	}
 	var brought []*resource // by the calls checked so far
 	for i, call := range calls {
 		if slices.Contains(calls[:i], call) {
-			return errors.New("Cannot move call: duplicate call passed to createScopedResource moveCalls")
+			return nil, errors.New("Cannot move call: duplicate call passed to " + op + " moveCalls")
 		}
-		if err := s.checkMovable(call, append(moving, brought...)); err != nil {
-			return err
+		if err := s.checkMovable(op, call, append(moving, brought...)); err != nil {
+			return nil, err
 		}
 		brought = append(brought, call.brought...)
 	}
-	to.lease()
+	return moving, nil
+}
+
+func (to *scopeState) applyMovedCustody(moving []*resource, calls []*Call) {
 	for _, r := range moving {
 		r.transfer(to)
 	}
 	for _, call := range calls {
 		call.transfer(to)
 	}
-	return nil
 }
 
 // transfer changes the owner. host.mu must be held.

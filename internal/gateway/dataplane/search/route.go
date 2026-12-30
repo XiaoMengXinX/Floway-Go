@@ -64,7 +64,7 @@ var alphaSearchPassthroughBranch = pipeline.MustCompose(pipeline.PipelineDef{
 	Spaces:  []*pipeline.Space{common.GatewaySpace, core.UpstreamSpace, core.AlphaSearch.Space()},
 	Request: gatewayAlphaSearchCoreRequest, Response: alphaSearchPassthroughResponse,
 	Stages: []pipeline.Stage{PrepareAlphaSearchPassthroughStage, common.RunFailoverStage,
-		common.NewDispatchUpstreamStage(core.AlphaSearch, common.DispatchUpstreamOptions{UnsupportedUpstreamError: common.OpenAIUnsupportedUpstreamError(core.AlphaSearch)})},
+		common.NewRetainAttemptStage(core.AlphaSearch), common.NewDispatchUpstreamStage(core.AlphaSearch, common.DispatchUpstreamOptions{UnsupportedUpstreamError: common.OpenAIUnsupportedUpstreamError(core.AlphaSearch)})},
 })
 
 var AlphaSearchSubRequestPipeline = alphaSearchPassthroughBranch

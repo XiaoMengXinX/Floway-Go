@@ -123,7 +123,7 @@ func pipelineRecord(v any, input p.Record) p.Record {
 
 type stageFunc struct{ fn any }
 
-func (f stageFunc) execute(ctx context.Context, req p.Record, scope *p.StageScope, next func(p.Record) *p.Call, branch *p.BranchScope) (p.Record, error) {
+func (f stageFunc) execute(ctx context.Context, req p.Record, scope *p.StageScope, next func(p.Record, p.CallOptions) *p.Call, branch *p.BranchScope) (p.Record, error) {
 	s := stageScope(scope)
 	if next != nil {
 		s.Set("next", startCall(next, req))
@@ -131,7 +131,7 @@ func (f stageFunc) execute(ctx context.Context, req p.Record, scope *p.StageScop
 	if branch != nil {
 		targets := jsonx.NewObject()
 		for _, k := range branch.TargetKeys() {
-			targets.Set(k, startCall(func(in p.Record) *p.Call { return branch.To(k, in) }, req))
+			targets.Set(k, startCall(func(in p.Record, options p.CallOptions) *p.Call { return branch.ToWithOptions(k, in, options) }, req))
 		}
 		s.Set("to", targets)
 	}
@@ -142,10 +142,7 @@ func (f stageFunc) execute(ctx context.Context, req p.Record, scope *p.StageScop
 	return pipelineRecord(result, req), nil
 }
 
-func callObject(c *p.Call, preserve bool) (any, error) {
-	if err := c.StartErr(); err != nil {
-		return nil, err
-	}
+func callObject(c *p.Call, preserve bool) *jsonx.Object {
 	return object("call", c, "wait", asyncCallback(func(_ context.Context, _ []any) (any, error) {
 		out, err := c.Wait()
 		if err != nil {
@@ -159,28 +156,94 @@ func callObject(c *p.Call, preserve bool) (any, error) {
 			handles.Define(k, goHandle{p.F(k, v)})
 		}
 		return jsonx.NewArray(recordObject(out), handles), nil
-	})), nil
+	}))
 }
-func startCall(start func(p.Record) *p.Call, orig p.Record) callback {
-	return func(_ context.Context, a []any) (any, error) {
+
+// A separate Done channel keeps context.AfterFunc on this adapter so that
+// releasing an unused continuation also removes the JS event listener.
+type callSignal struct {
+	context.Context
+	done   chan struct{}
+	unlink *Function
+}
+
+func (s *callSignal) Done() <-chan struct{} { return s.done }
+func (s *callSignal) AfterFunc(f func()) func() bool {
+	stop := context.AfterFunc(s.Context, f)
+	return func() bool {
+		stopped := stop()
+		if stopped {
+			// Explicit cancel may be running inside the realm's current turn.
+			go Call(context.Background(), s.unlink, jsonx.Undefined)
+		}
+		return stopped
+	}
+}
+
+func launchCall(ctx context.Context, raw any, preserve bool, launch func(p.CallOptions) *p.Call) (any, error) {
+	o := asObject(raw)
+	var options p.CallOptions
+	var notify RegistrationCallback
+	if o.Field("signal") == true {
+		signal, abort := context.WithCancelCause(context.Background())
+		options.Signal = signal
+		if unlink, ok := o.Field("unlink").(*Function); ok {
+			source := &callSignal{Context: signal, done: make(chan struct{}), unlink: unlink}
+			options.Signal = source
+			notify = func(reason any) { abort(asError(reason)); close(source.done) }
+		} else {
+			notify = func(reason any) { abort(asError(reason)) }
+		}
+	}
+	// Use references for option values only. Retaining the whole request
+	// changes runStage's field snapshots when a plugin retries a call.
+	if prepare, ok := o.Field("prepare").(*Function); ok {
+		keys := stringsOf(asArray(o.Field("keys")))
+		if o.Field("keys") != jsonx.Undefined {
+			options.Services = make(map[string]any, len(keys))
+		}
+		capture := RegistrationCallback(func(value any) {
+			options.Services[keys[0]] = value
+			keys = keys[1:]
+		})
+		_, err := CallSync(ctx, prepare, jsonx.Undefined, capture, notify)
+		if err != nil {
+			return nil, err
+		}
+	}
+	c := launch(options)
+	if err := c.StartErr(); err != nil {
+		return nil, err
+	}
+	out := callObject(c, preserve)
+	if notify != nil {
+		out.Set("abort", notify)
+	}
+	return out, nil
+}
+
+func startCall(start func(p.Record, p.CallOptions) *p.Call, orig p.Record) callback {
+	return func(ctx context.Context, a []any) (any, error) {
 		in := pipelineRecord(a[0], p.Record{})
 		var preserved []p.Field
 		for _, key := range stringsOf(asArray(a[1])) {
 			value, _ := orig.Get(key)
 			preserved = append(preserved, p.F(key, value))
 		}
-		return callObject(start(in.With(preserved...)), true)
+		return launchCall(ctx, a[2], true, func(options p.CallOptions) *p.Call {
+			return start(in.With(preserved...), options)
+		})
 	}
 }
-func scopeFunctions(s *p.Scope, services any) *jsonx.Object {
-	return object("observe", observeAbort(s.Context()), "run", callback(func(_ context.Context, a []any) (any, error) {
-		graph, _ := a[0].(*p.Compiled)
-		svc := services
-		if svc == nil {
-			svc = a[2]
-		}
-		return callObject(s.Run(graph, pipelineRecord(a[1], p.Record{}), svc), false)
-	}), "cancel", callback(func(_ context.Context, a []any) (any, error) {
+
+type custodyScope interface {
+	p.Holder
+	Cancel(*p.Call) error
+	Discard(p.Resource) error
+}
+
+func custodyFunctions(s custodyScope) *jsonx.Object {
+	return object("cancel", callback(func(_ context.Context, a []any) (any, error) {
 		c, _ := a[0].(*p.Call)
 		return jsonx.Undefined, s.Cancel(c)
 	}),
@@ -194,24 +257,74 @@ func scopeFunctions(s *p.Scope, services any) *jsonx.Object {
 			if err != nil {
 				return nil, err
 			}
-			return object("next", asyncCallback(func(context.Context, []any) (any, error) {
-				item, ok, err := reader.Next()
-				if err != nil {
-					return nil, err
-				}
-				if !ok {
-					return object("done", true, "value", jsonx.Undefined), nil
-				}
-				result := object("ok", item.OK())
-				if item.OK() {
-					result.Set("value", item.Value)
-				} else {
-					result.Set("error", item.Err)
-				}
-				return object("value", result, "done", false), nil
+			// Register the pull before JS can discard the reader in the same turn.
+			return object("start", callback(func(context.Context, []any) (any, error) {
+				pending := reader.Start()
+				return asyncCallback(func(context.Context, []any) (any, error) {
+					item, ok, err := pending.Wait()
+					if err != nil {
+						return nil, err
+					}
+					if !ok {
+						return object("done", true, "value", jsonx.Undefined), nil
+					}
+					result := object("ok", item.OK())
+					if item.OK() {
+						result.Set("value", item.Value)
+					} else {
+						result.Set("error", item.Err)
+					}
+					return object("value", result, "done", false), nil
+				}), nil
 			}), "discard", callback(func(context.Context, []any) (any, error) { return jsonx.Undefined, reader.Discard() })), nil
 		}))
 }
+func scopeFunctions(s *p.Scope, services any) *jsonx.Object {
+	out := custodyFunctions(s)
+	out.Set("observe", callback(func(ctx context.Context, args []any) (any, error) {
+		return observeAbort(s.Context())(ctx, args)
+	}))
+	out.Set("check", callback(func(_ context.Context, args []any) (any, error) {
+		cause := context.Cause(s.Context())
+		// Host abort and cancel(call) can race the first JS turn. Deliver
+		// those via observeAbort after the stage installs its listeners.
+		if cause == nil || args[0] == true && (cause == p.ErrAborted || s.HostAborted()) {
+			return nil, nil
+		}
+		if cause == p.ErrAborted {
+			return jsonx.NewArray(jsonx.Undefined), nil
+		}
+		return jsonx.NewArray(cause), nil
+	}))
+	out.Set("run", callback(func(ctx context.Context, a []any) (any, error) {
+		graph, _ := a[0].(*p.Compiled)
+		svc := a[2]
+		if _, ok := services.(*jsonx.Object); !ok && services != nil && services != jsonx.Undefined {
+			svc = services
+		}
+		if svc == jsonx.Undefined {
+			svc = jsonx.NewObject()
+		}
+		return launchCall(ctx, a[3], false, func(options p.CallOptions) *p.Call {
+			return s.RunWithOptions(graph, pipelineRecord(a[1], p.Record{}), svc, p.RunCallOptions{Signal: options.Signal})
+		})
+	}))
+	return out
+}
+
+func movedCustody(resources, calls any) p.DetachOptions {
+	var opts p.DetachOptions
+	for _, value := range asArray(resources).Items() {
+		resource, _ := value.(p.Resource)
+		opts.MoveResources = append(opts.MoveResources, resource)
+	}
+	for _, value := range asArray(calls).Items() {
+		call, _ := value.(*p.Call)
+		opts.MoveCalls = append(opts.MoveCalls, call)
+	}
+	return opts
+}
+
 func stageScope(s *p.StageScope) *jsonx.Object {
 	out := scopeFunctions(&s.Scope, s.Services())
 	if svc, ok := s.Services().(*jsonx.Object); ok {
@@ -236,28 +349,30 @@ func stageScope(s *p.StageScope) *jsonx.Object {
 		return jsonx.Undefined, nil
 	}))
 	out.Set("detach", callback(func(_ context.Context, a []any) (any, error) {
-		return jsonx.Undefined, s.Detach(func(ctx context.Context, _ any, _ *p.Logger) error {
+		// Return custody in the registering JS turn so the worker can start
+		// in a microtask before subsequent stream pulls.
+		ready := make(chan *p.DetachedScope)
+		err := s.DetachWithOptions(movedCustody(a[1], a[2]), func(ctx context.Context, _ any, _ *p.Logger, worker *p.DetachedScope) error {
+			ready <- worker
 			_, err := Call(ctx, a[0], jsonx.Undefined)
 			return err
 		})
+		if err != nil {
+			return nil, err
+		}
+		return custodyFunctions(<-ready), nil
 	}))
 	streamFunctions(out, s, stageScope)
 	return out
 }
 func streamFunctions[S p.ProducerScope[S]](out *jsonx.Object, s S, wrap func(S) *jsonx.Object) {
 	out.Set("create", callback(func(_ context.Context, a []any) (any, error) {
-		opts := p.StreamOptions{}
-		for _, value := range asArray(a[2]).Items() {
-			resource, _ := value.(p.Resource)
-			opts.MoveResources = append(opts.MoveResources, resource)
-		}
-		for _, value := range asArray(a[3]).Items() {
-			call, _ := value.(*p.Call)
-			opts.MoveCalls = append(opts.MoveCalls, call)
-		}
+		move := movedCustody(a[2], a[3])
+		opts := p.StreamOptions{MoveCalls: move.MoveCalls, MoveResources: move.MoveResources}
 		if fn, ok := a[1].(*Function); ok {
-			opts.OnDisposeUnopened = func() func() error {
-				return func() error { _, err := Call(context.Background(), fn, jsonx.Undefined); return err }
+			opts.OnDisposeUnopenedScope = func(scope *p.Scope) error {
+				_, err := Call(context.Background(), fn, jsonx.Undefined, custodyFunctions(scope))
+				return err
 			}
 		}
 		return p.NewStream[any](s, opts, func(ctx context.Context, producer S, yield p.Yield[any]) error {
@@ -342,38 +457,101 @@ func streamError(v any) error {
 
 const scopeSource = `
 const scopes=new WeakMap(),calls=new WeakMap();
-function start(c){const p=c.wait();calls.set(p,c.call);return p}
-function makeScope(s){
- const controller=new AbortController();
- s.observe?.(reason=>controller.abort(reason));
- const log=Object.fromEntries(["debug","info","warn","error"].map(k=>[k,(m,fields,error)=>s.log(k,m,fields,error)]));
- log.error=(m,error,fields)=>s.log("error",m,fields,error);
- const result={signal:controller.signal,services:s.services,log,detach:s.detach&&((worker)=>{
-   let task;
-   s.detach(()=>task);
-   task=Promise.resolve().then(()=>worker(s.services,log))
-  }),
-  run:(p,r,services)=>{s.run.retain=true;return start(s.run(p,r,services))},cancel:p=>s.cancel(calls.get(p)),discard:s.discard,
+// Native cancellation propagates synchronously, but observeAbort enters JS on a later turn.
+const signalChecks=new Set(),signalOwners=new WeakMap();
+const releasedSignals=new FinalizationRegistry(ref=>signalChecks.delete(ref));
+function refreshSignals(){for(const ref of signalChecks)ref.deref()?.check()}
+function watchSignal(s,deferHostAbort){
+ const controller=new AbortController(),ref=new WeakRef(controller);
+ controller.check=(initial=false)=>{const state=s.check(initial);if(state)controller.abort(state[0])};
+ controller.check(deferHostAbort);
+ if(!controller.signal.aborted){
+  signalChecks.add(ref);
+  signalOwners.set(controller.signal,controller);
+  releasedSignals.register(controller,ref);
+  s.observe(signalObserver(ref))
+ }
+ return controller.signal
+}
+function signalObserver(ref){
+ return reason=>{signalChecks.delete(ref);ref.deref()?.abort(reason)}
+}
+function start(invoke,signal,services){
+ const keys=services===undefined?undefined:Object.keys(services??{});
+ const prepare=keys||signal?.aborted?(capture,abort)=>{
+  for(const k of keys??[])capture(services[k]);
+  if(signal?.aborted)abort(signal.reason)
+ }:undefined;
+ let abort;
+ const unlink=signal&&!signal.aborted?()=>{
+  if(abort){signal.removeEventListener("abort",abort);abort=undefined}
+ }:undefined;
+ const c=invoke({signal:!!signal,keys,prepare,unlink});
+ const p=c.wait();
+ const entry={call:c.call};
+ if(signal&&!signal.aborted){
+  const notify=c.abort;
+  abort=()=>{notify(signal.reason);refreshSignals()};
+  signal.addEventListener("abort",abort,{once:true});
+  entry.unlink=unlink
+ }
+ calls.set(p,entry);
+ return p
+}
+function moveCalls(options){return options?.moveCalls?.map(call=>calls.get(call)?.call)}
+function custody(s){
+ return {
+  cancel(p){
+   const entry=calls.get(p);
+   s.cancel(entry?.call);
+   entry.unlink?.();
+   refreshSignals()
+  },
+  discard:s.discard,
   open(stream){
    const reader=s.open(stream);
    return {
-    async next(){const item=await reader.next();if(!item.done)resultBrand.add(item.value);return item},
+    async next(){const wait=reader.start(),item=await wait();if(!item.done)resultBrand.add(item.value);return item},
     return(){return {done:true}},
     discard:reader.discard,
     [Symbol.asyncIterator](){return this}
    }
   }
  };
- if(s.next)result.next=req=>start(s.next(req));
- if(s.to)result.to=Object.fromEntries(Object.entries(s.to).map(([k,f])=>[k,r=>start(f(r))]));
+}
+function makeScope(s,deferHostAbort=true){
+ const log=Object.fromEntries(["debug","info","warn","error"].map(k=>[k,(m,fields,error)=>s.log(k,m,fields,error)]));
+ log.error=(m,error,fields)=>s.log("error",m,fields,error);
+ const result={...custody(s),services:s.services,log,
+  get signal(){
+   const signal=watchSignal(s,deferHostAbort);
+   Object.defineProperty(result,"signal",{value:signal,writable:true});
+   return signal
+  },
+  set signal(value){Object.defineProperty(result,"signal",{value,writable:true})},
+  detach:s.detach&&((worker,options)=>{
+   let task;
+   const w=s.detach(()=>task,options?.moveResources,moveCalls(options));
+   task=Promise.resolve().then(()=>worker(s.services,log,custody(w)))
+  }),
+  run:(p,r,services,options)=>{
+   s.run.retain=true;
+   return start(o=>s.run(p,r,services,o),options?.signal)
+  }
+ };
+ const edge=fn=>(r,options)=>start(o=>fn(r,o),options?.signal,options?.services);
+ if(s.next)result.next=edge(s.next);
+ if(s.to)result.to=Object.fromEntries(Object.entries(s.to).map(([k,f])=>[k,edge(f)]));
  scopes.set(result,s);return result
 }
 // A response handed to the gateway is always drained after its terminal
 // error. Start that final turn before HTTP teardown can cancel the call.
 const responseBodies=new WeakSet();
 function createStream(scope,producer,options){
+ const dispose=options?.onDisposeUnopened;
  const stream=scopes.get(scope).create(s=>{
-  const iterator=producer(makeScope(s))[Symbol.asyncIterator]();
+  // A producer can first read its signal after yielding, well past stage startup.
+  const iterator=producer(makeScope(s,false))[Symbol.asyncIterator]();
   let ended=false,drain;
   return {next:async()=>{
    const r=await (drain??iterator.next());
@@ -389,7 +567,7 @@ function createStream(scope,producer,options){
    }
    return r
   }}
- },options?.onDisposeUnopened,options?.moveResources,options?.moveCalls?.map(call=>calls.get(call)));
+ },dispose&&(s=>dispose(custody(s))),options?.moveResources,moveCalls(options));
  return stream
 }
 function transformStream(scope,source,transform){

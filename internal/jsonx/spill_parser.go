@@ -44,7 +44,6 @@ const (
 type SpillParser struct {
 	ctx     context.Context
 	opts    SpillOptions
-	started bool
 	pending []byte
 
 	root  Value
@@ -107,12 +106,7 @@ func (p *SpillParser) Feed(chunk []byte) error {
 	if len(chunk) == 0 {
 		return nil
 	}
-	s := string(chunk)
-	if !p.started {
-		p.started = true
-		s = strings.TrimPrefix(s, "\uFEFF")
-	}
-	err := p.consume(s)
+	err := p.consume(string(chunk))
 	if err != nil {
 		p.Abort(err)
 	}

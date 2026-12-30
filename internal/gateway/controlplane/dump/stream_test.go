@@ -203,3 +203,20 @@ func TestSnapshotFailureCancelsSubscription(t *testing.T) {
 		t.Fatalf("status %d, subscription %v", w.Code, subscribed)
 	}
 }
+
+func TestRetainedDisconnectStream(t *testing.T) {
+	broker := subscription{subscribe: func(context.Context) iter.Seq2[contracts.DumpMetadata, error] {
+		return func(yield func(contracts.DumpMetadata, error) bool) {
+			if yield(j.NewObject(j.M("status", j.Int(200))), nil) {
+				yield(j.NewObject(j.M("status", j.Int(200)), j.M("clientDisconnected", true)), nil)
+			}
+		}
+	}}
+	store := logStore{list: func() ([]contracts.DumpMetadata, error) { return nil, nil }}
+	w := httptest.NewRecorder()
+	routes(t, store, broker).ServeHTTP(w, httptest.NewRequest("GET", streamPath+"&failures=true", nil))
+	want := "event: snapshot\ndata: {\"records\":[]}\n\nevent: appended\ndata: {\"status\":200,\"clientDisconnected\":true}\n\n"
+	if w.Body.String() != want {
+		t.Fatalf("stream = %q", w.Body.String())
+	}
+}

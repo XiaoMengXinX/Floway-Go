@@ -46,6 +46,7 @@ var DumpMetadataSchema = zodx.StrictObject(
 	zodx.F("ttftMs", zodx.Number().Nullable().OrUndefined()),
 	zodx.F("error", DumpErrorSchema.Nullable()),
 	zodx.F("targetApi", DumpTargetAPISchema.Nullable().OrUndefined()),
+	zodx.F("clientDisconnected", zodx.Boolean().ExactOptional()),
 )
 
 // PersistedDumpMetadataSchema is [DumpMetadataSchema] as stored, without the

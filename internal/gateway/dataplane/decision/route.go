@@ -63,7 +63,7 @@ func createDecisionTarget(source wire.Protocol) *pipeline.Pipeline {
 		Spaces:  []*pipeline.Space{common.GatewaySpace, core.UpstreamSpace, core.Decision.Space()},
 		Request: common.GatewayTargetRequest, Response: common.GatewayCoreResponse,
 		Stages: []pipeline.Stage{
-			common.NewRecordMeteringStage(core.Decision, common.RecordMeteringOptions{Operation: "decision", Usage: common.MeteringUsageOptions{ExtractFromResult: extractUsage}}),
+			common.NewRetainAttemptStage(core.Decision), common.NewRecordMeteringStage(core.Decision, common.RecordMeteringOptions{Operation: "decision", Usage: common.MeteringUsageOptions{ExtractFromResult: extractUsage}}),
 			common.NewDispatchUpstreamStage(core.Decision, common.DispatchUpstreamOptions{UnsupportedUpstreamError: DecisionUnsupportedUpstreamError(source)}),
 		},
 	})
@@ -95,7 +95,7 @@ func extractUsage(result any, ctx common.MeteringUsageContext) ([]common.UsageEn
 	return []common.UsageEntry{entry}, err
 }
 
-func parseRequest(source wire.Protocol, req pipeline.Record) (string, *translate.Request, error) {
+func parseRequest(ctx context.Context, source wire.Protocol, req pipeline.Record, store jsonx.BlobStore) (string, *translate.Request, error) {
 	body := common.InboundHTTPBody.Get(req)
 	mime, _, err := core.InboundHTTPHeaders.Get(req).Get("content-type")
 	if err != nil {
@@ -105,7 +105,7 @@ func parseRequest(source wire.Protocol, req pipeline.Record) (string, *translate
 		if body.Kind != common.BodyMultipart {
 			return "", nil, errors.New("System One multipart/form-data request body is malformed")
 		}
-		return translate.ParseSystemOneMultipartRequest(body.Parts)
+		return translate.ParseSystemOneMultipartRequestWithStore(ctx, body.Parts, store)
 	}
 	if body.Kind != common.BodyJSON {
 		return "", nil, errors.New("Decision request body must be valid JSON")
@@ -122,10 +122,14 @@ func CreateParseDecisionHTTPStage(source wire.Protocol) *pipeline.Step {
 			Provides: pipeline.Spec{common.ModelID.Required(), core.Payload.Required()},
 		},
 		ShortCircuit: common.InboundHTTPResponse,
-		Execute: func(_ context.Context, req pipeline.Record, scope *pipeline.StepScope) (pipeline.Record, error) {
-			id, payload, err := parseRequest(source, req)
+		Execute: func(ctx context.Context, req pipeline.Record, scope *pipeline.StepScope) (pipeline.Record, error) {
+			services := pipeline.ServicesOf[*common.GatewayServices](scope)
+			id, payload, err := parseRequest(ctx, source, req, services.FileStore)
 			if err != nil {
-				if d := pipeline.ServicesOf[*common.GatewayServices](scope).Dump; d != nil {
+				if errors.As(err, new(*jsonx.LazyTextBlobError)) {
+					return pipeline.Record{}, err
+				}
+				if d := services.Dump; d != nil {
 					d.Error("gateway")
 				}
 				return common.JSONErrorHTTPResponse(400, DecisionErrorBody(source, 400, err.Error(), nil), nil), nil

@@ -17,7 +17,6 @@ const DefaultSpillThresholdBytes = 524288
 type SpillSession interface {
 	NewRequestWriter(string) SpillWriter
 	NewBlobWriter(string) SpillWriter
-	CaptureRequest(context.Context, string, []byte) (contracts.DumpRequestBody, error)
 	CaptureBlob(context.Context, string, []byte) (contracts.DumpBlobBody, error)
 	CaptureBlobStream(context.Context, string, io.ReadCloser) (contracts.DumpBlobBody, error)
 	Discard(context.Context) error
@@ -224,11 +223,6 @@ func captureBytes(ctx context.Context, w SpillWriter, p []byte) (contracts.DumpB
 		p = p[n:]
 	}
 	return w.Finish(ctx)
-}
-
-func (s *spillSession) CaptureRequest(ctx context.Context, ct string, data []byte) (contracts.DumpRequestBody, error) {
-	b, err := captureBytes(ctx, s.NewRequestWriter(ct), data)
-	return b.DumpRequestBody, err
 }
 
 func (s *spillSession) CaptureBlob(ctx context.Context, ct string, data []byte) (contracts.DumpBlobBody, error) {

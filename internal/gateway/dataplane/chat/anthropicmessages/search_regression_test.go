@@ -30,14 +30,10 @@ func TestSearchReplayOrderAndCitations(t *testing.T) {
 	}
 }
 func TestSearchTypeErrors(t *testing.T) {
-	domains := func(v any) *j.Object {
-		return fields("tools", j.NewArray(fields("type", "web_search_20250305", "allowed_domains", v)))
-	}
 	for _, tc := range []struct {
 		in   *j.Object
 		want string
 	}{
-		{domains("foo"), "domains?.map is not a function"}, {domains(j.NewArray(j.Int(3))), "domain.trim is not a function"},
 		{fields("tools", fields()), "(payload.tools ?? []).flatMap is not a function"}, {fields("tools", j.NewArray(nil)), "Cannot read properties of null (reading 'type')"},
 		{fields("messages", j.NewArray(fields("role", "user"))), "Cannot read properties of undefined (reading 'flatMap')"},
 		{fields("messages", j.NewArray(fields("role", "user", "content", j.NewArray(nil)))), "Cannot read properties of null (reading 'type')"},

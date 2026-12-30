@@ -122,7 +122,7 @@ func TestInboundPackLifetime(t *testing.T) {
 	runner := New(stores)
 	runner.deleteFiles = files.DeleteKeys
 	must(t, runner.CollectSpilledFiles(ctx, now+120000))
-	must(t, db.QueryRow("SELECT count(*) FROM spilled_files WHERE owner_kind='inbound-json-pack'").Scan(&n))
+	must(t, db.QueryRow("SELECT count(*) FROM spilled_files WHERE owner_kind='inbound-pack'").Scan(&n))
 	if n != 0 || files.data["orphan"] != nil || len(files.data) != 2 {
 		t.Fatalf("remaining packs=%d files=%d", n, len(files.data))
 	}

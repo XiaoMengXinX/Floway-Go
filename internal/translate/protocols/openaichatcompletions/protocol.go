@@ -32,8 +32,10 @@ func (s source) WriteEvents(payload *jsonx.Object, records composition.Records, 
 
 type target struct{}
 
-func (target) Name() roundtrip.Protocol                 { return roundtrip.OpenAIChatCompletions }
-func (target) Unspill() composition.UnspillOptions      { return composition.UnspillOptions{} }
+func (target) Name() roundtrip.Protocol { return roundtrip.OpenAIChatCompletions }
+func (target) Unspill() composition.UnspillOptions {
+	return composition.UnspillOptions{NonCanonicalDataURLs: "audio"}
+}
 func (target) ReadError(body any) (*jsonx.Object, bool) { return ReadErrorBody(body) }
 
 func legacySourceCallID(piece *ir.Restored, calls *jsonx.Array) (*string, error) {

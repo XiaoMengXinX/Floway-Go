@@ -3,7 +3,6 @@ package jsonx
 import (
 	"context"
 	"encoding/base64"
-	"errors"
 	"io"
 	"sync"
 )
@@ -93,7 +92,7 @@ func (c *BlobCache) start(ctx context.Context, blob *BlobRef, store BlobStore, b
 	}
 	if store == nil {
 		if batch.err == nil {
-			batch.err = errors.New("Cannot unspill LazyText without a fileStore")
+			batch.err = missingStore()
 		}
 		c.mu.Unlock()
 		return nil
@@ -127,13 +126,14 @@ func (c *BlobCache) start(ctx context.Context, blob *BlobRef, store BlobStore, b
 }
 
 func readBlobString(ctx context.Context, blob *BlobRef, store BlobStore) (string, error) {
-	data, err := store.Get(ctx, blob.FileKey)
+	data, err := readBlobBytes(ctx, blob, store, -1)
 	if err != nil {
 		return "", err
 	}
-	if data == nil {
-		return "", errors.New("External lazy-text blob missing: " + blob.FileKey)
-	}
+	return blobString(blob, data)
+}
+
+func blobString(blob *BlobRef, data []byte) (string, error) {
 	if blob.Encoding == BlobBase64Binary {
 		return base64.StdEncoding.EncodeToString(data), nil
 	}
@@ -187,8 +187,8 @@ func unspill(ctx context.Context, v Value, store BlobStore, cache *BlobCache, al
 		return nil, err
 	}
 	for _, slot := range u.slots {
-		parts := make([]string, 0, len(slot.text.Chunks()))
-		for _, chunk := range slot.text.Chunks() {
+		parts := make([]string, 0, len(slot.text.chunkList()))
+		for _, chunk := range slot.text.chunkList() {
 			if chunk.Blob == nil {
 				parts = append(parts, chunk.Text)
 				continue
@@ -270,4 +270,46 @@ func (u *unspiller) visit(v Value, all bool, depth int, fill func(text Value)) (
 		return copied, copied != v, nil
 	}
 	return v, false, nil
+}
+
+// LazyTextBlobError identifies a missing store, failed read or unavailable blob.
+type LazyTextBlobError struct {
+	Message string
+	Cause   error
+}
+
+func (e *LazyTextBlobError) Error() string     { return e.Message }
+func (e *LazyTextBlobError) ErrorName() string { return "LazyTextBlobError" }
+func (e *LazyTextBlobError) Unwrap() error     { return e.Cause }
+
+func missingStore() error {
+	return &LazyTextBlobError{Message: "Cannot unspill LazyText without a fileStore"}
+}
+
+type rangeGetter interface {
+	GetRange(context.Context, string, int64, int64) ([]byte, error)
+}
+
+// A negative length requests the whole blob.
+func readBlobBytes(ctx context.Context, blob *BlobRef, store BlobStore, length int64) ([]byte, error) {
+	if store == nil {
+		return nil, missingStore()
+	}
+	var data []byte
+	var err error
+	if ranged, ok := store.(rangeGetter); ok && length >= 0 {
+		data, err = ranged.GetRange(ctx, blob.FileKey, 0, length)
+	} else {
+		data, err = store.Get(ctx, blob.FileKey)
+		if length >= 0 && int64(len(data)) > length {
+			data = data[:length]
+		}
+	}
+	if err != nil {
+		return nil, &LazyTextBlobError{"Failed to read external lazy-text blob: " + blob.FileKey, err}
+	}
+	if data == nil {
+		return nil, &LazyTextBlobError{Message: "External lazy-text blob missing: " + blob.FileKey}
+	}
+	return data, nil
 }

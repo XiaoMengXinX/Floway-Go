@@ -331,3 +331,23 @@ func TestRecordErrorAfterCancellation(t *testing.T) {
 		t.Fatalf("record error = %v", err)
 	}
 }
+
+func TestSearchUsageAtLimitAfterCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	for _, image := range []bool{false, true} {
+		store := newMockStore(j.NewObject())
+		service := store.service()
+		search := service.Search
+		if image {
+			search = service.SearchImages
+		}
+		query := " " + strings.Repeat("😀", 500) + "\ufeff"
+		result := j.NewObject(j.M("type", "ok"))
+		stub := &mockBackend{calls: j.NewArray(), spec: j.NewObject(j.M("backendResult", result))}
+		got, err := search(ctx, &ConfiguredBackend{Backend: contracts.Tavily, Impl: stub}, "key", j.NewObject(j.M("query", query)))
+		if err != nil || got != result || stub.calls.Len() != 1 || object(array(stub.calls.At(0)).At(1)).Field("query") != query || store.calls.Len() != 1 || store.logs.Len() != 0 {
+			t.Fatal(got, err, stub.calls.Items(), store.calls.Items(), store.logs.Items())
+		}
+	}
+}

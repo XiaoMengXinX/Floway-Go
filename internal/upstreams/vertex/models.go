@@ -10,7 +10,7 @@ import (
 
 var DefaultOptions = jsonx.NewObject(
 	jsonx.M("vendorDialect", "standard"), jsonx.M("usageCachedTokensAccounting", "auto"),
-	jsonx.M("stripPromptCacheKey", false), jsonx.M("instructionRole", "preserve"),
+	jsonx.M("stripPromptCacheKey", false), jsonx.M("onClientDisconnect", "cancel"), jsonx.M("instructionRole", "preserve"),
 	jsonx.M("inlineSystem", "keep"), jsonx.M("emptyToolsToolChoiceNone", false),
 	jsonx.M("openaiChatCompletionsCustomTools", "shim"), jsonx.M("openaiResponsesCompaction", "shim"),
 	jsonx.M("openaiResponsesWebSearch", "shim"), jsonx.M("openaiResponsesImageGeneration", "shim"),

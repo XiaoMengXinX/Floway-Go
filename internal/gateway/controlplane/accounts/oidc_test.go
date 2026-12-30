@@ -38,6 +38,7 @@ type oidcFixture struct {
 	d          Deps
 	mux        *routing.Mux
 	settings   repo.SingleSignOnSettings
+	origin     string
 	signingKey *ecdsa.PrivateKey
 	params     url.Values
 	now        int64
@@ -59,7 +60,7 @@ func newOIDCFixture(t *testing.T) *oidcFixture {
 		t.Fatal(err)
 	}
 	f := &oidcFixture{now: time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC).UnixMilli(), name: "alice", signingKey: key,
-		settings: repo.SingleSignOnSettings{Enabled: true, Issuer: "https://id.test/" + uuid.NewString(), ClientID: "dashboard", ClientSecret: "synthetic", ProviderName: "Test", PublicOrigin: "https://site.test", Scopes: "openid profile email", SessionTTLHours: 2}}
+		origin: "https://site.test", settings: repo.SingleSignOnSettings{Enabled: true, Issuer: "https://id.test/" + uuid.NewString(), ClientID: "dashboard", ClientSecret: "synthetic", ProviderName: "Test", Scopes: "openid profile email", SessionTTLHours: 2}}
 	store := repo.New(db, repo.Options{Now: func() time.Time { return time.UnixMilli(f.now) }})
 	f.d = Deps{Repo: store, UUID: uuid.NewString, Token: shared.GenerateAPIKeyToken, Now: func() int64 { return f.now },
 		Resolvers: gwruntime.Resolvers{Background: func(*http.Request) platform.BackgroundScheduler { return func(work func()) { work() } }}}
@@ -71,6 +72,9 @@ func newOIDCFixture(t *testing.T) *oidcFixture {
 
 func (f *oidcFixture) save(t *testing.T) {
 	t.Helper()
+	if err := f.d.Repo.SiteSettings.Save(t.Context(), repo.SiteSettings{PublicOrigin: &f.origin}); err != nil {
+		t.Fatal(err)
+	}
 	if err := f.d.Repo.SingleSignOn.Save(t.Context(), f.settings); err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +111,7 @@ func (f *oidcFixture) fetch(ctx context.Context, target string, init httpx.Fetch
 			return nil, err
 		}
 		challenge := sha256.Sum256([]byte(form.Get("code_verifier")))
-		if init.Method != "POST" || form.Get("code") != "synthetic-code" || form.Get("client_id") != f.settings.ClientID || form.Get("client_secret") != f.settings.ClientSecret || form.Get("redirect_uri") != f.settings.PublicOrigin+"/login/callback" || enc(challenge[:]) != f.params.Get("code_challenge") {
+		if init.Method != "POST" || form.Get("code") != "synthetic-code" || form.Get("client_id") != f.settings.ClientID || form.Get("client_secret") != f.settings.ClientSecret || form.Get("redirect_uri") != f.origin+"/login/callback" || enc(challenge[:]) != f.params.Get("code_challenge") {
 			return nil, errors.New("invalid token exchange")
 		}
 		switch f.mode {
@@ -182,12 +186,12 @@ func (f *oidcFixture) start(t *testing.T) *http.Cookie {
 		t.Fatal(err)
 	}
 	p := u.Query()
-	if u.Host != "id.test" || p.Get("scope") != f.settings.Scopes || p.Get("redirect_uri") != f.settings.PublicOrigin+"/login/callback" || p.Get("state") == "" || p.Get("nonce") == "" || p.Get("code_challenge_method") != "S256" || p.Get("client_id") != "dashboard" || p.Get("response_type") != "code" {
+	if u.Host != "id.test" || p.Get("scope") != f.settings.Scopes || p.Get("redirect_uri") != f.origin+"/login/callback" || p.Get("state") == "" || p.Get("nonce") == "" || p.Get("code_challenge_method") != "S256" || p.Get("client_id") != "dashboard" || p.Get("response_type") != "code" {
 		t.Fatal(u)
 	}
 	f.params = p
 	c := cookies[0]
-	secure := strings.HasPrefix(f.settings.PublicOrigin, "https:")
+	secure := strings.HasPrefix(f.origin, "https:")
 	digest := sha256.Sum256([]byte(p.Get("state")))
 	name := fmt.Sprintf("floway_sign_in_%x", digest[:8])
 	if secure {
@@ -209,6 +213,18 @@ func (f *oidcFixture) complete(t *testing.T, c *http.Cookie, origin, callback st
 	return w
 }
 
+func TestOIDCMissingSiteOrigin(t *testing.T) {
+	f := newOIDCFixture(t)
+	if err := f.d.Repo.SingleSignOn.Save(t.Context(), f.settings); err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	c, err := f.d.loadOIDCConfig(w, httptest.NewRequest("GET", "/auth/oidc/start", nil))
+	if c != nil || err == nil || err.Error() != "single_sign_on_settings is enabled while site_settings.public_origin is null" {
+		t.Fatalf("config = %v, error = %v", c, err)
+	}
+}
+
 func TestOIDCRoutes(t *testing.T) {
 	f := newOIDCFixture(t)
 	for _, method := range []string{"GET", "POST"} {
@@ -226,12 +242,12 @@ func TestOIDCRoutes(t *testing.T) {
 	for mode, code := range map[string]string{"issuer": "misconfigured", "unavailable": "provider_unavailable"} {
 		f.mode = mode
 		w := f.request("GET", "", "", nil)
-		if w.Code != 302 || w.Header().Get("Location") != f.settings.PublicOrigin+"/?sso_error="+code || len(w.Result().Cookies()) != 0 {
+		if w.Code != 302 || w.Header().Get("Location") != f.origin+"/?sso_error="+code || len(w.Result().Cookies()) != 0 {
 			t.Fatal(w.Header())
 		}
 	}
 	f.mode = ""
-	f.settings.PublicOrigin = "http://127.0.0.1:5174"
+	f.origin = "http://127.0.0.1:5174"
 	f.save(t)
 	first := f.start(t)
 	state := f.params.Get("state")
@@ -239,7 +255,7 @@ func TestOIDCRoutes(t *testing.T) {
 	if first.Name == second.Name {
 		t.Fatal("attempts share a cookie")
 	}
-	w := f.complete(t, first, f.settings.PublicOrigin, "?state="+state+"&error=access_denied", true)
+	w := f.complete(t, first, f.origin, "?state="+state+"&error=access_denied", true)
 	if w.Code != 400 || w.Body.String() != `{"error":"Sign-in was cancelled or refused by the identity provider.","code":"cancelled"}` {
 		t.Fatal(w.Body)
 	}
@@ -260,7 +276,7 @@ func TestOIDCFailures(t *testing.T) {
 		t.Run(tc.mode, func(t *testing.T) {
 			f.mode = tc.mode
 			c := f.start(t)
-			origin := f.settings.PublicOrigin
+			origin := f.origin
 			callback := "?state=" + f.params.Get("state") + "&code=synthetic-code"
 			cleared := true
 			switch tc.mode {
@@ -342,7 +358,7 @@ func TestOIDCSession(t *testing.T) {
 	f.save(t)
 	login := func() *httptest.ResponseRecorder {
 		c := f.start(t)
-		return f.complete(t, c, f.settings.PublicOrigin, "?code=synthetic-code&state="+f.params.Get("state"), true)
+		return f.complete(t, c, f.origin, "?code=synthetic-code&state="+f.params.Get("state"), true)
 	}
 	success := func() int64 {
 		t.Helper()

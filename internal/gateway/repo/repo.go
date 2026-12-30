@@ -33,6 +33,8 @@ type Repo struct {
 	OpenAIResponsesItems     *OpenAIResponsesItemStore
 	SpilledFiles             *SpilledFileStore
 	ExpirationSweeps         *ExpirationSweepStore
+	Passkeys                 *PasskeyStore
+	PasskeyChallenges        *PasskeyChallengeStore
 	SingleSignOn             *SingleSignOnStore
 	ExternalIdentities       *ExternalIdentityStore
 	Users                    *UserStore
@@ -109,6 +111,8 @@ func New(db *sql.DB, options Options) *Repo {
 		OpenAIResponsesItems:     &OpenAIResponsesItemStore{responsesTable: responsesTable{d, "responses_items"}, files: options.FileStore},
 		SpilledFiles:             &SpilledFileStore{d},
 		ExpirationSweeps:         &ExpirationSweepStore{d},
+		Passkeys:                 &PasskeyStore{d},
+		PasskeyChallenges:        &PasskeyChallengeStore{d},
 		SingleSignOn:             &SingleSignOnStore{d},
 		ExternalIdentities:       &ExternalIdentityStore{d},
 		Users:                    &UserStore{d},

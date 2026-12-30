@@ -121,7 +121,7 @@ type responsesExchange struct {
 	socket   WebSocketHandle
 }
 
-func (x *responsesExchange) run(target WebSocketRequest) (OperationResult, error) {
+func (x *responsesExchange) run(target WebSocketRequest) (result OperationResult, err error) {
 	socket, err := x.services.WebSocket.Acquire(x.ctx, target)
 	if err != nil {
 		return x.dialFailure(err)
@@ -134,6 +134,17 @@ func (x *responsesExchange) run(target WebSocketRequest) (OperationResult, error
 			x.request.fail(err)
 			return TransportErrorResult(err, nil), nil
 		}
+	}
+	if x.ctx.Err() != nil {
+		return x.abortedBeforeResponse(), nil
+	}
+	if retention := x.services.AttemptRetention; retention != nil {
+		retention.Arm()
+		defer func() {
+			if err != nil || result.Value.Body == nil {
+				retention.Disarm()
+			}
+		}()
 	}
 	if err := socket.Connection.SendTextStream(x.ctx, x.request.body.Open); err != nil {
 		return x.sendFailure(err)

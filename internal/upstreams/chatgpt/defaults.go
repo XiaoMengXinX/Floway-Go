@@ -5,7 +5,7 @@ import j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 var DefaultOptions = j.NewObject(
 	j.M("vendorDialect", "standard"),
 	j.M("usageCachedTokensAccounting", "auto"),
-	j.M("stripPromptCacheKey", false),
+	j.M("stripPromptCacheKey", false), j.M("onClientDisconnect", "cancel"),
 	j.M("instructionRole", "developer"),
 	j.M("inlineSystem", "keep"),
 	j.M("emptyToolsToolChoiceNone", false),

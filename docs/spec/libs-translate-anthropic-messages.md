@@ -402,7 +402,7 @@ For streams, `anthropicMessagesErrorFromIR(error)` checks `isContextExceededErro
 
 ## 7. Target entry point
 
-On `anthropicMessagesTargetProtocol`, `name` is `anthropicMessages`, `unspillLazy` is `{nonCanonicalDataUrls: true}` and `readError` is `readAnthropicMessagesErrorBody`.
+On `anthropicMessagesTargetProtocol`, `name` is `anthropicMessages`, `unspillLazy` is `{nonCanonicalDataUrls: "all"}` and `readError` is `readAnthropicMessagesErrorBody`.
 
 `anthropicMessagesTargetProtocol.write(request, turns, options)`:
 
@@ -503,7 +503,7 @@ Hoisting therefore spans consecutive client turns until an instruction, user mes
 
 `systemContent(content)` emits `{type: "text", text}` for each part, preserving empty text.
 
-`userContent(item)` handles text, image (`imageBlock`), file (`mediaDocumentBlock`) and document (`documentBlock`). An empty result becomes one empty text block. For audio, `throw input` with `Cannot translate an audio part of MIME type '<media_type>' to Anthropic Messages.` For unknown types, `throw input` with `Invalid '<type>' content part.` Drop `detail` and `filename`.
+`userContent(item)` handles text, image (`imageBlock`), file (`mediaDocumentBlock`) and document (`documentBlock`). An empty result becomes one empty text block. For user and tool audio, `throw input` with `Cannot translate an audio part to Anthropic Messages.` For `base64` or `url` with explicit `media_type`, use `Cannot translate an audio part of MIME type '<media_type>' to Anthropic Messages.` For unknown types, `throw input` with `Invalid '<type>' content part.` Drop `detail` and `filename`.
 
 `toolResultContent(output)` keeps Text unchanged. Convert array entries using the same functions, returning `""` for an empty result.
 

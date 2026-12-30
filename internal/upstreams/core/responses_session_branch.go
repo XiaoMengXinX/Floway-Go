@@ -73,8 +73,9 @@ func NewResponsesSessionBranch(options ResponsesSessionOptions) *pipeline.Branch
 func sessionDef(options ResponsesSessionOptions) pipeline.BranchDef {
 	response := pipeline.Edge{Needs: pipeline.Spec{Response.Required()}, Provides: pipeline.Spec{Response.Required()}}
 	return pipeline.BranchDef{
-		Name:    options.Name,
-		Request: UpstreamOpenAIResponsesRequest.With(options.Needs...),
+		Name:         options.Name,
+		Request:      UpstreamOpenAIResponsesRequest.With(options.Needs...),
+		ShortCircuit: response.Provides,
 		Edges: []pipeline.BranchEdge{
 			{
 				Name:     SessionEdgeWS,
@@ -174,7 +175,7 @@ func (t *sessionTurn) run(options ResponsesSessionOptions) (pipeline.Record, err
 	if err != nil {
 		return pipeline.Record{}, err
 	}
-	if final.failure != nil {
+	if final.failure != nil || t.services.AttemptRetention != nil && t.services.AttemptRetention.ForegroundAborted() {
 		return final.response, nil
 	}
 	return t.remember(final)
@@ -210,6 +211,9 @@ func (t *sessionTurn) exchange(useWebSocket bool) (*attempt, error) {
 }
 
 func (t *sessionTurn) send(edge string, continued *continuation) (*attempt, error) {
+	if t.ctx.Err() != nil {
+		return t.aborted(), nil
+	}
 	req := t.req
 	if continued != nil {
 		payload := t.payload.ShallowCopy()
@@ -235,6 +239,11 @@ func (t *sessionTurn) send(edge string, continued *continuation) (*attempt, erro
 	}, nil
 }
 
+func (t *sessionTurn) aborted() *attempt {
+	result := AbortedErrorResult(t.ctx, nil)
+	return &attempt{response: pipeline.NewRecord(Response.Of(result)), failure: OperationErrorOf(result)}
+}
+
 // tryHTTP continues a stored response if there is one, and otherwise, or if that
 // does not work, sends the complete request.
 func (t *sessionTurn) tryHTTP(retryServerErrors bool) (*attempt, error) {
@@ -244,7 +253,7 @@ func (t *sessionTurn) tryHTTP(retryServerErrors bool) (*attempt, error) {
 	}
 	if continued != nil {
 		a, err := t.send(SessionEdgeHTTP, continued)
-		if err != nil || a.failure == nil {
+		if err != nil || a.failure == nil || t.ctx.Err() != nil {
 			return a, err
 		}
 		mismatch := ClassifyPreviousResponseMismatch(a.failure)
@@ -271,7 +280,7 @@ func isServerError(failure *OperationError) bool {
 // reconnect is set, else HTTP.
 func (t *sessionTurn) tryWebSocket(continued *continuation, mayReconnect bool) (final *attempt, reconnect bool, err error) {
 	a, err := t.send(SessionEdgeWS, continued)
-	if err != nil || a.failure == nil {
+	if err != nil || a.failure == nil || t.ctx.Err() != nil {
 		return a, false, err
 	}
 	service := t.services.WebSocket
@@ -297,6 +306,9 @@ func (t *sessionTurn) tryWebSocket(continued *continuation, mayReconnect bool) (
 	service.DiscardActive(t.connectionKey, CloseReason(class))
 	if class == wsHandshakeRejected {
 		service.MarkHTTPFallbackCooldown(t.connectionKey, handshakeFallbackCooldown)
+	}
+	if t.ctx.Err() != nil {
+		return t.aborted(), false, nil
 	}
 	return nil, mayReconnect && (class == wsStaleConnection || class == wsConnectionLimit), nil
 }
@@ -511,7 +523,8 @@ func (t *sessionTurn) remember(final *attempt) (pipeline.Record, error) {
 		return final.response, nil
 	}
 	w := &sessionWriter{
-		session: t.services.ResponsesSession, now: t.services.sessionTime, socket: t.services.WebSocket,
+		attemptRetention: t.services.AttemptRetention,
+		session:          t.services.ResponsesSession, now: t.services.sessionTime, socket: t.services.WebSocket,
 		upstreamID: t.upstream.ID, modelID: t.modelID, connectionKey: t.connectionKey, retention: t.retention,
 		inputLength: len(t.input),
 		storable:    t.retention > 0 && t.payload.Field("store") != false,
@@ -552,15 +565,16 @@ func (t *sessionTurn) remember(final *attempt) (pipeline.Record, error) {
 // sessionWriter records a response when it ends. It outlives the request and must
 // not hold the payload.
 type sessionWriter struct {
-	now           func() time.Time
-	session       ResponsesSessionStore
-	socket        UpstreamWebSocketService
-	upstreamID    string
-	modelID       string
-	connectionKey string
-	retention     float64
-	propsHash     string
-	parentHash    *string
+	attemptRetention AttemptRetention
+	now              func() time.Time
+	session          ResponsesSessionStore
+	socket           UpstreamWebSocketService
+	upstreamID       string
+	modelID          string
+	connectionKey    string
+	retention        float64
+	propsHash        string
+	parentHash       *string
 
 	storable   bool  // in the session store
 	connected  bool  // as the state of the connection
@@ -589,7 +603,7 @@ func (w *sessionWriter) wrap(scope *pipeline.BranchScope, source pipeline.Stream
 					yield.Err(item.Err)
 					return nil
 				}
-				if !written {
+				if !written && (w.attemptRetention == nil || !w.attemptRetention.ForegroundAborted()) {
 					if written, err = w.write(ctx, item.Value); err != nil {
 						return err
 					}

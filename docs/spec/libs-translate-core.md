@@ -147,7 +147,7 @@ Items form a flat list in conversation order. The target writer regroups them in
 | `image` | `image`: `IRInputMedia`, optional `detail` string or null (C R) | user, tool result, document content | All |
 | `file` | `file`: `IRInputMedia`, optional `filename` string or null (C R) | user, tool result | C R G |
 | `document` | `document`: `IRInputDocument` | user, tool result | M |
-| `audio` | `audio`: `{media_type: string, data: Text}` with base64 data | user | C G |
+| `audio` | `audio`: `IRInputMedia` | user, tool result | C R G |
 
 `IRInputMedia` uses `source_kind` as its discriminant.
 
@@ -155,7 +155,7 @@ Items form a flat list in conversation order. The target writer regroups them in
 |---|---|---|---|
 | `url` | `url` Text, optional `media_type` string (M) | C R M | The target distinguishes HTTP(S) URLs from `data:` URLs |
 | `data` | `data` Text | C R | Original source data field, either a data URL or bare base64 |
-| `base64` | `data` Text, optional `media_type` string | M G | Bare base64 |
+| `base64` | `data` Text, optional `media_type` string | C M G | Bare base64 |
 | `file` | `file_id` string | C R M | Provider file reference |
 
 `IRInputDocument` (M only)
@@ -187,12 +187,12 @@ Items form a flat list in conversation order. The target writer regroups them in
 
 `ir/input/unspill-lazy.ts`:
 
-`unspillIRLazyTurns(turns, fileStore, options)` materializes only the content the target must inspect during serialization, leaving other `LazyText` intact. `options` has two optional booleans applied in order.
+`unspillIRLazyTurns(turns, fileStore, options)` materializes only the content the target must inspect during serialization, leaving other `LazyText` intact. `options` has two optional settings applied in order.
 
-1. `nonCanonicalDataUrls` calls `unspillLazyFields` on the entire turns array with predicate `matchesNonCanonicalDataUrl`. It returns the original reference if there is no `LazyText`. It also traverses the native content of restored turns.
+1. `nonCanonicalDataUrls: "audio"` inspects only audio parts in client user messages and tool result arrays. Expand matching `url` or `data` fields concurrently with one shared blob cache, preserving order and returning the original turns if nothing matches. `nonCanonicalDataUrls: "all"` calls `unspillLazyFields` on the entire turns array with predicate `matchesNonCanonicalDataUrl`. It returns the original reference if there is no `LazyText`. It also traverses the native content of restored turns.
 2. `toolResultText` creates a shared blob cache for this invocation if any client turn contains a `tool_result`. For each `tool_result` it calls `unspillToolResultText`. Always copy client turns containing `tool_result` and retain the identity of other turns.
 
-Return the original array if neither option is true. Reads run concurrently and preserve order. Any failure fails the entire operation. See `libs-json.md` under `unspillLazyText` for errors and missing stores.
+Return the original array if neither option is set. Reads run concurrently and preserve order. Any failure fails the entire operation. See `libs-json.md` under `unspillLazyText` for errors and missing stores.
 
 `matchesNonCanonicalDataUrl(parent, key)` requires a Text value, either `parent.source_kind` equal to `url` with key `url` or `source_kind` equal to `data` with key `data`, and a true result from `dataUrlNeedsUnspill(value)`.
 
@@ -623,7 +623,7 @@ The reference implementation uses a cursor to skip known occupied suffixes. This
 | Member | Meaning |
 |---|---|
 | `name` | |
-| `unspillLazy` | Optional settings passed to `unspillIRLazyTurns`. M uses `{nonCanonicalDataUrls}`, G uses both options and C and R use neither |
+| `unspillLazy` | Optional settings passed to `unspillIRLazyTurns`. M and G select `"all"`, G also sets `toolResultText`, C selects `"audio"` and R uses neither option |
 | `write(request, turns, options)` | `{payload, context}` |
 | `readEvents(frames, context, roundTripReader)` | Record stream |
 | `readError(body)` | `IRErrorPayload` or `undefined` to preserve the original response |
@@ -736,7 +736,7 @@ Match string inputs against `DATA_URL` (`/^data:([^,]*),([\s\S]*)$/i`). On failu
 | Yes | Yes | String formed by treating each byte from `bytesOfPercentEncodedData` as a code unit of the same value |
 | No | Either | Standard base64 encoding of those bytes |
 
-`bytesOfPercentEncodedData(value)` decodes `%` followed by two hex digits as a byte. Encode other characters (including a lone `%`) as UTF-8, encoding lone surrogates as `EF BF BD`. `stringOfBytes(bytes)` maps each byte to a character in U+0000 through U+00FF.
+`bytesOfPercentEncodedData(value)` decodes `%` followed by two hex digits as a byte. Encode other characters (including a lone `%` and literal `+`) as UTF-8, encoding lone surrogates as `EF BF BD`. `stringOfBytes(bytes)` maps each byte to a character in U+0000 through U+00FF.
 
 For `LazyText` inputs, `tryParseLazyDataURL` reads no blobs. A null result throws `TranslateInputException` with `Lazy data URL requires unspilling before parsing.` Return null if the first chunk is not inline, lacks a comma, or has a prefix before the comma that fails `DATA_URL_HEADER` (`/^data:([^,]*)$/i`) or lacks a trailing `;base64`. Also return null for any subsequent blob other than `base64-binary` or any inline text after the comma containing `%`. On success `data` consists of the remaining text after the comma and all subsequent chunks. Apply the same media type rules as above.
 

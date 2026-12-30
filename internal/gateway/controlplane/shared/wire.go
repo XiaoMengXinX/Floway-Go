@@ -35,13 +35,14 @@ func UserToAccountWire(user *repo.User, preferences *jsonx.Object) *jsonx.Object
 	return obj
 }
 
-func UserToDirectoryWire(user *repo.User, preferences *jsonx.Object, identity *repo.ExternalIdentity) *jsonx.Object {
+func UserToDirectoryWire(user *repo.User, preferences *jsonx.Object, identity *repo.ExternalIdentity, passkeyCount int64) *jsonx.Object {
 	obj := UserToAccountWire(user, preferences)
 	var external jsonx.Value
 	if identity != nil {
 		external = jsonx.NewObject(jsonx.M("providerUsername", identity.ProviderUsername))
 	}
 	obj.Set("externalIdentity", external)
+	obj.Set("passkeyCount", jsonx.Int(passkeyCount))
 	return obj
 }
 

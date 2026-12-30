@@ -37,26 +37,54 @@ func BigInt(i *big.Int) Number { return tokenNumber(i.String()) }
 // RawNumber returns a raw Number for text, which must be exactly one JSON
 // number token without surrounding white space.
 func RawNumber(text string) (Number, error) {
-	if text == "" {
-		return Number{}, SyntaxErrorf("Invalid value for JSON.rawJSON")
-	}
-	p := parser{text: text}
-	if strings.IndexByte(" \t\n\r{[", text[0]) >= 0 {
-		return Number{}, p.unexpectedToken(0)
-	}
-	value, _, err := p.startValue()
+	value, err := RawJSON(text)
 	if err != nil {
 		return Number{}, err
-	}
-	if p.pos != len(text) {
-		return Number{}, SyntaxErrorf("Invalid value for JSON.rawJSON")
 	}
 	number, ok := value.(Number)
 	if !ok {
 		return Number{}, SyntaxErrorf("Expected a JSON number token, got %s", text)
 	}
-	return Number{raw: text, value: number.value}, nil
+	return number, nil
 }
+
+// RawJSONValue holds a validated non-numeric primitive token.
+type RawJSONValue struct{ text string }
+
+// RawJSON preserves a single primitive token verbatim. Numeric tokens use Number.
+func RawJSON(text string) (Value, error) {
+	if text == "" {
+		return nil, SyntaxErrorf("Invalid value for JSON.rawJSON")
+	}
+	p := parser{text: text}
+	if strings.IndexByte(" \t\n\r{[", text[0]) >= 0 {
+		return nil, p.unexpectedToken(0)
+	}
+	value, _, err := p.startValue()
+	if err != nil {
+		return nil, err
+	}
+	if p.pos != len(text) {
+		return nil, SyntaxErrorf("Invalid value for JSON.rawJSON")
+	}
+	if number, ok := value.(Number); ok {
+		return Number{raw: text, value: number.value}, nil
+	}
+	return RawJSONValue{text}, nil
+}
+
+// RawJSONText returns the original token of a raw value.
+func RawJSONText(v Value) (string, bool) {
+	switch v := v.(type) {
+	case RawJSONValue:
+		return v.text, v.text != ""
+	case Number:
+		return v.raw, v.IsRaw()
+	}
+	return "", false
+}
+
+func IsRawJSON(v Value) bool { _, ok := RawJSONText(v); return ok }
 
 // tokenNumber converts a valid number token, keeping its text only if needed.
 func tokenNumber(token string) Number {

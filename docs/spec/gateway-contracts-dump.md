@@ -29,8 +29,9 @@ Unless noted, objects are strict, fields are required, and validation and output
 | `ttftMs` | number, null, or absent | Time to first token. Unavailable for non-streaming requests, failures before the first token, warmups, and older records |
 | `error` | `dumpErrorSchema` or null | |
 | `targetApi` | `dumpTargetApiSchema`, null, or absent | Target protocol when protocol conversion occurs |
+| `clientDisconnected` | boolean or absent | True when upstream metering continues after a client disconnect or forced interruption |
 
-Missing `ttftMs` and `targetApi` remain absent from the output.
+Missing `ttftMs`, `targetApi` and `clientDisconnected` remain absent from the output.
 
 `persistedDumpMetadataSchema` uses the same schema without `upstream`. It remains strict, so inputs containing `upstream` produce an unknown-key error.
 

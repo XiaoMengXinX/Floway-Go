@@ -14,6 +14,7 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/websearch"
 	"github.com/XiaoMengXinX/Floway-Go/internal/httpx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
+	"github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
 	"github.com/XiaoMengXinX/Floway-Go/internal/platform"
 	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/openairesponses"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core"
@@ -77,6 +78,9 @@ func (s scopedResponsesSessionStore) DeleteAncestors(ctx context.Context, upstre
 
 type GatewayServices struct {
 	core.UpstreamServices
+	ClientSignal                     context.Context
+	OnRetained                       func() func()
+	attempts                         *attemptSet
 	Now                              func() time.Time
 	Auth                             *GatewayAuth
 	StartedAt                        time.Time
@@ -100,6 +104,8 @@ func RequestTime(now func() time.Time) time.Time {
 }
 
 type GatewayServicesOptions struct {
+	ClientSignal            context.Context
+	OnRetained              func() func()
 	Now                     func() time.Time
 	Auth                    *GatewayAuth
 	StartedAt               time.Time
@@ -116,6 +122,7 @@ type GatewayServicesOptions struct {
 }
 
 type GatewayWebSocketServices struct {
+	ClientSignal   context.Context
 	Reauthenticate func(context.Context) (*GatewayAuth, *gwruntime.AuthFailure, error)
 	BeginJSONTurn  func(TurnOptions) (JSONTurn, error)
 }
@@ -129,6 +136,7 @@ type JSONTurn struct {
 }
 
 type TurnOptions struct {
+	Host              *pipeline.Host
 	Auth              *GatewayAuth
 	Message           httpx.Message
 	Schema            *jsonx.SpillSchema
@@ -161,6 +169,7 @@ func NewGatewayServices(o GatewayServicesOptions) *GatewayServices {
 		},
 	}
 	s := &GatewayServices{
+		ClientSignal: o.ClientSignal, OnRetained: o.OnRetained, attempts: new(attemptSet),
 		UpstreamServices: core.UpstreamServices{
 			Fetcher: factory.Fetcher, Capture: o.HTTPCapture,
 			GracefulInterrupt: o.GracefulInterrupt,
@@ -178,6 +187,7 @@ func NewGatewayServices(o GatewayServicesOptions) *GatewayServices {
 		s.EvictMismatchedOutboundWebSocket = o.OutboundWebSocket.EvictMismatched
 	}
 	o.Dump = nil
+	o.OnRetained = nil
 	o.OutboundWebSocket = nil
 	o.GracefulInterrupt = nil
 	o.SharedProxyCatalog = factory.SharedProxyCatalog

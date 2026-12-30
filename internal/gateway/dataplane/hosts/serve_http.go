@@ -80,10 +80,19 @@ func (o *inboundOffload) schedulePostRequestWork(ctx context.Context, host *pipe
 	})
 }
 
-func (o *inboundOffload) launchInboundHTTPCall(host *pipeline.Host, entry *pipeline.Compiled, r *http.Request, d *dump.DumpAccumulator, start time.Time, options Options) (*pipeline.Call, error) {
+func (o *inboundOffload) launchInboundHTTPCall(host *pipeline.Host, entry *pipeline.Compiled, r *http.Request, d *dump.DumpAccumulator, start time.Time, options Options) (*pipeline.Call, *common.GatewayServices, error) {
+	launched := false
+	defer func() {
+		if !launched {
+			o.discard(r.Context(), nil)
+			if d != nil {
+				discardDump(context.WithoutCancel(r.Context()), d)
+			}
+		}
+	}()
 	parsed, err := o.readRequestBody(r, d)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	b := o.bindings
 	if o.pack != nil {
@@ -92,18 +101,21 @@ func (o *inboundOffload) launchInboundHTTPCall(host *pipeline.Host, entry *pipel
 		b = &local
 	}
 	services := common.NewGatewayServices(common.GatewayServicesOptions{
-		Auth: o.auth, Now: options.Now, StartedAt: start, RuntimeLocation: gwruntime.GetRuntimeLocation(), Bindings: b, Dump: d, WithUpstreamKind: options.bind(o.bindings),
+		ClientSignal: host.Context(), Auth: o.auth, Now: options.Now, StartedAt: start, RuntimeLocation: gwruntime.GetRuntimeLocation(), Bindings: b, Dump: d, WithUpstreamKind: options.bind(o.bindings),
 	})
-	return host.Run(entry, pipeline.NewRecord(
+	call := host.Run(entry, pipeline.NewRecord(
 		common.InboundHTTPURL.Of(requestURL(r)), common.InboundHTTPMethod.Of(r.Method),
 		core.InboundHTTPHeaders.Of(StripFlowayAuthHeaders(pipeline.HeadersFromHTTP(requestHeaders(r)))),
 		common.InboundHTTPBody.Of(parsed),
-	), services), nil
+	), services)
+	launched = true
+	return call, services, nil
 }
 
 func ServePipelineHTTP(w http.ResponseWriter, r *http.Request, route common.CompiledGatewayHTTPRoute, options Options) error {
 	start := common.RequestTime(options.Now)
-	ctx := r.Context()
+	ctx, cancel := context.WithCancelCause(r.Context())
+	defer cancel(nil)
 	auth, err := requestAuth(ctx)
 	if err != nil {
 		return err
@@ -128,19 +140,21 @@ func ServePipelineHTTP(w http.ResponseWriter, r *http.Request, route common.Comp
 		return nil
 	}})
 	offload := inboundOffload{schema: route.SpillSchema, bindings: b, auth: auth, now: options.Now}
-	call, callErr := offload.launchInboundHTTPCall(host, route.Entry, r, d, start, options)
+	call, services, callErr := offload.launchInboundHTTPCall(host, route.Entry, r, d, start, options)
 	var res pipeline.Record
 	var captured *dump.ResponseSnapshot
 	if callErr != nil {
-		if d != nil {
-			discardDump(ctx, d)
-			d = nil
-		}
+		d = nil
 	} else {
 		defer func() { offload.schedulePostRequestWork(ctx, host, waitUntil, d, captured) }()
-		res, callErr = call.Wait()
+		select {
+		case <-call.Done():
+			res, callErr = call.Wait()
+		case <-ctx.Done():
+		}
 	}
 	var reader *pipeline.Reader[protocol.SSEFrame]
+	retained := false
 	closeHost := func() {
 		if call != nil {
 			host.Cancel(call)
@@ -149,10 +163,16 @@ func ServePipelineHTTP(w http.ResponseWriter, r *http.Request, route common.Comp
 			reader.Discard()
 		}
 		host.Close()
+		if services != nil {
+			retained = services.Retained()
+		}
 	}
 	if callErr != nil || ctx.Err() != nil {
 		closeHost()
 		if ctx.Err() != nil {
+			if retained {
+				captured = &dump.ResponseSnapshot{Status: new(499), Headers: dumpHeaders(nil), Bytes: []byte{}}
+			}
 			w.WriteHeader(499)
 			return nil
 		}
@@ -207,6 +227,9 @@ func ServePipelineHTTP(w http.ResponseWriter, r *http.Request, route common.Comp
 	defer func() {
 		closeHost()
 		if d != nil && snapshot.Streamed {
+			if retained {
+				snapshot.StreamError = nil
+			}
 			snapshot.Bytes = concatChunks(tap.chunks, int(snapshot.PayloadBytes))
 			captured = &snapshot
 		}
@@ -225,7 +248,7 @@ func ServePipelineHTTP(w http.ResponseWriter, r *http.Request, route common.Comp
 	w.WriteHeader(status)
 	snapshot.Streamed = true
 	snapshot.Encoding = "utf8"
-	return tap.writeSSE(ctx, w, reader)
+	return tap.writeSSE(ctx, w, reader, cancel)
 }
 
 type sseCapture struct {
@@ -234,7 +257,7 @@ type sseCapture struct {
 	chunks   [][]byte
 }
 
-func (tap *sseCapture) writeSSE(ctx context.Context, w http.ResponseWriter, reader *pipeline.Reader[protocol.SSEFrame]) error {
+func (tap *sseCapture) writeSSE(ctx context.Context, w http.ResponseWriter, reader *pipeline.Reader[protocol.SSEFrame], cancel context.CancelCauseFunc) error {
 	d, snapshot := tap.dump, tap.snapshot
 	flush := func() {
 		if f, ok := w.(http.Flusher); ok {
@@ -244,10 +267,10 @@ func (tap *sseCapture) writeSSE(ctx context.Context, w http.ResponseWriter, read
 	flush()
 	var scratch []byte
 	for item, err := range reader.AllContext(ctx) {
-		if err != nil && ctx.Err() != nil {
+		if ctx.Err() != nil {
 			msg := context.Cause(ctx).Error()
 			if context.Cause(ctx) == context.Canceled {
-				msg = "Client cancelled response stream"
+				msg = "Stream aborted"
 			}
 			snapshot.StreamError = &msg
 			return nil
@@ -275,14 +298,15 @@ func (tap *sseCapture) writeSSE(ctx context.Context, w http.ResponseWriter, read
 			continue
 		}
 		chunk := append(scratch[:0], jsonx.ToWellFormed(frame)...)
-		if d != nil {
-			tap.chunks = append(tap.chunks, chunk)
-			snapshot.PayloadBytes += int64(len(chunk))
+		n, err := w.Write(chunk)
+		if d != nil && n > 0 {
+			tap.chunks = append(tap.chunks, chunk[:n])
+			snapshot.PayloadBytes += int64(n)
 		} else if len(chunk) <= int(readSize) {
-			// Reuse typical frames without retaining a large event for the rest of the stream.
 			scratch = chunk
 		}
-		if _, err := w.Write(chunk); err != nil {
+		if err != nil {
+			cancel(err)
 			msg := err.Error()
 			snapshot.StreamError = &msg
 			return err

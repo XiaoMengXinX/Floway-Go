@@ -87,3 +87,33 @@ func TestStreamCustodyAndIteration(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestStreamAbortAndPendingRead(t *testing.T) {
+	ctx := t.Context()
+	fn, err := testRealm(t).run(ctx, "evaluate", `(async h=>{
+ const {createHostScope,createStream,ok}=h("@floway-dev/pipeline");
+ const controller=new AbortController(),failures=[];
+ const scope=createHostScope({signal:controller.signal,onBackgroundError:e=>failures.push(e)});
+ try{
+  const reader=scope.open(createStream(scope,async function*(s){
+   yield ok(1);
+   if(!s.signal.aborted)throw new Error("stale producer signal");
+   throw new Error("pending pull")
+  }));
+  await reader.next();
+  controller.abort();
+  const pending=reader.next();
+  reader.discard();
+  const message=await pending.then(()=>"unexpected success",e=>e.message);
+  await scope.drainBackground();
+  if(message!=="pending pull")throw new Error(message);
+  if(failures.length)throw failures[0]
+ }finally{await scope.close()}
+})`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Call(ctx, &Function{fn.(*Reference)}, nil, ServerImport); err != nil {
+		t.Fatal(err)
+	}
+}

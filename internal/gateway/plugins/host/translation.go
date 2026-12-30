@@ -27,8 +27,8 @@ func multipartParts(values *jsonx.Array) []common.HTTPMultipartPart {
 
 func translations() *jsonx.Object {
 	return object("decision", object(
-		"parseSystemOneMultipartRequest", callback(func(_ context.Context, a []any) (any, error) {
-			return decisionRequestValue(decision.ParseSystemOneMultipartRequest(multipartParts(asArray(a[0]))))
+		"parseSystemOneMultipartRequest", asyncCallback(func(ctx context.Context, a []any) (any, error) {
+			return decisionRequestValue(decision.ParseSystemOneMultipartRequestWithStore(ctx, multipartParts(asArray(a[0])), fileStoreArg(a, 1)))
 		}),
 		"parseDecisionRequest", callback(func(_ context.Context, a []any) (any, error) {
 			return decisionRequestValue(decision.ParseRequest(decision.Protocol(str(a[0])), a[1]))
@@ -139,6 +139,9 @@ func lowerRequest(kind string) callback {
 
 const translationSource = `
 for(const [name,exports] of Object.entries(go.translate))Object.assign(modules["@floway-dev/translate/"+name],exports);
+modules["@floway-dev/translate/decision"].parseSystemOneMultipartRequest=async function parseSystemOneMultipartRequest(parts,fileStore){
+ return withBlobStore(fileStore,store=>go.translate.decision.parseSystemOneMultipartRequest(parts,store))
+};
 const imageAPI=modules["@floway-dev/translate/images"];
 for(const [name,fn] of Object.entries(imageAPI))if(name.startsWith("route")){
  imageAPI[name]=(...args)=>{

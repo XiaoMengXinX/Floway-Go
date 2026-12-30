@@ -1,6 +1,6 @@
 # gateway-repo-migrations: SQLite migrations
 
-These specifications cover the migration runner, the ledger, and the schema and data transformations for all 126 migrations.
+These specifications cover the migration runner, the ledger, and the schema and data transformations for all 128 migrations.
 
 | File | Contents |
 |---|---|
@@ -9,6 +9,8 @@ These specifications cover the migration runner, the ledger, and the schema and 
 | [gateway-repo-migrations-0066-0124.md](gateway-repo-migrations-0066-0124.md) | `0066_expiration_sweeps.sql` through `0124_user_email.sql` |
 | [Migration 0125](#migration-0125) | `0125_site_settings_offload_large_request_fields.sql` |
 | [Migration 0126](#migration-0126) | `0126_external_identities.sql` |
+| [Migration 0127](#migration-0127) | `0127_rename_inbound_pack_owner_kind.sql` |
+| [Migration 0128](#migration-0128) | `0128_passkeys_and_site_public_origin.sql` |
 
 Dependencies: `SqlDatabase` (`libs/platform`, provides `exec` and `prepare(...).bind(...).run()/all()`) and `createNodeSqliteDatabase` (`platforms/node`, opens the database).
 
@@ -23,6 +25,19 @@ Dependencies: `SqlDatabase` (`libs/platform`, provides `exec` and `prepare(...).
 - Create empty `external_identities` with required columns in order `issuer TEXT, subject TEXT, user_id INTEGER, provider_username TEXT, id_token_claims_json TEXT, created_at TEXT`. Unique `user_id` uses `sqlite_autoindex_external_identities_1`. Primary key `(issuer, subject)` uses `sqlite_autoindex_external_identities_2`. Both indexes are full. Claims accept arbitrary text.
 - Append nullable `expires_at TEXT` to `sessions` after `last_seen_at`. Existing sessions get NULL. Add nonunique `idx_sessions_expires` on `expires_at` where `expires_at IS NOT NULL`. Keep the user and primary key indexes.
 - Create `single_sign_on_settings` with `id INTEGER PRIMARY KEY` constrained to 1 (rowid alias), followed by required `enabled INTEGER, provider_name TEXT, issuer TEXT, client_id TEXT, client_secret TEXT, public_origin TEXT, scopes TEXT, default_group_ids_json TEXT, session_ttl_hours INTEGER, updated_at TEXT`. Only 0 and 1 are valid for enabled. No indexes or other checks. Insert `1, 0, 'SSO', '', '', '', '', 'openid profile email', '[]', 168` and the current SQLite UTC time in `YYYY-MM-DDTHH:mm:ss.sssZ` format.
+
+## Migration 0127
+
+Update every `spilled_files` row with `owner_kind = 'inbound-json-pack'` to `inbound-pack`, including claimed rows in any state. Preserve file keys, paths, ownership keys, deadlines and claims. A collision on the unique owned pair fails the update.
+
+## Migration 0128
+
+Apply the following changes in order. All tables use ordinary rowids, no column defaults and no foreign keys. Both new TEXT primary keys allow NULL under SQLite rowid semantics. All secondary indexes are nonunique, ascending and full.
+
+1. Append nullable `public_origin TEXT` to `site_settings`, requiring length at least one for non-null values. Update only existing row 1 from SSO row 1. Map the empty string or an absent source to NULL. Preserve whitespace, trailing slashes and both timestamps.
+2. Rebuild `single_sign_on_settings` through `single_sign_on_settings_next` with the columns and constraints from migration 0126 except `public_origin`. Copy all remaining values verbatim. An empty table stays empty.
+3. Create `passkeys` with `id TEXT PRIMARY KEY, user_id INTEGER, name TEXT, public_key TEXT, counter INTEGER, device_type TEXT, backed_up INTEGER, transports_json TEXT, aaguid TEXT, created_at TEXT, last_used_at TEXT`. All fields after the ID are required except last use. Require a name length of 1 to 64, a nonnegative counter, device type `singleDevice` or `multiDevice`, and backed-up status 0 or 1. Create `idx_passkeys_user_id` on `user_id`.
+4. Create `passkey_challenges` with `id TEXT PRIMARY KEY, kind TEXT, user_id INTEGER, challenge TEXT, rp_id TEXT, origin TEXT, expires_at TEXT, created_at TEXT`. All fields after the ID are required except user ID. Require kind `registration` or `authentication`. Create `idx_passkey_challenges_expires` on `expires_at`.
 
 ## Compatibility requirements
 
@@ -75,12 +90,12 @@ Errors come directly from SQLite, e.g. `near "NOT": syntax error`. Startup waits
 
 ### Filenames
 
-The 126 files are numbered `0001` through `0126`. Numbers `0012` and `0095` are absent. Both `0011` and `0025` have two files each, sorted by full filename:
+The 128 files are numbered `0001` through `0128`. Numbers `0012` and `0095` are absent. Both `0011` and `0025` have two files each, sorted by full filename:
 
 - `0011_drop_models_cache_v2.sql` precedes `0011_usage_cost_snapshot.sql`
 - `0025_drop_messages_count_tokens.sql` precedes `0025_responses_item_metadata.sql`
 
-The two linked ranges cover filenames through 0124. See [migration 0125](#migration-0125) and [migration 0126](#migration-0126) above. The schema vectors identify each migration by `levels[].migration`. Cloudflare D1 deployments use a separate `d1_migrations` table that the runner ignores. A database exported from D1 without `_migrations` is treated as level 0 and fails at the first `CREATE TABLE`.
+The two linked ranges cover filenames through 0124. See [migration 0125](#migration-0125) through [migration 0128](#migration-0128) above. The schema vectors identify each migration by `levels[].migration`. Cloudflare D1 deployments use a separate `d1_migrations` table that the runner ignores. A database exported from D1 without `_migrations` is treated as level 0 and fails at the first `CREATE TABLE`.
 
 ## Connection and PRAGMAs
 

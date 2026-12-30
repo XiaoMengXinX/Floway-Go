@@ -232,7 +232,7 @@ func repoBindings() callback {
 			}))
 		o := stores(db)
 		o.Set("upstreams", ups)
-		return o, nil
+		return object("stores", o, "restoreUsers", restoreUsers(db)), nil
 	}
 }
 

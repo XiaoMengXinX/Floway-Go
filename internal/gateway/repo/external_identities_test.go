@@ -18,7 +18,7 @@ func TestSingleSignOn(t *testing.T) {
 	if got := must(s.Get(ctx)); !reflect.DeepEqual(got, seed) {
 		t.Fatalf("defaults: %+v", got)
 	}
-	settings := SingleSignOnSettings{true, "Provider", "issuer", "client", "secret", "origin", "scopes", []int64{2, 1, 2, 1 << 53}, -1}
+	settings := SingleSignOnSettings{true, "Provider", "issuer", "client", "secret", "scopes", []int64{2, 1, 2, 1 << 53}, -1}
 	if err := s.Save(ctx, settings); err != nil {
 		t.Fatal(err)
 	}
@@ -160,10 +160,10 @@ func TestRestoreUsers(t *testing.T) {
 		input UsersRestoreInput
 		want  string
 	}{
-		{UsersRestoreInput{"merge", []*User{{ID: 2, Username: "other"}}, []*ExternalIdentity{&changed}}, "NOT NULL constraint failed: external_identities.user_id"},
-		{UsersRestoreInput{"merge", nil, []*ExternalIdentity{&other}}, "UNIQUE constraint failed: external_identities.user_id"},
-		{UsersRestoreInput{"replace", []*User{{ID: 3, Username: "a"}, {ID: 4, Username: "A"}, {ID: big}}, nil}, "UNIQUE constraint failed: users.username"},
-		{UsersRestoreInput{"replace", []*User{{ID: 3, Username: "a"}, {ID: big}}, nil}, "datatype mismatch"},
+		{UsersRestoreInput{"merge", []*User{{ID: 2, Username: "other"}}, []*ExternalIdentity{&changed}, nil}, "NOT NULL constraint failed: external_identities.user_id"},
+		{UsersRestoreInput{"merge", nil, []*ExternalIdentity{&other}, nil}, "UNIQUE constraint failed: external_identities.user_id"},
+		{UsersRestoreInput{"replace", []*User{{ID: 3, Username: "a"}, {ID: 4, Username: "A"}, {ID: big}}, nil, nil}, "UNIQUE constraint failed: users.username"},
+		{UsersRestoreInput{"replace", []*User{{ID: 3, Username: "a"}, {ID: big}}, nil, nil}, "datatype mismatch"},
 	} {
 		if err := r.RestoreUsers(ctx, tc.input); err == nil || err.Error() != tc.want {
 			t.Fatalf("restore: %v, want %s", err, tc.want)
@@ -174,7 +174,7 @@ func TestRestoreUsers(t *testing.T) {
 	}
 	changed.UserID, changed.CreatedAt, changed.ProviderUsername = 1, "later", "new"
 	changed.IDTokenClaims = jsonx.NewObject(jsonx.M("sub", "new"))
-	if err := r.RestoreUsers(ctx, UsersRestoreInput{"merge", []*User{{ID: 1, Username: "local", CreatedAt: "later"}}, []*ExternalIdentity{&changed}}); err != nil {
+	if err := r.RestoreUsers(ctx, UsersRestoreInput{"merge", []*User{{ID: 1, Username: "local", CreatedAt: "later"}}, []*ExternalIdentity{&changed}, nil}); err != nil {
 		t.Fatal(err)
 	}
 	u := must(r.Users.GetByID(ctx, 1))

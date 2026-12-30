@@ -99,7 +99,7 @@ Missing `messages` throws a native `TypeError` with `Cannot read properties of u
 |---|---|
 | `text` | text |
 | `image_url` | Image with `{source_kind: "url", url}`. Emit `detail` if present, including null |
-| `input_audio` | Audio. `AUDIO_MEDIA_TYPES` maps `wav` to `audio/wav` and `mp3` to `audio/mp3`. Other formats use `audio/<format>` |
+| `input_audio` | Audio with `source_kind: "base64"` and the original data. `AUDIO_MEDIA_TYPES` maps `wav` to `audio/wav` and `mp3` to `audio/mp3`. Other formats use `audio/<format>` |
 | `file` | File. Use `file_id` if present (`{source_kind: "file"}`), otherwise `file_data` (`{source_kind: "data"}`). Raise E4 if neither exists. Emit `filename` last if present |
 | Other | Raise E5 |
 
@@ -354,7 +354,7 @@ Each choice finishes independently without waiting for others. Both `length` and
 
 ### 5.1 openaiChatCompletionsTargetProtocol
 
-`name` is `openaiChatCompletions`. There is no `unspillLazy`. `readError` is `readOpenAIChatCompletionsErrorBody`.
+`name` is `openaiChatCompletions`. `unspillLazy` is `{nonCanonicalDataUrls: "audio"}`. `readError` is `readOpenAIChatCompletionsErrorBody`.
 
 `write(request, turns)`:
 
@@ -400,9 +400,9 @@ Without message items, tool calls or reasoning text, emit no message. Relative o
 
 User text before a result therefore moves after it.
 
-`openaiChatCompletionsToolResultContent(callId, output)` returns `{content, lifted}`. Pass text through. For arrays, concatenate text parts and lift images, files and documents into separate parts. Without lifted parts, content is the concatenated text. Otherwise:
+`openaiChatCompletionsToolResultContent(callId, output)` returns `{content, lifted}`. Pass text through. For arrays, concatenate text parts and lift audio, images, files and documents into separate parts. Without lifted parts, content is the concatenated text. Otherwise:
 
-- noun: Use `Attachments` for multiple attachment kinds. For a single kind use `Image output` for images, `File output` for files or `Document output` for documents.
+- noun: Use `Attachments` for multiple attachment kinds. For a single kind use `Audio output` for audio, `Image output` for images, `File output` for files or `Document output` for documents.
 - Use `<noun> is attached in the following user message.` for content if the text is empty, otherwise use the text.
 - Prepend `{type: "text", text: "<noun> from tool call <callId>:"}` to the lifted parts.
 
@@ -427,13 +427,18 @@ Media:
 | `base64` | Data URL with default MIME `application/octet-stream` | Data URL if `media_type` exists, otherwise verbatim (`dataUrl`) |
 | `file` | Raise F1 | `file_id` |
 
-`audioFormat(mediaType)` maps `audio/wav` to `wav` and both `audio/mpeg` and `audio/mp3` to `mp3`. Other values raise F3.
+For user and lifted audio, pass through base64 data. Decode data URLs in `url` and `data` with the shared parser. Use F4 for missing base64 MIME, F5 for remote URLs, F6 for bare data, F7 for file references and F8 for data URLs without MIME. `audioFormat(mediaType)` trims and lowercases the substring before the first semicolon and maps `audio/wav` to `wav` and both `audio/mpeg` and `audio/mp3` to `mp3`. Other values raise F3 with the original MIME.
 
 | ID | Message |
 |---|---|
 | F1 | `Cannot translate file_id-only image content to OpenAI Chat Completions.` |
 | F2 | `Cannot translate a file URL to OpenAI Chat Completions.` |
 | F3 | `Cannot translate audio MIME type '<type>' to OpenAI Chat Completions.` |
+| F4 | `Cannot translate untyped audio to OpenAI Chat Completions.` |
+| F5 | `Cannot translate a remote audio URL to OpenAI Chat Completions.` |
+| F6 | `Cannot translate untyped audio data to OpenAI Chat Completions.` |
+| F7 | `Cannot translate file_id-only audio content to OpenAI Chat Completions.` |
+| F8 | `Cannot translate an untyped audio data URL to OpenAI Chat Completions.` |
 
 ### 5.4 Header
 

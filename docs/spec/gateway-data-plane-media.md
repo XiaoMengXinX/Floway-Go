@@ -16,7 +16,7 @@ Contents — [1. Packages and dependencies](#1-packages-and-dependencies), [2. V
 
 Required symbols
 
-- [gateway-data-plane-common.md](gateway-data-plane-common.md) — `createDispatchUpstreamStage`, `createEarlyStreamStage`, `createRecordMeteringStage`, `createResolveCandidatesStage`, `createEncodeProtocolResponseStage`, `applyTranslationDumpStage`, `runFailoverStage`, `encodeHttpStage`, `collectOperationStreamResponse`, `translatedResponseEdge`, `bridgeTranslatedStream`, `translateUpstreamError`, `createExternalImageFetcher`, `readLazyImageHeaderPrefix`, `unspillLazyImageBytes`, `sniffImageMimeFromPrefix`, `editSupportedMime`, `editFileExt`, `toOwnedBytes`, `defineHttpRoute`, `jsonErrorHttpResponse`, `localApiError`, `openai-errors.ts` (remaining exports), `tokenUsage`, `usageEntryFromTokenUsage`, `requestOnlyUsageEntry`, `requestOnlyUsageMeasurement`.
+- [gateway-data-plane-common.md](gateway-data-plane-common.md) — `createDispatchUpstreamStage`, `createEarlyStreamStage`, `createRecordMeteringStage`, `createResolveCandidatesStage`, `createEncodeProtocolResponseStage`, `applyTranslationDumpStage`, `runFailoverStage`, `encodeHttpStage`, `collectOperationStreamResponse`, `translatedResponseEdge`, `bridgeTranslatedStream`, `translateUpstreamError`, `createExternalImageFetcher`, `unspillLazyImageBytes`, `sniffImageMimeFromPrefix`, `editSupportedMime`, `editFileExt`, `toOwnedBytes`, `defineHttpRoute`, `jsonErrorHttpResponse`, `localApiError`, `openai-errors.ts` (remaining exports), `tokenUsage`, `usageEntryFromTokenUsage`, `requestOnlyUsageEntry`, `requestOnlyUsageMeasurement`.
 - Sections 4 and 5 of [libs-protocols-misc.md](libs-protocols-misc.md) supply the Images and Audio wire types, `isOpenAIImages*Event`, `createOpenAIImagesEventAccumulator`, `openaiImagesProtocolFrameToSSEFrame` and `isOpenAIAudioTranscriptionDoneEvent`.
 - [libs-protocols-common.md](libs-protocols-common.md) — `openaiErrorBody`, `openaiErrorPayloadMessage`, `isJsonMediaType`, `isMultipartFormDataMediaType`, `isImageMediaType`, `mediaTypeEssence`, `isBase64ImageDataUrl`, `parseBase64ImageDataUrl`, `isLazyUploadedFile`, `eventFrame`, `sseFrame`.
 - [libs-translate-images.md](libs-translate-images.md) supplies `parseOpenAIImagesEditsForGeminiGenerateContent`, both `routeOpenAIImages*ViaGeminiGenerateContent` functions and `CanonicalInlineImage`.
@@ -257,7 +257,7 @@ Send `: keepalive` after 15 seconds of inactivity. Status stays fixed once heade
 Part names are case-sensitive. The result has these fields.
 
 - `modelId` takes the first `model` value.
-- `payload` is `{entries: body.parts}` with the same array. The upstream serializer handles `model` and duplicate parts, all of which remain in the array.
+- `payload` is `{entries: body.parts}` with the same array. Keep eager and lazy uploads in place, including duplicate entries. The upstream serializer handles `model` and forwards the original lazy file references.
 - `stream` is true if a text part named `stream` has exactly the value `true`. `True`, `1` and ` true` do not qualify. This flag controls only early streaming.
 
 ### 4.3 stages/encode-protocol-response.ts
@@ -545,7 +545,7 @@ Detect MIME from the first 12 bytes and use `raw.mimeType` if detection fails. I
 | `raw.data` | Handling |
 |---|---|
 | string | `prepareEagerUploadedImage` (local) applies `decodeBase64InputBytes` and then the rules above |
-| `LazyText` with a value for `strictBinaryLazyBase64DecodedByteLength` | Read only the prefix. For supported MIME return `{name, mediaType, lazyBase64, byteLength}` without reading the rest. Otherwise call `unspillLazyImageBytes` and transcode |
+| `LazyText` with a value for `strictBinaryLazyBase64DecodedByteLength` | Read up to 12 decoded bytes with `readLazyBase64PrefixBytes`. For supported MIME return `{name, mediaType, lazyBase64, byteLength}` without reading the rest. Otherwise call `unspillLazyImageBytes` and transcode |
 | Other `LazyText` | Apply `unspillLazyText` and handle as a string |
 
 - `inputError(message, options?)` (local) yields `{type: "input-error", message, ...options}`.

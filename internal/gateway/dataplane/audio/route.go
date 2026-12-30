@@ -126,7 +126,7 @@ var OpenAIAudioTranscriptionsRoute = common.DefineHTTPRoute(pipeline.MustCompose
 			},
 		}),
 		common.RunFailoverStage,
-		common.NewRecordMeteringStage(op, common.RecordMeteringOptions{Operation: "audio_transcription", IsInBandError: isError, Usage: OpenAIAudioTranscriptionsUsageOptions}),
+		common.NewRetainAttemptStage(op), common.NewRecordMeteringStage(op, common.RecordMeteringOptions{Operation: "audio_transcription", IsInBandError: isError, Usage: OpenAIAudioTranscriptionsUsageOptions}),
 		common.NewDispatchUpstreamStage(op, common.DispatchUpstreamOptions{UnsupportedUpstreamError: common.OpenAIUnsupportedUpstreamError(op)}),
 	},
 }), common.RenderOpenAIHostError)

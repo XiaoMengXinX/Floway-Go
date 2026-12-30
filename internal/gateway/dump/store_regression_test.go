@@ -66,3 +66,29 @@ func TestHydrateUpstreamPreservesDynamicKind(t *testing.T) {
 		})
 	}
 }
+
+func TestDisconnectedFailureFilter(t *testing.T) {
+	s, _, rec := storeRecordFixture(t)
+	ctx := t.Context()
+	rec.Meta.Set("status", jsonx.Int(200))
+	for _, id := range []string{"legacy", "ordinary", "retained"} {
+		rec.Meta.Set("id", id)
+		if id != "legacy" {
+			rec.Meta.Set("clientDisconnected", id == "retained")
+		}
+		must(t, s.Put(ctx, "k", rec))
+	}
+	for _, tc := range []struct {
+		q        string
+		failures bool
+		count    int
+	}{
+		{"", false, 3}, {"", true, 1}, {"RETAIN", true, 1}, {"clientDisconnected", true, 0}, {"ordinary", true, 0},
+	} {
+		rows, err := s.List(ctx, "k", DumpListOptions{Limit: 100, Failures: tc.failures, Q: tc.q})
+		must(t, err)
+		if len(rows) != tc.count || len(rows) == 1 && rows[0].Field("clientDisconnected") != true {
+			t.Fatalf("%+v: %v", tc, rows)
+		}
+	}
+}

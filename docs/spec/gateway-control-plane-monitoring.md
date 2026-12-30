@@ -215,7 +215,7 @@ data: {…one DumpMetadata…}
 
 Live record filters
 
-- For `failures=true`, skip records with null `error` and `status` below 400 (treat null as 0).
+- For `failures=true`, keep records with a non-null `error`, `status` of at least 400 or `clientDisconnected: true`. A disconnect qualifies even without a status.
 - For nonempty `q`, join `id`, `path`, `model`, upstream `name`, `status` and error text with spaces, treating null and undefined as empty. The lowercase result must contain lowercase `q`. When `kind` is `failed`, use `reason` as error text. Otherwise use `kind`. Case conversion follows Unicode rules, while snapshot SQL folds only ASCII.
 
 Execute the scenario's `stream` array in order. `"read"` reads one event (recorded as `{read: text}`, with `<idle>` for nothing pending and `<end>` for completion). `{channel, publish}` publishes one metadata entry. `{channel, publishRaw}` publishes unencoded text. `{close}` closes the channel. `"abort"` simulates client disconnection. In vectors, `stream` records execution.

@@ -20,7 +20,7 @@ import (
 
 const (
 	offloadBodyThreshold = 4 << 20
-	inboundPackRoot      = "inbound-json-packs/v1/"
+	inboundPackRoot      = "inbound-packs/v1/"
 )
 
 func declaredContentLength(r *http.Request) int64 {
@@ -46,6 +46,7 @@ type inboundOffload struct {
 	now      func() time.Time
 	pack     *platform.PackFileStore
 	id       string
+	index    int
 	stagedAt *int64
 	lifetime time.Duration
 }
@@ -61,15 +62,8 @@ func (o *inboundOffload) enabled(ctx context.Context) (bool, error) {
 	return contracts.DefaultOffloadLargeRequestFields(string(platform.GetRuntimeKind())), nil
 }
 
-func (o *inboundOffload) start(ctx context.Context) (*jsonx.SpillParser, error) {
-	enabled, err := o.enabled(ctx)
-	if err != nil || !enabled {
-		return nil, err
-	}
-	h, err := common.ResponsesContentHasherFor(o.auth)
-	if err != nil {
-		return nil, err
-	}
+func (o *inboundOffload) startPack(ctx context.Context) error {
+	var err error
 	id := uuid.NewString()
 	o.id = id
 	prefix := virtualRoot + id + "/"
@@ -87,21 +81,32 @@ func (o *inboundOffload) start(ctx context.Context) (*jsonx.SpillParser, error) 
 		o.stagedAt = &at
 		return key, nil
 	})
+	return err
+}
+
+func (o *inboundOffload) allocateFileKey(enc jsonx.BlobEncoding) (string, error) {
+	ext := ".txt"
+	if enc == jsonx.BlobBase64Binary {
+		ext = ".bin"
+	}
+	key := virtualRoot + o.id + "/" + strconv.Itoa(o.index) + ext
+	o.index++
+	return key, nil
+}
+
+func (o *inboundOffload) start(ctx context.Context) (*jsonx.SpillParser, error) {
+	enabled, err := o.enabled(ctx)
+	if err != nil || !enabled {
+		return nil, err
+	}
+	h, err := common.ResponsesContentHasherFor(o.auth)
 	if err != nil {
 		return nil, err
 	}
-	index := 0
-	return jsonx.NewSpillParser(ctx, jsonx.SpillOptions{Schema: o.schema, Store: o.pack, NewTextHasher: h.NewBlobTextHasher,
-		AllocateFileKey: func(enc jsonx.BlobEncoding) (string, error) {
-			ext := ".txt"
-			if enc == jsonx.BlobBase64Binary {
-				ext = ".bin"
-			}
-			key := prefix + strconv.Itoa(index) + ext
-			index++
-			return key, nil
-		},
-	}), nil
+	if err := o.startPack(ctx); err != nil {
+		return nil, err
+	}
+	return jsonx.NewSpillParser(ctx, jsonx.SpillOptions{Schema: o.schema, Store: o.pack, NewTextHasher: h.NewBlobTextHasher, AllocateFileKey: o.allocateFileKey}), nil
 }
 
 func (o *inboundOffload) discard(ctx context.Context, reason error) {

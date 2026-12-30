@@ -42,7 +42,7 @@ func (d Deps) restore(r *http.Request, data *Data, previous []*repo.APIKey, merg
 	if merge {
 		mode = "merge"
 	}
-	if err := db.RestoreUsers(ctx, repo.UsersRestoreInput{Mode: mode, Users: data.Users, ExternalIdentities: data.ExternalIdentities}); err != nil {
+	if err := db.RestoreUsers(ctx, repo.UsersRestoreInput{Mode: mode, Users: data.Users, ExternalIdentities: data.ExternalIdentities, Passkeys: data.Passkeys}); err != nil {
 		return err
 	}
 	for _, p := range data.UserPreferences {

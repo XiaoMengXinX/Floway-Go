@@ -4,7 +4,9 @@ import (
 	"slices"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/catalog"
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/chat/openairesponses"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
+	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core"
 )
 
 const conservativeDefaultContextWindow = 128000
@@ -53,16 +55,31 @@ func deriveServiceTiers(m catalog.InternalModel, tiers *jsonx.Array, all map[str
 	return result
 }
 
+func supportsCodexAudioRoute(endpoints *jsonx.Object) bool {
+	target, _ := openairesponses.TargetPicker.Pick(endpoints)
+	switch target {
+	case core.OpenAIResponses, core.OpenAIChatCompletions, core.GeminiGenerateContent:
+		return true
+	}
+	return false
+}
+
 func inputsAndDetail(m catalog.InternalModel, source CatalogModel, audio bool, sources []ModelSource) (*jsonx.Array, bool) {
 	generation := object(m, "generation")
 	declared := array(object(generation, "modalities"), "input")
-	audio = audio && object(m, "endpoints").Has("openaiResponses") && slices.Contains(declared.Items(), "audio")
+	audio = audio && slices.Contains(declared.Items(), "audio")
 	detail := generation.Field("image_detail_original") == true
-	if !m.Has("aliasedFrom") && len(sources) > 0 {
+	direct := !m.Has("aliasedFrom")
+	if len(sources) == 0 {
+		audio = audio && supportsCodexAudioRoute(object(m, "endpoints"))
+	} else if direct {
 		detail = true
-		for _, s := range sources {
+	}
+	for _, s := range sources {
+		audio = audio && supportsCodexAudioRoute(s.Endpoints)
+		if direct {
 			detail = detail && s.Generation.Field("image_detail_original") == true
-			audio = audio && s.Endpoints.Has("openaiResponses") && slices.Contains(array(object(s.Generation, "modalities"), "input").Items(), "audio")
+			audio = audio && slices.Contains(array(object(s.Generation, "modalities"), "input").Items(), "audio")
 		}
 	}
 	if declared == nil {

@@ -366,6 +366,7 @@ Prices are USD per million tokens with columns `input_tokens`, `input_cache_read
 |---|---|
 | `vendorDialect` | `standard` |
 | `usageCachedTokensAccounting` | `auto` |
+| `onClientDisconnect` | `cancel` |
 | `stripPromptCacheKey`, `emptyToolsToolChoiceNone` | false |
 | `instructionRole` | `preserve` |
 | `inlineSystem` | `keep` |

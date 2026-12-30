@@ -255,7 +255,7 @@ Table `upstream_responses_state` has primary key `(upstream_id, api_key_id, pref
 
 `SqlSpilledFilesRepo`
 
-- `stageInboundPack(fileKey, apiKeyId, requestId, collectAfter)` inserts a staged `inbound-json-pack` with owner `json_array(apiKeyId, requestId)`, millisecond deadline and null claim fields. Propagate constraint errors. Memory storage ignores owner identities and rejects duplicates with `Duplicate spilled file key: <fileKey>`.
+- `stageInboundPack(fileKey, apiKeyId, requestId, collectAfter)` inserts a staged `inbound-pack` with owner `json_array(apiKeyId, requestId)`, millisecond deadline and null claim fields. Propagate constraint errors. Memory storage ignores owner identities and rejects duplicates with `Duplicate spilled file key: <fileKey>`.
 - `claimStagedInboundPack(token, fileKey, now)` atomically sets token and time only for an unclaimed staged inbound pack. Return true on acquisition regardless of deadline. Existing claims, even stale or identical ones, fail. Memory checks key existence and null token.
 
 - `claimCollectible(token, now, staleClaimedBefore, limit)` selects rows whose `state` differs from `owned`, with `collect_after <= now` and either no claim or `claimed_at < staleClaimedBefore`. Take the first limit rows in `collect_after, file_key` order and write token and now. Then return all keys held by the token in ascending `file_key` order, including earlier claims by the same token.

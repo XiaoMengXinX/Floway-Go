@@ -34,7 +34,7 @@ Vectors live in `internal/gateway/dump/testdata/vectors/`.
 | `storageCodec`, `dumpCodec` | Ordinary functions |
 | `storedCapture` | Compare the stored JSON document string and the exact rendered output in `opened` |
 | `httpCapture` | `args[0]` supplies requests for successive `capture()` calls. `args[1]` uses `[request index, recorder method, arguments]`. `stream` denotes a streaming request body and `{error}` a read failure. Zero the original buffer after `recordChunk`. Error text consists of `<stack>` plus the first stack line |
-| `accumulator` | `ops` calls the named methods in order. `advance` advances the clock, `capture` creates an exchange, and `respond` takes `[exchange index, status, body]` to record and finish a response. Then pass `response` to `writeCaptured`. `trace` lists store, broker, and repo calls with bodies expanded to `{byteLength, bytes}`. For `failed` and `error`, argument `{error: m}` represents `Error(m)` |
+| `accumulator` | Feed `request.bytes` to the request writer. Call `fail` for a request stream error and `finish` otherwise. `ops` calls the named methods in order. `advance` advances the clock, `capture` creates an exchange, and `respond` takes `[exchange index, status, body]` to record and finish a response. Then pass `response` to `writeCaptured`. `trace` lists store, broker, and repo calls with bodies expanded to `{byteLength, bytes}`. For `failed` and `error`, argument `{error: m}` represents `Error(m)` |
 | `FileDumpStore` | Scenarios follow [gateway-repo.md](gateway-repo.md) for `setup`, `after`, and `filesAfter`. A `now` step changes the clock. `failFiles` fails the specified file operations. Supply bytes directly in the `put` record. `files` records file operations for the step and `uuids` lists UUIDs in consumption order. `{"$gunzip": bytes}` represents decompressed file contents |
 
 IDs in `accumulator` depend on process-wide ULID state (incrementing within the same millisecond). The first uses `random` and each subsequent ID increments by 1. When running cases independently, compare only the timestamp and format.
@@ -77,7 +77,9 @@ Read the key's current `dump_retention_seconds` on every query. Changes therefor
 
 `DumpAccumulator(apiKey, request, startedAt, bindings?)` generates a ULID from `startedAt` and calls `store.createSession(keyId, recordId, startedAt)`. `DumpRequestSnapshot` contains method, path and original header pairs. Both HTTP and WebSocket start with empty request bytes, length zero and null stream error.
 
-`beginRequestBody` ignores empty writes. `finish` records the supplied byte count. Isolate write and finish errors in the capture promise for archival, aborting a failed writer once while parsing continues. On `fail`, reset the length to zero, record the stream error, abort any active writer, discard the session and restore empty bytes. `captureRequestBytes` records the actual buffered length and supplied stream error. Explicit `discard` waits for HTTP finalization and request capture to settle before releasing staged files.
+`beginRequestBody(contentType)` opens one writer with the original Content-Type or an empty string. For JSON and multipart, count each nonempty chunk and await its write before parsing. Capture the full wire body including the preamble, part headers, boundaries, epilogue and remaining bytes after a syntax error. Multipart uses base64 even for ASCII input. At EOF finish capture before joining small buffers, finishing parsing or committing the inbound pack.
+
+On a write failure, save the first error, abort the writer and keep counting incoming bytes. At EOF record the actual total. A write or finish failure surfaces when archival needs the request body, before storage or publication. On a reader failure, `fail` resets the length to zero, records `oneLineError(reason)`, aborts the active writer, discards staged files and restores empty bytes. The host continues with a missing body. Explicit `discard` waits for HTTP finalization and request capture to settle before releasing staged files. The inbound pack has its own lifetime.
 
 `exchanges` lists upstream exchanges. `httpCapture` is the capture function supplied to the upstream layer from the internal `httpCaptureSession`.
 
@@ -88,6 +90,7 @@ The following methods run synchronously without I/O during execution.
 | `requestedModel(model)` | Sets `model` |
 | `setUpstream(id)` | Sets `upstreamId` |
 | `setTtftMs(ms)` | Keeps the first non-null value, including 0 |
+| `markClientDisconnected()` | Sets the retained disconnect flag permanently, independently of the error |
 | `beginFailoverAttempt()` | Clears the upstream error marker for this attempt |
 | `markUpstreamAttemptError(id)` | Sets that marker |
 | `consumeFailoverAttemptUpstreamError()` | Returns and clears the marker, or returns null if absent |
@@ -118,12 +121,15 @@ The argument is `{status, headers, rawCaptured, streamed?, bytes, encoding?, pay
 8. `store.put(apiKey.id, record)`.
 9. Call `broker.publish(apiKey.id, meta)`. Commit the row first so subscribers can read details immediately upon notification. Publication failures throw after the record has been saved.
 
-Always discard unadopted staged files on exit, including failures during lookup, persistence or publication.
+After step 1 succeeds, discard unadopted staged files on exit, including failures during lookup, persistence or publication.
+
+The host drains background work before writing or discarding the dump and releases the inbound pack afterward. A retained disconnect before response headers produces status 499, empty headers, zero payload, no raw capture, no streaming and a null stream error. An ordinary disconnect before headers discards the dump. During streaming, retained cancellation preserves the response status and captured bytes. Cancellation itself leaves the stream error null.
 
 Metadata
 
 | Field | Value |
 |---|---|
+| `clientDisconnected` | Emit true when marked and otherwise omit. Both metadata schemas accept an absent field or a boolean and reject null and explicit undefined |
 | `durationMs` | `completedAt - startedAt` |
 | `requestBytes`, `responseBytes` | The recorded request length and `response.payloadBytes`, respectively |
 | `ttftMs` | Use the recorded value if `streamed` is strictly true, otherwise null |
@@ -192,7 +198,7 @@ Finish waits for the upload and returns the raw byte length, encoding, file key 
 
 - Return visible records only.
 - `before` is the last ID on the previous page. Return records following it. If the ID is absent under this key, return `[]`. An expired cursor record remains usable.
-- When `failures` is true, require non-null `error` or `status >= 400`.
+- When `failures` is true, require non-null `error`, `status >= 400` or `clientDisconnected` equal to true (SQLite JSON value 1).
 - For nonempty `q`, use SQLite `lower` and `instr` for substring matching (ASCII-only case folding, no wildcards). Join `id`, path, model, current upstream name, status, and error reason or kind with spaces to form the searchable text.
 - Filter before limiting. Resolve `upstream` from the current upstream table, showing the new name after a rename and null after deletion.
 - Invalid metadata in any row fails the entire call with `Invalid dump record <id> metadata: …`.
@@ -271,7 +277,7 @@ Internal helpers `parseJson(text, context, schema)` and `encodeJson(value, conte
 
 | Function | Schema |
 |---|---|
-| `encodePersistedDumpMetadata`, `decodePersistedDumpMetadata` | `persistedDumpMetadataSchema`. Remove `upstream` before encoding. Reject the `upstream` key when decoding. Preserve the absence of `ttftMs` and `targetApi` in older records |
+| `encodePersistedDumpMetadata`, `decodePersistedDumpMetadata` | `persistedDumpMetadataSchema`. Remove `upstream` before encoding. Reject the `upstream` key when decoding. Preserve the absence of `ttftMs`, `targetApi` and `clientDisconnected` in older records |
 | `encodeDumpHeaders`, `decodeDumpHeaders` | `dumpHeadersSchema` |
 | `encodeDumpBodyDescriptor`, `decodeDumpBodyDescriptor` | `dumpBodyDescriptorSchema` |
 | `validateDumpStreamEvents` | `dumpStreamEventsSchema`, validation only, with the same error wrapping |
@@ -320,3 +326,9 @@ Go requires locking.
 Section 5 lists `DumpListOptions` and the methods of `DumpStore` (`store-contract.ts`).
 
 The Node broker dispatches by channel within the process. Subscriptions take effect immediately upon calling `subscribe`, so subscribing before reading the list prevents gaps. A record may appear in both sources. The client deduplicates by ID. With no subscribers, `publish` retains nothing.
+
+### Control-plane stream
+
+The records and stream endpoints under `/api/dump/keys/:keyId` check key ownership and logging. The list defaults to 100 records and accepts a positive integer limit up to 200, a nonempty cursor, a trimmed query up to 200 UTF-16 units and the strings `true` or `false` for `failures`.
+
+Subscribe before loading the latest 100 records with the same query and failure filter. The stream validates but ignores the cursor and limit. Emit a `snapshot` containing a records array followed by `appended` events containing individual metadata objects. Live filtering treats missing status as zero and uses Unicode lowercase matching on the same fields as the SQL query. The disconnect flag affects only the failure filter. A snapshot failure cancels the subscription and propagates. A subscription read failure emits an `error` event with a message. Close the subscription when the request or stream ends.

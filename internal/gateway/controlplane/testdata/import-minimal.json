@@ -11,6 +11,7 @@
   }
  ],
  "externalIdentities": [],
+ "passkeys": [],
  "groups": [],
  "accessRecords": [],
  "apiKeys": [],
@@ -38,6 +39,7 @@
  },
  "siteSettings": {
   "siteName": null,
+  "publicOrigin": null,
   "offloadLargeRequestFields": null
  },
  "singleSignOn": {
@@ -46,7 +48,6 @@
   "issuer": "",
   "clientId": "",
   "clientSecret": "",
-  "publicOrigin": "",
   "scopes": "openid profile email",
   "defaultGroupIds": [],
   "sessionTtlHours": 168

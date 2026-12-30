@@ -3,8 +3,6 @@ package imagecommon
 import (
 	"context"
 	"errors"
-	"io"
-	"strings"
 	"testing"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/common"
@@ -50,18 +48,19 @@ func TestCancelDuringReferenceFetch(t *testing.T) {
 
 type prefixStore struct {
 	platform.FileStore
-	*strings.Reader
-	closes int
+	data    string
+	lengths []int64
 }
 
-func (s *prefixStore) GetStream(context.Context, string) (io.ReadCloser, error) { return s, nil }
-
-func (s *prefixStore) Close() error { s.closes++; return nil }
+func (s *prefixStore) GetRange(_ context.Context, key string, offset, length int64) ([]byte, error) {
+	s.lengths = append(s.lengths, length)
+	return []byte(s.data[offset : offset+length]), nil
+}
 
 func TestLazyUploadReadsOnlyHeader(t *testing.T) {
 	t.Parallel()
 	const data = "RIFF1234WEBPmore encoded bytes"
-	store := &prefixStore{Reader: strings.NewReader(data)}
+	store := &prefixStore{data: data}
 	lazy := jsonx.NewText(jsonx.BlobChunk(jsonx.BlobRef{
 		FileKey: "file", Encoding: jsonx.BlobBase64Binary, RawByteLength: int64(len(data)), TextByteLength: 40, JSONEscapedByteLength: 40,
 	}))
@@ -72,7 +71,7 @@ func TestLazyUploadReadsOnlyHeader(t *testing.T) {
 	if file.Name != "image_2.webp" || file.Lazy == nil || file.Lazy.Base64 != lazy || file.Lazy.ByteLength != int64(len(data)) {
 		t.Fatalf("unexpected upload %+v", file)
 	}
-	if n := len(data) - store.Len(); n != 12 || store.closes != 1 {
-		t.Fatalf("read %d bytes, closed %d times", n, store.closes)
+	if len(store.lengths) != 1 || store.lengths[0] != 12 {
+		t.Fatalf("unexpected read lengths %v", store.lengths)
 	}
 }

@@ -77,7 +77,7 @@ Emit `is_error` as true only when `status` is exactly `incomplete`.
 | `input_text`, `output_text` | text |
 | `input_image` | `{type: "image", image: imageMedia(part), detail?}`, including detail when non-null |
 | `input_file` | `{type: "file", file: fileMedia(part), filename?}`, including filename when a string |
-| `input_audio` | Raise `Codex input_audio references require a native OpenAI Responses upstream.` |
+| `input_audio` | Use a Text `audio_url` with absent `file_id` as URL media, or a string `file_id` with absent `audio_url` as file media. Preserve empty strings and data URLs. Null counts as present. Otherwise raise `An OpenAI Responses input_audio requires audio_url or file_id.` |
 | Other | An `undefined` element. The reader accepts it. The C target later throws a native `TypeError` with `Cannot read properties of undefined (reading 'type')` |
 
 `imageMedia(part)` uses a Text `image_url` to produce `{source_kind: "url"}`, otherwise a string `file_id` to produce `{source_kind: "file"}`, otherwise raises `An OpenAI Responses input_image requires image_url or file_id.`
@@ -86,7 +86,7 @@ Emit `is_error` as true only when `status` is exactly `incomplete`.
 
 `textPartsToIR(message)` yields an empty array for empty text. Arrays accept only `input_text` and `output_text`, otherwise raise `Invalid '<type>' content part in <role> message. Only 'input_text' content parts are supported in <role> messages on this model.`
 
-`toolResultContent(output)` passes text through. In arrays, `input_audio` raises `Codex input_audio tool outputs require a native OpenAI Responses upstream.`. Handle `input_image` and `input_file` as above. For all others take `text` as a text part.
+`toolResultContent(output)` passes text through. In function and custom tool arrays, handle `input_audio`, `input_image` and `input_file` as above. For all others take `text` as a text part.
 
 ### 1.5 Settings
 
@@ -464,7 +464,7 @@ Always write `status` for functions, using `is_error` to choose `incomplete` whe
 | `data` | `image_url` preserves data URLs, otherwise prepend `data:application/octet-stream;base64,` | `file_data` unchanged |
 | `base64` | `image_url` is a data URL with default MIME `application/octet-stream` | `file_data` is a data URL when `media_type` exists, otherwise verbatim |
 
-`userContent(item)` maps text to `input_text`. Audio raises `Cannot translate an audio part of MIME type '<type>' to OpenAI Responses.`. Handle the rest as above.
+`userContent(item)` maps text to `input_text`. For user and tool audio, emit `input_audio` in place. Apply the image rules above with `audio_url` in place of `image_url`, preserving `file_id` and lazy data. Audio has no detail field.
 
 `documentContent(document)`:
 

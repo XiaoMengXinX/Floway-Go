@@ -91,7 +91,7 @@ func compileBody(v Value) (bodyPlan, error) {
 		if err := e.part(`"`); err != nil {
 			return err
 		}
-		for _, chunk := range text.Chunks() {
+		for _, chunk := range text.chunkList() {
 			if chunk.Blob == nil {
 				if err := e.stringContent(chunk.Text); err != nil {
 					return err

@@ -119,7 +119,7 @@ Branch, `options`:
 
 `input` is `{upstream, model}` plus keys from `needs` actually present on the request.
 
-Ports: request needs `upstream`, `model`, `payload`, `action` and `options.needs`. Edge `http` provides `payload`. Edge `ws` provides `payload` and `outbound.ws.connectionKey`. Both edges need and provide `response`. Other keys (e.g. `outbound.dialStartedAt`) come from the selected call.
+Ports: request needs `upstream`, `model`, `payload`, `action` and `options.needs`. Edge `http` provides `payload`. Edge `ws` provides `payload` and `outbound.ws.connectionKey`. Both edges need and provide `response`. The branch declares `response` for cancellation short circuits. Other keys (e.g. `outbound.dialStartedAt`) come from the selected call.
 
 ### 5.1 Entry
 
@@ -180,6 +180,8 @@ A continuation request (`sliceDeltaPayload`) is `{...payload, previous_response_
 
 ### 5.4 Overall state machine
 
+Check the attempt signal after initial continuation selection, L2 lookup, invalidation and connection discard. Return `aborted` on cancellation. For handshake rejection mark the cooldown before the post-discard check. If a failed exchange has already returned when cancellation is observed, return that failure directly, skipping classification, retries and fallback.
+
 ```
 start
  ├─ !wsEnabled or cooling down ─────► HTTP(retryOn5xx = wsEnabled)
@@ -205,6 +207,8 @@ At most two WebSocket connections per turn. Each connection allows at most one m
 Thus HTTP 5xx receives no retry when WebSocket is disabled.
 
 ### 5.5 Write conditions
+
+When the foreground has disconnected, return a successful response unchanged. An existing session wrapper checks the foreground before each event and continues passing events downstream for metering, skipping L1 updates and clears and L2 writes after disconnect. Earlier writes stand.
 
 Return the selected failure unchanged. On success return unchanged without wrapping the stream if any of the following holds: `externalState`, `payload.truncation === "auto"`, `payload.background === true`, missing session.
 
@@ -287,7 +291,9 @@ Terminal with name `options.name`, default `upstream:openai-responses:send-ws`.
 4. `beginCapturedRequestBody` with method `WS` and header list returned by `build`.
 5. Record `dialStartedAt`, `acquire`.
 6. Check size. Fail if message bytes strictly exceed the limit. Keep connection open.
-7. Send JSON as one text message without a trailing newline.
+7. Check cancellation again and arm optional attempt retention immediately before sending JSON as one text message without a trailing newline.
+
+Keep the attempt armed through ping and consumed control events. On any path after arming that exits before stream handoff, determine the result or exception first, then disarm. A successful handoff stays armed even when the first event is terminal.
 
 | Failure | `response` | Connection | Recorder |
 |---|---|---|---|

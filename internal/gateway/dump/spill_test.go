@@ -116,10 +116,10 @@ func TestSpillFailureIsolation(t *testing.T) {
 	}
 	a, err := NewDumpAccumulator(ctx, "k", RequestSnapshot{}, nil, 5, AccumulatorOptions{Store: &captureArchive{session: session}})
 	must(t, err)
-	w := a.NewInboundWriter("text/plain")
+	w := a.BeginRequestBody("text/plain")
 	w.Write([]byte("a"))
 	w.Write([]byte("b"))
-	w.Finish(2)
+	w.Finish()
 	if err := a.WriteCaptured(ctx, ResponseSnapshot{}); err != failure {
 		t.Fatal(err)
 	}
@@ -176,5 +176,31 @@ func TestResponseHeadAfterFinish(t *testing.T) {
 	must(t, s.Finalize(t.Context()))
 	if res := s.Exchanges()[0].Response; res.Status != 201 || res.Complete || res.Body.Length() != 0 {
 		t.Fatalf("replacement response: %+v", res)
+	}
+}
+
+func TestMultipartSpillBoundary(t *testing.T) {
+	var uploaded bytes.Buffer
+	allocations := 0
+	session := newSpillSession(DefaultSpillThresholdBytes, func(_ context.Context, blob bool, _ int) (string, error) {
+		if blob {
+			t.Fatal("allocated blob for request")
+		}
+		allocations++
+		return "request", nil
+	}, func(_ context.Context, _ string, r io.Reader) error { _, err := uploaded.ReadFrom(r); return err }, nil)
+	w := session.NewRequestWriter("multipart/form-data; boundary=x")
+	raw := bytes.Repeat([]byte("a"), 524288)
+	copy(raw, "preamble\r\n--x\r\ninvalid header\r\n\r\n")
+	copy(raw[len(raw)-15:], "--x--\r\nepilogue")
+	must(t, w.Write(t.Context(), raw[:524287]))
+	if allocations != 0 {
+		t.Fatal("early spill")
+	}
+	must(t, w.Write(t.Context(), raw[524287:]))
+	b, err := w.Finish(t.Context())
+	must(t, err)
+	if allocations != 1 || b.Kind != "spilled" || b.ByteLength != 524288 || b.Encoding != "base64" || !bytes.Equal(uploaded.Bytes(), raw) {
+		t.Fatalf("allocations=%d result=%+v", allocations, b)
 	}
 }

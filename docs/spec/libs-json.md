@@ -53,13 +53,14 @@ The second argument to `unspillLazyFields`, `{"rules":[[type,key]…]}`, describ
 | Type | Definition |
 |---|---|
 | `JsonObject` | Map from string keys to arbitrary values |
+| `RawJsonValue` | An intrinsic raw scalar with read-only `rawJSON` source text. Objects, arrays and surrounding whitespace are invalid |
 | `RawJsonNumber` | Immutable number token whose sole field `rawJSON` contains the original text. Created by the JavaScript intrinsic `JSON.rawJSON`. A plain object `{rawJSON:"…"}` cannot impersonate it |
 | `MaybeRaw<number>` | Double or `RawJsonNumber` |
 | `ExternalBlobRef` | See the next table |
 | `LazyTextChunk` | `{kind:"inline", text}` or `{kind:"blob", blob}` |
-| `LazyText` | Immutable rope with a private brand and a `chunks` field |
+| `LazyText` | Immutable rope with private instance identity and a `chunks` field |
 | `TextValue` | `string` or `LazyText` |
-| `LazyTextBlobStore` | `get(key)` returns bytes or null. `getStream(key)` returns a byte stream or null |
+| `LazyTextBlobStore` | `get` and `getStream` accept a key and an optional byte range (offset, length), returning bytes or a stream respectively, or null for a missing key |
 | `InlineDataUrlMatch` | `{header, mimeType, rest}` with `rest` of the same kind as the input |
 | `UnspilledText<T>` | Type-level only. Replaces occurrences in `T` of `LazyText` with string |
 | `ReplayableBody` | From `libs/http`, with `contentLength` and `open()` |
@@ -135,6 +136,7 @@ Adjacent high and low surrogates always form one character, whether they come fr
 |---|---|
 | `parseJsonNumberToken(source)` | Convert with JS Number. Return `rawJsonNumber(source)` when `numberTokenNeedsRaw` holds, otherwise return the number regardless of safe integer bounds |
 | `rawJsonNumber(text)` | Converts the argument to a string and requires exactly one JSON scalar token without surrounding WS. A number returns a raw number preserving its text even when a double represents it exactly (for example `1`). See errors below |
+| `isRawJson(value)` | True only for intrinsic raw tokens, including strings, booleans and null. False when the platform lacks the intrinsic check |
 | `isRawNumber(value)` | True for an intrinsic raw value whose token is a number. Other raw values such as `true` return false |
 | `isJsonNumber(value)` | Double (including NaN and Infinity) or raw number |
 | `jsonNumberText(value)` | Original text for raw values, otherwise `String(value)`. Negative zero yields `0` |
@@ -276,8 +278,6 @@ The key `__proto__` is absent at every level of the result. Ordinary assignment 
 
 ### Functions
 
-`sliceEndOutsideSurrogatePair(text, offset, maxChars)` returns `min(text.length, offset+maxChars)`, adding 1 if that position would split a surrogate pair. It checks only the two sides of the cut without validating offset. The same rule applies when `maxChars` is zero.
-
 `jsonEscapedStringUtf8ByteLength(text)` returns the UTF-8 byte length of the escaped string excluding quotes, following the escape table above. A lone surrogate counts as six bytes and a pair as four.
 
 `encodeEscapedSlice(slice)` returns the escaped UTF-8 bytes of a string slice without quotes.
@@ -286,22 +286,21 @@ The key `__proto__` is absent at every level of the result. Ordinary assignment 
 
 `replaceJsonValue(raw, key)` runs before encoding each value.
 
-1. If the value is neither null, undefined nor a raw number and has a callable `toJSON`, call it once with the key and use its return value. Array element keys are decimal indices and the root key is the empty string.
-2. Functions and symbols become `undefined`.
-3. Unbox String, Number and Boolean objects to their primitive values.
+1. Pass intrinsic raw tokens and `LazyText` through unchanged. For objects and BigInt, read `toJSON` once. Call it when callable, with the original receiver and the root key `""`, decimal array index or original property key. Propagate getter and call errors. Process the result without looking up `toJSON` again.
+2. Functions and symbols become `undefined`, including functions with a `toJSON` property.
+3. Recognize wrappers by internal primitive slots across realms and subclasses. Number and String use the corresponding coercion. Boolean and BigInt use the internal value. Arrays and plain or null-prototype objects stay intact. A `constructor` field has no effect.
 
-In wire data, `toJSON` and `constructor` are ordinary data fields that do not trigger these rules. Go wire values contain no functions or boxed types. If a caller directly supplies a date object, JavaScript outputs an ISO string such as `"2026-06-01T12:34:56.789Z"`.
+Go uses `ToJSONFunc` for callable object properties and the `ToJSON(string) (Value, error)` method for native adapters. Primitive pointers represent boxed values.
 
 ### jsonByteChunks(value)
 
 This lazy generator yields UTF-8 JSON chunks in order. Concatenation matches compact `JSON.stringify` with these exceptions.
 
-- Non-number raw values serialize as ordinary objects. Use `jsonReplayableBody` for values containing lazy text.
-- Non-number raw values and `LazyText` serialize as ordinary objects. `LazyText` yields `{"chunks":[…]}`. Use `jsonReplayableBody` for values containing lazy text.
+`LazyText` yields `{"chunks":[…]}`. Use `jsonReplayableBody` to stream external content as string data.
 
 | Value | Output |
 |---|---|
-| raw number | Original text, including `1e999` |
+| raw scalar | Original text, including `1e999` and string escapes |
 | double | Number to string, with `null` for nonfinite values and `0` for −0 |
 | `undefined` in an object | Omit the property |
 | `undefined` or a hole in an array | `null` |
@@ -372,7 +371,7 @@ Equivalently, decoding must succeed and re-encoding must reproduce the input exa
 
 | Symbol | Behavior |
 |---|---|
-| `LAZY_TEXT_BRAND` | Unique module-private identifier. A plain object of the same shape is not a `LazyText` |
+| `lazyTextInstances` | Private instance set. Checking identity does not read any property. Copies of the properties and proxies around an instance fail the check |
 | `INLINE_BASE64_DATA_URL_PREFIX` | ``/^data:([!#$%&'*+\-.^_`\|~0-9A-Za-z]+\/[!#$%&'*+\-.^_`\|~0-9A-Za-z]+)(?:;[^,;]*)*;base64,$/i``, with ASCII-only case folding |
 | `fatalUtf8Decoder` | Strict UTF-8 decoding that preserves leading U+FEFF. Invalid input raises `TypeError` with `The encoded data was not valid for encoding utf-8` |
 | `jsonWithRawCheck` | Typed view of `JSON.isRawJSON` |
@@ -383,9 +382,11 @@ Equivalently, decoding must succeed and re-encoding must reproduce the input exa
 | `VALID_DOUBLE_PAD_PREV` | `/^[AQgw]$/`, characters allowed before `==` |
 | `trailingPaddingOfInlineText(text)` | Returns the count if all characters from the first `=` through the end are `=` and there are at most two. Returns 0 if there is no `=` and null otherwise |
 
+`sliceEndOutsideSurrogatePair(text, offset, maxChars)` returns `min(text.length, offset+maxChars)`, adding 1 if that position would split a surrogate pair. It checks only the two sides of the cut without validating offset. The same rule applies when `maxChars` is zero.
+
 ### Construction and predicates
 
-`isLazyText(value)` checks the brand. `isTextValue(value)` accepts a string or `LazyText`.
+`isLazyText(value)` checks instance identity. `isTextValue(value)` accepts a string or `LazyText`.
 
 `createLazyText(chunks)` normalizes by discarding empty inline chunks, merging adjacent inline chunks, retaining all blobs (including zero-length and adjacent blobs), and copying and freezing blob references. Without blobs it returns a plain string, or `""` if everything is empty. Thus a `LazyText` always contains at least one blob. Blob fields are not validated.
 
@@ -446,9 +447,15 @@ Traverses arrays and enumerable object properties depth first, returning true at
 
 ### Reading blobs
 
-`requireBlobStore(store)` throws `Error` with `Cannot unspill LazyText without a fileStore` if the store is missing.
+Blob access failures raise `LazyTextBlobError`. A missing store yields `Cannot unspill LazyText without a fileStore`, a null result yields `External lazy-text blob missing: <key>`, and a failed read yields `Failed to read external lazy-text blob: <key>` with the original cause.
 
-`readBlobString(blob, store)` reads `store.get(fileKey)`. A null result raises `Error` with `External lazy-text blob missing: <key>`. Render the returned bytes as padded standard Base64 for `base64-binary` or decode them with `fatalUtf8Decoder` for `utf8`. Store and decoder errors propagate unchanged. The actual bytes determine the result even when the declared lengths differ.
+`readBlobString` renders the actual bytes as padded standard Base64 for binary blobs or strict UTF-8 preserving U+FEFF for text. Decoder errors propagate unchanged.
+
+`readLazyTextPrefix` takes a nonnegative safe integer budget in UTF-16 units. Invalid budgets raise `RangeError` with `Invalid maxChars for readLazyTextPrefix: <value>`. Zero returns the empty string. Process chunks in order until the budget is met. Extend a cut within a surrogate pair in the current chunk by one unit. Inline text and zero-byte blobs need no store.
+
+For each required blob read at offset zero, capped by rawByteLength. For r remaining units, request 3r+1 UTF-8 bytes, or the declared length if r exceeds 3002399751580330. Binary blobs require 3×ceil(r/4) bytes, or the declared length if r covers textByteLength. Short reads raise `LazyTextBlobError` with `External lazy-text blob truncated: <key> (expected at least <length> bytes, got <actual>)`. Decode all returned bytes before cutting. Only a partial UTF-8 read may defer an incomplete final character.
+
+`readLazyBase64PrefixBytes` requires a store and limits decoded bytes. Read the requested range directly from a sole or sufficiently long initial binary blob. Otherwise collect 4×ceil(bytes/3) characters, reading at most the remaining character count in UTF-8 bytes or three bytes per remaining quartet rounded up for binary. Drop a final incomplete quartet, decode forgivingly and cap the result. `readLazyBase64Bytes` reads a sole binary blob directly or unspills and decodes the full text.
 
 `readCachedBlobString(blob, store, cache)` keys each read by the pair `(fileKey, encoding)`. References with that pair share in-flight and completed reads, including failures. Only a miss requires a store.
 
@@ -502,7 +509,7 @@ Without `LazyText`, output matches `encodeJsonBody(value)`. Otherwise it matches
 
 Produces segments in document order of kinds `bytes` (already encoded), `inline-string-content` (large string content) and `blob`. Also produces a blob list (including repeated references) and `contentLength`.
 
-Encoding follows `jsonByteChunks`, including `null`, `undefined`, nonfinite numbers and the error messages for bigint and cycles. `replaceJsonValue` behaves like its namesake in json-encode.ts and additionally leaves `LazyText` untouched. A `LazyText` emits one JSON string consisting of an opening quote, each chunk's escaped content and a closing quote.
+Encoding follows `jsonByteChunks`, including `null`, `undefined`, nonfinite numbers and the error messages for bigint and cycles. `replaceJsonValue` is shared with json-encode.ts. A `LazyText` emits one JSON string consisting of an opening quote, each chunk's escaped content and a closing quote.
 
 After each literal piece, flush the buffer as a `bytes` segment if its length is ≥16384. Each quote, comma, colon, bracket, number and short string's content counts as one piece, except that a key's closing quote and colon form one piece together. For string content of length ≥32768 (keys, values or lazy inline chunks), flush first and create a separate segment. Also flush before blobs. Traversal is recursive, so deep nesting exhausts the reference implementation's stack.
 
@@ -567,7 +574,7 @@ The Go equivalent is `io.ReadCloser`. Both `Close` and ctx cancellation trigger 
 
 `createJsonSpillStreamParser` takes a FileStore, sync or async `allocateFileKey(encoding)`, `spillSchema`, optional `createTextHasher`, signal and a nullish-default `thresholdBytes` of 131072. A `JsonSpillSchema` permits a string only at a true leaf or a node with `text: true`. Descend via `items` for arrays and own `fields` entries for decoded object keys. Keys stay inline. See [protocol paths](libs-protocols-common.md#spill-schemas).
 
-Call async `feed` sequentially, then `finish`. Both check the signal at entry even on empty input. Preserve Error reasons, otherwise raise AbortError with the stringified reason or `aborted`. Decode each feed strictly as UTF-8 before parsing, strip one initial BOM and flush at EOF. Accept one JSON value with JSON whitespace only. Preserve number spellings via `parseJsonNumberToken`, reprocess number delimiters and accept complete numbers at EOF. Duplicate keys overwrite without undoing earlier writes. Define `__proto__` as an ordinary own data property.
+Call async `feed` sequentially, then `finish`. Both check the signal at entry even on empty input. Preserve Error reasons, otherwise raise AbortError with the stringified reason or `aborted`. Decode each feed strictly as UTF-8 before parsing, preserving a BOM and flushing at EOF. An initial U+FEFF outside a string raises `Unexpected token '﻿' in JSON`. Invalid bytes during feed raise `Invalid UTF-8 byte sequence in JSON stream`. A partial sequence at EOF raises `Incomplete UTF-8 byte sequence at end of JSON stream`. Accept one JSON value with JSON whitespace only. Preserve number spellings via `parseJsonNumberToken`, reprocess number delimiters and accept complete numbers at EOF. Duplicate keys overwrite without undoing earlier writes. Define `__proto__` as an ordinary own data property.
 
 Carry an odd trailing backslash, incomplete Unicode escape and any preceding high-surrogate escape needed to preserve pairs across feeds. Validate released slices as JSON string interiors. Split decoded slices at lone surrogates. Feed boundaries can affect blob segmentation.
 

@@ -30,6 +30,7 @@ type connection struct {
 
 	mu     sync.Mutex
 	socket gwruntime.WebSocketSocket
+	active *common.GatewayServices
 	closed bool
 	code   int
 	reason string
@@ -65,13 +66,16 @@ func (c *connection) close(code int, reason string) {
 	if code != 0 {
 		c.code, c.reason = code, reason
 	}
-	socket := c.socket
+	socket, active := c.socket, c.active
 	c.mu.Unlock()
 	if code != 0 {
 		closeSocket(socket, code, reason)
 	}
 	c.inbound.Abort()
 	c.cancel()
+	if active != nil {
+		active.Retained()
+	}
 	c.outbound.CloseAll()
 }
 
@@ -135,22 +139,42 @@ func (c *connection) pump(reader *pipeline.Reader[httpx.Message]) error {
 }
 
 type turnDumps struct {
-	host    *pipeline.Host
-	ctx     context.Context
-	pending sync.WaitGroup
-	packs   *connectionPacks
+	host     *pipeline.Host
+	ctx      context.Context
+	pending  sync.WaitGroup
+	packs    *connectionPacks
+	mu       sync.Mutex
+	draining map[chan struct{}]bool
 }
 
 func (d *turnDumps) finish(acc *dump.DumpAccumulator, status *int, referenced func() map[string]bool) {
+	d.finishTurn(d.host, acc, status, referenced)
+}
+func (d *turnDumps) finishTurn(host *pipeline.Host, acc *dump.DumpAccumulator, status *int, referenced func() map[string]bool) {
 	var ids []string
 	if d.packs.size() > 0 {
 		ids = d.packs.retire(referenced())
 	}
-	if acc == nil && len(ids) == 0 {
-		return
+	// A retired pack may still be read by any earlier turn.
+	done := make(chan struct{})
+	d.mu.Lock()
+	if d.draining == nil {
+		d.draining = make(map[chan struct{}]bool)
 	}
+	var earlier []chan struct{}
+	if len(ids) > 0 {
+		for ch := range d.draining {
+			earlier = append(earlier, ch)
+		}
+	}
+	d.draining[done] = true
+	d.mu.Unlock()
 	d.pending.Go(func() {
-		d.host.DrainBackground()
+		host.DrainBackground()
+		d.mu.Lock()
+		delete(d.draining, done)
+		close(done)
+		d.mu.Unlock()
 		if acc != nil {
 			if status == nil {
 				discardTurnDump(d.ctx, acc)
@@ -161,6 +185,9 @@ func (d *turnDumps) finish(acc *dump.DumpAccumulator, status *int, referenced fu
 			}
 		}
 		if len(ids) > 0 {
+			for _, ch := range earlier {
+				<-ch
+			}
 			if err := d.packs.discard(d.ctx, ids); err != nil {
 				fmt.Fprintln(os.Stderr, "[inbound-offload] staged discard failed:", err)
 			}
@@ -185,7 +212,7 @@ func (c *connection) services(r *http.Request, b *gwruntime.Bindings, options Op
 	writes.packs = newConnectionPacks(b.FileStore)
 	overlay := *b
 	overlay.FileStore = writes.packs
-	return &common.GatewayWebSocketServices{
+	return &common.GatewayWebSocketServices{ClientSignal: c.ctx,
 		Reauthenticate: func(ctx context.Context) (*common.GatewayAuth, *gwruntime.AuthFailure, error) {
 			auth, failure, err := gwruntime.ResolveAuthenticatedAPIKey(ctx, b.Repo, rawKey)
 			if failure != nil || err != nil {
@@ -208,7 +235,12 @@ func (c *connection) services(r *http.Request, b *gwruntime.Bindings, options Op
 			if err != nil || result.ParseError != nil {
 				return result, err
 			}
+			host := turn.Host
+			if host == nil {
+				host = writes.host
+			}
 			result.Services = common.NewGatewayServices(common.GatewayServicesOptions{
+				ClientSignal: host.Context(), OnRetained: c.outbound.RetainActive,
 				Auth: turn.Auth, Now: options.Now, StartedAt: turn.StartedAt, RuntimeLocation: location, Bindings: &overlay, Dump: d,
 				SharedProxyCatalog: catalog, OutboundWebSocket: c.outbound, GracefulInterrupt: turn.GracefulInterrupt, WithUpstreamKind: options.bind(b),
 			})
@@ -220,7 +252,19 @@ func (c *connection) services(r *http.Request, b *gwruntime.Bindings, options Op
 				common.CollectBlobFileKeys(input, keys)
 				return writes.packs.expired(keys, common.RequestTime(options.Now).UnixMilli())
 			}
-			result.Finish = func(status *int, referenced func() map[string]bool) { writes.finish(d, status, referenced) }
+			services := result.Services
+			c.mu.Lock()
+			c.active = services
+			c.mu.Unlock()
+			result.Finish = func(status *int, referenced func() map[string]bool) {
+				if services.Retained() && status == nil {
+					status = new(499)
+				}
+				c.mu.Lock()
+				c.active = nil
+				c.mu.Unlock()
+				writes.finishTurn(host, d, status, referenced)
+			}
 			return result, nil
 		},
 	}

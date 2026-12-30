@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"runtime"
@@ -72,7 +73,7 @@ func (c *Call) StartErr() error { return c.startErr }
 // launch starts call with the stage that prepare returns. When it returns, the
 // resources in the request belong to that stage. known is a record already
 // verified.
-func (s *scopeState) launch(call *Call, op string, known Record, prepare func() (entry, error)) *Call {
+func (s *scopeState) launch(signal context.Context, call *Call, op string, known Record, prepare func() (entry, error)) *Call {
 	call.owner, call.state, call.done = s, callPending, make(chan struct{})
 
 	s.host.mu.Lock()
@@ -108,7 +109,11 @@ func (s *scopeState) launch(call *Call, op string, known Record, prepare func() 
 		s.host.mu.Unlock()
 		return call.refuse(err)
 	}
-	call.node = s.node.newChild()
+	if signal != nil {
+		call.node = s.host.externalChild(signal)
+	} else {
+		call.node = s.node.newChild()
+	}
 	callee.signal, callee.node = call.node, call.node
 	callee.lease()
 	// Discovery built a private slice in transfer order. Reuse its storage.
@@ -297,9 +302,9 @@ func (s *scopeState) assertResponse(res Record, continuation *Call) error {
 
 // checkMovable reports whether the scope can give up call, along with resources
 // that are not in moving yet. host.mu must be held.
-func (s *scopeState) checkMovable(call *Call, moving []*resource) error {
+func (s *scopeState) checkMovable(op string, call *Call, moving []*resource) error {
 	if call == nil || !slices.Contains(s.calls, call) {
-		return errors.New("Invalid or already-cancelled call passed to createScopedResource moveCalls")
+		return errors.New("Invalid or already-cancelled call passed to " + op + " moveCalls")
 	}
 	for _, r := range call.brought {
 		if r.owner != s || r.state != resourceUnopened || slices.Contains(moving, r) {

@@ -27,7 +27,10 @@ func buildAssetIndex(assets *jsonx.Object) assetIndex {
 		} else if format == "jpg" {
 			format = "jpeg"
 		}
-		data, _ := a.String("data_base64")
+		data, ok := a.Text("data_base64")
+		if !ok {
+			data = ""
+		}
 		idx.byRef[key] = Part{Type: "image", Source: inline(data, "image/"+format)}
 		idx.keys = append(idx.keys, key)
 	}
@@ -145,11 +148,11 @@ func systemOneImageFormat(mime string) string {
 	return ""
 }
 
-func systemOneAsset(part Part, i int) (format, data, reason string) {
+func systemOneAsset(part Part, i int) (format string, data jsonx.Value, reason string) {
 	if part.Type != "image" {
 		return "", "", part.Type + " evidence cannot reach a System One target"
 	}
-	data, ok := part.Source.String("data")
+	data, ok := part.Source.Text("data")
 	if !ok {
 		return "", "", fmt.Sprintf("image %d must be a base64 data URL to reach a System One target", i)
 	}
@@ -161,7 +164,11 @@ func systemOneAsset(part Part, i int) (format, data, reason string) {
 	return format, data, ""
 }
 
-func stripImageWhitespace(data string) string {
+func stripImageWhitespace(value jsonx.Value) jsonx.Value {
+	data, ok := value.(string)
+	if !ok {
+		return value
+	}
 	// Copy the original bytes between whitespace characters, including WTF-8.
 	var clean common.TextAccumulator
 	start := 0

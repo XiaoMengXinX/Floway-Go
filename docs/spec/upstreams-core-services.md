@@ -6,6 +6,14 @@ Parts of `upstreams/core/runtime/src/` outside the pipeline and HTTP. Vectors li
 
 Dependencies: `libs/http` (`HTTP_TRANSPORT_FAILURE`, `Fetcher`), `libs/pipeline` (`setHeader`), `libs/json` (base64 functions, `readSafeJsonInteger`), `upstreams/core/shared` (`createLayeredUpstreamRegistry`, `normalizeUpstreamMetricIdentity`).
 
+## Attempt retention
+
+The optional `attemptRetention` service exposes `arm()`, `disarm()` and a live `foregroundAborted` flag from the client signal. `createAttemptRetentionController` creates an independent signal. A scope already aborted at creation supplies its reason immediately. Client cancellation alone only changes the flag.
+
+When the scope aborts, propagate its reason unless the attempt is armed and the client has disconnected. In that case mark the attempt retained permanently, notify `onRetained` synchronously once and start the drain timer. The gateway supplies 600000 ms by default. On expiry abort with `Error("Client disconnect drain timeout")`, then pass that same error to `onTimeout`.
+
+Disarming ends the send interval. If the client has disconnected, abort immediately with the client reason. Explicit abort and disarm after disconnect clear the timer. Disposal stops listening and clears the timer while preserving the signal's current state. Repeated disposal, arming after abort and both transitions after disposal have no effect.
+
 ## 1. registry.ts
 
 `UpstreamRegistration` describes an upstream kind:
@@ -211,13 +219,13 @@ The genuine client header allowlist, `CLAUDE_CODE_INBOUND_HEADER_ALLOWLIST`, has
 |---|---|
 | `extractFirstUserText(body)` | Find the first message with `role` equal to `user`. Return `content` if textual. For an array find the first block with `type` equal to `text` and return its `text`. Otherwise return empty string, including when no user message exists |
 | `inlineFingerprintBytes(text)` | Return UTF-8 bytes for ordinary strings. For LazyText return the first chunk's UTF-8 text bytes only if inline and byte length exceeds `MAX_FINGERPRINT_INDEX`, otherwise null. Non-text yields null |
-| `leadingFingerprintBytes(body, firstUserTextOverride?)` | First obtain `inlineFingerprintBytes(extractFirstUserText(body))` and return it if non-null. Otherwise return UTF-8 bytes of a supplied override (distinct from undefined, including empty string). Otherwise throw `Error` with `Cannot compute Claude Code version fingerprint from spilled LazyText; unspill before calling` |
+| `leadingFingerprintBytes(body, firstUserTextOverride?)` | First obtain `inlineFingerprintBytes(extractFirstUserText(body))` and return it if non-null. Otherwise return UTF-8 bytes of a supplied override (distinct from undefined, including empty string). Otherwise throw `Error` with `Cannot compute Claude Code version fingerprint from spilled LazyText; pass a resolved prefix before calling` |
 | `computeCcVersionFingerprint(version, body, firstUserTextOverride?)` | Obtain `leadingFingerprintBytes` and take bytes at indices `FINGERPRINT_INDICES`, using `0x30` (character `0`) out of bounds. Concatenate bytes of `FINGERPRINT_SALT_ASCII`, these three bytes and UTF-8 bytes of `version` in order, compute SHA-256 and return the first three lowercase hex characters |
 | `hasCacheControl(item)` | `item` has a truthy `cache_control` key |
 | `stripCacheControl(item)` | Return original object if `cache_control` key is absent, otherwise a shallow copy excluding it |
 | `mapRight(items, fn)` | Call `fn(item, index)` on each entry backwards (index is original array index), retaining original result order. Go traverses backwards directly within `TrimCallerCacheBreakpoints` |
 | `trimCallerCacheBreakpoints(payload, protectedSystemIndices)` | See below |
-| `firstUserFingerprintNeedsUnspill(text)` | `text` is LazyText and `inlineFingerprintBytes(text)` is null |
+| `firstUserFingerprintNeedsPrefix(text)` | `text` is LazyText and `inlineFingerprintBytes(text)` is null |
 | `buildBillingBlock(version, fingerprint)` | `{type: "text", text: "x-anthropic-billing-header: cc_version={version}.{fingerprint}; cc_entrypoint=cli; cch=00000;"}` without `cache_control` |
 
 `trimCallerCacheBreakpoints(payload, protectedSystemIndices)` reserves slots then walks backwards:
@@ -254,8 +262,8 @@ The genuine client header allowlist, `CLAUDE_CODE_INBOUND_HEADER_ALLOWLIST`, has
 `applyClaudeCodeMimicry` expands only LazyText needed for session ID and fingerprint derivation:
 
 1. Synthesize a session ID when `payload.metadata.user_id` is not a nonempty string. In that case `sessionParts = firstUserMessageTextParts(payload.messages)`, otherwise empty. `hasLazySession` indicates LazyText in sessionParts.
-2. `firstText`: When `payload.system` has no nonempty text prompt use `extractFirstUserText(payload)`, otherwise `""`. `hasLazyFingerprint = firstUserFingerprintNeedsUnspill(firstText)`.
-3. If either is true, unspill required session parts and firstText concurrently with a shared blob cache (read identical blobs once per batch). Remove empty strings from session results and join with `\n` as `firstUserSessionText`. Use fingerprint result as `firstUserFingerprintText`.
+2. Only request a prefix when the billing block is enabled, there is no nonempty system prompt and the first user text needs an external read.
+3. When session derivation needs lazy parts, resolve them and any required first text in a shared batch. Join nonempty session parts with `\n` and keep the first text separate. Otherwise read only the required prefix with `readLazyTextPrefix` and `FINGERPRINT_PREFIX_CHARS` (21 UTF-16 units).
 4. Return in order:
    - `step1 = backfillRequiredFields(payload, model)`
    - `step2 = synthesizeMetadataUserId(step1, upstreamId, firstUserSessionText)`

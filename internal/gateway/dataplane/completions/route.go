@@ -89,7 +89,7 @@ var OpenAICompletionsRoute = common.DefineHTTPRoute(pipeline.MustCompose(pipelin
 			},
 		}),
 		common.RunFailoverStage,
-		common.NewRecordMeteringStage(core.OpenAICompletions, common.RecordMeteringOptions{
+		common.NewRetainAttemptStage(core.OpenAICompletions), common.NewRecordMeteringStage(core.OpenAICompletions, common.RecordMeteringOptions{
 			Operation: "text_completion", IsInBandError: wire.IsErrorEvent, Usage: OpenAICompletionsUsageOptions,
 		}),
 		forceOpenAICompletionsStreamUsageStage,

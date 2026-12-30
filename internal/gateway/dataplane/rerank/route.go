@@ -64,7 +64,7 @@ func createRerankTarget(source wire.Protocol) *pipeline.Pipeline {
 		Spaces:  []*pipeline.Space{common.GatewaySpace, core.UpstreamSpace, core.Rerank.Space()},
 		Request: common.GatewayTargetRequest, Response: common.GatewayCoreResponse,
 		Stages: []pipeline.Stage{
-			common.NewRecordMeteringStage(core.Rerank, common.RecordMeteringOptions{Operation: "rerank", Usage: common.MeteringUsageOptions{ExtractFromResult: extractUsage}}),
+			common.NewRetainAttemptStage(core.Rerank), common.NewRecordMeteringStage(core.Rerank, common.RecordMeteringOptions{Operation: "rerank", Usage: common.MeteringUsageOptions{ExtractFromResult: extractUsage}}),
 			common.NewDispatchUpstreamStage(core.Rerank, common.DispatchUpstreamOptions{UnsupportedUpstreamError: RerankUnsupportedUpstreamError(source)}),
 		},
 	})

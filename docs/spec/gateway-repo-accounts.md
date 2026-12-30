@@ -74,9 +74,33 @@ Roll back on failure. Only classify Error messages containing the whole phrase `
 
 ### restoreUsers
 
-`SqlRepo.restoreUsers` takes `UsersRestoreInput` with `mode`, `users` and `externalIdentities`. Require one atomic batch even for empty merge or throw `restoreUsers requires atomic SQL batch support`. Replace first clears sessions, bindings and users in that order. Merge keeps existing rows. Keys and memberships are outside this operation.
+`SqlRepo.restoreUsers` takes `UsersRestoreInput` with `mode` (merge or replace) and required arrays `users`, `externalIdentities` and `passkeys`. Require one atomic batch even for empty merge or throw `restoreUsers requires atomic SQL batch support`. Replace first clears passkey challenges, passkeys, sessions, bindings and users in that order. Merge keeps existing rows. API keys and memberships are outside this operation.
 
-Upsert users in input order keyed by ID, replacing username, email, password hash, admin flag and deletion time on conflict. Then upsert bindings in input order by issuer and subject. Same-owner conflicts refresh only provider username and serialized claims. Both upserts preserve existing creation times. A different owner forces a NOT NULL violation on `user_id`. A second binding for one user violates uniqueness. New bindings can reference absent owners. Propagate failures and roll back the entire batch. Success returns void.
+Upsert users in input order keyed by ID, replacing username, email, password hash, admin flag and deletion time on conflict. Then upsert bindings in input order by issuer and subject. Same-owner conflicts refresh only provider username and serialized claims. Both upserts preserve existing creation times. A different owner forces a NOT NULL violation on `user_id`. A second binding for one user violates uniqueness. New bindings can reference absent owners.
+
+Finally upsert passkeys in input order by credential ID. For the same owner replace every field including creation time, counter and last use. A different owner forces a NOT NULL violation on `passkeys.user_id`, including conflicts within the batch. Replace can reassign a previously cleared ID. Propagate failures and roll back the entire batch including deletes. Success returns void.
+
+## Passkeys
+
+Store transports as compact JSON preserving order, duplicates and empty strings. Write `backedUp` as 1 or 0 and read only 1 as true. Decode transports for every full row. Syntax errors throw `passkeys.transports_json is malformed for <id>` with the parse error as cause. Other shapes throw `passkeys.transports_json must be a JSON array of strings for <id>`. One invalid row fails the entire list.
+
+| Method | Contract |
+|---|---|
+| `listAll()` | Order by user ID, creation time and credential ID ascending, with SQLite BINARY text order |
+| `listByUserId(userId)` | Same order for one user. Both lists return an empty array for no matches |
+| `countByUserIds(userIds)` | Map in first occurrence order including zero counts. For empty input return immediately. Otherwise bind one deduplicated JSON array to one grouped query, independent of transport decoding |
+| `getById(id)` | Return the global credential or null |
+| `insert(passkey)` | Insert all fields, propagating duplicate ID errors |
+| `rename(id, userId, name)` | Update by both IDs and return the updated row atomically or null. Decode after updating |
+| `recordUse(id, counter, backedUp, lastUsedAt)` | Overwrite these three fields even for decreasing counters. Missing IDs succeed |
+| `deleteByIdForUser(id, userId)` | Return whether both IDs matched a deleted row |
+| `deleteByUserId(userId)` | Delete the user's credentials and return the count |
+
+## Passkey challenges
+
+`create(record)` inserts the entire row and propagates duplicate ID errors. `take(id, kind, now)` atomically deletes and returns a matching row. A wrong kind leaves the row intact. Return null for a miss or a consumed row with `expiresAt <= now` in UTF-16 order. Only one concurrent caller can receive the row.
+
+`deleteByUserId(userId)` keeps anonymous challenges. `deleteExpired(now)` deletes rows with `expires_at <= now` in SQLite BINARY order. Both return deletion counts. All four delete methods across these stores require `meta.changes` or throw `SQLite driver omitted meta.changes for <store>.<method>`, using `passkeys` or `passkeyChallenges` as the store name.
 
 ## Group
 
@@ -171,7 +195,7 @@ The three ID-based deletes count expired sessions and treat missing counts as ze
 | `listAll()` | Return `{userId, preferences}` entries in ascending user id order |
 | `deleteAll()` | Delete all rows |
 
-`SqlSiteSettingsRepo` uses `site_settings` with a single row at id 1. `get()` throws `site_settings singleton row missing` if missing. `save(settings)` only runs UPDATE and silently skips a missing row. It sets `updated_at` to UTC SQL now and binds `offload_large_request_fields` as NULL, 1 or 0. Read NULL as null, 1 as true and other non-null values as false. Memory storage starts with both overrides null and snapshots on read and save. A CHECK constraint allows a null siteName or a length of 1 to 64.
+`SqlSiteSettingsRepo` uses `site_settings` with a single row at id 1. `get()` throws `site_settings singleton row missing` if missing. `save(settings)` only runs UPDATE and silently skips a missing row. It sets `updated_at` to UTC SQL now and binds `offload_large_request_fields` as NULL, 1 or 0. Read NULL as null, 1 as true and other non-null values as false. Store nullable `publicOrigin` verbatim. Non-null values must contain at least one character. Memory storage starts with all three fields null and snapshots on read and save. A CHECK constraint allows a null siteName or a length of 1 to 64.
 
 `SqlClientSettingsRepo` uses `client_settings` with primary key `(scope, scope_id)`. The global `scope_id` is always `global`. All reads use `parseStoredClientSettingsOverrides` with context `client_settings.<scope>:<scopeId>`.
 

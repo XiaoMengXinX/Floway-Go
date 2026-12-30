@@ -321,7 +321,11 @@ The short circuits in steps 2 and 4 produce response errors, so failover tries s
 | More than one native tool | `Only one native web search tool definition is supported per request.` |
 | Native tool has an explicit `name` other than `web_search` | `tools.<index>.<type>.name: Input should be 'web_search'` |
 | A native tool exists and another tool is named `web_search` | `Native web search tool name collides with another client tool: web_search.` |
+| Both `allowed_domains` and `blocked_domains` are non-nullish, including empty arrays | `tools.<index>.<type>: Specify only one of allowed_domains and blocked_domains.` |
+| Invalid `allowed_domains`, then invalid `blocked_domains` | `tools.<index>.<type>.<field>: Expected a list of domains with optional paths.` |
 | Native `max_uses` is non-nullish and fails `readSafeJsonInteger` or is negative | `tools.<index>.<type>.max_uses: Expected a non-negative safe integer.` |
+
+Return the first failure as `{type: "invalid-request", message}` (HTTP 400). Missing or null domain lists count as empty. Each supplied list must be an array of strings. Trim each entry using JavaScript whitespace rules and reject any remaining whitespace, backslash, `?` or `#`. Validate the part before the first slash with [normalizeDomainEntry](gateway-web-search.md#domain-normalizets). Paths allow wildcards, repeated slashes and trailing slashes.
 
 Validate before replay and choice exclusion. Use the original zero-based index and native type. Check the exact JSON number against 0 through 9007199254740991 inclusive. `1.0` qualifies, `1.0000000000000001` fails.
 
@@ -335,7 +339,7 @@ A native tool (`isNativeWebSearchToolDefinition`) has `type` equal to `web_searc
 | No | Yes | `replay_only` |
 | Yes | Either | `excluded` for `tool_choice.type` equal to `none` or `tool` forcing another name, otherwise `active` |
 
-The `active` state includes `toolVersion` and sets `remainingUses` to `max_uses` minus `priorSearchUseCount`, even when negative. Missing or null limits allow unlimited uses. For `allowedDomains` and `blockedDomains`, `normalizeNonEmptyDomainList` trims each entry, removes empty entries and duplicates in order, and returns undefined if empty. `userLocation` retains only non-null `city`, `region`, `country`, and `timezone` and is undefined for nullish `user_location`.
+The `active` state includes `toolVersion` and sets `remainingUses` to `max_uses` minus `priorSearchUseCount`, even when negative. Missing or null limits allow unlimited uses. For `allowedDomains` and `blockedDomains`, `normalizeNonEmptyDomainList` deduplicates trimmed strings in first occurrence order, preserving case and paths, and returns undefined for an empty list. `userLocation` retains only non-null `city`, `region`, `country`, and `timezone` and is undefined for nullish `user_location`.
 
 In every non-inactive mode, preserve `tool_choice` and replay ownership. Rebuild non-nullish `tools`, replacing the native tool in place even when excluded with `UPSTREAM_WEB_SEARCH_TOOL_DEFINITION`, and replace `messages` with the rewritten replay. Preserve the following definition text and key order.
 

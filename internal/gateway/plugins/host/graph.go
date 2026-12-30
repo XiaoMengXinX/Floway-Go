@@ -54,6 +54,13 @@ func buildGraph(_ context.Context, args []any) (result any, err error) {
 	if s := o.Field("services"); s != jsonx.Undefined {
 		if s == true {
 			services = p.Service()
+		} else if fields := asObject(s); fields != nil {
+			for k, marker := range fields.All() {
+				if marker == true {
+					fields.Define(k, p.Service())
+				}
+			}
+			services = fields
 		} else {
 			services = false
 		}
@@ -79,7 +86,7 @@ func buildGraph(_ context.Context, args []any) (result any, err error) {
 	case "step":
 		return p.DefineStep(p.StepDef{Name: name, Services: services, Request: edge(request), Response: edge(response), ShortCircuit: short,
 			Execute: func(ctx context.Context, req p.Record, s *p.StepScope) (p.Record, error) {
-				return run.execute(ctx, req, &s.StageScope, s.Next, nil)
+				return run.execute(ctx, req, &s.StageScope, s.NextWithOptions, nil)
 			}})
 	case "terminal":
 		return p.DefineTerminal(p.TerminalDef{Name: name, Services: services, Request: spec(request), Response: spec(response),
@@ -228,8 +235,8 @@ async function runStage(execute,req,s){
   if(field&&field.snapshot===stringify(pack(v)))return field
  }
  remember(req);
- const wrap=fn=>r=>{
-  const call=fn(r,Object.keys(r).filter(k=>{const f=original(k,r[k]);return f&&!f.handle}));
+ const wrap=fn=>(r,options)=>{
+  const call=fn(r,Object.keys(r).filter(k=>{const f=original(k,r[k]);return f&&!f.handle}),options);
   const wait=call.wait;
   call.wait=async()=>{
    const [record,handles]=await wait();
@@ -248,9 +255,13 @@ async function runStage(execute,req,s){
  }
  return out
 }
+function serviceMarker(v){return v===undefined?undefined:v===svc}
 function stage(d){
+ const v=d.services;
+ const services=v&&typeof v==="object"&&!Array.isArray(v)
+  ?Object.fromEntries(Object.entries(v).map(([k,m])=>[k,serviceMarker(m)])):serviceMarker(v);
  const execute=d.execute;
- return {name:d.name,execute:(req,s)=>runStage(execute,req,s),shortCircuit:slots(d.shortCircuit),services:d.services===undefined?undefined:d.services===svc}
+ return {name:d.name,execute:(req,s)=>runStage(execute,req,s),shortCircuit:slots(d.shortCircuit),services}
 }
 function defineStep(d){return graph("step",{...stage(d),request:edge(d.request),response:edge(d.response)})}
 function defineTerminal(d){return graph("terminal",{...stage(d),request:slots(d.request),response:slots(d.response)})}

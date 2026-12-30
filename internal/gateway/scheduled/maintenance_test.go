@@ -201,6 +201,9 @@ func TestSessionSweepNeedsLease(t *testing.T) {
 	now := time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC)
 	r := repo.New(db, repo.Options{Now: func() time.Time { return now }})
 	expiry := now.Format("2006-01-02T15:04:05.000Z")
+	for id, deadline := range map[string]string{"due": expiry, "later": now.Add(time.Second).Format("2006-01-02T15:04:05.000Z")} {
+		must(t, r.PasskeyChallenges.Create(ctx, &repo.PasskeyChallenge{ID: id, Kind: "authentication", ExpiresAt: deadline}))
+	}
 	session, err := r.Sessions.Create(ctx, 1, &expiry)
 	must(t, err)
 	runner := New(r)
@@ -213,6 +216,12 @@ func TestSessionSweepNeedsLease(t *testing.T) {
 		must(t, db.QueryRow("SELECT count(*) FROM sessions WHERE id=?", session.ID).Scan(&n))
 		if n != want {
 			t.Fatalf("session count = %d, want %d", n, want)
+		}
+		for id, expected := range map[string]int{"due": want, "later": 1} {
+			must(t, db.QueryRow("SELECT count(*) FROM passkey_challenges WHERE id=?", id).Scan(&n))
+			if n != expected {
+				t.Fatalf("challenge %s count = %d, want %d", id, n, expected)
+			}
 		}
 	}
 	claimed, err := r.ScheduledMaintenance.TryClaim(ctx, "other", now.UnixMilli(), now.UnixMilli()-maintenanceClaimTimeoutMS)

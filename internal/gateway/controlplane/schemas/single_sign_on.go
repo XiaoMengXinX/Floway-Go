@@ -22,9 +22,6 @@ var SingleSignOnSettingsSchema = z.StrictObject(
 	z.F("issuer", z.String().Trim()),
 	z.F("clientId", z.String().Trim()),
 	z.F("clientSecret", z.String().Trim()),
-	z.F("publicOrigin", z.String().Transform(func(v j.Value) (j.Value, error) {
-		return contracts.NormalizeSingleSignOnOrigin(v.(string)), nil
-	})),
 	z.F("scopes", z.String().Trim()),
 	z.F("defaultGroupIds", z.Array(positiveID).Refine(uniqueIDs, "Default groups contain duplicates")),
 	z.F("sessionTtlHours", z.Number().Message(sessionLengthError).Int(sessionLengthError).Min(1, sessionLengthError).Max(contracts.SingleSignOnSessionMaxHours, sessionLengthError)),
@@ -40,7 +37,7 @@ func singleSignOnError(o *j.Object) string {
 	}
 	var missing []string
 	for _, field := range []struct{ key, label string }{
-		{"providerName", "Provider name"}, {"issuer", "Issuer URL"}, {"clientId", "Client ID"}, {"clientSecret", "Client secret"}, {"publicOrigin", "Public address"},
+		{"providerName", "Provider name"}, {"issuer", "Issuer URL"}, {"clientId", "Client ID"}, {"clientSecret", "Client secret"},
 	} {
 		if o.Field(field.key) == "" {
 			missing = append(missing, field.label)
@@ -52,15 +49,6 @@ func singleSignOnError(o *j.Object) string {
 	_, issue := contracts.ParseSignInURL(o.Field("issuer").(string))
 	if issue != "" {
 		return signInURLError("Issuer URL", issue)
-	}
-	origin := o.Field("publicOrigin").(string)
-	_, issue = contracts.ParseSingleSignOnPublicOrigin(origin)
-	if issue == contracts.SignInURLOriginOnly {
-		u, _ := contracts.ParseSignInURL(contracts.NormalizeSingleSignOnOrigin(origin))
-		return "Public address must be an origin without a path, such as " + u.Origin()
-	}
-	if issue != "" {
-		return signInURLError("Public address", issue)
 	}
 	if !contracts.HasOpenIDScope(o.Field("scopes").(string)) {
 		return "Scopes must include openid"

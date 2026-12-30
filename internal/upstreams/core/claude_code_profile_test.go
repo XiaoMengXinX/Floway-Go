@@ -431,6 +431,34 @@ func (s profileBlobStore) GetStream(context.Context, string) (io.ReadCloser, err
 	return nil, io.EOF
 }
 
+type profileRangeStore struct {
+	profileBlobStore
+	reads []int64
+}
+
+func (s *profileRangeStore) GetRange(_ context.Context, key string, offset, length int64) ([]byte, error) {
+	s.reads = append(s.reads, length)
+	return s.profileBlobStore[key][offset : offset+length], nil
+}
+
+func TestProfileReadsOnlyRequiredText(t *testing.T) {
+	data := []byte(strings.Repeat("a", 4096))
+	n := int64(len(data))
+	lazy := jsonx.NewText(jsonx.BlobChunk(jsonx.BlobRef{FileKey: "body", Encoding: jsonx.BlobUTF8, RawByteLength: n, TextByteLength: n}))
+	payload := obj("metadata", obj("user_id", "present"), "messages", jsonx.NewArray(obj("role", "user", "content", lazy)))
+	store := &profileRangeStore{profileBlobStore: profileBlobStore{"body": data}}
+	if _, err := core.ApplyClaudeCodeMimicry(t.Context(), payload, profileModel("m", nil, nil), "up", store); err != nil {
+		t.Fatal(err)
+	}
+	if len(store.reads) != 1 || store.reads[0] != 64 {
+		t.Fatalf("range reads = %v, want [64]", store.reads)
+	}
+	model := profileModel("m", nil, obj("anthropicMessagesStripBillingAttribution", true))
+	if _, err := core.ApplyClaudeCodeMimicry(t.Context(), payload, model, "up", nil); err != nil {
+		t.Fatalf("unexpected blob read: %v", err)
+	}
+}
+
 func TestApplyClaudeCodeMimicryUnspillsLazyText(t *testing.T) {
 	text := "hello world this is a test prompt"
 	data := []byte(text)

@@ -61,16 +61,7 @@ func discardTurnDump(ctx context.Context, d *dump.DumpAccumulator) {
 
 func (o *inboundOffload) parseMessage(ctx context.Context, m httpx.Message, d *dump.DumpAccumulator, pool *connectionPacks) (result common.JSONTurn, err error) {
 	var parser *jsonx.SpillParser
-	if o.schema != nil && webSocketMessageUTF8ReachesThreshold(m, offloadBodyThreshold) {
-		parser, err = o.start(ctx)
-		if err != nil {
-			return result, err
-		}
-	}
 	var writer *dump.InboundWriter
-	if d != nil {
-		writer = d.NewInboundWriter("application/json")
-	}
 	defer func() {
 		if err == nil {
 			return
@@ -80,21 +71,33 @@ func (o *inboundOffload) parseMessage(ctx context.Context, m httpx.Message, d *d
 		}
 		o.discard(ctx, err)
 		if writer != nil {
-			writer.Fail(err, err.Error())
+			writer.Fail(err)
 		}
-		discardTurnDump(ctx, d)
-		if _, ok := errors.AsType[*jsonx.StreamParseError](err); ok || parser == nil {
+		discardTurnDump(context.WithoutCancel(ctx), d)
+		if _, ok := errors.AsType[*jsonx.StreamParseError](err); ok {
 			result = common.JSONTurn{ParseError: err}
 			err = nil
 		}
 	}()
-	if parser == nil {
-		result.Value, err = jsonx.ParseDetached(common.WebSocketMessageText(m))
-		if err != nil || writer == nil {
+	if o.schema != nil && webSocketMessageUTF8ReachesThreshold(m, offloadBodyThreshold) {
+		parser, err = o.start(ctx)
+		if err != nil {
 			return result, err
 		}
 	}
-	var total int64
+	if parser == nil {
+		result.Value, err = jsonx.ParseDetached(common.WebSocketMessageText(m))
+		if err != nil {
+			discardTurnDump(context.WithoutCancel(ctx), d)
+			return common.JSONTurn{ParseError: err}, nil
+		}
+		if d == nil {
+			return result, nil
+		}
+	}
+	if d != nil {
+		writer = d.BeginRequestBody("application/json")
+	}
 	for chunk, e := range webSocketMessageUTF8Chunks(m, 64<<10) {
 		if e != nil {
 			return result, e
@@ -107,12 +110,11 @@ func (o *inboundOffload) parseMessage(ctx context.Context, m httpx.Message, d *d
 		if writer != nil {
 			writer.Write(chunk)
 		}
-		total += int64(len(chunk))
 	}
 	if writer != nil {
 		finished := writer
 		writer = nil
-		finished.Finish(total)
+		finished.Finish()
 	}
 	if parser != nil {
 		result.Value, err = parser.Finish()

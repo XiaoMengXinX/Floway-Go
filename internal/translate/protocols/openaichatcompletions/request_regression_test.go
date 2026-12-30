@@ -289,8 +289,11 @@ func TestInheritedAudioFormats(t *testing.T) {
 		{"ogg", "audio/ogg", `{"mimeType":"audio/ogg","data":"AA=="}`},
 	} {
 		payload := object(parseValue(t, `{"stream":true,"messages":[{"role":"user","content":[{"type":"input_audio","input_audio":{"format":"`+tc.format+`","data":"AA=="}}]}]}`))
-		_, err := composition.Compose(Source, openairesponses.Target)(t.Context(), payload, composition.Options{})
-		checkError(t, err, "TranslateInputException", "Cannot translate an audio part of MIME type '"+tc.mime+"' to OpenAI Responses.")
+		responses, err := composition.Compose(Source, openairesponses.Target)(t.Context(), payload, composition.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		checkValue(t, responses.Target.Field("input"), `[{"type":"message","role":"user","content":[{"type":"input_audio","audio_url":"data:`+tc.mime+`;base64,AA=="}]}]`)
 		trip, err := composition.Compose(Source, geminigeneratecontent.Target)(t.Context(), payload, composition.Options{})
 		if err != nil {
 			t.Fatal(err)

@@ -43,10 +43,10 @@ func TestAssistantTextAccess(t *testing.T) {
 func TestSegmentConversion(t *testing.T) {
 	t.Parallel()
 	header := ir.Header{Settings: parseObject(t, `{"stream":false}`)}
-	message := parseObject(t, `{"type":"message","role":"user","content":[{"type":"audio","audio":{"media_type":"audio/ogg"}}]}`)
+	message := parseObject(t, `{"type":"message","role":"user","content":[{"type":"audio","audio":{"source_kind":"base64","media_type":"audio/ogg","data":"AA=="}}]}`)
 	turns := []ir.Turn{{Kind: ir.ClientTurn, Items: []*jsonx.Object{message}}}
 	_, err := PayloadFromSegments(header, turns)
-	requireError(t, err, "TranslateInputException", "Cannot translate an audio part of MIME type 'audio/ogg' to OpenAI Responses.")
+	requireError(t, err, "Error", "A translation target requires a streaming request, but the IR states a non-streaming one.")
 
 	header.Settings.Set("stream", true)
 	turns[0].Items[0] = parseObject(t, `{"type":"message","role":"user","content":[{"type":"document","document":{"source":{"source_kind":"content","content":[{"type":"image","image":{"source_kind":"url","url":"https://example.org/a"},"detail":"high"}]}}}]}`)

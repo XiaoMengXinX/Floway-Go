@@ -42,7 +42,7 @@ func target(op core.ProtocolOp) *p.Pipeline {
 		meter.IsInBandError = func(v any) bool { return object(v).Field("type") == "error" }
 		meter.Usage = usageOptions
 	}
-	stages := []p.Stage{common.NewRecordMeteringStage(op, meter), cacheStage, shapeStage}
+	stages := []p.Stage{common.NewRetainAttemptStage(op), common.NewRecordMeteringStage(op, meter), cacheStage, shapeStage}
 	if op == generate {
 		stages = append(stages, chat.NewEnforceStreamCompletenessStage(op, chat.EnforceStreamCompletenessOptions[*j.Object]{MissingTerminalMessage: wire.MissingTerminalMessage, CreateTracker: newTracker}))
 	}

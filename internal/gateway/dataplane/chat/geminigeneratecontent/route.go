@@ -54,7 +54,7 @@ func newTarget(api core.ProtocolOp) *p.Pipeline {
 		meter.IsInBandError = func(v any) bool { return g.IsErrorEvent(as(v)) }
 		meter.Usage = UsageOptions
 	}
-	stages := []p.Stage{c.NewRecordMeteringStage(api, meter), shapeStage}
+	stages := []p.Stage{c.NewRetainAttemptStage(api), c.NewRecordMeteringStage(api, meter), shapeStage}
 	if api == op {
 		stages = append(stages, cc.NewEnforceStreamCompletenessStage(api, cc.EnforceStreamCompletenessOptions[object]{MissingTerminalMessage: g.MissingTerminalMessage, CreateTracker: newTracker}))
 	}

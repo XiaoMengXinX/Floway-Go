@@ -28,7 +28,7 @@ func prepareEditSources(ctx context.Context, sources []*imageSource, services *c
 		if source.lazy != nil {
 			lazy := source.lazy.Base64
 			read, _ := headers.LoadOrStore(lazySourceKey(lazy), sync.OnceValues(func() ([]byte, error) {
-				return common.ReadLazyImageHeaderPrefix(ctx, lazy, common.ImageHeaderSniffBytes, services.FileStore)
+				return j.ReadLazyBase64PrefixBytes(ctx, lazy, services.FileStore, common.ImageHeaderSniffBytes)
 			}))
 			var err error
 			header, err = read.(func() ([]byte, error))()
@@ -49,7 +49,7 @@ func prepareEditSources(ctx context.Context, sources []*imageSource, services *c
 			lazy := source.lazy.Base64
 			if b := common.SingleBinaryBlob(lazy); b != nil {
 				if b.TextHash == "" && !b.TextHashPresent {
-					return nil, fmt.Errorf("ExternalBlobRef %s has no precomputed textHash", b.FileKey)
+					return nil, fmt.Errorf("External lazy-text image blob missing textHash: %s", b.FileKey)
 				}
 				digest = "textHash:" + b.TextHash
 			} else {

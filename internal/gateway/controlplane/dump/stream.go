@@ -19,7 +19,7 @@ import (
 func matches(meta contracts.DumpMetadata, opts dump.DumpListOptions) bool {
 	failure, _ := meta.Object("error")
 	status, hasStatus := meta.Number("status")
-	if opts.Failures && failure == nil && status.Float64() < 400 {
+	if opts.Failures && failure == nil && (!hasStatus || status.Float64() < 400) && meta.Field("clientDisconnected") != true {
 		return false
 	}
 	if opts.Q == "" {

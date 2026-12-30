@@ -51,8 +51,10 @@ func mediaPart(value jsonx.Value) (*jsonx.Object, error) {
 	case "file":
 		return nil, shared.NewInputError("Cannot translate a file id reference to Gemini GenerateContent; send the content inline or by URL.")
 	}
-	mime, ok := media.String("media_type")
-	if !ok {
+	mime := media.Field("media_type")
+	if _, native := mime.(common.NativeFunction); native {
+		mime = jsonx.Undefined
+	} else if mime == nil || mime == jsonx.Undefined {
 		mime = defaultBinaryMediaType
 	}
 	return inlineBlob(media.Field("data"), mime), nil
@@ -120,17 +122,7 @@ func userMessageParts(item *jsonx.Object) ([]jsonx.Value, error) {
 				return nil, err
 			}
 			parts = append(parts, blocks...)
-		case "audio":
-			audio, err := common.ReadableObject(part.Field("audio"), "media_type")
-			if err != nil {
-				return nil, err
-			}
-			mime := audio.Field("media_type")
-			if _, ok := mime.(common.NativeFunction); ok {
-				mime = jsonx.Undefined
-			}
-			parts = append(parts, inlineBlob(audio.Field("data"), mime))
-		case "image", "file":
+		case "image", "file", "audio":
 			block, err := mediaPart(part.Field(kind))
 			if err != nil {
 				return nil, err
@@ -194,7 +186,7 @@ func buildToolResult(item *jsonx.Object, call MatchedCall) (resultParts, error) 
 				}
 				result.lifted = append(result.lifted, blocks...)
 				lifted[kind] = true
-			case "image", "file":
+			case "image", "file", "audio":
 				block, err := mediaPart(part.Field(kind))
 				if err != nil {
 					return result, err
@@ -221,6 +213,8 @@ func buildToolResult(item *jsonx.Object, call MatchedCall) (resultParts, error) 
 					noun = "Document output"
 				case lifted["image"]:
 					noun = "Image output"
+				case lifted["audio"]:
+					noun = "Audio output"
 				case lifted["file"]:
 					noun = "File output"
 				}

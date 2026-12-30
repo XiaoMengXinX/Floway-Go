@@ -99,6 +99,7 @@ Possible values of `AZURE_DEFAULT_OPTIONS`
 |---|---|
 | `standard` | `vendorDialect` |
 | `auto` | `usageCachedTokensAccounting` |
+| `cancel` | `onClientDisconnect` |
 | `preserve` | `instructionRole`, `openaiResponsesStore` |
 | `keep` | `inlineSystem` |
 | `native` | `openaiChatCompletionsCustomTools`, `openaiResponsesCustomTools`, `openaiResponsesAgentMessages`, `openaiResponsesStandaloneToolOutput` |

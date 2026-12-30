@@ -184,7 +184,7 @@ func TestFileSessionUploadFailure(t *testing.T) {
 	files.failure = object("putStream", "disk full")
 	ctx := t.Context()
 	session := s.CreateSession("k", "r", 0)
-	_, err := session.CaptureRequest(ctx, "", make([]byte, 64))
+	_, err := captureBytes(ctx, session.NewRequestWriter(""), make([]byte, 64))
 	if err == nil || err.Error() != "disk full" {
 		t.Fatal(err)
 	}
@@ -243,9 +243,9 @@ func TestFileSessionSameRecordRace(t *testing.T) {
 	results := make(chan result, 2)
 	run := func(r contracts.DumpWriteRecord) {
 		session := s.CreateSession("k", "r", 0)
-		req, err := session.CaptureRequest(ctx, "text/plain", bytes.Repeat([]byte("a"), 64))
+		req, err := captureBytes(ctx, session.NewRequestWriter("text/plain"), bytes.Repeat([]byte("a"), 64))
 		if err == nil {
-			r.Request.Body = req
+			r.Request.Body = req.DumpRequestBody
 			err = s.Put(ctx, "k", r)
 		}
 		session.Discard(ctx)

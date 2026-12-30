@@ -12,24 +12,94 @@ import (
 
 // UnspillOptions say which LazyText a target must have as strings.
 type UnspillOptions struct {
-	// NonCanonicalDataURLs are data URLs that shared.ParseDataURL cannot parse as
-	// they are.
-	NonCanonicalDataURLs bool
+	// NonCanonicalDataURLs selects "all" media or only "audio" for parsing.
+	NonCanonicalDataURLs string
 	// ToolResultText is the text of tool results.
 	ToolResultText bool
 }
 
 func unspillTurns(ctx context.Context, turns []ir.Turn, store jsonx.BlobStore, options UnspillOptions) ([]ir.Turn, error) {
 	var err error
-	if options.NonCanonicalDataURLs {
-		if turns, err = unspillDataURLs(ctx, turns, store); err != nil {
-			return nil, err
-		}
+	switch options.NonCanonicalDataURLs {
+	case "audio":
+		turns, err = unspillAudioDataURLs(ctx, turns, store)
+	case "all":
+		turns, err = unspillDataURLs(ctx, turns, store)
+	}
+	if err != nil {
+		return nil, err
 	}
 	if options.ToolResultText {
 		return unspillToolResults(ctx, turns, store)
 	}
 	return turns, nil
+}
+
+// Collect only audio fields, so other references to the same blob stay lazy.
+func unspillAudioDataURLs(ctx context.Context, turns []ir.Turn, store jsonx.BlobStore) ([]ir.Turn, error) {
+	var result []ir.Turn
+	values := jsonx.NewArray()
+	var destinations []*jsonx.Object
+	for i, turn := range turns {
+		if turn.Kind != ir.ClientTurn {
+			continue
+		}
+		copied := false
+		for j, item := range turn.Items {
+			var key string
+			switch {
+			case item.Field("type") == "tool_result":
+				key = "output"
+			case item.Field("type") == "message" && item.Field("role") == "user":
+				key = "content"
+			default:
+				continue
+			}
+			parts, _ := item.Array(key)
+			var updated *jsonx.Array
+			for k, v := range parts.All() {
+				part, _ := v.(*jsonx.Object)
+				if part.Field("type") != "audio" {
+					continue
+				}
+				media, _ := part.Object("audio")
+				source, _ := media.String("source_kind")
+				if !isNonCanonicalDataURL(media, source) {
+					continue
+				}
+				if !copied {
+					if result == nil {
+						result = slices.Clone(turns)
+					}
+					result[i].Items = slices.Clone(turn.Items)
+					copied = true
+				}
+				if updated == nil {
+					updated = parts.ShallowCopy()
+					result[i].Items[j] = item.ShallowCopy()
+					result[i].Items[j].Set(key, updated)
+				}
+				media = media.ShallowCopy()
+				part = part.ShallowCopy()
+				part.Set("audio", media)
+				updated.Set(k, part)
+				destinations = append(destinations, media)
+				values.Append(media.Field(source))
+			}
+		}
+	}
+	if result == nil {
+		return turns, nil
+	}
+	expanded, err := jsonx.UnspillAll(ctx, values, store, nil)
+	if err != nil {
+		return nil, err
+	}
+	for i, media := range destinations {
+		source, _ := media.String("source_kind")
+		media.Set(source, expanded.(*jsonx.Array).At(i))
+	}
+	return result, nil
 }
 
 // unspillDataURLs also looks into restored turns, whose native content may

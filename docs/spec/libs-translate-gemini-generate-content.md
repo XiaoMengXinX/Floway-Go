@@ -129,18 +129,18 @@ A `tool_result` is `{type, name, call_id?, output}`. Use `id` whenever present a
 
 Conflicting or unrecognized parts cause the kind function to throw an ordinary `Error` outside the input-error mechanism.
 
-`geminiGenerateContentInlineData(part)` classifies by exact, case-sensitive `mimeType`. It returns null if `inlineData` is absent.
+`geminiGenerateContentInlineData(part)` classifies by exact, case-sensitive `mimeType` except for audio. It returns null if `inlineData` is absent.
 
 | mimeType | kind |
 |---|---|
 | `GEMINI_GENERATE_CONTENT_SUPPORTED_IMAGE_MIME_TYPES` includes `image/jpeg`, `image/png`, `image/gif` and `image/webp` | `image` |
 | `application/pdf` | `pdf` |
-| `GEMINI_GENERATE_CONTENT_AUDIO_MIME_TYPES` includes `audio/wav`, `audio/mp3` and `audio/mpeg` (`isAudioMimeType`) | `audio` |
+| Lowercased MIME starts with `audio/` before trimming (`isAudioMimeType`) | `audio` |
 | Other, including `image/bmp` | `other` |
 
-`inlinePart(part)` maps `image` to an image part and `pdf` and `other` to file parts, all with media `{source_kind: "base64", media_type, data}`. Map `audio` to `{type: "audio", audio: {media_type, data}}`. For `inlineData: null`, `throw input` with `Expected inline data.`
+`inlinePart(part)` maps `image` to an image part and `pdf` and `other` to file parts, all with media `{source_kind: "base64", media_type, data}`. Map `audio` to `{type: "audio", audio: {source_kind: "base64", media_type, data}}`, preserving the original MIME and parameters. For `inlineData: null`, `throw input` with `Expected inline data.`
 
-`functionResponsePart(part)` creates an image part for kind `image` and a file part for all other kinds, including audio.
+`functionResponsePart(part)` uses the same media classification for each attachment after the serialized response text.
 
 ## 4. schema.ts
 
@@ -333,7 +333,7 @@ Set `status` to `googleRpcStatusForHttpStatus(code)`, defaulting to `UNKNOWN` fo
 
 ## 8. Target entry point
 
-On `geminiGenerateContentTargetProtocol`, `name` is `geminiGenerateContent`, `unspillLazy` is `{nonCanonicalDataUrls: true, toolResultText: true}` and `readError` is `readGeminiGenerateContentErrorBody`.
+On `geminiGenerateContentTargetProtocol`, `name` is `geminiGenerateContent`, `unspillLazy` is `{nonCanonicalDataUrls: "all", toolResultText: true}` and `readError` is `readGeminiGenerateContentErrorBody`.
 
 `geminiGenerateContentTargetProtocol.write(request, turns, options)`:
 
@@ -448,7 +448,7 @@ A turn with neither results nor user parts emits nothing and leaves the pending 
 
 Keep adjacent user entries separate. Discard any pending boundary at the end.
 
-`userMessageParts(item)` converts text to `{text}`, images and files via `mediaPart`, documents via `documentParts` and audio to `inlineData`. Use `[{text: ""}]` for empty content.
+`userMessageParts(item)` converts text to `{text}`, audio, images and files via `mediaPart` and documents via `documentParts`. Use `[{text: ""}]` for empty content.
 
 `assistantParts(items, hasPriorFunctionCall)`:
 
@@ -485,7 +485,7 @@ Returns `{responsePart, liftedParts, order}`. `responsePart` has shape `{functio
 For Text `output`, set `response` to `wrapFunctionResponseText(output, isError)`. For arrays, proceed as follows.
 
 - Collect and concatenate text.
-- Convert images and files with `mediaPart`. Put `inlineData` results into `functionResponse.parts` and lift `fileData` results.
+- Convert audio, images and files with `mediaPart`. Put `inlineData` results into `functionResponse.parts` and lift `fileData` results.
 - Lift entire documents, including tags.
 
 When any content is lifted, `liftedParts` begins with `{text: "<noun> from tool call <wireId or name if absent>:"}`. Choose the noun and verb as follows.
@@ -493,6 +493,7 @@ When any content is lifted, `liftedParts` begins with `{text: "<noun> from tool 
 | Lifted kinds | Noun | Verb |
 |---|---|---|
 | Multiple kinds | `Attachments` | `are` |
+| Audio only | `Audio output` | `is` |
 | Images only | `Image output` | `is` |
 | Files only | `File output` | `is` |
 | Documents only | `Document output` | `is` |

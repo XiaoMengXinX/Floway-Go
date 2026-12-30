@@ -118,18 +118,28 @@ func (d Deps) bootstrap(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	var offer j.Value
-	if sso.Enabled {
-		offer = j.NewObject(j.M("providerName", sso.ProviderName), j.M("startUrl", sso.PublicOrigin+"/auth/oidc/start"))
+	var passkey, offer j.Value
+	if state := contracts.ResolvePasskeyOrigin(site.PublicOrigin); state.Ready {
+		passkey = j.NewObject(j.M("rpId", state.RPID))
+	}
+	if sso.Enabled && site.PublicOrigin != nil {
+		offer = j.NewObject(j.M("providerName", sso.ProviderName), j.M("startUrl", *site.PublicOrigin+"/auth/oidc/start"))
 	}
 	info := gwruntime.GetRuntimeInfo()
 	runtime := j.NewObject(j.M("kind", info.Kind), j.M("runtimeLocation", info.RuntimeLocation))
-	return gwruntime.WriteJSON(w, r, 200, j.NewObject(j.M("site_name", nullable(site.SiteName)), j.M("runtime", runtime), j.M("single_sign_on", offer)))
+	return gwruntime.WriteJSON(w, r, 200, j.NewObject(
+		j.M("site_name", nullable(site.SiteName)),
+		j.M("public_origin", nullable(site.PublicOrigin)),
+		j.M("runtime", runtime),
+		j.M("passkey", passkey),
+		j.M("single_sign_on", offer),
+	))
 }
 
 func siteSettingsResponse(site repo.SiteSettings) *j.Object {
 	return j.NewObject(
 		j.M("site_name", nullable(site.SiteName)),
+		j.M("public_origin", nullable(site.PublicOrigin)),
 		j.M("offload_large_request_fields", nullable(site.OffloadLargeRequestFields)),
 		j.M("offload_large_request_fields_default", contracts.DefaultOffloadLargeRequestFields(string(platform.GetRuntimeKind()))),
 	)
@@ -147,6 +157,17 @@ func (d Deps) putSiteSettings(w http.ResponseWriter, r *http.Request, body *j.Ob
 	var site repo.SiteSettings
 	if name, ok := body.String("site_name"); ok {
 		site.SiteName = &name
+	}
+	if origin, ok := body.String("public_origin"); ok {
+		site.PublicOrigin = &origin
+	} else {
+		sso, err := d.Repo.SingleSignOn.Get(r.Context())
+		if err != nil {
+			return err
+		}
+		if sso.Enabled {
+			return gwruntime.WriteError(w, r, 400, "Cannot clear External URL while single sign-on is enabled.")
+		}
 	}
 	if enabled, ok := body.Bool("offload_large_request_fields"); ok {
 		site.OffloadLargeRequestFields = &enabled

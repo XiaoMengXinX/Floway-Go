@@ -161,6 +161,8 @@ Terminal with name `upstream:send-http`.
 | response | Required `outbound.http.raw`, optional `outbound.dialStartedAt` |
 | services | `http.fetcher(upstream)`, `http.capture`, `fileStore` |
 
+If the signal has already aborted, return an aborted transport failure before selecting a fetcher. Arm optional attempt retention immediately before calling `sendHttp`. Disarm before returning a failure result. For a non-2xx head, disarm after finishing the recorder for a missing body, or when the body stream ends or is disposed unopened. This lets the decoder read the error body after a disconnect. Statuses 200 through 299 stay armed for outer cleanup.
+
 Use `scope.signal` to invoke `sendHttp` (see `upstreams-core-http.md` section 4):
 
 | `sendHttp` result | Response |

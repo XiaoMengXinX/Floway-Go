@@ -2,7 +2,7 @@
 
 See [gateway-control-plane.md](gateway-control-plane.md) for common rules, vector format and package layout and [gateway-control-plane-schemas.md](gateway-control-plane-schemas.md) for schemas.
 
-Dependencies from `gateway/repo` include `users`, `externalIdentities`, `sessions`, `apiKeys`, `groups`, `accessRecords`, `userPreferences`, `clientSettings`, `upstreams.listIds`, `generateServerSecret` and `SEED_ADMIN_USER_ID` (1). See [gateway-repo-accounts.md](gateway-repo-accounts.md). Other dependencies include `gateway/dump`'s `notifyDisabledBestEffort`, `gateway/contracts`'s `defaultUserPreferences` and `CUSTOM_API_KEY_MAX_LENGTH` (4096), `libs/json`'s `encodeBase64` and `decodeForgivingBase64`, and `libs/platform`'s `timingSafeEqual`.
+Dependencies from `gateway/repo` include `users`, `externalIdentities`, `passkeys`, `passkeyChallenges`, `siteSettings`, `sessions`, `apiKeys`, `groups`, `accessRecords`, `userPreferences`, `clientSettings`, `upstreams.listIds`, `generateServerSecret` and `SEED_ADMIN_USER_ID` (1). See [gateway-repo-accounts.md](gateway-repo-accounts.md). Other dependencies include `gateway/dump`'s `notifyDisabledBestEffort`, `gateway/contracts`'s `defaultUserPreferences` and `CUSTOM_API_KEY_MAX_LENGTH` (4096), `libs/json`'s `encodeBase64` and `decodeForgivingBase64`, and `libs/platform`'s `timingSafeEqual`.
 
 Contents: [1. shared](#1-shared), [2. users/wire.ts](#2-userswirets), [3. auth/routes.ts](#3-authroutests), [4. users/routes.ts](#4-usersroutests), [5. api-keys/routes.ts](#5-api-keysroutests)
 
@@ -69,7 +69,7 @@ WebCrypto integer conversion truncates fractional iterations. The salt may be em
 | `userToSessionWire` | `id`, `username`, `email` (explicit null when unset), `isAdmin`, `preferences`, `hasExternalIdentity`, `canViewPermissions`, `canViewUpstreams` |
 | `userToAccountWire` | `id`, `username`, `email` (explicit null when unset), `isAdmin`, `preferences`, `createdAt` |
 | `userToAccountWithGroupsWire` | Account fields plus `groupIds` |
-| `userToDirectoryWire` | Account fields plus `externalIdentity`, either null or `{providerUsername}` |
+| `userToDirectoryWire` | Account fields plus `externalIdentity`, either null or `{providerUsername}`, then numeric `passkeyCount` (including zero) |
 
 `preferences` is a complete object with keys `quotaDisplay, language, uiTextEditor, mergeModelVariants, foldSmallSeries` in that order. These functions create new objects retaining the supplied preferences and groupIds references.
 
@@ -96,6 +96,46 @@ For session authentication delete only that session. For admin key or API key au
 
 Use `describeSessionUser`. Return `{user, viaApiKey, apiKey}`. `viaApiKey` indicates API key authentication. In that case `apiKey` is `{id, name}`, otherwise null.
 
+### Passkeys
+
+See the [route table](gateway-control-plane.md#4-route-table) and [body schemas](gateway-control-plane-schemas.md#passkey-bodies). All routes under `/api/users/me/passkeys` check authentication, then any body schema, then session access. Other authenticated methods yield 401 `Managing passkeys requires a signed-in dashboard session.`
+
+Public credential fields are `id, name, deviceType, backedUp, transports, aaguid, createdAt, lastUsedAt`. Sort a user's keys by `createdAt`, then `id` ascending. When [originState](gateway-contracts.md#passkeys) is ready, `signal` contains `rpId, userId, userName, allAcceptedCredentialIds`. Encode the decimal user ID as unpadded base64url of UTF-8 (`1` becomes `MQ`). Use the current username and all credential IDs in list order, including an empty list. Otherwise `signal` is null.
+
+#### WebAuthn attempts
+
+Both start and finish handlers set `Cache-Control: no-store` on entry. Exchange JSON without cookies. Both registration handlers reject an external binding before checking the origin (400 `This account signs in through single sign-on and cannot use passkeys.`). Each handler reads the current site origin. A missing or invalid origin yields 400 `Passkeys require External URL to be configured in Site settings.` An IP yields 400 `Passkeys require a domain name or localhost as External URL; IP addresses are not supported.`
+
+Start requires no body. Return `{challengeId, options}` with a random UUID and WebAuthn options. Store the challenge, kind, RP ID, origin and timestamps for 300 seconds. Bind registration to the session user and leave authentication anonymous. Both request preferred user verification and a 60000 ms browser timeout.
+
+- Registration uses the site name (default `Floway`), encoded user ID and username for both user names. Require a resident key, request `none` attestation and exclude existing IDs with their transports.
+- Login uses `rpId` and an empty `allowCredentials` for discoverable credentials.
+
+After validation and availability checks, finish atomically takes the challenge by ID and kind. A wrong kind leaves the row intact. Missing, already consumed or expired attempts (including equality), changed origin or RP ID and registration user mismatches all yield the corresponding expiry error. Verification checks the challenge, origin and RP ID without requiring user verification. A failed verification consumes the attempt.
+
+#### Registration finish
+
+Return 400 `This passkey registration attempt has expired. Try again.` for expiry or 400 `Passkey registration verification failed. Try again.` for failed verification. A verified ID already registered anywhere yields 409 `This passkey is already registered.` Save the verified credential with its unpadded base64url COSE public key, counter, transports (default `[]`), device type, backup state, AAGUID, user ID and name. Set `createdAt` to the take time and `lastUsedAt` to null. Reload the list and return 201 `{passkey, signal}`.
+
+#### Login finish
+
+Business errors return 400 `{error, code}`. Only `unknown_credential` appends `rpId`.
+
+| Code | Condition and message |
+|---|---|
+| `unavailable` | Origin errors above |
+| `expired` | `This passkey sign-in attempt has expired. Try again.` |
+| `unknown_credential` | No credential for `response.id` or no active user for its stored owner. `This passkey is no longer recognized by Floway.` |
+| `verification_failed` | `Passkey verification failed. Try again.` |
+
+Malformed stored base64url yields 500 `Stored passkey <id> has malformed publicKey`. Verify with the stored key. The counter must advance unless both counters are zero. Record the new counter, backup state and take time as `lastUsedAt`. Then open a session with null expiry and reload the user's credentials concurrently. Return `{token, user, signal}` using the standard session projection.
+
+#### Credential management
+
+Listing, renaming and deleting one credential work regardless of origin readiness or external binding. GET returns `{passkeys, originState, signal}`. Match the decoded credential ID and session owner for PATCH and DELETE or return 404 `Passkey not found`. PATCH returns `{passkey}`. DELETE reloads the origin and remaining credentials and returns `{ok:true, signal}`.
+
+Administrator-only `DELETE /api/users/:id/passkeys` requires a positive integer after Number conversion (400 `Invalid user ID`). A missing user yields 404 `User not found`. An external binding yields the registration binding error. Delete the user's credentials, user-bound challenges and sessions in order, preserving the caller's session ID if present. Run all steps even with zero credentials. Return `{"ok":true}`.
+
 ## 4. users/routes.ts
 
 See common rules for `parseUserId(raw)`. `unknownGroupsError(ids)` returns null for undefined. Compare against non-deleted groups. Unknown IDs yield `Unknown group ids: <joined by ", ">`, preserving order and duplicates.
@@ -106,7 +146,7 @@ Return non-deleted users in ascending ID order as an array of `userToAccountWith
 
 ### GET /api/user-directory: getUserDirectory
 
-Read the directory, preferences, all bindings and removed users concurrently. Return `{users, groups, memberships, removedExternalUsers}` in directory order. Map users through `userToDirectoryWire` with defaults for missing preferences. Pass groups and memberships through. Use `listRemovedUsers` rows directly with `{id, username, email, providerUsername, deletedAt}`. Each entry in `memberships` is `{groupId, userId, createdAt}`.
+Read the directory, preferences, all bindings and removed users concurrently. Batch-count credentials for the directory user IDs. Only this response includes `passkeyCount`. Return `{users, groups, memberships, removedExternalUsers}` in directory order. Map users through `userToDirectoryWire` with defaults for missing preferences. Pass groups and memberships through. Use `listRemovedUsers` rows directly with `{id, username, email, providerUsername, deletedAt}`. Each entry in `memberships` is `{groupId, userId, createdAt}`.
 
 ### POST /api/users: createUser
 
@@ -151,7 +191,7 @@ Validate the required nullable email first. API keys yield 401 `Updating your em
 2. ID 1 yields 400 `The default administrator cannot be deleted.`.
 3. The current user's ID yields 400 `You cannot delete yourself.`.
 4. Call `notifyDisabledBestEffort(id, "deleteUser cascade")` for each non-deleted key of that user in name order.
-5. In order, soft-delete all their keys, delete sessions, delete group memberships, delete rules with the user as principal and soft-delete the user.
+5. In order, soft-delete all their keys, delete sessions, passkeys and user-bound passkey challenges, delete group memberships, delete rules with the user as principal and soft-delete the user.
 6. A missing or already deleted user yields 404 `User not found` after step 5 cleanup has run. Success returns `{"ok":true}`.
 
 There is no transaction. Usernames become reusable after soft deletion. The external binding survives and blocks subsequent provider login.

@@ -174,6 +174,9 @@ type wsTurn struct {
 	auth       *c.GatewayAuth
 	controller core.GracefulInterruptController
 	dump       *dump.DumpAccumulator
+	host       *p.Host
+	disconnect context.CancelCauseFunc
+	gateway    *c.GatewayServices
 	call       *p.Call
 	reader     *p.Reader[*j.Object]
 	cancelOnce sync.Once
@@ -197,7 +200,7 @@ func (m *sessionMemory) referencedBlobFileKeys() map[string]bool {
 	}
 	return keys
 }
-func (t *wsTurn) cancel() { t.cancelOnce.Do(func() { _ = t.ws.Scope.Cancel(t.call) }) }
+func (t *wsTurn) cancel() { t.cancelOnce.Do(func() { _ = t.host.Cancel(t.call) }) }
 func (t *wsTurn) teardown() {
 	t.cancel()
 	if t.reader != nil {
@@ -212,8 +215,17 @@ func (t *wsTurn) run(message *httpx.Message) (err error) {
 	}
 	t.auth = auth
 	started := time.Now()
+	parent := t.services.ClientSignal
+	if parent == nil {
+		parent = t.ws.Scope.Context()
+	}
+	ctx, disconnect := context.WithCancelCause(parent)
+	t.disconnect = disconnect
+	defer disconnect(nil)
+	t.host = p.NewHost(ctx, p.HostOptions{})
 	var turn c.JSONTurn
 	defer func() {
+		t.host.Close()
 		if turn.Finish != nil {
 			turn.Finish(t.status, t.memory.referencedBlobFileKeys)
 		}
@@ -237,7 +249,7 @@ func (t *wsTurn) run(message *httpx.Message) (err error) {
 			}
 		}
 	}()
-	turn, err = t.services.BeginJSONTurn(c.TurnOptions{Auth: auth, Message: *message, Schema: api.PayloadSpillSchema, StartedAt: started, GracefulInterrupt: &t.controller})
+	turn, err = t.services.BeginJSONTurn(c.TurnOptions{Host: t.host, Auth: auth, Message: *message, Schema: api.PayloadSpillSchema, StartedAt: started, GracefulInterrupt: &t.controller})
 	*message = httpx.Message{}
 	if err != nil {
 		return err
@@ -250,6 +262,8 @@ func (t *wsTurn) run(message *httpx.Message) (err error) {
 	if t.frame.failure != nil {
 		return emitError(t.ws, 400, t.frame.failure, t.frame.eventID, nil, nil)
 	}
+	t.gateway = turn.Services
+	turn.Services.ClientSignal = ctx
 	t.dump = turn.Services.Dump
 	return t.execute(turn.Services, started, turn.HasExpiredBlobs)
 }
@@ -283,7 +297,7 @@ func (t *wsTurn) execute(services *c.GatewayServices, started time.Time, expired
 	}
 	t.sources = resourceSources{defaults, started.Unix(), input.store.writesDurableState()}
 	req := p.NewRecord(core.InboundHTTPHeaders.Of(t.ws.Headers), c.ModelID.Of(t.frame.model), core.ObjectPayload.Of(input.payload), core.Action.Of(core.ActionGenerate))
-	t.call = t.ws.Scope.Run(t.compiled(), req, services)
+	t.call = t.host.Run(t.compiled(), req, services)
 	t.mu.Lock()
 	t.cancelCall = t.cancel
 	t.mu.Unlock()
@@ -318,7 +332,7 @@ func (t *wsTurn) execute(services *c.GatewayServices, started time.Time, expired
 		return err
 	}
 	stream, _ := p.AsStream[*j.Object](r.Value.Body)
-	t.reader, err = stream.Open(t.ws.Scope)
+	t.reader, err = stream.Open(t.host)
 	if err != nil {
 		return err
 	}

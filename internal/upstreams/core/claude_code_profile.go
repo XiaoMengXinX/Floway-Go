@@ -21,6 +21,7 @@ import (
 const (
 	claudeCodeSyntheticAck        = "Understood. I will follow these instructions."
 	claudeCodeFingerprintMaxIndex = 20
+	FingerprintPrefixChars        = claudeCodeFingerprintMaxIndex + 1
 )
 
 var (
@@ -224,7 +225,7 @@ func leadingFingerprintBytes(body *jsonx.Object, firstUserTextOverride *string) 
 	if firstUserTextOverride != nil {
 		return []byte(jsonx.ToWellFormed(*firstUserTextOverride)), nil
 	}
-	return nil, errors.New("Cannot compute Claude Code version fingerprint from spilled LazyText; unspill before calling")
+	return nil, errors.New("Cannot compute Claude Code version fingerprint from spilled LazyText; pass a resolved prefix before calling")
 }
 
 // ComputeCcVersionFingerprint computes the three-hex-digit Claude Code version fingerprint.
@@ -250,14 +251,8 @@ func ComputeCcVersionFingerprint(version string, body *jsonx.Object, firstUserTe
 	return hex.EncodeToString(sum[:])[:3], nil
 }
 
-func firstUserFingerprintNeedsUnspill(text jsonx.Value) bool {
+func FirstUserFingerprintNeedsPrefix(text jsonx.Value) bool {
 	return jsonx.IsLazyText(text) && inlineFingerprintBytes(text) == nil
-}
-
-// FirstUserFingerprintNeedsUnspill reports whether text must be unspilled
-// before computing the version fingerprint.
-func FirstUserFingerprintNeedsUnspill(text jsonx.Value) bool {
-	return firstUserFingerprintNeedsUnspill(text)
 }
 
 // BuildBillingBlock returns the billing attribution block.
@@ -727,14 +722,16 @@ func ApplyClaudeCodeMimicry(ctx context.Context, payload *jsonx.Object, model sh
 	if system == nil {
 		return nil, jsonx.TypeErrorf("Cannot read properties of null (reading 'some')")
 	}
-	if !hasNonEmptySystemPrompt(system) {
+	options, _ := model.Object("options")
+	stripBilling, _ := options.Bool("anthropicMessagesStripBillingAttribution")
+	if !stripBilling && !hasNonEmptySystemPrompt(system) {
 		firstText = extractFirstUserText(payload)
 	}
-	hasLazyFingerprint := firstUserFingerprintNeedsUnspill(firstText)
+	hasLazyFingerprint := FirstUserFingerprintNeedsPrefix(firstText)
 
 	var firstUserSessionText *string
 	var firstUserFingerprintText *string
-	if hasLazySession || hasLazyFingerprint {
+	if hasLazySession {
 		parts := jsonx.NewArray(sessionParts...)
 		if hasLazyFingerprint {
 			parts.Append(firstText)
@@ -748,16 +745,20 @@ func ApplyClaudeCodeMimicry(ctx context.Context, payload *jsonx.Object, model sh
 			text := texts.At(len(sessionParts)).(string)
 			firstUserFingerprintText = &text
 		}
-		if hasLazySession {
-			var kept []string
-			for i := range sessionParts {
-				if text := texts.At(i).(string); text != "" {
-					kept = append(kept, text)
-				}
+		var kept []string
+		for i := range sessionParts {
+			if text := texts.At(i).(string); text != "" {
+				kept = append(kept, text)
 			}
-			joined := strings.Join(kept, "\n")
-			firstUserSessionText = &joined
 		}
+		joined := strings.Join(kept, "\n")
+		firstUserSessionText = &joined
+	} else if hasLazyFingerprint {
+		prefix, err := jsonx.ReadLazyTextPrefix(ctx, firstText, fileStore, FingerprintPrefixChars)
+		if err != nil {
+			return nil, err
+		}
+		firstUserFingerprintText = &prefix
 	}
 
 	step1 := backfillRequiredFields(payload, model)
@@ -767,8 +768,6 @@ func ApplyClaudeCodeMimicry(ctx context.Context, payload *jsonx.Object, model sh
 	}
 	step3 := HoistUserSystemToMessages(step2)
 	var step4 *jsonx.Object
-	options, _ := model.Object("options")
-	stripBilling, _ := options.Bool("anthropicMessagesStripBillingAttribution")
 	if stripBilling {
 		step4 = step3.ShallowCopy()
 		step4.Set("system", jsonx.NewArray())

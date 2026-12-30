@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"iter"
 	"math/big"
+	"reflect"
 	"slices"
 	"strconv"
 )
@@ -56,10 +57,10 @@ func (a *Array) ShallowCopy() *Array { return &Array{slices.Clone(a.Items())} }
 // one. Foreign values such as []byte also count.
 func IsObject(v Value) bool {
 	switch v.(type) {
-	case nil, undefined, bool, string, Number, *big.Int, *Array, LazyText:
+	case nil, undefined, bool, string, Number, RawJSONValue, Symbol, *Symbol, *big.Int, *Array, LazyText:
 		return false
 	}
-	return true
+	return reflect.ValueOf(v).Kind() != reflect.Func
 }
 
 // Clone copies arrays and objects at every depth and shares immutable values. A
@@ -153,7 +154,7 @@ func Equal(a, b Value) bool {
 			}
 		case LazyText:
 			b, ok := b.(LazyText)
-			if !ok || !slices.EqualFunc(a.Chunks(), b.Chunks(), equalChunk) {
+			if !ok || !slices.EqualFunc(a.chunkList(), b.chunkList(), equalChunk) {
 				return false
 			}
 		case []byte:

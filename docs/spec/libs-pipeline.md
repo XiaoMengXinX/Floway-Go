@@ -51,6 +51,8 @@ The reference type checker rejects code that violates these constraints at compi
 | Key membership | Every request/response key a stage touches must belong to the union of the composed Spaces. `compose` can use only existing request/response keys | None. `compile` checks only key flow and knows nothing about Space keys |
 | Disjoint Spaces | Composed Spaces must have disjoint keys in each of the request and response directions | Checks only for duplicate Space tokens |
 | services | A pipeline requires the intersection of all Space services. It must satisfy each stage's declared services, and services supplied to `run` must satisfy that type | None |
+| Service reads | A step or branch may declare a read marker directly or as `needs`. Branch reads include requirements of every bound target. The Space must cover them even after narrowing and static or dynamic binding. Declaring `provides` never satisfies downstream reads | None |
+| Service writes | The `provides` type must be an object with a nonempty set of string keys. Reject `any`, `unknown` and nonobjects. Keys and values must fit the Space. Each call can override a subset of declared keys. With no declaration, only `signal` is available | Check for the presence of the declaration on every override |
 | Separate request and response namespaces | The same key can have different types in the two directions | Key flows are computed separately |
 | Handoff types | In the object passed to `next`, unconsumed needs retain their types, provides use their new types, and consumed keys must be absent unless provided again | Handoff checks in assertion mode |
 | open-set passthrough | Incoming stage requests and responses carry a phantom marker. Downstream and upstream handoffs must spread the original object to prevent silently dropping undeclared keys | Handoff checks in assertion mode |
@@ -98,6 +100,10 @@ Pipeline and stage definitions are immutable values shared across pipelines and 
 | `ScopeState` | Owner identity, held Resource set, active call set (in insertion order), `closed`, assertion flag, cancel node, background submission function, log sink |
 | `CoreHostScopeOptions` | `signal`, `waitUntil(promise)`, `assertions`, optional `onBackgroundError(error, source)`, optional `onLog(entry)` |
 | `HostScopeOptions` | As above without `assertions` |
+| `RunCallOptions` | Optional `signal` |
+| `CallOptions` | Optional `signal` and local `services` overrides |
+| `DetachOptions` | Optional `moveCalls` and `moveResources` |
+| `DetachedScope` | `open`, `discard` and `cancel` |
 | `CreateStreamOptions` | Optional `moveResources`, `moveCalls`, `onDisposeUnopened` |
 
 Scopes expose the following public members.
@@ -115,6 +121,8 @@ All errors below are ordinary `Error` instances thrown synchronously at the call
 
 ### 3.1 Defining stages
 
+Steps and branches accept an omitted services declaration, a single read marker or an object with optional `needs` and `provides` markers. Empty objects and undefined members are valid. A null declaration, array, primitive or invalid standalone marker raises the services marker error below. An unknown object key raises `Unknown key "<key>" in <context>`. An invalid member raises `Invalid services.<key> marker in <context>; call service<S>()`. Go uses `ServiceSpec` and `Service()`. The zero value of the declaration field denotes omission. An explicitly null declaration uses a typed nil object. A present nil member in a dynamic object represents a null marker.
+
 Checks run in a fixed order and throw on the first error.
 
 - `defineStep` checks the services marker, request edge (needs, provides, consumes), response edge, then shortCircuit.
@@ -124,7 +132,7 @@ Checks run in a fixed order and throw on the first error.
 
 | Condition | Error text |
 |---|---|
-| services is neither a return value of `service()` nor undefined | `Invalid services marker in <context>; call service<S>()` |
+| Invalid services declaration | `Invalid services marker in <context>; call service<S>()` |
 | Invalid slot marker | `Invalid slot marker for key "<key>" in <context>; call required<T>() or optional<T>()` |
 | Terminal lacks a response | `Terminal "<name>" must declare response` |
 | Branch `to` is missing or is not an object | `Branch "<name>" must declare to edges` |
@@ -248,7 +256,7 @@ The result is an immutable compiled handle whose `name` is the root pipeline nam
 
 ### 4.1 `run`
 
-`scope.run(compiled, request, services)` proceeds in the following order. Failures in the first four steps throw synchronously at the call site without producing a call.
+`scope.run(compiled, request, services, options?)` proceeds in the following order. Failures in the first four steps throw synchronously at the call site without producing a call.
 
 1. A closed scope raises `Cannot call run on an exited or closed scope`.
 2. An invalid compiled handle raises `run() expects a CompiledPipeline created by compile`.
@@ -256,7 +264,7 @@ The result is an immutable compiled handle whose `name` is the root pipeline nam
 4. Resolve the entry point (4.3) and check request Resources (6.4).
 5. Create the call and start the first stage.
 
-All stages in this run receive services unchanged. A nested `run` uses its own services argument.
+A run starts with its explicit services argument. A nested `run` uses its own services argument. In Go, `RunWithOptions` accepts `RunCallOptions{Signal: ctx}` after services.
 
 The framework never checks the signal. Even with an already aborted signal, `run`, `next`, and `to` start stages normally and leave the check to the stage.
 
@@ -299,6 +307,10 @@ The caller retains custody of Resources excluded by projection and must handle t
 
 ### 4.4 `next` and `to`
 
+Both operations accept optional `CallOptions` with `signal` and `services`, including named and dynamic branch targets. Any defined override, even an empty object, requires a `provides` marker. A violation raises `Stage "<name>" cannot override services without declaring services.provides` before launching the call. Shallow-copy the effective services and replace the supplied top-level fields. Descendants inherit that copy. Siblings and the caller retain the original. Dynamic objects accept keys and values without runtime type checks.
+
+Go exposes `NextWithOptions` and `ToWithOptions`. A nil services map inherits the current value. For native service structs, use exported field names and assignable Go values. The copy preserves the concrete type and shares nested objects.
+
 Check that the scope is open, check handoff in assertion mode, resolve the entry point, check Resources, then start execution. The scope check for `to` uses label `to.<key>`, for example `Cannot call to.anthropicMessages on an exited or closed scope`.
 
 In assertion mode the stage's incoming request serves as the handoff baseline with context `stage "<s>" next()` or `stage "<s>" to.<key>()`. Check before projection.
@@ -333,6 +345,10 @@ A stage can retain a continuation while returning an object of entirely differen
 The reference implementation drops its request reference before awaiting execute so large payloads can be collected while a stage only waits for downstream or streams data. Stages capture only necessary scalars. Likewise, Go calls, scopes, and Streams must avoid retaining request records long-term except for the assertion-mode baseline copy.
 
 ## 5. Cancellation tree and signals
+
+Omitting `signal` inherits the caller's cancellation tree. An explicit signal starts a separate tree with a one-shot listener. An already aborted source takes effect immediately and preserves its reason. Cancelling the caller alone leaves this tree live. Explicitly cancelling the child still aborts its descendants synchronously and leaves the source, caller and siblings alone. The holder remains responsible for the call.
+
+Remove the listener on abort or when a released node has no leases, children or observed signal. A signal acquired before the stage returns continues to receive later cancellation. A resource child holds its lease through normal or exceptional cleanup.
 
 Each call has a node shared by the stage scope and all child scopes it creates. Discarding a Stream therefore leaves its signal intact. Only cancellation of the owning call, exceptional exit, or external abort can abort it.
 
@@ -528,8 +544,10 @@ Discard behavior depends on the following conditions.
 | Condition | Handling |
 |---|---|
 | Already at EOF or panicked | Disposal is unreachable |
-| Never called `next` (whether opened or not) | Leave the producer unstarted. Cancel all moveCalls, discard all moveResources, invoke `onDisposeUnopened`, then close the child scope |
+| Never called `next` (whether opened or not) | Leave the factory unstarted. Invoke `onDisposeUnopened(producer)` with custody intact. After success, cancel remaining moved calls, discard remaining unopened moved Resources, then check normal child scope exit |
 | Reading has started | Drain in the background |
+
+The hook can open and consume moved streams. Leaving an opened Resource unsettled raises the Resource scope leak in section 6.6. A thrown error or rejection triggers exceptional cleanup. In Go, `CreateStreamOptions` aliases `StreamOptions`. Its `OnDisposeUnopenedScope` callback receives the producer's `*Scope` and runs as background work. The legacy zero-argument Go callback runs after relinquishing moved custody.
 
 If `onDisposeUnopened` returns a Promise, await it as a background task. Report synchronous and asynchronous failures as `resource-dispose` background errors. An absent hook or synchronous return creates no background task.
 
@@ -594,13 +612,11 @@ The three sources are `cancelled-call`, `resource-dispose`, and `detached-worker
 
 ### 8.3 `detach`
 
-`scope.detach(worker)` runs `worker(services, log)` asynchronously after the current invocation returns.
+`scope.detach(worker, options?)` schedules the worker asynchronously with the stage's effective services, logger and a separate `DetachedScope`. The worker scope supports only open, discard and cancel. Go exposes `DetachWithOptions(DetachOptions, DetachedWorker)` alongside `Detach(Worker)`.
 
-- Register with `waitUntil` first. If registration fails, skip the worker and throw the error to the caller.
-- Never run the worker synchronously inside `detach`.
-- Cancellation, abort, stage exit, and `host.close()` leave the worker unaffected.
-- Report both synchronous panic and asynchronous failure as `detached-worker` background errors.
-- Ignore the worker's return value. The stage scope may already be closed, so the worker should avoid using its operations.
+Validate all `moveCalls` and `moveResources` together as in section 6.5. Register the task with `waitUntil` before transferring custody. Registration failure leaves the holder unchanged and skips the worker. A successful transfer immediately removes the items from the stage. Future responses of pending calls go to the worker. Moving custody preserves each call's cancellation source. Stage exit, cancellation and host closure leave the worker itself running.
+
+On normal return, first check for active calls, then check Resource custody as in section 6.6. The errors are `Detached worker exited with <n> uncancelled child call(s)` and `Detached worker exited with unfulfilled resource custody`. Release settled Resources. On a leak, panic or rejection, close the scope, cancel active calls and discard remaining Resources. Report the error once as `detached-worker`. Background draining includes the worker and its cleanup.
 
 ### 8.4 Outer `createHostScope`
 
@@ -659,6 +675,7 @@ The inputs are the outgoing object out, baseline object in, provides, and consum
 | `knownSpaces`, `stepInternals`, `branchInternals`, `tailInternals`, `pipelineInternals`, `compiledInternals` | Identity registries mapping handles to internal definitions. Go can use private fields on opaque types |
 | `getInternal` | Look up an internal definition by handle. Return undefined for non-objects or unregistered handles |
 | `edgeForTarget` | Look up a named branch edge by key or return the shared dynamic branch edge |
+| `normalizeStageServices` | Normalize read and override declarations per section 3.1 |
 | `validateServiceMarker` | Accept undefined or `SERVICE_MARKER` and reject anything else |
 | `normalizeComposeSpec` | Process function reference markers for `compose`, treating undefined as an empty spec |
 | `normalizeStageSpec` | Process stage slot markers, treating undefined as an empty spec |
@@ -735,6 +752,8 @@ Create the stage logger on first access to `scope.log` and reuse it within the s
 | `pruneCancelNode`, `retainCancelNode`, `releaseCancelNode` | Reference counting and pruning, affecting memory only |
 | `getCancelNodeSignal` | Return the external signal for the root. Create and cache signals lazily for other nodes |
 | `EMPTY_RESOURCES` (custody) | Shared empty set |
+| `createExternalChildCancelNode` | Connect a call to its independent cancellation source |
+| `createCustodyState` | Initialize resource and call ownership |
 | `createScopeState` | Initialize scope state |
 | `getActiveCall`, `addActiveCall`, `deleteActiveCall`, `activeCallCount`, `takeActiveCallEntries` | Maintain active calls in insertion order. The reference implementation avoids a Map for a single call without changing behavior. `takeActiveCallEntries` returns a snapshot without clearing the set |
 | `assertScopeOpen` | Closure check in 6.6 |
@@ -747,7 +766,6 @@ Create the stage logger on first access to `scope.log` and reuse it within the s
 | `releaseContinuation` | Section 4.5 step 6 |
 | `hasUnfulfilledResource` | Test for unopened or opened Resources |
 | `settleOwnedResourcesOnExit` | Section 4.5 step 5 and section 6.6 normal exit step 3 with error text `<prefix> with unfulfilled resource custody` |
-| `releaseOwnCancelLease` | Release each child scope only once |
 | `cleanupScopeAbnormalExit`, `checkChildNormalExit` | 6.6 |
 
 ### `core/runtime/host.ts`, `src/host.ts`
@@ -757,6 +775,9 @@ Create the stage logger on first access to `scope.log` and reuse it within the s
 | `projectPipelineRequest`, `resolvePipelineEntry` | 4.3 |
 | `scopeResourceBindings` | Map scope objects to internal state to recognize valid scopes |
 | `createScopedResource` | 6.5 |
+| `collectMovedCustody`, `applyMovedCustody` | Validate and transfer custody per section 6.5 |
+| `cleanupRemainingMovedCustody` | Section 7.4 |
+| `makeCustodyOperations` | Open, discard and cancel for a holder |
 | `makeScopeOperations` | Public wrappers for `open`, `discard`, `cancel`, and `run` that check closure first |
 | `createPlainScope` | Host child scope. Further children are also plain scopes |
 | `buildStageScope` | Stage scope and its child scopes with `next`, `to`, `log`, and `detach` |

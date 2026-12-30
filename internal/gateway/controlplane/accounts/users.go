@@ -80,13 +80,21 @@ func (d Deps) getUserDirectory(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	ids := make([]int64, len(dir.Users))
+	for i, user := range dir.Users {
+		ids[i] = user.ID
+	}
+	counts, err := d.Repo.Passkeys.CountByUserIDs(ctx, ids)
+	if err != nil {
+		return err
+	}
 	byID := make(map[int64]*repo.ExternalIdentity, len(identities))
 	for _, identity := range identities {
 		byID[identity.UserID] = identity
 	}
 	users, groups, memberships := j.NewArray(), j.NewArray(), j.NewArray()
 	for _, u := range dir.Users {
-		users.Append(shared.UserToDirectoryWire(u, prefs.For(u.ID), byID[u.ID]))
+		users.Append(shared.UserToDirectoryWire(u, prefs.For(u.ID), byID[u.ID], counts[u.ID]))
 	}
 	for _, g := range dir.Groups {
 		groups.Append(shared.GroupObject(g))
@@ -348,6 +356,12 @@ func (d Deps) deleteUser(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if _, err := d.Repo.Sessions.DeleteByUserID(ctx, id); err != nil {
+		return err
+	}
+	if _, err := d.Repo.Passkeys.DeleteByUserID(ctx, id); err != nil {
+		return err
+	}
+	if _, err := d.Repo.PasskeyChallenges.DeleteByUserID(ctx, id); err != nil {
 		return err
 	}
 	if _, err := d.Repo.Groups.DeleteMembershipsByUserID(ctx, id); err != nil {

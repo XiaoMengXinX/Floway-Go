@@ -14,7 +14,15 @@ import (
 type jsBlobStore struct{ object *jsonx.Object }
 
 func (s jsBlobStore) Get(ctx context.Context, key string) ([]byte, error) {
-	value, err := Call(ctx, s.object.Field("get"), s.object, key)
+	return s.get(ctx, key)
+}
+
+func (s jsBlobStore) GetRange(ctx context.Context, key string, offset, length int64) ([]byte, error) {
+	return s.get(ctx, key, object("offset", offset, "length", length))
+}
+
+func (s jsBlobStore) get(ctx context.Context, args ...any) ([]byte, error) {
+	value, err := Call(ctx, s.object.Field("get"), s.object, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -77,6 +85,7 @@ func profiles() *jsonx.Object {
 	return object(
 		"constants", object(
 			"claudeCliVersion", core.ClaudeCliVersion,
+			"fingerprintPrefixChars", core.FingerprintPrefixChars,
 			"billingBeta", core.ClaudeCodeBillingBeta,
 			"cacheBreakpointCap", core.AnthropicCacheBreakpointCap,
 			"headersHaiku", headerObject(core.ClaudeCodeHeadersHaiku),
@@ -129,8 +138,8 @@ func profiles() *jsonx.Object {
 		"extractFirstUserText", callback(func(_ context.Context, a []any) (any, error) {
 			return core.ExtractFirstUserText(asObject(a[0])), nil
 		}),
-		"needsUnspill", callback(func(_ context.Context, a []any) (any, error) {
-			return core.FirstUserFingerprintNeedsUnspill(a[0]), nil
+		"needsPrefix", callback(func(_ context.Context, a []any) (any, error) {
+			return core.FirstUserFingerprintNeedsPrefix(a[0]), nil
 		}),
 		"hoist", callback(func(_ context.Context, a []any) (any, error) {
 			return core.HoistUserSystemToMessages(asObject(a[0])), nil
@@ -218,8 +227,8 @@ function extractFirstUserText(body){
  return go.profiles.extractFirstUserText(body)
 }
 
-function firstUserFingerprintNeedsUnspill(text){
- return go.profiles.needsUnspill(text)
+function firstUserFingerprintNeedsPrefix(text){
+ return go.profiles.needsPrefix(text)
 }
 
 function hoistUserSystemToMessages(payload){
@@ -276,9 +285,9 @@ Object.assign(modules["@floway-dev/upstream/client-profiles"],{
  ALLOWED_PASSTHROUGH_HEADER_NAMES,ALLOWED_STAINLESS_HEADER_RE,
  ANTHROPIC_CACHE_BREAKPOINT_CAP,CLAUDE_CLI_VERSION,CLAUDE_CODE_BILLING_BETA,
  CLAUDE_CODE_HEADERS_HAIKU,CLAUDE_CODE_HEADERS_SONNET_OPUS,CLAUDE_CODE_INBOUND_HEADER_ALLOWLIST,
- DEFAULT_TEMPLATE_BLOCK,IDENTITY_BLOCK,LEAN_TEMPLATE_BLOCK,
+ DEFAULT_TEMPLATE_BLOCK,FINGERPRINT_PREFIX_CHARS:C.fingerprintPrefixChars,IDENTITY_BLOCK,LEAN_TEMPLATE_BLOCK,
  applyClaudeCodeMimicry,backfillRequiredFields,buildBillingBlock,buildClaudeCodeReshapedHeaders,
- computeCcVersionFingerprint,extractFirstUserText,firstUserFingerprintNeedsUnspill,
+ computeCcVersionFingerprint,extractFirstUserText,firstUserFingerprintNeedsPrefix,
  hoistUserSystemToMessages,injectBillingBlock,injectDefaultTemplate,injectIdentityBlock,
  isClaudeCodeShapedRequest,isLeanPromptModel,parseMetadataUserID,pickClaudeCodeHeaders,
  pickDefaultTemplateBlock,shapeClaudeCodeRequest,synthesizeMetadataUserId,trimCallerCacheBreakpoints

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	chat "github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/chatcommon"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/common"
@@ -33,94 +34,109 @@ func nativeTool(t *j.Object) bool {
 	return t.Field("type") == "web_search_20250305" || t.Field("type") == "web_search_20260209"
 }
 
-func validateTools(tools *j.Array) (*j.Object, *int64, string) {
+func validateTools(tools *j.Array) (searchState, string) {
 	var native *j.Object
-	var limit *int64
+	var state searchState
 	index := 0
 	clash := false
 	for i, v := range tools.Items() {
 		t := object(v)
 		if nativeTool(t) {
 			if native != nil {
-				return nil, nil, "Only one native web search tool definition is supported per request."
+				return searchState{}, "Only one native web search tool definition is supported per request."
 			}
 			native, index = t, i
 		} else if t.Field("name") == searchName {
 			clash = true
 		}
 	}
-	if native != nil {
-		if native.Has("name") && native.Field("name") != searchName {
-			return nil, nil, fmt.Sprintf("tools.%d.%s.name: Input should be 'web_search'", index, str(native, "type"))
-		}
-		if clash {
-			return nil, nil, "Native web search tool name collides with another client tool: web_search."
-		}
-		if value := native.Field("max_uses"); present(value) {
-			n, ok := j.ReadSafeInteger(value)
-			if !ok || n < 0 {
-				return nil, nil, fmt.Sprintf("tools.%d.%s.max_uses: Expected a non-negative safe integer.", index, str(native, "type"))
-			}
-			limit = &n
-		}
+	if native == nil {
+		return state, ""
 	}
-	return native, limit, ""
-}
-
-func domains(value any) (*j.Array, error) {
-	a, ok := value.(*j.Array)
-	if !ok && present(value) {
-		return nil, j.TypeErrorf("domains?.map is not a function")
+	state.version = str(native, "type")
+	path := fmt.Sprintf("tools.%d.%s", index, state.version)
+	if native.Has("name") && native.Field("name") != searchName {
+		return searchState{}, path + ".name: Input should be 'web_search'"
 	}
-	out := j.NewArray()
-	seen := map[string]bool{}
-	for _, v := range a.Items() {
-		raw, ok := v.(string)
-		if !ok {
-			if v == nil {
-				return nil, j.TypeErrorf("Cannot read properties of null (reading 'trim')")
-			}
-			return nil, j.TypeErrorf("domain.trim is not a function")
-		}
-		d := j.Trim(raw)
-		if d != "" && !seen[d] {
-			seen[d] = true
-			out.Append(d)
-		}
+	if clash {
+		return searchState{}, "Native web search tool name collides with another client tool: web_search."
 	}
-	return out, nil
-}
-
-func newSearchState(tool, choice *j.Object, limit *int64, messages *j.Array) (searchState, error) {
-	if tool == nil {
-		if hasOwnedMarkers(messages) {
-			return searchState{mode: "replay_only"}, nil
-		}
-		return searchState{mode: "inactive"}, nil
+	if present(native.Field("allowed_domains")) && present(native.Field("blocked_domains")) {
+		return searchState{}, path + ": Specify only one of allowed_domains and blocked_domains."
 	}
-	if choice.Field("type") == "none" || (choice.Field("type") == "tool" && choice.Field("name") != searchName) {
-		return searchState{mode: "excluded"}, nil
-	}
-	s := searchState{mode: "active", version: str(tool, "type"), remainingUses: limit, filters: j.NewObject()}
+	state.filters = j.NewObject()
 	for _, pair := range [][2]string{{"allowed_domains", "allowedDomains"}, {"blocked_domains", "blockedDomains"}} {
-		a, err := domains(tool.Field(pair[0]))
-		if err != nil {
-			return searchState{}, err
+		value := native.Field(pair[0])
+		if !present(value) {
+			continue
 		}
-		if a.Len() > 0 {
-			s.filters.Set(pair[1], a)
+		list, ok := domains(value)
+		if !ok {
+			return searchState{}, path + "." + pair[0] + ": Expected a list of domains with optional paths."
+		}
+		if list.Len() > 0 {
+			state.filters.Set(pair[1], list)
 		}
 	}
-	if loc := child(tool, "user_location"); loc != nil {
+	if value := native.Field("max_uses"); present(value) {
+		n, ok := j.ReadSafeInteger(value)
+		if !ok || n < 0 {
+			return searchState{}, path + ".max_uses: Expected a non-negative safe integer."
+		}
+		state.remainingUses = &n
+	}
+	if loc := child(native, "user_location"); loc != nil {
 		out := j.NewObject()
 		for _, k := range []string{"city", "region", "country", "timezone"} {
 			if v := loc.Field(k); present(v) {
 				out.Set(k, v)
 			}
 		}
-		s.filters.Set("userLocation", out)
+		state.filters.Set("userLocation", out)
 	}
-	return s, nil
+	return state, ""
+}
+
+func domains(value any) (*j.Array, bool) {
+	a, ok := value.(*j.Array)
+	if !ok {
+		return nil, false
+	}
+	out := j.NewArray()
+	seen := map[string]bool{}
+	for _, v := range a.Items() {
+		raw, ok := v.(string)
+		if !ok {
+			return nil, false
+		}
+		d := j.Trim(raw)
+		if strings.IndexFunc(d, j.IsSpace) >= 0 || strings.ContainsAny(d, "\\?#") {
+			return nil, false
+		}
+		host, _, _ := strings.Cut(d, "/")
+		if _, valid := websearch.NormalizeDomainEntry(host); !valid {
+			return nil, false
+		}
+		if !seen[d] {
+			seen[d] = true
+			out.Append(d)
+		}
+	}
+	return out, true
+}
+
+func newSearchState(s searchState, choice *j.Object, messages *j.Array) searchState {
+	if s.version == "" {
+		if hasOwnedMarkers(messages) {
+			return searchState{mode: "replay_only"}
+		}
+		return searchState{mode: "inactive"}
+	}
+	if choice.Field("type") == "none" || (choice.Field("type") == "tool" && choice.Field("name") != searchName) {
+		return searchState{mode: "excluded"}
+	}
+	s.mode = "active"
+	return s
 }
 
 func prepareSearch(o *j.Object) (*j.Object, searchState, string, error) {
@@ -133,7 +149,7 @@ func prepareSearch(o *j.Object) (*j.Object, searchState, string, error) {
 			return nil, searchState{}, "", j.TypeErrorf("Cannot read properties of null (reading 'type')")
 		}
 	}
-	tool, limit, msg := validateTools(tools)
+	state, msg := validateTools(tools)
 	if msg != "" {
 		return nil, searchState{}, msg, nil
 	}
@@ -141,10 +157,7 @@ func prepareSearch(o *j.Object) (*j.Object, searchState, string, error) {
 	if err := validateReplay(messages); err != nil {
 		return nil, searchState{}, "", err
 	}
-	state, err := newSearchState(tool, child(o, "tool_choice"), limit, messages)
-	if err != nil {
-		return nil, searchState{}, "", err
-	}
+	state = newSearchState(state, child(o, "tool_choice"), messages)
 	if !ok {
 		switch o.Field("messages") {
 		case nil:

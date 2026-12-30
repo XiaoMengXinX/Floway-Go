@@ -26,6 +26,8 @@ type socketEntry struct {
 	connection httpx.WebSocketConn
 	state      any
 	detached   chan struct{}
+	retained   bool
+	closeOnce  sync.Once
 }
 
 type OutboundWebSocketSlot struct {
@@ -57,12 +59,14 @@ func closeConnection(entry *socketEntry, reason error) {
 	if entry == nil {
 		return
 	}
-	text, regular := reason.(core.CloseReason)
-	if reason != nil && !regular {
-		entry.connection.Abort(reason)
-	} else {
-		entry.connection.Close(1000, string(text))
-	}
+	entry.closeOnce.Do(func() {
+		text, regular := reason.(core.CloseReason)
+		if reason != nil && !regular {
+			entry.connection.Abort(reason)
+		} else {
+			entry.connection.Close(1000, string(text))
+		}
+	})
 }
 
 // Detach under the lock and perform all socket I/O after releasing it.
@@ -78,11 +82,12 @@ func (s *OutboundWebSocketSlot) detach() *socketEntry {
 func (s *OutboundWebSocketSlot) handle(e *socketEntry, reused bool) core.WebSocketHandle {
 	return core.WebSocketHandle{Connection: e.connection, Reused: reused, Discard: func(reason error) {
 		s.mu.Lock()
-		if s.active != e {
+		if s.active == e {
+			s.detach()
+		} else if !e.retained {
 			s.mu.Unlock()
 			return
 		}
-		s.detach()
 		s.mu.Unlock()
 		closeConnection(e, reason)
 	}}
@@ -221,4 +226,16 @@ func (s *OutboundWebSocketSlot) CloseAll() {
 	old := s.detach()
 	s.mu.Unlock()
 	closeConnection(old, core.CloseReason("inbound websocket closed"))
+}
+
+// RetainActive transfers the current generation to its in-flight turn.
+func (s *OutboundWebSocketSlot) RetainActive() func() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	e := s.detach()
+	if e == nil {
+		return nil
+	}
+	e.retained = true
+	return func() { closeConnection(e, core.CloseReason("inbound websocket closed")) }
 }

@@ -138,10 +138,9 @@ func writeParts(parts *jsonx.Array) (*jsonx.Array, error) {
 		case "text":
 			converted = inputText(part.Field("text"))
 		case "audio":
-			audio, _ := part.Object("audio")
-			return nil, inputError("Cannot translate an audio part of MIME type '%s' to OpenAI Responses.", audio.Field("media_type"))
+			converted, err = inputContent("audio", part.Field("audio"), nil)
 		case "image":
-			converted, err = inputContent(part.Field("image"), part.Field("detail"))
+			converted, err = inputContent("image", part.Field("image"), part.Field("detail"))
 		case "file":
 			converted, err = fileContent(part.Field("file"), part.Field("filename"))
 		case "document":
@@ -165,17 +164,17 @@ func inputText(text any) *jsonx.Object {
 	return jsonx.NewObject(jsonx.M("type", "input_text"), jsonx.M("text", text))
 }
 
-func inputContent(value, detail any) (*jsonx.Object, error) {
+func inputContent(kind string, value, detail any) (*jsonx.Object, error) {
 	media, err := common.ReadableObject(value, "source_kind")
 	if err != nil {
 		return nil, err
 	}
-	image := jsonx.NewObject(jsonx.M("type", "input_image"))
+	part := jsonx.NewObject(jsonx.M("type", "input_"+kind))
 	switch source := media.Field("source_kind"); source {
 	case "url":
-		image.Set("image_url", media.Field("url"))
+		part.Set(kind+"_url", media.Field("url"))
 	case "file":
-		image.Set("file_id", media.Field("file_id"))
+		part.Set("file_id", media.Field("file_id"))
 	case "data", "base64":
 		data := media.Field("data")
 		if source == "base64" || !shared.IsDataURL(data) {
@@ -188,12 +187,12 @@ func inputContent(value, detail any) (*jsonx.Object, error) {
 				return nil, err
 			}
 		}
-		image.Set("image_url", data)
+		part.Set(kind+"_url", data)
 	}
 	if present(detail) {
-		image.Set("detail", detail)
+		part.Set("detail", detail)
 	}
-	return image, nil
+	return part, nil
 }
 
 func fileContent(value, filename any) (*jsonx.Object, error) {
@@ -261,7 +260,7 @@ func documentContent(out *jsonx.Array, document *jsonx.Object) error {
 				if err != nil {
 					return err
 				}
-				converted, err = inputContent(media, part.Field("detail"))
+				converted, err = inputContent("image", media, part.Field("detail"))
 				if err != nil {
 					return err
 				}

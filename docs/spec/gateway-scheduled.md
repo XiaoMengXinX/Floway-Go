@@ -8,7 +8,7 @@ Dependencies
 
 | Module | Symbol |
 |---|---|
-| `gateway/repo` | `scheduledMaintenance`, `expirationSweeps`, `sessions`, `openaiResponsesItems`, `openaiResponsesSnapshots`, `upstreamResponsesState`, `spilledFiles`, `apiKeys`, `clientSettings`, `upstreams`, `OPENAI_RESPONSES_REFRESH_GRANULARITY_MS` (86400000) |
+| `gateway/repo` | `scheduledMaintenance`, `expirationSweeps`, `sessions`, `passkeyChallenges`, `openaiResponsesItems`, `openaiResponsesSnapshots`, `upstreamResponsesState`, `spilledFiles`, `apiKeys`, `clientSettings`, `upstreams`, `OPENAI_RESPONSES_REFRESH_GRANULARITY_MS` (86400000) |
 | `gateway/dump` | `getDumpStore` |
 | `gateway/catalog` | `listDueModelsRefresh`, `refreshModels`, `refreshAllUpstreamModels` |
 | `gateway/dial` | `createPerRequestFetcher` |
@@ -90,17 +90,18 @@ tryClaim(token, now, now - 300000)
        upstreamResponsesState.sweep ► renew and verify ownership
        spilledFiles.collect         ► renew and verify ownership
        imageCacheStore.sweepExpired ► renew and verify ownership
-       sessions.sweep
+       sessions.sweep               ► renew and verify ownership
+       passkeyChallenges.sweep
        stop heartbeat ► release(token)
 ```
 
 - Use a new UUID as the token. If `tryClaim` itself fails, propagate the error without calling release.
-- Each of the five stage names supplies `<name>` in the log. Log individual stage failures and continue with subsequent stages.
+- Each of the six stage names supplies `<name>` in the log. Log individual stage failures and continue with subsequent stages.
 - Skip all remaining stages if renewal and ownership verification fail.
 - Always stop the heartbeat and release the lease after acquisition.
 - Collect errors in order from renewal, heartbeat shutdown, and release. Count each error object only once. Throw a single error unchanged or throw `AggregateError(errors, "Scheduled maintenance failed")` for multiple errors in that order.
 
-`sessions.sweep` calls `sessions.deleteExpired` once with the original tick time as a UTC ISO string with milliseconds. Ignore the count. On failure log `[scheduled] sessions.sweep failed` and the error as separate arguments.
+`sessions.sweep` and `passkeyChallenges.sweep` each call the corresponding store’s `deleteExpired` once with the original tick time as a UTC ISO string with milliseconds. Both ignore the count and log failures with the stage name and error as separate arguments.
 
 Order matters because the first stage marks files as retired when deleting rows, allowing the third stage to delete those files in the same tick.
 

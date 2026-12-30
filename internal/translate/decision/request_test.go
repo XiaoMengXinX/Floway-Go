@@ -144,7 +144,7 @@ func multipart(a *jsonx.Array) []common.HTTPMultipartPart {
 		if f := obj(o, "value"); f != nil {
 			p.File = &common.UploadedFile{Name: str(f, "name"), MediaType: str(f, "mediaType")}
 			if f.Has("lazyBase64") {
-				p.File.Lazy = &common.LazyFileContent{}
+				p.File.Lazy = &common.LazyFileContent{Base64: f.Field("lazyBase64").(jsonx.LazyText)}
 			} else {
 				p.File.Bytes = f.Field("bytes").([]byte)
 			}

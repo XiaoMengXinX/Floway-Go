@@ -29,6 +29,7 @@ type Upstream struct {
 type Data struct {
 	Users               []*repo.User
 	ExternalIdentities  []*repo.ExternalIdentity
+	Passkeys            []*repo.Passkey
 	UserPreferences     []repo.UserPreferencesRecord
 	Groups              []repo.GroupWithMembers
 	AccessRecords       []ac.AccessRecordInput
@@ -176,7 +177,8 @@ func uniqueIDs[T any](items []T, collection, label string, id func(T) string) er
 }
 
 var siteSettingsSchema = z.StrictObject(
-	z.F("siteName", z.String().Max(schemas.SiteNameMaxLength).Nullable()),
+	z.F("siteName", z.String().Refine(func(v j.Value) bool { return j.UTF16Len(v.(string)) <= schemas.SiteNameMaxLength }, "Too big: expected string to have <=64 characters").Nullable()),
+	z.F("publicOrigin", schemas.PublicOriginSchema),
 	z.F("offloadLargeRequestFields", z.Boolean().Nullable()),
 )
 
@@ -202,7 +204,12 @@ func ParseImportData(ctx context.Context, value j.Value, registry cp.Registry, l
 	if !p.users[1] {
 		return nil, errors.New("invalid users: payload must include user 1 (the primary administrator)")
 	}
-	d.ExternalIdentities, err = parseExternalIdentities(ctx, o, d.Users)
+	bound := map[int64]bool{}
+	d.ExternalIdentities, err = parseExternalIdentities(ctx, o, d.Users, bound)
+	if err != nil {
+		return nil, err
+	}
+	d.Passkeys, err = parsePasskeys(ctx, o, p.users, bound)
 	if err != nil {
 		return nil, err
 	}
@@ -289,6 +296,7 @@ func ParseImportData(ctx context.Context, value j.Value, registry cp.Registry, l
 	if name = j.Trim(name); name != "" {
 		d.SiteSettings.SiteName = &name
 	}
+	d.SiteSettings.PublicOrigin = optionalString(site.Field("publicOrigin"))
 	if enabled, ok := site.Bool("offloadLargeRequestFields"); ok {
 		d.SiteSettings.OffloadLargeRequestFields = &enabled
 	}
@@ -297,6 +305,9 @@ func ParseImportData(ctx context.Context, value j.Value, registry cp.Registry, l
 		return nil, fmt.Errorf("invalid singleSignOn: %w", err)
 	}
 	if d.SingleSignOn.Enabled {
+		if d.SiteSettings.PublicOrigin == nil {
+			return nil, errors.New("invalid singleSignOn: External URL must be configured in siteSettings while single sign-on is enabled")
+		}
 		active := make(map[int64]bool, len(d.Groups))
 		for _, g := range d.Groups {
 			active[g.ID] = g.DeletedAt == nil

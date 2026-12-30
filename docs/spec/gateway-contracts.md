@@ -17,8 +17,14 @@ Platform behavior includes `Intl.Collator`, `Intl.DateTimeFormat`, `Date.parse`,
 `SINGLE_SIGN_ON_PROVIDER_NAME_MAX_LENGTH` is 64 UTF-16 units. `SINGLE_SIGN_ON_SESSION_MAX_HOURS` is 8760.
 
 - `parseSignInUrl` trims JS whitespace and parses a WHATWG URL without a base. Return `{url, error}` with null in the unused slot. Parse failure gives `invalid`. Accept HTTPS or HTTP with canonical hostname `localhost`, `127.0.0.1` or `[::1]` at any port. Otherwise return `https-required`.
-- `normalizeSingleSignOnOrigin` trims and drops exactly one trailing slash. `parseSingleSignOnPublicOrigin` normalizes, applies the same URL checks and returns `{origin, error}` with the same null convention. Require the normalized text to equal the serialized origin exactly or return `origin-only`. Even case changes and explicit default ports can fail.
+- `normalizePublicOrigin` trims and drops exactly one trailing slash. `parsePublicOrigin` normalizes, applies the same URL checks and returns `{origin, error}` with the same null convention. Require the normalized text to equal the serialized origin exactly or return `origin-only`. Even case changes and explicit default ports can fail.
 - `hasOpenIdScope` matches the case-sensitive token `openid` among whitespace-separated tokens.
+
+## Passkeys
+
+`PASSKEY_NAME_MAX_LENGTH` is 64 UTF-16 units. `PASSKEY_DEVICE_TYPES` lists `singleDevice` and `multiDevice`.
+
+`describePasskeyOrigin(publicOrigin)` returns `{ready:false, reason:"missing"}` for null or a failed `parsePublicOrigin`. For a valid origin, use the lowercase hostname without its port. A bracketed address or four decimal IPv4 octets give `{ready:false, reason:"ip-address"}`. Otherwise return `{ready:true, origin, rpId}` with the full parsed origin and hostname as RP ID. This permits `localhost`.
 
 ## Vector format
 

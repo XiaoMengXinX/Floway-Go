@@ -64,7 +64,7 @@ type Level struct{ Label, Description jsonx.Value }
 func textContent(text string) Content   { return Content{Kind: "text", Value: text} }
 func jsonContent(v jsonx.Value) Content { return Content{Kind: "json", Value: v} }
 func mixed(parts []Part) Content        { return Content{Kind: "parts", Parts: parts} }
-func inline(data, mime string) *jsonx.Object {
+func inline(data jsonx.Value, mime string) *jsonx.Object {
 	return jsonx.NewObject(jsonx.M("data", data), jsonx.M("mimeType", mime))
 }
 

@@ -20,12 +20,12 @@ var externalIdentitySchema = z.Object(
 	z.F("createdAt", nonEmptyString("createdAt")),
 )
 
-func parseExternalIdentities(ctx context.Context, o *j.Object, users []*repo.User) ([]*repo.ExternalIdentity, error) {
+func parseExternalIdentities(ctx context.Context, o *j.Object, users []*repo.User, bound map[int64]bool) ([]*repo.ExternalIdentity, error) {
 	byID := make(map[int64]*repo.User, len(users))
 	for _, u := range users {
 		byID[u.ID] = u
 	}
-	bound := map[int64]bool{}
+
 	seen := map[identityKey]bool{}
 	return parseCollection(o, "externalIdentities", false, func(v j.Value) (*repo.ExternalIdentity, error) {
 		row, err := parseValue(ctx, externalIdentitySchema, v)

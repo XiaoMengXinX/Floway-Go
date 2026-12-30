@@ -322,10 +322,16 @@ func readUserPart(part *jsonx.Object, tool bool) (any, error) {
 		}
 		return out, nil
 	case "input_audio":
-		if tool {
-			return nil, shared.NewInputError("Codex input_audio tool outputs require a native OpenAI Responses upstream.")
+		if !wire.IsCodexAudioReference(part) {
+			return nil, shared.NewInputError("An OpenAI Responses input_audio requires audio_url or file_id.")
 		}
-		return nil, shared.NewInputError("Codex input_audio references require a native OpenAI Responses upstream.")
+		var media *jsonx.Object
+		if url, ok := part.Get("audio_url"); ok {
+			media = jsonx.NewObject(jsonx.M("source_kind", "url"), jsonx.M("url", url))
+		} else {
+			media = jsonx.NewObject(jsonx.M("source_kind", "file"), jsonx.M("file_id", part.Field("file_id")))
+		}
+		return jsonx.NewObject(jsonx.M("type", "audio"), jsonx.M("audio", media)), nil
 	}
 	if tool {
 		return textPart(part.Field("text")), nil

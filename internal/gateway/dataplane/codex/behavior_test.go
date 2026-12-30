@@ -209,3 +209,53 @@ func TestNullCatalogEntries(t *testing.T) {
 		t.Errorf("tiers: %v", err)
 	}
 }
+
+func TestAudioRoutes(t *testing.T) {
+	const gemini = `{"geminiGenerateContent":{}}`
+	const messages = `{"anthropicMessages":{}}`
+	const chat = `{"openaiChatCompletions":{}}`
+	model := mustObject(`{"id":"gemini","limits":{"max_context_window_tokens":1048576},"generation":{"modalities":{"input":["text","image","audio","audio"]}},"endpoints":` + gemini + `}`)
+	source := func(endpoints string) ModelSource {
+		return ModelSource{Endpoints: mustObject(endpoints), Generation: object(model, "generation")}
+	}
+	unspecified := ModelSource{Endpoints: mustObject(chat)}
+	for _, tc := range []struct {
+		name    string
+		alias   bool
+		routes  []ModelSource
+		allowed bool
+	}{
+		{"public", false, nil, true},
+		{"chat", false, []ModelSource{source(chat)}, true},
+		{"responses", false, []ModelSource{source(`{"openaiResponses":{}}`)}, true},
+		{"messages", false, []ModelSource{source(messages)}, false},
+		{"messages before gemini", false, []ModelSource{source(`{"geminiGenerateContent":{},"anthropicMessages":{}}`)}, false},
+		{"responses before messages", false, []ModelSource{source(`{"anthropicMessages":{},"openaiResponses":{}}`)}, true},
+		{"direct missing declaration", false, []ModelSource{source(gemini), unspecified}, false},
+		{"alias missing declaration", true, []ModelSource{source(gemini), unspecified}, true},
+		{"alias messages fallback", true, []ModelSource{source(gemini), source(messages)}, false},
+		{"missing endpoint", true, []ModelSource{source(`{}`)}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := model.ShallowCopy()
+			if tc.alias {
+				m.Set("aliasedFrom", jsonx.NewObject())
+			}
+			for _, version := range []string{"0.144.0", "0.145.0"} {
+				caps := Capabilities{ClientVersion: version, AudioInput: MeetsCodexMinimum(version, "0.145.0")}
+				entry, err := SynthesizeCatalogEntry(m, nil, caps, nil, tc.routes)
+				if err != nil {
+					t.Fatal(err)
+				}
+				want := `["text","image"]`
+				if tc.allowed && version == "0.145.0" {
+					want = `["text","image","audio","audio"]`
+				}
+				got, err := jsonx.Encode(entry.Field("input_modalities"))
+				if err != nil || string(got) != want || entry.Field("context_window") != jsonx.Int(1048576) || entry.Field("max_context_window") != jsonx.Int(1048576) {
+					t.Fatalf("%s: %s, %v", version, got, err)
+				}
+			}
+		})
+	}
+}

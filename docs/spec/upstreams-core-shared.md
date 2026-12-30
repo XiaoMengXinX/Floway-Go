@@ -321,6 +321,7 @@ Input modality is `text`, `image`, `audio` and output modality is `text`, `image
 | `vendorDialect` | enum `standard`, `deepseek`, `qwen`, `mistral` | general |
 | `usageCachedTokensAccounting` | enum `auto`, `exclusive` | general |
 | `stripPromptCacheKey` | boolean | general |
+| `onClientDisconnect` | enum `cancel`, `complete` | general |
 | `instructionRole` | enum `preserve`, `system`, `developer`, `user` | messagesAndTools |
 | `inlineSystem` | enum `keep`, `rewrite-disallowed`, `rewrite-all` | messagesAndTools |
 | `emptyToolsToolChoiceNone` | boolean | messagesAndTools |
@@ -339,6 +340,8 @@ Input modality is `text`, `image`, `audio` and output modality is `text`, `image
 | `anthropicMessagesStripBillingAttribution` | boolean | anthropicMessages |
 | `geminiGenerateContentWebSearch` | enum `native`, `shim` | geminiGenerateContent |
 | `geminiGenerateContentUrlContext` | enum `native`, `shim` | geminiGenerateContent |
+
+Azure, ChatGPT, Claude Code, Copilot, Custom, Kimi Code, Ollama, Vertex and the base template all default `onClientDisconnect` to `cancel`. Apply upstream overrides, then model defaults for automatic models or model overrides for manual models. The last defined value determines the source. Only an exact `complete` in the selected candidate's resolved `model.options` enables retention.
 
 Individual upstream packages provide defaults. This module defines none. Specs also support `number` (`integer`, `min`, `max`) and `string` (`minLength`, `maxLength`), currently unused by options.
 

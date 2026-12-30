@@ -35,15 +35,14 @@ func TestSingleSignOnValidation(t *testing.T) {
 		{"providerName", strings.Repeat("😀", 33), "Provider name must be at most 64 characters"},
 		{"issuer", " /relative ", "Issuer URL must be an absolute URL"},
 		{"issuer", "http://example.test", "Issuer URL must use https, except on a loopback address"},
-		{"publicOrigin", "https://EXAMPLE.test/path", "Public address must be an origin without a path, such as https://example.test"},
-		{"publicOrigin", "https://example.test//", ""},
+		{"publicOrigin", "https://example.test", `Unrecognized key: "publicOrigin"`},
 		{"scopes", " OpenID ", "Scopes must include openid"},
 		{"defaultGroupIds", j.NewArray(j.Int(2), j.Int(2)), "Default groups contain duplicates"},
 		{"sessionTtlHours", "1", length}, {"sessionTtlHours", j.Float(1.5), length}, {"sessionTtlHours", j.Int(0), length}, {"sessionTtlHours", j.Int(8761), length},
 		{"sessionTtlHours", j.Int(8760), ""},
 		{"extra", true, `Unrecognized key: "extra"`},
 	} {
-		o := j.NewObject(j.M("enabled", true), j.M("providerName", "SSO"), j.M("issuer", "https://id.test/"), j.M("clientId", "id"), j.M("clientSecret", "secret"), j.M("publicOrigin", "https://example.test"), j.M("scopes", "openid"), j.M("defaultGroupIds", j.NewArray()), j.M("sessionTtlHours", j.Int(1)))
+		o := j.NewObject(j.M("enabled", true), j.M("providerName", "SSO"), j.M("issuer", "https://id.test/"), j.M("clientId", "id"), j.M("clientSecret", "secret"), j.M("scopes", "openid"), j.M("defaultGroupIds", j.NewArray()), j.M("sessionTtlHours", j.Int(1)))
 		o.Set(tc.field, tc.value)
 		result, err := schemas.SingleSignOnSettingsSchema.Run(t.Context(), o)
 		if err != nil {

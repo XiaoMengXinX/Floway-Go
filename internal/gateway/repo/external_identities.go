@@ -161,13 +161,18 @@ type UsersRestoreInput struct {
 	Mode               string
 	Users              []*User
 	ExternalIdentities []*ExternalIdentity
+	Passkeys           []*Passkey
 }
 
-// RestoreUsers replaces or merges accounts and their bindings in one transaction.
+// RestoreUsers replaces or merges accounts, bindings and passkeys in one transaction.
 func (r *Repo) RestoreUsers(ctx context.Context, input UsersRestoreInput) error {
+	if r.database == nil || r.db == nil {
+		return errorText("restoreUsers requires atomic SQL batch support")
+	}
 	var statements []Statement
 	if input.Mode == "replace" {
-		statements = append(statements, statement("DELETE FROM sessions"), statement("DELETE FROM external_identities"), statement("DELETE FROM users"))
+		statements = append(statements, statement("DELETE FROM passkey_challenges"), statement("DELETE FROM passkeys"),
+			statement("DELETE FROM sessions"), statement("DELETE FROM external_identities"), statement("DELETE FROM users"))
 	}
 	for _, user := range input.Users {
 		statements = append(statements, saveUserStatement(user, restoreID(user.ID)))
@@ -179,6 +184,15 @@ func (r *Repo) RestoreUsers(ctx context.Context, input UsersRestoreInput) error 
 		user_id=CASE WHEN external_identities.user_id = excluded.user_id THEN excluded.user_id END,
 		provider_username=excluded.provider_username, id_token_claims_json=excluded.id_token_claims_json`,
 			v.Issuer, v.Subject, restoreID(v.UserID), v.ProviderUsername, encodeJSON(v.IDTokenClaims), v.CreatedAt))
+	}
+	for _, key := range input.Passkeys {
+		stmt := passkeyInsert(key, restoreID(key.UserID))
+		stmt.SQL += ` ON CONFLICT(id) DO UPDATE SET
+		user_id=CASE WHEN passkeys.user_id=excluded.user_id THEN excluded.user_id END,
+		name=excluded.name, public_key=excluded.public_key, counter=excluded.counter,
+		device_type=excluded.device_type, backed_up=excluded.backed_up, transports_json=excluded.transports_json,
+		aaguid=excluded.aaguid, created_at=excluded.created_at, last_used_at=excluded.last_used_at`
+		statements = append(statements, stmt)
 	}
 	_, err := r.batch(ctx, statements...)
 	return err

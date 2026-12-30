@@ -34,6 +34,7 @@ type delivery struct {
 func (t *wsTurn) deliver() {
 	d := &delivery{wsTurn: t, pending: map[int64]string{}, done: map[int64]*j.Object{}}
 	d.control.init(d)
+	retainedStop := false
 	defer func() {
 		d.control.stop()
 		t.mu.Lock()
@@ -43,6 +44,9 @@ func (t *wsTurn) deliver() {
 		status := 200
 		if failed {
 			status = 500
+			if retainedStop {
+				status = 499
+			}
 			t.evict()
 		}
 		t.status = &status
@@ -52,13 +56,14 @@ func (t *wsTurn) deliver() {
 		d.stopped = true
 		err = nil
 	}
+	retainedStop = d.stopped && !d.sourceFailed && t.gateway.Retained()
 	if err != nil {
 		d.normal = false
 		_ = t.fail(500, serverErrorEnvelope(err), nil)
 		if t.dump != nil {
 			_ = t.dump.Failed(err)
 		}
-	} else if d.stopped || d.sourceFailed || !d.normal {
+	} else if !retainedStop && (d.stopped || d.sourceFailed || !d.normal) {
 		if t.dump != nil {
 			_ = t.dump.Failed(fmt.Sprintf("responses ws turn failed (stopped=%t, source-failed=%t)", d.stopped, d.sourceFailed))
 		}
@@ -327,6 +332,8 @@ func (i *interruptState) escalate() error {
 	if err := i.accept(); err != nil {
 		return err
 	}
+	i.d.disconnect(errors.New("WebSocket turn interrupted"))
+	i.d.gateway.Retained()
 	i.d.cancel()
 	i.start(abortWarning)
 	return nil

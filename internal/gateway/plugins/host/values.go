@@ -77,6 +77,9 @@ func (r *realm) encode(v any) any {
 		return r.encode(jsonx.Float(x))
 	case jsonx.LazyText:
 		return tag("lazy", r.encode(fromLazy(x)))
+	case jsonx.RawJSONValue:
+		text, _ := jsonx.RawJSONText(x)
+		return tag("raw", text)
 	case jsonx.Number:
 		if x.IsRaw() {
 			return tag("raw", x.String())
@@ -120,6 +123,10 @@ func (r *realm) encode(v any) any {
 		return a
 	case *rerank.Request:
 		return r.encode(rerankRequestValue(x))
+	case repoStore:
+		return tag("store", r.encode(goHandle{x.store}), r.encode(x.methods))
+	case mapEntries:
+		return tag("map", r.encode([]any(x)))
 	case goHandle:
 		id := r.next()
 		r.handles[id] = x
@@ -208,7 +215,7 @@ func (r *realm) decode(v any) any {
 	case "lazy":
 		return toLazy(asArray(r.decode(a.At(1))))
 	case "raw":
-		n, _ := jsonx.RawNumber(str(a.At(1)))
+		n, _ := jsonx.RawJSON(str(a.At(1)))
 		return n
 	case "n":
 		f, _ := strconv.ParseFloat(str(a.At(1)), 64)

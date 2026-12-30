@@ -78,12 +78,16 @@ Object.assign(RT,{
  encodedJsonResponse:async(h,data,init)=>{init??={};const r=gw.encoded([...h],data,{...init,headers:[...new Headers(init.headers)]});return new Response(r.body,r)},
  internalErrorResponse:(c,e)=>c.json({error:{type:"internal_error",name:e.name,message:e.message,stack:e.stack,cause:e.cause,method:c.req.method,path:c.req.path}},500)
 });
-class SqlRepo{constructor(db,files){Object.assign(this,db);this.db=db}}
+const restoreAccounts=new WeakMap();
+class SqlRepo{
+ constructor(db,files){Object.assign(this,db);this.db=db}
+ async restoreUsers(input){await restoreAccounts.get(this)(input)}
+}
 let repo,currentRepo;
 Object.assign(modules["@floway-dev/gateway-repo"],{SqlRepo,SEED_ADMIN_USER_ID:gw.seed,getRepo(){
  if(repo)return repo;
  const db=go.repo();
- if(db)currentRepo=new SqlRepo(db);
+ if(db){currentRepo=new SqlRepo(db.stores);restoreAccounts.set(currentRepo,db.restoreUsers)}
  return currentRepo
 }});
 globalThis.fetch=(input,init)=>gw.fetch()(input,init);
@@ -119,10 +123,11 @@ type goHandle struct{ value any }
 func stores(db *repo.Repo) *jsonx.Object {
 	return object("webSearchUsage", goHandle{db.WebSearchUsage}, "performance", goHandle{db.Performance},
 		"usage", goHandle{db.Usage}, "upstreamResponsesState", goHandle{db.UpstreamResponsesState}, "openaiResponsesSnapshots", goHandle{db.OpenAIResponsesSnapshots},
-		"openaiResponsesItems", goHandle{db.OpenAIResponsesItems}, "spilledFiles", goHandle{db.SpilledFiles}, "expirationSweeps", goHandle{db.ExpirationSweeps},
-		"singleSignOn", goHandle{db.SingleSignOn}, "externalIdentities", goHandle{db.ExternalIdentities},
+		"openaiResponsesItems", goHandle{db.OpenAIResponsesItems}, "spilledFiles", spilledFiles(db.SpilledFiles), "expirationSweeps", goHandle{db.ExpirationSweeps},
+		"passkeys", passkeys(db.Passkeys), "passkeyChallenges", passkeyChallenges(db.PasskeyChallenges),
+		"singleSignOn", singleSignOn(db.SingleSignOn), "externalIdentities", goHandle{db.ExternalIdentities},
 		"userPreferences", goHandle{db.UserPreferences}, "groups", goHandle{db.Groups}, "accessRecords", goHandle{db.AccessRecords}, "sessions", goHandle{db.Sessions},
-		"apiKeys", goHandle{db.APIKeys}, "siteSettings", goHandle{db.SiteSettings}, "clientSettings", goHandle{db.ClientSettings}, "webSearchConfig", goHandle{db.WebSearchConfig},
+		"apiKeys", goHandle{db.APIKeys}, "siteSettings", siteSettings(db.SiteSettings), "clientSettings", goHandle{db.ClientSettings}, "webSearchConfig", goHandle{db.WebSearchConfig},
 		"proxies", goHandle{db.Proxies}, "proxyBackoffs", goHandle{db.ProxyBackoffs}, "modelAliases", goHandle{db.ModelAliases},
 		"scheduledMaintenance", goHandle{db.ScheduledMaintenance}, "agentSetup", goHandle{db.AgentSetup},
 		"upstreamModels", goHandle{db.UpstreamModels}, "upstreamMetrics", goHandle{db.UpstreamMetrics}, "plugins", repoPlugins(db), "users", repoUsers(db))

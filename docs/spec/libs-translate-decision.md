@@ -38,7 +38,7 @@ Conventions
 | `DecisionJsonPart` | `type:"json"`, `data` (object or array) |
 | `DecisionMediaPart` | `type` is `image`, `audio`, `video`, or `document`. `source` is a `DecisionMediaSource` |
 
-`DecisionMediaSource` is either `{data, mimeType}` (base64 text) or `{uri}`.
+`DecisionMediaSource` is either `{data, mimeType}` (base64 string or `LazyText`) or `{uri}`.
 
 `DecisionState` and `DecisionInstructions`
 
@@ -121,7 +121,7 @@ If the first eight bytes equal `PNG_SIGNATURE`, return `png`. For at least three
 Return an empty index for non-JSON objects. Skip entries with an empty reference key, a non-object value, or a present `type` other than `"image"` (null counts as present). Store the remaining entries as image parts.
 
 - Set `mimeType` to `image/<format>`. Use a string `format` verbatim except that exact, case-sensitive `jpg` becomes `jpeg`. Default to `png` for non-strings.
-- Set `data` to `data_base64` or the empty string for non-strings.
+- Use `data_base64` when it is a string or `LazyText`. Otherwise set `data` to the empty string.
 
 Neither format nor base64 is validated. Sort `keysLongestFirst` by descending UTF-16 length, retaining insertion order for ties.
 
@@ -153,7 +153,7 @@ Searches use UTF-16 code units. A lone surrogate reference can match half a surr
 | Source lacks a `data` key | `image <index> must be a base64 data URL to reach a System One target` |
 | `systemOneImageFormat` is `undefined` | `image <index> must be png or jpg to reach a System One target` |
 
-On success, `dataBase64` contains the data stripped of all JavaScript `\s` characters.
+For a string, strip every JavaScript `\s` character from `dataBase64`. Preserve `LazyText` unchanged.
 
 ## 5. Parsing System One requests
 
@@ -199,7 +199,7 @@ Return if missing. For a non-object, including null, throw `assets must be an ob
 
 ## 6. Multipart
 
-`parseSystemOneMultipartRequest(parts)` replaces multipart `part` references with inline base64 before JSON parsing. The `HttpMultipartPart` field `value` holds a string or `UploadedFile`.
+`parseSystemOneMultipartRequest(parts, fileStore?)` resolves image references before canonical request parsing. The Go HTTP stage calls `ParseSystemOneMultipartRequestWithStore(ctx, parts, store)`. The `HttpMultipartPart` field `value` holds a string or `UploadedFile`.
 
 1. If there are no parts, throw `System One multipart request must include a first part named "request"`.
 2. If the first part is not named `request`, throw `System One multipart request first part must be named "request"`.
@@ -212,7 +212,7 @@ Return if missing. For a non-object, including null, throw `assets must be an ob
    | Name is `request` | `System One multipart part name "request" is reserved for the first part` |
    | Duplicate name | `System One multipart part name <json(name)> is duplicated` |
 
-   Then call `readMultipartImageBytes`.
+   Then validate the image part’s declared type. Defer signature reads until the asset references that part.
 
 5. If the body lacks `assets` and image parts exist, throw `System One multipart part <json(first name)> is not referenced by any asset`. Otherwise, when assets are absent, return `parseDecisionRequest("typesafe-systemone", body)`.
 6. If `assets` is not an object, throw `assets must be an object keyed by reference`.
@@ -230,7 +230,7 @@ Return if missing. For a non-object, including null, throw `assets must be an ob
    | Another asset already uses the part | `System One multipart part <json(part)> is referenced by more than one asset` |
    | Bytes are neither PNG nor JPEG | `System One multipart part <json(part)> must be a PNG or JPEG image` |
 
-   On success replace the entry with `{type:"image", format:<detected format>, data_base64:<standard base64>}`. Ignore the declared `format` and `data_base64`.
+   Read up to eight decoded bytes per referenced image in asset order. Use `readLazyBase64PrefixBytes` for lazy files. For a single binary blob the read starts at offset zero and requests `min(8, rawByteLength)` bytes. Replace the entry with `{type:"image", format:<detected format>, data_base64:<original LazyText or standard base64 of eager bytes>}`. Ignore the declared `format` and `data_base64`.
 
 8. For the first unused image part in part order, throw `System One multipart part <json(name)> is not referenced by any asset`.
 9. Use a copy of the body with `assets` replaced in its original position to call `parseDecisionRequest`. Errors involving `model`, unknown fields, and similar issues therefore follow all multipart errors. The resulting `raw` is this copy and contains no `part`.
@@ -240,14 +240,13 @@ Return if missing. For a non-object, including null, throw `assets must be an ob
 | Condition | Message |
 |---|---|
 | `contentType` is present and fails `isJsonMediaType` (including the empty string) | `System One multipart "request" part must have content type application/json` |
-| Value is a lazy file | `System One multipart "request" part must carry eager bytes` |
 | Bytes are invalid UTF-8 | `System One multipart "request" part must be valid UTF-8 JSON` |
 | `parseJSONWithRawNumbers` fails | `System One multipart "request" part must be valid JSON` |
 | Result is not an object | `Decision request body must be an object` |
 
-A leading BOM is stripped from bytes. A string value retains its leading BOM, causing an invalid JSON error.
+Read lazy request files in full with `readLazyBase64Bytes`. Fetch a single binary blob directly. For other chunk layouts materialize the text and apply forgiving base64 decoding. Decode file bytes as strict UTF-8. A leading BOM is stripped from bytes. A string value retains its leading BOM, causing an invalid JSON error.
 
-`readMultipartImageBytes(part)` checks a present `contentType`. If `mediaTypeEssence` is null or outside the allowed set, throw `System One multipart part <json(name)> has unsupported content type <json(contentType)>`. For a string value return its UTF-8 bytes. For a lazy file throw `System One multipart part <json(name)> must carry eager bytes`. Otherwise return the bytes.
+Check each image part’s explicit `contentType`. If `mediaTypeEssence` is null or outside the allowed set, throw `System One multipart part <json(name)> has unsupported content type <json(contentType)>`. For a string value return its UTF-8 bytes. Keep eager bytes or the lazy file reference. Blob read failures propagate as `LazyTextBlobError`.
 
 ## 7. Parsing OpenAI requests
 
@@ -414,7 +413,7 @@ Only the last question with a given name survives. Keep assets generated by all 
 
 Emit `model`, `input`, and `questions`.
 
-- `openAIImageUrl(part, index)` first runs `openAIMediaIncompatibility` and throws an `Error` for any issue. For `data` emit `data:<mimeType>;base64,<data>` verbatim, preserving whitespace. Return `uri` unchanged.
+- `openAIImageUrl(part, index)` first runs `openAIMediaIncompatibility` and throws an `Error` for any issue. For `data` emit `data:<mimeType>;base64,<data>` verbatim, preserving whitespace. Concatenate the header with lazy data without fetching it. Return `uri` unchanged.
 - `openAIContentParts(parts)` maps text to `{type:"input_text", text}`, JSON to `{type:"input_json", data}`, and media to `{type:"input_image", image_url}`.
 - `openAIInstructionsValue` maps `text` to a string, `json` to `JSON.stringify(value)`, and `parts` to content parts.
 - `openAIStateValue` maps `text` to a string. For `json` return the unwrapped value without images or `[{role:"user", content:[...input_image, {type:"input_json", data:value}]}]` with images. For `parts` return `[{role:"user", content}]`.

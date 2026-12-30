@@ -98,7 +98,8 @@ func (r FramedResponse) CarriedResources() []pipeline.Resource {
 // UpstreamServices is what the gateway provides to upstream pipelines. Fields are
 // nil where noted.
 type UpstreamServices struct {
-	ImageProcessor platform.ImageProcessor
+	AttemptRetention AttemptRetention // optional
+	ImageProcessor   platform.ImageProcessor
 	// Fetcher returns a fetcher that reaches the upstream the configured way.
 	Fetcher func(*shared.UpstreamSnapshot) httpx.Fetcher
 	Capture Capture // may be nil

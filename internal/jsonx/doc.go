@@ -8,6 +8,7 @@
 //	bool
 //	string     text, see below
 //	Number     a double, or a token a double cannot reproduce
+//	RawJSONValue  a raw string, boolean or null token
 //	*Array
 //	*Object    members in JavaScript own-property order by default
 //	LazyText   a string whose large parts live in a blob store

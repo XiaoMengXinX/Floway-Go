@@ -135,6 +135,15 @@ func jsonBindings() *jsonx.Object {
 	}
 	return object(
 		"MAX_INLINE_DATA_URL_HEADER_CHARS", 256,
+		"readLazyTextPrefix", asyncCallback(func(ctx context.Context, a []any) (any, error) {
+			return jsonx.ReadLazyTextPrefix(ctx, a[0], fileStoreArg(a, 2), a[1].(jsonx.Number).Float64())
+		}),
+		"readLazyBase64PrefixBytes", asyncCallback(func(ctx context.Context, a []any) (any, error) {
+			return jsonx.ReadLazyBase64PrefixBytes(ctx, a[0].(jsonx.LazyText), fileStoreArg(a, 2), integer(a[1]))
+		}),
+		"readLazyBase64Bytes", asyncCallback(func(ctx context.Context, a []any) (any, error) {
+			return jsonx.ReadLazyBase64Bytes(ctx, a[0].(jsonx.LazyText), fileStoreArg(a, 1))
+		}),
 		"extractInlineUrlPrefix", callback(func(_ context.Context, a []any) (any, error) {
 			prefix := jsonx.ExtractInlineURLPrefix(str(a[0]))
 			if prefix == "" {
@@ -265,8 +274,31 @@ function concatTextValues(...parts){return createLazyText(parts.flatMap(x=>typeo
 function lazy(strings,...parts){const out=[strings[0]];parts.forEach((v,i)=>out.push(v,strings[i+1]));return concatTextValues(...out)}
 function containsLazyText(x){return isLazyText(x)||!!(x&&typeof x==="object"&&!JSON.isRawJSON(x)&&!ArrayBuffer.isView(x)&&Object.values(x).some(containsLazyText))}
 ` + lazySource + `
-const readNumber=x=>typeof x==="number"?x:JSON.isRawJSON(x)?Number(x.rawJSON):undefined;
+function isRawJson(x){return JSON.isRawJSON(x)}
+function isRawNumber(x){return isRawJson(x)&&/^[-0-9]/.test(x.rawJSON)}
+function replaceJsonValue(raw,key){
+ if(isRawJson(raw)||isLazyText(raw))return raw;
+ let value=raw;
+ if(raw!==null&&(typeof raw==="object"||typeof raw==="bigint")){
+  const toJSON=raw.toJSON;
+  if(typeof toJSON==="function")value=Reflect.apply(toJSON,raw,[key])
+ }
+ if(typeof value==="symbol"||typeof value==="function")return undefined;
+ if(value===null||typeof value!=="object"||Array.isArray(value)||isRawJson(value)||isLazyText(value))return value;
+ const proto=Object.getPrototypeOf(value);
+ if(proto===null||proto===Object.prototype)return value;
+ for(const type of [Number,String,Boolean,BigInt]){
+  let primitive;
+  try{primitive=type.prototype.valueOf.call(value)}catch{continue}
+  if(type===Number)return +value;
+  if(type===String)return String(value);
+  return primitive
+ }
+ return value
+}
+const readNumber=x=>typeof x==="number"?x:isRawNumber(x)?Number(x.rawJSON):undefined;
 Object.assign(J,go.json,{unspillLazyFields,
+ LazyTextBlobError,readLazyTextPrefix,readLazyBase64PrefixBytes,readLazyBase64Bytes,isRawJson,replaceJsonValue,
  emitJsonStringContentBytes(value,onBytes){for(const b of go.json.emitJsonStringContentBytes(value))onBytes(b)},
  parseJSONWithRawNumbers:go.parse,parsePartialJSONWithRawNumbers:go.partial,rawJsonNumber:go.raw,
  canSpillStringAtSchema:s=>s===true||s!==undefined&&s.text===true,
@@ -280,8 +312,8 @@ Object.assign(J,go.json,{unspillLazyFields,
   const n=Number(token);
   return Number.isFinite(n)&&String(n)===token?n:go.raw(token)
  },
- encodeBase64:web.base64,encodeHex:b=>b.toHex(),isRawNumber:x=>JSON.isRawJSON(x),
- isJsonNumber:x=>typeof x==="number"||JSON.isRawJSON(x),jsonNumberText:x=>x.rawJSON??String(x),jsonInteger:x=>go.parse(String(x)),
+ encodeBase64:web.base64,encodeHex:b=>b.toHex(),isRawNumber,
+ isJsonNumber:x=>typeof x==="number"||isRawNumber(x),jsonNumberText:x=>x.rawJSON??String(x),jsonInteger:x=>go.parse(String(x)),
  isJsonObject:x=>cp.isRecord(x)&&!JSON.isRawJSON(x)&&!isLazyText(x),
  readFiniteJsonNumber:x=>Number.isFinite(readNumber(x))?readNumber(x):undefined,
  readSafeJsonInteger:x=>Number.isSafeInteger(readNumber(x))?readNumber(x):undefined,

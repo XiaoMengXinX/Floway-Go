@@ -2,6 +2,7 @@ package decision
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 
 type imagePart struct {
 	data []byte
+	lazy *common.LazyFileContent
 	used bool
 }
 
@@ -26,16 +28,21 @@ func detectImageFormat(data []byte) string {
 	return ""
 }
 
-func readMultipartRequest(part common.HTTPMultipartPart) (*jsonx.Object, error) {
+func readMultipartRequest(ctx context.Context, part common.HTTPMultipartPart, store jsonx.BlobStore) (*jsonx.Object, error) {
 	if part.ContentType != nil && !common.IsJSONMediaType(*part.ContentType) {
 		return nil, errors.New(`System One multipart "request" part must have content type application/json`)
 	}
 	text := part.Value
 	if file := part.File; file != nil {
+		data := file.Bytes
 		if file.IsLazy() {
-			return nil, errors.New(`System One multipart "request" part must carry eager bytes`)
+			var err error
+			data, err = jsonx.ReadLazyBase64Bytes(ctx, file.Lazy.Base64, store)
+			if err != nil {
+				return nil, err
+			}
 		}
-		decoded, err := jsonx.DecodeUTF8(file.Bytes)
+		decoded, err := jsonx.DecodeUTF8(data)
 		if err != nil {
 			return nil, errors.New(`System One multipart "request" part must be valid UTF-8 JSON`)
 		}
@@ -52,7 +59,7 @@ func readMultipartRequest(part common.HTTPMultipartPart) (*jsonx.Object, error) 
 	return body, nil
 }
 
-func readMultipartImage(part common.HTTPMultipartPart) ([]byte, error) {
+func readMultipartImage(part common.HTTPMultipartPart) (*imagePart, error) {
 	if part.ContentType != nil {
 		switch common.MediaTypeEssence(*part.ContentType) {
 		case "image/png", "image/jpeg", "image/jpg", "application/octet-stream":
@@ -61,15 +68,12 @@ func readMultipartImage(part common.HTTPMultipartPart) ([]byte, error) {
 		}
 	}
 	if part.File == nil {
-		return []byte(jsonx.ToWellFormed(part.Value)), nil
+		return &imagePart{data: []byte(jsonx.ToWellFormed(part.Value))}, nil
 	}
-	if part.File.IsLazy() {
-		return nil, fmt.Errorf("System One multipart part %s must carry eager bytes", jsonx.Quote(part.Name))
-	}
-	return part.File.Bytes, nil
+	return &imagePart{data: part.File.Bytes, lazy: part.File.Lazy}, nil
 }
 
-func resolveAsset(key string, obj *jsonx.Object, files map[string]*imagePart) (*jsonx.Object, error) {
+func resolveAsset(ctx context.Context, key string, obj *jsonx.Object, files map[string]*imagePart, store jsonx.BlobStore) (*jsonx.Object, error) {
 	name, _ := obj.String("part")
 	if name == "" {
 		return nil, fmt.Errorf("assets.%s.part must be a non-empty string", key)
@@ -86,22 +90,40 @@ func resolveAsset(key string, obj *jsonx.Object, files map[string]*imagePart) (*
 	if file.used {
 		return nil, fmt.Errorf("System One multipart part %s is referenced by more than one asset", jsonx.Quote(name))
 	}
-	format := detectImageFormat(file.data)
+	prefix := file.data
+	if file.lazy != nil {
+		var err error
+		prefix, err = jsonx.ReadLazyBase64PrefixBytes(ctx, file.lazy.Base64, store, 8)
+		if err != nil {
+			return nil, err
+		}
+	}
+	format := detectImageFormat(prefix)
 	if format == "" {
 		return nil, fmt.Errorf("System One multipart part %s must be a PNG or JPEG image", jsonx.Quote(name))
 	}
 	file.used = true
-	return jsonx.NewObject(jsonx.M("type", "image"), jsonx.M("format", format), jsonx.M("data_base64", base64.StdEncoding.EncodeToString(file.data))), nil
+	var data jsonx.Value
+	if file.lazy != nil {
+		data = file.lazy.Base64
+	} else {
+		data = base64.StdEncoding.EncodeToString(file.data)
+	}
+	return jsonx.NewObject(jsonx.M("type", "image"), jsonx.M("format", format), jsonx.M("data_base64", data)), nil
 }
 
 func ParseSystemOneMultipartRequest(parts []common.HTTPMultipartPart) (string, *Request, error) {
+	return ParseSystemOneMultipartRequestWithStore(context.Background(), parts, nil)
+}
+
+func ParseSystemOneMultipartRequestWithStore(ctx context.Context, parts []common.HTTPMultipartPart, store jsonx.BlobStore) (string, *Request, error) {
 	if len(parts) == 0 {
 		return "", nil, errors.New(`System One multipart request must include a first part named "request"`)
 	}
 	if parts[0].Name != "request" {
 		return "", nil, errors.New(`System One multipart request first part must be named "request"`)
 	}
-	body, err := readMultipartRequest(parts[0])
+	body, err := readMultipartRequest(ctx, parts[0], store)
 	if err != nil {
 		return "", nil, err
 	}
@@ -116,13 +138,15 @@ func ParseSystemOneMultipartRequest(parts []common.HTTPMultipartPart) (string, *
 		if files[p.Name] != nil {
 			return "", nil, fmt.Errorf("System One multipart part name %s is duplicated", jsonx.Quote(p.Name))
 		}
-		data, err := readMultipartImage(p)
+		image, err := readMultipartImage(p)
 		if err != nil {
 			return "", nil, err
 		}
-		files[p.Name] = &imagePart{data: data}
+		files[p.Name] = image
 	}
-	assets, err := validateAssets(body, files)
+	assets, err := validateAssets(body, func(key string, obj *jsonx.Object) (*jsonx.Object, error) {
+		return resolveAsset(ctx, key, obj, files, store)
+	})
 	if err != nil {
 		return "", nil, err
 	}

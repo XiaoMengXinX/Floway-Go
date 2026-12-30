@@ -18,9 +18,9 @@ If normalization leaves no keys, delete the row and return `{"global":{}}` or `{
 
 | route | Behavior |
 |---|---|
-| `GET /api/bootstrap` | Public. Read site and single sign-on settings concurrently. Return `site_name` (null selects built-in branding), `runtime` from `getRuntimeInfo`, then `single_sign_on`. The last field is null when disabled, otherwise `{providerName, startUrl}`. Append `/auth/oidc/start` directly to the stored public origin for `startUrl`. Node returns `{"kind":"node","runtimeLocation":"LOCAL"}` by default and uppercases a nonempty `RUNTIME_LOCATION`. The next request reflects saved settings |
-| `GET /api/site-settings`, `getSiteSettings` | Admin only. Return `site_name`, `offload_large_request_fields` (nullable stored overrides), then `offload_large_request_fields_default` computed independently for the current runtime (true only on Cloudflare) |
-| `PUT /api/site-settings`, `putSiteSettings` | Admin only. Save the normalized overrides and return the same shape as GET without reloading. Omitting `site_name` clears it. Require a boolean or null for `offload_large_request_fields` |
+| `GET /api/bootstrap` | Public. Read site and single sign-on settings concurrently. Return stored `site_name` (null selects built-in branding), stored `public_origin`, `runtime` from `getRuntimeInfo`, `passkey` and `single_sign_on`. Offer `{rpId}` only for a [ready origin](gateway-contracts.md#passkeys). Independently offer `{providerName, startUrl}` only when SSO is enabled and the site origin is non-null. Append `/auth/oidc/start` directly to that origin. Each unavailable offer is null. Node returns `{"kind":"node","runtimeLocation":"LOCAL"}` by default and uppercases a nonempty `RUNTIME_LOCATION`. The next request reflects saved settings |
+| `GET /api/site-settings`, `getSiteSettings` | Admin only. Return `site_name`, `public_origin`, `offload_large_request_fields` (nullable stored overrides), then `offload_large_request_fields_default` computed independently for the current runtime (true only on Cloudflare) |
+| `PUT /api/site-settings`, `putSiteSettings` | Admin only. Save the normalized overrides and return the same shape as GET without reloading. Omitting `site_name` clears it. Require [`public_origin`](gateway-control-plane-schemas.md#site-settings-import-and-export) and a boolean or null for `offload_large_request_fields`. Only a null normalized origin triggers an SSO lookup. If enabled, return 400 `Cannot clear External URL while single sign-on is enabled.` |
 
 ## search-config/routes.ts
 

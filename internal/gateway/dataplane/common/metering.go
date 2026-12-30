@@ -151,7 +151,8 @@ func WrapMeteredStream[T any](scope *pipeline.StageScope, stream pipeline.Stream
 		if err != nil {
 			return err
 		}
-		dump := pipeline.ServicesOf[*GatewayServices](producer).Dump
+		services := pipeline.ServicesOf[*GatewayServices](producer)
+		dump := services.Dump
 		var first time.Time
 		var ttft *float64
 		var settled, inBand bool
@@ -226,6 +227,11 @@ func WrapMeteredStream[T any](scope *pipeline.StageScope, stream pipeline.Stream
 				}
 			}
 			yield(item)
+		}
+		if inBand && dump != nil && services.AttemptRetention != nil && services.AttemptRetention.ForegroundAborted() {
+			if err := dump.Failed("Upstream SSE reported an error"); err != nil {
+				return err
+			}
 		}
 		return settle(StreamUsageCompletionStatus{CompletedNormally: true}, inBand)
 	})

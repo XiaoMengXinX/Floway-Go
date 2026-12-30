@@ -43,7 +43,7 @@ func uploadSource(ctx context.Context, file *protocol.UploadedFile, path string,
 	if file.Lazy != nil {
 		image.Data = file.Lazy.Base64
 		if image.MIMEType == "" {
-			prefix, err := common.ReadLazyImageHeaderPrefix(ctx, file.Lazy.Base64, common.ImageHeaderSniffBytes, store)
+			prefix, err := jsonx.ReadLazyBase64PrefixBytes(ctx, file.Lazy.Base64, store, common.ImageHeaderSniffBytes)
 			if err != nil {
 				return images.InlineImage{}, err
 			}

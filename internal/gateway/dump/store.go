@@ -345,7 +345,8 @@ func (s *FileDumpStore) List(ctx context.Context, keyID string, opts DumpListOpt
 		args = append(args, keyID, opts.Before)
 	}
 	if opts.Failures {
-		query += ` AND (json_extract(d.meta_json,'$.error') IS NOT NULL OR json_extract(d.meta_json,'$.status')>=400)`
+		query += ` AND (json_extract(d.meta_json,'$.error') IS NOT NULL OR json_extract(d.meta_json,'$.status')>=400
+ OR json_extract(d.meta_json,'$.clientDisconnected')=1)`
 	}
 	if opts.Q != "" {
 		query += ` AND instr(lower(d.id||' '||coalesce(json_extract(d.meta_json,'$.path'),'')||' '||

@@ -18,7 +18,7 @@ type target struct{}
 func (target) Name() roundtrip.Protocol { return roundtrip.GeminiGenerateContent }
 
 func (target) Unspill() composition.UnspillOptions {
-	return composition.UnspillOptions{NonCanonicalDataURLs: true, ToolResultText: true}
+	return composition.UnspillOptions{NonCanonicalDataURLs: "all", ToolResultText: true}
 }
 
 func (target) ReadError(body jsonx.Value) (*jsonx.Object, bool) { return ReadErrorBody(body) }

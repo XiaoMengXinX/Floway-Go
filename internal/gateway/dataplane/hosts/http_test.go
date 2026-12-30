@@ -304,7 +304,7 @@ func TestWebHeaderConstruction(t *testing.T) {
 func TestMultipartExtendedFilename(t *testing.T) {
 	raw := "--x\r\nContent-Disposition: form-data; name=\"a\"; filename*=UTF-8''hello.txt\r\n\r\nx\r\n--x--\r\n"
 	body := ParseHTTPRequestBody([]byte(raw), "multipart/form-data; boundary=x")
-	if body.Kind != common.BodyInvalidMultipart {
+	if body.Kind != common.BodyMultipart || len(body.Parts) != 1 || body.Parts[0].File == nil || body.Parts[0].File.Name != "hello.txt" || string(body.Parts[0].File.Bytes) != "x" {
 		t.Fatalf("%+v", body)
 	}
 }
@@ -316,7 +316,7 @@ func TestExtendedFileEncoding(t *testing.T) {
 	}
 	raw = "--BOUND\r\nContent-Disposition: form-data; name=\"file\"; filename*=UTF-8''a.txt\r\nContent-Transfer-Encoding: base64\r\n\r\nYQ==\r\n--BOUND--\r\n"
 	b := ParseHTTPRequestBody([]byte(raw), "multipart/form-data; boundary=BOUND")
-	if len(b.Parts) != 1 || b.Parts[0].File == nil || b.Parts[0].File.Name != "a.txt" || string(b.Parts[0].File.Bytes) != "a" {
+	if len(b.Parts) != 1 || b.Parts[0].File == nil || b.Parts[0].File.Name != "a.txt" || string(b.Parts[0].File.Bytes) != "YQ==" {
 		t.Fatal(b)
 	}
 }

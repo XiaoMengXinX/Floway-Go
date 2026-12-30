@@ -143,6 +143,42 @@ func serviceBindings() *jsonx.Object {
 }
 
 const serviceSource = `
+function createAttemptRetentionController(options){
+ const {scopeSignal,clientSignal}=options;
+ const controller=new AbortController(),signal=controller.signal;
+ let armed=false,retained=false,disposed=false,timer;
+ function abort(reason){
+  clearTimeout(timer);
+  controller.abort(reason)
+ }
+ function scopeAborted(){
+  if(!armed||!clientSignal.aborted)return abort(scopeSignal.reason);
+  retained=true;
+  timer=setTimeout(()=>{
+   const reason=new Error("Client disconnect drain timeout");
+   abort(reason);
+   options.onTimeout?.(reason)
+  },options.drainTimeoutMs);
+  options.onRetained?.()
+ }
+ if(scopeSignal.aborted)scopeAborted();
+ else scopeSignal.addEventListener("abort",scopeAborted,{once:true});
+ const control={
+  get foregroundAborted(){return clientSignal.aborted},
+  arm(){if(!disposed&&!signal.aborted)armed=true},
+  disarm(){
+   if(disposed)return;
+   armed=false;
+   if(clientSignal.aborted)abort(clientSignal.reason)
+  }
+ };
+ return {signal,control,get retained(){return retained},abort,dispose(){
+  if(disposed)return;
+  disposed=true;
+  scopeSignal.removeEventListener("abort",scopeAborted);
+  clearTimeout(timer)
+ }}
+}
 function createGracefulInterruptController(){
  let current;
  return {control:{register(f){current=f;return ()=>{if(current===f)current=undefined}}},
@@ -159,7 +195,7 @@ function createManageOpenAIResponsesSessionBranch(options){
  b.to=targets=>graph("bind",b,typeof targets==="function"?targets():targets);
  return b
 }
-Object.assign(U,{createGracefulInterruptController,createUpstreamRuntimeRepo,createManageOpenAIResponsesSessionBranch,
+Object.assign(U,{createAttemptRetentionController,createGracefulInterruptController,createUpstreamRuntimeRepo,createManageOpenAIResponsesSessionBranch,
  createSendOpenAIResponsesWebSocketStage:options=>go.services.ws({...options,needs:slots(options.needs)}),
  parseBufferedHttpBody:(value,contentType)=>go.services.parse(value,contentType),
  formatBufferedBodySnippet:(body,max=1024)=>go.services.snippet(body,max),

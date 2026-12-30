@@ -222,10 +222,10 @@ List each distinct reason once in candidate order.
 
 | Condition | Handling |
 |---|---|
-| Source is `typesafe-systemone` and `content-type` is `multipart/form-data` | A body other than `multipart` yields `System One multipart/form-data request body is malformed`. Otherwise use `parseSystemOneMultipartRequest(parts)` |
+| Source is `typesafe-systemone` and `content-type` is `multipart/form-data` | A body other than `multipart` yields `System One multipart/form-data request body is malformed`. Otherwise use `parseSystemOneMultipartRequest(parts, services.fileStore)` |
 | Otherwise | A body other than `json` yields `Decision request body must be valid JSON`. Otherwise use `parseDecisionRequest(source, value)` |
 
-Exceptions yield 400 with body `decisionErrorBody(source, 400, message)`. Multipart requests for the other two protocols get the error in the second row.
+Propagate `LazyTextBlobError` to the host for a 500 response. For other parse errors mark the dump with `gateway` and return 400 with body `decisionErrorBody(source, 400, message)`. Multipart requests for the other two protocols get the error in the second row.
 
 `createFilterDecisionCandidatesStage(source)` has name `gateway:decision:<source>:filter-candidates`. It follows rerank using `requireDecisionTarget` and `decisionRequestIncompatibility` with message `Model <id> does not support this decision request: <reasons>.`
 

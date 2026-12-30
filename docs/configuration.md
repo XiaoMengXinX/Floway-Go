@@ -67,13 +67,21 @@ Compose mounts the logical volume `floway-data` at `/data` for `floway.db` and `
 
 Keep the volume when recreating the container. Startup applies pending migrations automatically. Before upgrading, stop writes and back up the database and file store together.
 
-## Single sign-on
+## Dashboard sign-in
+
+Set **External URL** in **Site settings** to the public origin of the Dashboard, including the port if needed. Both passkeys and OpenID Connect use this origin. Omit paths, queries and fragments. Keep the origin stable once users register credentials.
+
+### Passkeys
+
+Use an HTTPS domain or `http://localhost` for development. IP addresses cannot serve as a passkey relying party. Users with a password can sign in to the Dashboard to register and manage passkeys. Accounts linked to an external identity sign in through that provider. A registration or sign-in challenge expires after five minutes.
+
+### Single sign-on
 
 Configure OpenID Connect in **Site settings**. Register the Dashboard’s public origin followed by `/login/callback` as the provider’s redirect URI. Use HTTPS except for loopback development. The provider must support the authorization code flow, PKCE and signed ID tokens. Include the `openid` scope. Testing the configuration checks discovery metadata. A browser sign-in also exercises the redirect, client credentials and token validation.
 
 The gateway identifies a user by issuer and subject. The first sign-in creates a local account, a default API key and the selected group memberships. A matching email alone never links accounts. SSO sessions expire after the configured lifetime (168 hours by default). Deleting a user preserves the binding until an administrator releases it.
 
-Treat exported backups as sensitive. They include the provider secret and identity claims. Avoid concurrent account changes while importing a backup.
+Treat exported backups as sensitive. Format 40 includes the provider secret, identity claims and passkey records with public keys. The authenticator keeps each private key. Avoid concurrent account changes while importing a backup.
 
 ## Checking access
 

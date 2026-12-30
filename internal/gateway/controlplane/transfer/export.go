@@ -36,17 +36,16 @@ func (d Deps) exportData(w http.ResponseWriter, r *http.Request, q *j.Object) er
 	var stored []*repo.StoredUpstream
 	tasks := []func() error{
 		read(ctx, &data.Users, db.Users.ListIncludingDeleted), read(ctx, &data.ExternalIdentities, db.ExternalIdentities.ListAll),
-		read(ctx, &data.UserPreferences, db.UserPreferences.ListAll),
+		read(ctx, &data.Passkeys, db.Passkeys.ListAll), read(ctx, &data.UserPreferences, db.UserPreferences.ListAll),
 		read(ctx, &groups, db.Groups.ListIncludingDeleted), read(ctx, &records, db.AccessRecords.List),
-		read(ctx, &data.APIKeys, db.APIKeys.ListIncludingDeleted), read(ctx, &stored, db.Upstreams.List),
-		read(ctx, &proxies, db.Proxies.List), read(ctx, &data.Usage, db.Usage.ListAll),
+		read(ctx, &data.APIKeys, db.APIKeys.ListIncludingDeleted), read(ctx, &data.Usage, db.Usage.ListAll),
 		read(ctx, &data.SearchUsage, db.WebSearchUsage.ListAll), read(ctx, &data.UpstreamMetrics, db.UpstreamMetrics.ListAll),
-		read(ctx, &data.SearchConfig, db.WebSearchConfig.Get), read(ctx, &data.SiteSettings, db.SiteSettings.Get),
-		read(ctx, &data.SingleSignOn, db.SingleSignOn.Get), read(ctx, &data.ClientSettings, db.ClientSettings.ListAll),
 	}
 	if data.PerformanceIncluded {
 		tasks = append(tasks, read(ctx, &data.Performance, db.Performance.ListAll))
 	}
+	tasks = append(tasks, read(ctx, &data.SearchConfig, db.WebSearchConfig.Get), read(ctx, &stored, db.Upstreams.List), read(ctx, &proxies, db.Proxies.List), read(ctx, &data.SiteSettings, db.SiteSettings.Get),
+		read(ctx, &data.SingleSignOn, db.SingleSignOn.Get), read(ctx, &data.ClientSettings, db.ClientSettings.ListAll))
 	if err = common.Parallel(tasks...); err != nil {
 		return err
 	}

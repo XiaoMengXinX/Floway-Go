@@ -58,8 +58,18 @@ type LazyText struct {
 	chunks *[]LazyChunk
 }
 
-// Chunks returns the normalized chunks, which must not be modified.
-func (t LazyText) Chunks() []LazyChunk { return *t.chunks }
+// Chunks returns a snapshot of the normalized chunks and their blob references.
+func (t LazyText) Chunks() []LazyChunk {
+	chunks := slices.Clone(t.chunkList())
+	for i, c := range chunks {
+		if c.Blob != nil {
+			chunks[i] = BlobChunk(*c.Blob)
+		}
+	}
+	return chunks
+}
+
+func (t LazyText) chunkList() []LazyChunk { return *t.chunks }
 
 func (t LazyText) blobs(yield func(*BlobRef) bool) {
 	for _, chunk := range *t.chunks {
@@ -71,8 +81,8 @@ func (t LazyText) blobs(yield func(*BlobRef) bool) {
 
 // structure is what serializing a LazyText as a plain object yields.
 func (t LazyText) structure() *Object {
-	chunks := make([]Value, 0, len(t.Chunks()))
-	for _, chunk := range t.Chunks() {
+	chunks := make([]Value, 0, len(t.chunkList()))
+	for _, chunk := range t.chunkList() {
 		blob := chunk.Blob
 		if blob == nil {
 			chunks = append(chunks, NewObject(M("kind", "inline"), M("text", chunk.Text)))
@@ -95,8 +105,8 @@ func (t LazyText) structure() *Object {
 
 // IsLazyText reports whether v is a LazyText.
 func IsLazyText(v Value) bool {
-	_, ok := v.(LazyText)
-	return ok
+	t, ok := v.(LazyText)
+	return ok && t.chunks != nil
 }
 
 // IsText reports whether v is a string or a LazyText.
@@ -139,7 +149,7 @@ func ConcatText(parts ...Value) Value {
 	chunks := make([]LazyChunk, 0, len(parts))
 	for _, part := range parts {
 		if lazy, ok := part.(LazyText); ok {
-			chunks = append(chunks, lazy.Chunks()...)
+			chunks = append(chunks, lazy.chunkList()...)
 		} else {
 			chunks = append(chunks, InlineChunk(part.(string)))
 		}
@@ -153,7 +163,7 @@ func IsTextNonEmpty(text Value) bool {
 	if !ok {
 		return text.(string) != ""
 	}
-	return slices.ContainsFunc(lazy.Chunks(), func(chunk LazyChunk) bool {
+	return slices.ContainsFunc(lazy.chunkList(), func(chunk LazyChunk) bool {
 		return chunk.Blob == nil || chunk.Blob.TextByteLength > 0
 	})
 }
@@ -219,7 +229,7 @@ func CanonicalBase64DecodedLen(text Value) (n int64, ok bool) {
 
 	var total int64
 	var chunks []LazyChunk // non-empty ones
-	for _, chunk := range lazy.Chunks() {
+	for _, chunk := range lazy.chunkList() {
 		length := int64(0)
 		if blob := chunk.Blob; blob != nil {
 			length = blob.TextByteLength
@@ -301,7 +311,7 @@ func StrictLazyBase64DecodedLen(text Value) (n int64, ok bool) {
 		return 0, false
 	}
 	lastInline := "" // text of the last non-empty chunk if that is inline
-	for _, chunk := range lazy.Chunks() {
+	for _, chunk := range lazy.chunkList() {
 		if blob := chunk.Blob; blob != nil {
 			if blob.Encoding != BlobBase64Binary {
 				return 0, false
@@ -351,7 +361,7 @@ func MatchInlineDataURLPrefix(value Value) (InlineDataURL, bool, error) {
 	case string:
 		return matchInlineDataURLText(value)
 	case LazyText:
-		chunks := value.Chunks()
+		chunks := value.chunkList()
 		if len(chunks) == 0 || chunks[0].Blob != nil {
 			return InlineDataURL{}, false, nil
 		}

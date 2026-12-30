@@ -5,6 +5,8 @@ import (
 	"iter"
 	"math"
 	"math/big"
+	"reflect"
+	"strconv"
 )
 
 const (
@@ -247,6 +249,53 @@ func arraySizeHint(items []Value) int {
 	return n
 }
 
+// ToJSONFunc models a callable toJSON property on an Object.
+type ToJSONFunc func(receiver Value, key string) (Value, error)
+
+// ReplaceJSONValue applies toJSON once, then normalizes the result for both encoders.
+func ReplaceJSONValue(value Value, key string) (Value, error) {
+	return replaceJSONValue(value, key, -1)
+}
+
+func replaceJSONValue(value Value, key string, index int) (Value, error) {
+	// Only callbacks need a decimal representation of an array index.
+	propertyKey := func() string {
+		if index >= 0 {
+			return strconv.Itoa(index)
+		}
+		return key
+	}
+	var err error
+	switch v := value.(type) {
+	case *Object:
+		if fn, ok := v.Field("toJSON").(ToJSONFunc); ok && fn != nil {
+			value, err = fn(v, propertyKey())
+		}
+	case interface{ ToJSON(string) (Value, error) }:
+		if reflect.ValueOf(v).Kind() == reflect.Func {
+			return Undefined, nil
+		}
+		value, err = v.ToJSON(propertyKey())
+	}
+	if err != nil {
+		return nil, err
+	}
+	switch v := value.(type) {
+	case Symbol, *Symbol:
+		return Undefined, nil
+	case *Number:
+		return *v, nil
+	case *bool:
+		return *v, nil
+	case *string:
+		return *v, nil
+	}
+	if reflect.ValueOf(value).Kind() == reflect.Func {
+		return Undefined, nil
+	}
+	return value, nil
+}
+
 func (e *encoder) encode(root Value) error {
 	var frames [4]encodeFrame
 	stack := frames[:0]
@@ -269,7 +318,10 @@ func (e *encoder) encode(root Value) error {
 		return e.token(opener)
 	}
 
-	value := root
+	value, err := ReplaceJSONValue(root, "")
+	if err != nil {
+		return err
+	}
 	for {
 		var err error
 		switch v := value.(type) {
@@ -285,6 +337,11 @@ func (e *encoder) encode(root Value) error {
 			err = e.string(v, `"`)
 		case Number:
 			err = e.number(v)
+		case RawJSONValue:
+			if v.text == "" {
+				return SyntaxErrorf("Invalid value for JSON.rawJSON")
+			}
+			err = e.token(v.text)
 		case *Array:
 			if v == nil {
 				err = e.token("null")
@@ -332,7 +389,10 @@ func (e *encoder) encode(root Value) error {
 						return err
 					}
 				}
-				value = frame.array.items[frame.next]
+				value, err = replaceJSONValue(frame.array.items[frame.next], "", frame.next)
+				if err != nil {
+					return err
+				}
 				frame.next++
 				break
 			}
@@ -340,11 +400,11 @@ func (e *encoder) encode(root Value) error {
 				member := frame.members[frame.next]
 				key := member.Key
 				frame.next++
-				value = member.Value
-				// A yield can change values or delete keys while the original
-				// member slice still supplies the enumeration order.
-				if e.flush != nil {
-					value = frame.container.(*Object).Field(key)
+				// A callback can delete keys while the original slice keeps their order.
+				value = frame.container.(*Object).Field(key)
+				value, err = ReplaceJSONValue(value, key)
+				if err != nil {
+					return err
 				}
 				if value == Undefined {
 					continue

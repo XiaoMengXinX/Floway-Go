@@ -94,13 +94,19 @@ func (s *Service) recordUsage(ctx context.Context, b *ConfiguredBackend, keyID, 
 }
 
 func (s *Service) Search(ctx context.Context, b *ConfiguredBackend, keyID string, request *j.Object) (*j.Object, error) {
-	defer s.recordUsage(ctx, b, keyID, "search", nil)
-	return b.Impl.Search(ctx, request)
+	return s.runSearch(ctx, b, keyID, request, Backend.Search)
 }
 
 func (s *Service) SearchImages(ctx context.Context, b *ConfiguredBackend, keyID string, request *j.Object) (*j.Object, error) {
+	return s.runSearch(ctx, b, keyID, request, Backend.SearchImages)
+}
+
+func (s *Service) runSearch(ctx context.Context, b *ConfiguredBackend, keyID string, request *j.Object, execute func(Backend, context.Context, *j.Object) (*j.Object, error)) (*j.Object, error) {
+	if _, invalid := validateWebSearchQuery(stringField(request, "query")); invalid != nil {
+		return invalid, nil
+	}
 	defer s.recordUsage(ctx, b, keyID, "search", nil)
-	return b.Impl.SearchImages(ctx, request)
+	return execute(b.Impl, ctx, request)
 }
 
 func (s *Service) FetchPage(ctx context.Context, b *ConfiguredBackend, keyID string, request *j.Object) (*j.Object, error) {

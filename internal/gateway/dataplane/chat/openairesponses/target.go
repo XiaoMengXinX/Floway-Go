@@ -157,7 +157,7 @@ var normalizeUsageStage = p.MustStep(p.StepDef{Name: baseName + ":normalize-usag
 	}})
 var Target = p.MustCompose(p.PipelineDef{Name: baseName + ":target", Spaces: spaces, Request: chat.ChatOpenAIResponsesTargetRequest, Response: c.GatewayCoreResponse, Stages: []p.Stage{
 	agentMessageStage, standaloneToolStage, customToolStage,
-	c.NewRecordMeteringStage(op, c.RecordMeteringOptions{Operation: "chat", Needs: p.Spec{core.Action.Required()}, MeasureStreamingTiming: func(req p.Record) bool { return core.Action.Get(req) != core.ActionCompact }, IsFirstOutputToken: func(v any) bool { return chat.IsOpenAIResponsesFirstOutputToken(v.(*j.Object)) }, IsInBandError: func(v any) bool { t := str(v.(*j.Object), "type"); return t == "error" || t == "response.failed" }, Usage: usageOptions}),
+	c.NewRetainAttemptStage(op), c.NewRecordMeteringStage(op, c.RecordMeteringOptions{Operation: "chat", Needs: p.Spec{core.Action.Required()}, MeasureStreamingTiming: func(req p.Record) bool { return core.Action.Get(req) != core.ActionCompact }, IsFirstOutputToken: func(v any) bool { return chat.IsOpenAIResponsesFirstOutputToken(v.(*j.Object)) }, IsInBandError: func(v any) bool { t := str(v.(*j.Object), "type"); return t == "error" || t == "response.failed" }, Usage: usageOptions}),
 	shapeStage, normalizeUsageStage,
 	chat.NewEnforceStreamCompletenessStage(op, chat.EnforceStreamCompletenessOptions[*j.Object]{MissingTerminalMessage: api.MissingTerminalMessage, CreateTracker: newTracker}),
 	c.NewDispatchUpstreamStage(op, c.DispatchUpstreamOptions{UnsupportedUpstreamError: c.OpenAIUnsupportedUpstreamError(op)}),

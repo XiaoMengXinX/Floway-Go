@@ -284,15 +284,13 @@ func inlinePart(part *jsonx.Object, response bool) (*jsonx.Object, error) {
 	switch data.Field("mimeType") {
 	case "image/jpeg", "image/png", "image/gif", "image/webp":
 		kind = "image"
-	case "audio/wav", "audio/mp3", "audio/mpeg":
-		if !response {
+	default:
+		mime, _ := data.String("mimeType")
+		if strings.HasPrefix(strings.ToLower(mime), "audio/") {
 			kind = "audio"
 		}
 	}
-	media := jsonx.NewObject()
-	if kind != "audio" {
-		media.Set("source_kind", "base64")
-	}
+	media := jsonx.NewObject(jsonx.M("source_kind", "base64"))
 	media.Set("media_type", data.Field("mimeType"))
 	media.Set("data", data.Field("data"))
 	return jsonx.NewObject(jsonx.M("type", kind), jsonx.M(kind, media)), nil

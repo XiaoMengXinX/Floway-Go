@@ -148,8 +148,7 @@ func DefineSpace() *Space { return &Space{defined: true} }
 
 type serviceMarker struct{}
 
-// Service returns the marker that a plugin stage uses to declare that it needs
-// services. It has no meaning to Go stages, which use [ServicesOf].
+// Service marks a service requirement or permission to override services.
 func Service() any { return serviceMarker{} }
 
 func validateServiceMarker(marker any, context string) error {

@@ -44,7 +44,7 @@ func TestSpillParserTokens(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, size := range []int{1, 2, 5, 7, 13, 64} {
-			got := parseFeeds(t, "\ufeff"+input, size, jsonx.SpillOptions{})
+			got := parseFeeds(t, input, size, jsonx.SpillOptions{})
 			if encode(t, got) != encode(t, want) {
 				t.Errorf("size %d: %s", size, encode(t, got))
 			}
@@ -54,6 +54,7 @@ func TestSpillParserTokens(t *testing.T) {
 
 func TestSpillParserErrors(t *testing.T) {
 	for _, tc := range []struct{ input, message string }{
+		{"\ufeff{}", "Unexpected token '\ufeff' in JSON"},
 		{"\xff\xfe", "Invalid UTF-8 byte sequence in JSON stream"},
 		{"\xed\xa0", "Invalid UTF-8 byte sequence in JSON stream"},
 		{"true\xf0\x90", "Incomplete UTF-8 byte sequence at end of JSON stream"},

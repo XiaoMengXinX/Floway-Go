@@ -34,10 +34,11 @@ func vectorParts(parts []protocol.HTTPMultipartPart) *jsonx.Array {
 }
 
 func multipartVector(c *testvec.Case) {
-	result := ParseMultipartZeroCopy(c.Arg(0).([]byte), c.Arg(1).(string))
-	out := jsonx.NewObject(jsonx.M("kind", result.Kind))
-	if result.Kind == "ok" {
-		out.Set("parts", vectorParts(result.Parts))
+	parts := ParseMultipartBytes(c.Arg(0).([]byte), c.Arg(1).(string))
+	out := jsonx.NewObject(jsonx.M("kind", "invalid"))
+	if parts != nil {
+		out.Set("kind", "ok")
+		out.Set("parts", vectorParts(parts))
 	}
 	c.Check(out, nil)
 }

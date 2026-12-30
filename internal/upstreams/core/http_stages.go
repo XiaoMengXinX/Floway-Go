@@ -115,8 +115,15 @@ var sendHTTPStageDef = pipeline.TerminalDef{
 	},
 	Response: pipeline.Spec{OutboundHTTPRaw.Required(), DialStartedAt.Optional()},
 	Execute: func(ctx context.Context, req pipeline.Record, scope *pipeline.StageScope) (pipeline.Record, error) {
+		if ctx.Err() != nil {
+			return pipeline.NewRecord(OutboundHTTPRaw.Of(pipeline.Err[RawResponse](AbortedFailure(ctx, nil)))), nil
+		}
 		services := ServicesOf(scope)
+		retention := services.AttemptRetention
 		upstream := Upstream.Get(req)
+		if retention != nil {
+			retention.Arm()
+		}
 		sent, err := SendHTTP(ctx, upstream.ID, HTTPRequest{
 			URL: OutboundHTTPURL.Get(req), Method: OutboundHTTPMethod.Get(req),
 			Headers: OutboundHTTPHeaders.Get(req), Body: OutboundHTTPBody.Get(req),
@@ -129,13 +136,22 @@ var sendHTTPStageDef = pipeline.TerminalDef{
 			res = res.With(DialStartedAt.Of(sent.DialStartedAt))
 		}
 		if sent.Failure != nil {
+			if retention != nil {
+				retention.Disarm()
+			}
 			return res.With(OutboundHTTPRaw.Of(pipeline.Err[RawResponse](sent.Failure))), nil
 		}
 		raw := RawResponse{Head: sent.Head}
+		if sent.Head.successful() {
+			retention = nil
+		}
 		if sent.Body == nil {
 			sent.Recorder.Finish()
+			if retention != nil {
+				retention.Disarm()
+			}
 		} else {
-			body, err := responseBodyStream(ctx, scope, sent)
+			body, err := responseBodyStream(ctx, scope, sent, retention)
 			if err != nil {
 				return pipeline.Record{}, err
 			}
@@ -145,14 +161,20 @@ var sendHTTPStageDef = pipeline.TerminalDef{
 	},
 }
 
-func responseBodyStream(ctx context.Context, scope *pipeline.StageScope, sent SendResult) (pipeline.Stream[[]byte], error) {
+func responseBodyStream(ctx context.Context, scope *pipeline.StageScope, sent SendResult, retention AttemptRetention) (pipeline.Stream[[]byte], error) {
 	body, recorder := sent.Body, sent.Recorder
 	return pipeline.NewStream(scope, pipeline.StreamOptions{
 		OnDisposeUnopened: func() func() error {
 			recorder.Cancel(abortCause(ctx))
+			if retention != nil {
+				retention.Disarm()
+			}
 			return func() error { body.Close(); return nil }
 		},
 	}, func(ctx context.Context, producer *pipeline.StageScope, yield pipeline.Yield[[]byte]) error {
+		if retention != nil {
+			defer retention.Disarm()
+		}
 		// Closing the body ends a Read in progress, possibly like the regular end.
 		closed := make(chan struct{})
 		stop := context.AfterFunc(ctx, func() {

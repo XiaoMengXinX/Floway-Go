@@ -56,6 +56,7 @@ var UpstreamOptionSpecs = []OptionSpec{
 	enumOption("vendorDialect", "general", "standard", "deepseek", "qwen", "mistral"),
 	enumOption("usageCachedTokensAccounting", "general", "auto", "exclusive"),
 	booleanOption("stripPromptCacheKey", "general"),
+	enumOption("onClientDisconnect", "general", "cancel", "complete"),
 	enumOption("instructionRole", "messagesAndTools", "preserve", "system", "developer", "user"),
 	enumOption("inlineSystem", "messagesAndTools", "keep", "rewrite-disallowed", "rewrite-all"),
 	booleanOption("emptyToolsToolChoiceNone", "messagesAndTools"),

@@ -127,3 +127,25 @@ func readRequestBody(r *http.Request, d *dump.DumpAccumulator) common.HTTPReques
 	}
 	return b
 }
+
+func TestMultipartCaptureAfterSyntaxError(t *testing.T) {
+	var a archive
+	d, err := dump.NewDumpAccumulator(t.Context(), "key", dump.RequestSnapshot{}, nil, 0, dump.AccumulatorOptions{Store: &a, Broker: &a})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const first = "--b\n\n"
+	const last = "payload\n--b--epilogue"
+	r := httptest.NewRequest("POST", "/", io.MultiReader(strings.NewReader(first), strings.NewReader(last)))
+	r.Header.Set("Content-Type", "multipart/form-data")
+	r.ContentLength = offloadBodyThreshold
+	if got := readRequestBody(r, d); got.Kind != common.BodyInvalidMultipart {
+		t.Fatal(got.Kind)
+	}
+	if err = d.WriteCaptured(t.Context(), dump.ResponseSnapshot{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(a.chunks) != 2 || string(a.writes[0].Request.Body.Bytes) != first+last || a.writes[0].Request.Body.Encoding != "base64" {
+		t.Fatal(a.chunks, a.writes[0].Request.Body)
+	}
+}

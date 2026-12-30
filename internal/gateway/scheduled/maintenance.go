@@ -166,6 +166,7 @@ func (r *Runner) storage(ctx context.Context, now int64) error {
 		return err
 	}
 	beat := r.startMaintenanceHeartbeat(ctx, token)
+	at := time.UnixMilli(now).UTC().Format("2006-01-02T15:04:05.000Z")
 	phases := []struct {
 		name string
 		run  func() error
@@ -174,6 +175,7 @@ func (r *Runner) storage(ctx context.Context, now int64) error {
 		{"upstreamResponsesState.sweep", func() error { _, err := r.SweepUpstreamResponsesState(ctx, now); return err }},
 		{"spilledFiles.collect", func() error { return r.CollectSpilledFiles(ctx, now) }},
 		{"imageCacheStore.sweepExpired", func() error { return r.sweepImages(ctx, time.UnixMilli(now)) }},
+		{"sessions.sweep", func() error { _, err := r.db.Sessions.DeleteExpired(ctx, at); return err }},
 	}
 	for _, phase := range phases {
 		r.runSweep(phase.name, phase.run)
@@ -182,8 +184,8 @@ func (r *Runner) storage(ctx context.Context, now int64) error {
 		}
 	}
 	if err == nil {
-		r.runSweep("sessions.sweep", func() error {
-			_, err := r.db.Sessions.DeleteExpired(ctx, time.UnixMilli(now).UTC().Format("2006-01-02T15:04:05.000Z"))
+		r.runSweep("passkeyChallenges.sweep", func() error {
+			_, err := r.db.PasskeyChallenges.DeleteExpired(ctx, at)
 			return err
 		})
 	}

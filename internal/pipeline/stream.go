@@ -7,6 +7,7 @@ import (
 	"iter"
 	"reflect"
 	"runtime"
+	"slices"
 	"sync"
 )
 
@@ -36,6 +37,8 @@ func AsStream[T any](v any) (Stream[T], bool) {
 
 // StreamOptions configures [NewStream].
 type StreamOptions struct {
+	// OnDisposeUnopenedScope runs in the background with the producer’s custody before cleanup.
+	OnDisposeUnopenedScope func(*Scope) error
 	// MoveResources and MoveCalls pass from the creating scope to the scope of
 	// the producer. A call that has completed brings the streams of its response.
 	MoveResources []Resource
@@ -46,6 +49,8 @@ type StreamOptions struct {
 	// reported there.
 	OnDisposeUnopened func() (background func() error)
 }
+
+type CreateStreamOptions = StreamOptions
 
 // Producer generates the items of a stream. It starts with the first read and is
 // suspended inside yield until the next one. The end of the producer is the end
@@ -84,6 +89,15 @@ func streamHolder(scope Holder) *scopeState {
 func NewStream[T any, S ProducerScope[S]](scope S, options StreamOptions, produce Producer[T, S]) (Stream[T], error) {
 	r := new(resource)
 	stream := &streamState{r: r, onDisposeUnopened: options.OnDisposeUnopened}
+	if hook := options.OnDisposeUnopenedScope; hook != nil {
+		calls, resources := slices.Clone(options.MoveCalls), slices.Clone(options.MoveResources)
+		stream.disposeWithScope = func() error {
+			if err := hook(&Scope{r.child}); err != nil {
+				return err
+			}
+			return r.child.cleanupRemainingMovedCustody(calls, resources)
+		}
+	}
 	stream.demand.L = &stream.mu
 	stream.produce = func() error {
 		if produce == nil {
@@ -234,6 +248,7 @@ type streamState struct {
 	r                 *resource
 	produce           func() error
 	onDisposeUnopened func() func() error
+	disposeWithScope  func() error
 
 	mu           sync.Mutex
 	demand       sync.Cond // signals a new request or disposal
@@ -388,6 +403,9 @@ func (s *streamState) dispose() (background func() error, err error) {
 		}, nil
 	}
 	s.mu.Unlock()
+	if s.disposeWithScope != nil {
+		return s.disposeWithScope, nil
+	}
 	if err := s.r.child.discardCustody(); err != nil {
 		return nil, err
 	}

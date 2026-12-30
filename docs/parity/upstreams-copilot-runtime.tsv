@@ -56,8 +56,8 @@ upstreams/copilot/runtime/src/config.ts	parseCopilotUpstreamConfig	function	expo
 upstreams/copilot/runtime/src/config.ts	assertCopilotUpstreamRecord	function	export	80	upstreams/copilot.AssertUpstreamRecord	
 upstreams/copilot/runtime/src/config.ts	parseCopilotConfigFromSnapshot	const	export	89	upstreams/copilot.ParseConfigFromSnapshot	
 upstreams/copilot/runtime/src/defaults.ts	COPILOT_DEFAULT_OPTIONS	const	export	6	upstreams/copilot.DefaultOptions	
-upstreams/copilot/runtime/src/defaults.ts	supportsInlineSystem	function	local	139	upstreams/copilot.DefaultOptionsForModel	
-upstreams/copilot/runtime/src/defaults.ts	defaultOptionsForCopilotModel	function	export	153	upstreams/copilot.DefaultOptionsForModel	
+upstreams/copilot/runtime/src/defaults.ts	supportsInlineSystem	function	local	140	upstreams/copilot.DefaultOptionsForModel	
+upstreams/copilot/runtime/src/defaults.ts	defaultOptionsForCopilotModel	function	export	154	upstreams/copilot.DefaultOptionsForModel	
 upstreams/copilot/runtime/src/fetch-models.ts	toOwnedBytes	function	local	17		Go byte slices already provide a byte view.
 upstreams/copilot/runtime/src/fetch-models.ts	bufferedBodyToResponseBody	function	local	26	upstreams/copilot.tokenErrorResponse	
 upstreams/copilot/runtime/src/fetch-models.ts	isCopilotModelsResponse	function	local	39	upstreams/copilot.parseModelsResponse	

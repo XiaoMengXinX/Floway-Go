@@ -64,7 +64,7 @@ func newTarget(op core.ProtocolOp, operation contracts.PerformanceOperation) *pi
 		Name: "gateway:" + op.Slug() + ":target", Spaces: []*pipeline.Space{common.GatewaySpace, op.Space()},
 		Request: imageTargetRequest, Response: common.GatewayCoreResponse,
 		Stages: []pipeline.Stage{
-			common.NewRecordMeteringStage(op, common.RecordMeteringOptions{Operation: operation, Usage: OpenAIImagesUsageOptions, IsInBandError: func(v any) bool { return openaiimages.IsErrorEvent(v.(openaiimages.StreamItem).Event) }}),
+			common.NewRetainAttemptStage(op), common.NewRecordMeteringStage(op, common.RecordMeteringOptions{Operation: operation, Usage: OpenAIImagesUsageOptions, IsInBandError: func(v any) bool { return openaiimages.IsErrorEvent(v.(openaiimages.StreamItem).Event) }}),
 			common.NewDispatchUpstreamStage(op, common.DispatchUpstreamOptions{UnsupportedUpstreamError: common.OpenAIUnsupportedUpstreamError(op)}),
 		},
 	})

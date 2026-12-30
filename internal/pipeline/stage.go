@@ -20,7 +20,8 @@ type Stage interface {
 
 // stageNode is what execution needs to know about a step, branch or terminal.
 type stageNode struct {
-	name string
+	name             string
+	providesServices bool
 	// request holds the declared needs of a terminal or branch as well.
 	request, response edge
 	// shortCircuit is nil if the stage must pass on a downstream response.
@@ -48,7 +49,7 @@ type StepDef struct {
 	// ShortCircuit, if not nil, allows Execute to return a response of these
 	// keys without passing on one from downstream.
 	ShortCircuit Spec
-	// Services is set only for plugin stages, to the marker they declare.
+	// Services accepts Service() or a ServiceSpec.
 	Services any
 	Execute  func(ctx context.Context, req Record, scope *StepScope) (Record, error)
 }
@@ -61,7 +62,8 @@ func (s *Step) missing() bool { return s == nil || s.execute == nil }
 // DefineStep validates a step.
 func DefineStep(def StepDef) (*Step, error) {
 	label := fmt.Sprintf(`step "%s"`, def.Name)
-	if err := validateServiceMarker(def.Services, label+".services"); err != nil {
+	provides, err := normalizeStageServices(def.Services, label+".services")
+	if err != nil {
 		return nil, err
 	}
 	request, err := normalizeDirectionEdge(def.Request, label+".request")
@@ -77,7 +79,7 @@ func DefineStep(def StepDef) (*Step, error) {
 		return nil, err
 	}
 	return &Step{stageNode{
-		name: def.Name, request: request, response: response, shortCircuit: shortCircuit,
+		name: def.Name, providesServices: provides, request: request, response: response, shortCircuit: shortCircuit,
 		execute: stageExecutor(def.Execute, newStepScope),
 	}}, nil
 }
@@ -95,7 +97,7 @@ type TerminalDef struct {
 	Request Spec
 	// Response must not be nil.
 	Response Spec
-	Services any // see StepDef
+	Services any // optional Service() marker
 	Execute  func(ctx context.Context, req Record, scope *StageScope) (Record, error)
 }
 
@@ -169,7 +171,8 @@ func (b *Branch) missing() bool { return b == nil || b.execute == nil }
 // DefineBranch validates a branch.
 func DefineBranch(def BranchDef) (*Branch, error) {
 	label := fmt.Sprintf(`branch "%s"`, def.Name)
-	if err := validateServiceMarker(def.Services, label+".services"); err != nil {
+	provides, err := normalizeStageServices(def.Services, label+".services")
+	if err != nil {
 		return nil, err
 	}
 	request, err := normalizeStageSpec(def.Request, label+".request")
@@ -181,7 +184,7 @@ func DefineBranch(def BranchDef) (*Branch, error) {
 		return nil, err
 	}
 	branch := &Branch{stageNode: stageNode{
-		name: def.Name, request: edge{needs: request}, shortCircuit: shortCircuit,
+		name: def.Name, providesServices: provides, request: edge{needs: request}, shortCircuit: shortCircuit,
 		execute: stageExecutor(def.Execute, newBranchScope),
 	}}
 	if def.Dynamic != nil {

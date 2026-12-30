@@ -106,3 +106,18 @@ func TestLazyEditReferences(t *testing.T) {
 		t.Fatal(msg)
 	}
 }
+
+func TestLazyEditFileAndMask(t *testing.T) {
+	upload := func(key string) *protocol.UploadedFile {
+		blob := jsonx.BlobRef{FileKey: key, Encoding: jsonx.BlobBase64Binary, RawByteLength: 131072}
+		return &protocol.UploadedFile{Name: key + ".png", MediaType: "image/png", Lazy: &protocol.LazyFileContent{Base64: jsonx.NewText(jsonx.BlobChunk(blob)).(jsonx.LazyText), ByteLength: 131072}}
+	}
+	image, mask := upload("image"), upload("mask")
+	body := common.HTTPRequestBody{Kind: common.BodyMultipart, Parts: []protocol.HTTPMultipartPart{
+		{Name: "model", Value: "m"}, {Name: "image[]", File: image}, {Name: "mask", File: mask},
+	}}
+	model, edit, message := ParseMultipartOpenAIImagesEdit(body)
+	if model != "m" || message != "" || edit.Images[0].File != image || edit.Mask.File != mask {
+		t.Fatal(model, edit, message)
+	}
+}

@@ -46,10 +46,13 @@
 //
 // When a stage returns it may still hold one completed Next or To call, whose
 // response it is passing on. Every other call must have been cancelled or moved
-// into a stream, and returning without such a call requires ShortCircuit.
+// into a stream or [DetachedScope]. Returning without a continuation requires
+// ShortCircuit. [StepScope.NextWithOptions] and [BranchScope.ToWithOptions]
+// can override services for one subtree if the stage declares [ServiceSpec]
+// with a Provides marker.
 //
-// Contexts end only when a call is cancelled, its stage fails, or the context of
-// the host ends; context.Cause gives the reason, which is [ErrAborted] for an
+// Contexts inherit cancellation from their caller or an explicit Signal. Moving
+// custody preserves this relationship. context.Cause gives [ErrAborted] for an
 // explicit cancel. A completed call keeps its context alive, because a stream in
 // its response still depends on it.
 //

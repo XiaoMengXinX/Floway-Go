@@ -163,6 +163,20 @@ func TestHostedSearchCancellation(t *testing.T) {
 	}
 }
 
+func countedImageStore(files *j.Object) (*hostedMock, map[string]int) {
+	var mu sync.Mutex
+	calls := map[string]int{}
+	return &hostedMock{files: files, trace: func(frame *j.Array) {
+		mu.Lock()
+		defer mu.Unlock()
+		if frame.At(0) == "file.get" && frame.Len() == 3 {
+			calls["ranges"]++
+		} else {
+			calls[frame.At(0).(string)]++
+		}
+	}}, calls
+}
+
 func TestHostedSharedEditSource(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -172,13 +186,7 @@ func TestHostedSharedEditSource(t *testing.T) {
 		t.Run(tc.mime, func(t *testing.T) {
 			data := []byte(tc.data)
 			encoded := base64.StdEncoding.EncodeToString(data)
-			var mu sync.Mutex
-			calls := map[string]int{}
-			mock := &hostedMock{files: j.NewObject(j.M("f", encoded)), trace: func(frame *j.Array) {
-				mu.Lock()
-				defer mu.Unlock()
-				calls[frame.At(0).(string)]++
-			}}
+			mock, calls := countedImageStore(j.NewObject(j.M("f", encoded)))
 			services := &common.GatewayServices{FileStore: mock, ImageProcessor: mock}
 			blob := j.BlobRef{FileKey: "f", Encoding: j.BlobBase64Binary, RawByteLength: int64(len(data)), TextByteLength: int64(len(encoded)), JSONEscapedByteLength: int64(len(encoded)), TextHash: "shared"}
 			url := j.NewText(j.InlineChunk("data:image/jpeg;base64,"), j.BlobChunk(blob))
@@ -203,7 +211,7 @@ func TestHostedSharedEditSource(t *testing.T) {
 			if tc.lazy {
 				fullReads = 0
 			}
-			if calls["file.getStream"] != 1 || calls["file.get"] != fullReads || calls["image.compressToWebp"] != fullReads {
+			if calls["ranges"] != 1 || calls["file.get"] != fullReads || calls["image.compressToWebp"] != fullReads {
 				t.Fatal(calls)
 			}
 		})
@@ -572,13 +580,7 @@ func TestImageHistoryChoice(t *testing.T) {
 func TestHostedTranscodeByTextHash(t *testing.T) {
 	data := []byte("GIF89a payload")
 	encoded := base64.StdEncoding.EncodeToString(data)
-	var mu sync.Mutex
-	calls := map[string]int{}
-	mock := &hostedMock{files: j.NewObject(j.M("one", encoded), j.M("two", encoded)), trace: func(frame *j.Array) {
-		mu.Lock()
-		defer mu.Unlock()
-		calls[frame.At(0).(string)]++
-	}}
+	mock, calls := countedImageStore(j.NewObject(j.M("one", encoded), j.M("two", encoded)))
 	source := func(key, hash string) *imageSource {
 		blob := j.BlobRef{FileKey: key, Encoding: j.BlobBase64Binary, RawByteLength: int64(len(data)), TextByteLength: int64(len(encoded)), JSONEscapedByteLength: int64(len(encoded)), TextHash: hash}
 		return tryLazyImageSource(j.NewText(j.BlobChunk(blob)).(j.LazyText), "image/png")
@@ -588,7 +590,7 @@ func TestHostedTranscodeByTextHash(t *testing.T) {
 	if err != nil || len(prepared) != 3 || prepared[sources[0]] != prepared[sources[1]] || prepared[sources[0]] == prepared[sources[2]] {
 		t.Fatalf("prepared %v, err %v", prepared, err)
 	}
-	if calls["file.getStream"] != 2 || calls["file.get"] != 2 || calls["image.compressToWebp"] != 2 {
+	if calls["ranges"] != 2 || calls["file.get"] != 2 || calls["image.compressToWebp"] != 2 {
 		t.Fatal(calls)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/controlplane/oidc"
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/controlplane/shared"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/runtime"
 	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
@@ -16,12 +17,21 @@ import (
 
 func (d Deps) loadOIDCConfig(w http.ResponseWriter, r *http.Request) (*oidc.Config, error) {
 	w.Header().Set("Cache-Control", "no-store")
-	s, err := d.Repo.SingleSignOn.Get(r.Context())
+	ctx := r.Context()
+	var s repo.SingleSignOnSettings
+	var site repo.SiteSettings
+	err := shared.Parallel(
+		func() error { var err error; s, err = d.Repo.SingleSignOn.Get(ctx); return err },
+		func() error { var err error; site, err = d.Repo.SiteSettings.Get(ctx); return err },
+	)
 	if err != nil {
 		return nil, err
 	}
 	if !s.Enabled {
 		return nil, gwruntime.WriteError(w, r, 404, "Single sign-on is not enabled.")
+	}
+	if site.PublicOrigin == nil {
+		return nil, errors.New("single_sign_on_settings is enabled while site_settings.public_origin is null")
 	}
 	issuer, err := weburl.Parse(s.Issuer)
 	if err != nil {
@@ -29,7 +39,7 @@ func (d Deps) loadOIDCConfig(w http.ResponseWriter, r *http.Request) (*oidc.Conf
 	}
 	return &oidc.Config{
 		Issuer: issuer, ClientID: s.ClientID, ClientSecret: s.ClientSecret,
-		PublicOrigin: s.PublicOrigin, Scopes: s.Scopes, DefaultGroupIDs: s.DefaultGroupIDs,
+		PublicOrigin: *site.PublicOrigin, Scopes: s.Scopes, DefaultGroupIDs: s.DefaultGroupIDs,
 		SessionTTLMS: s.SessionTTLHours * time.Hour.Milliseconds(),
 	}, nil
 }

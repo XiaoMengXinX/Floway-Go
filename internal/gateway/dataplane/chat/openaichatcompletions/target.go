@@ -177,7 +177,7 @@ var Target = p.MustCompose(p.PipelineDef{
 	Request: chat.ChatTargetRequest, Response: common.GatewayCoreResponse,
 	Stages: []p.Stage{
 		ShimCustomToolStage,
-		common.NewRecordMeteringStage(op, common.RecordMeteringOptions{
+		common.NewRetainAttemptStage(op), common.NewRecordMeteringStage(op, common.RecordMeteringOptions{
 			Operation:          "chat",
 			Usage:              UsageOptions,
 			IsFirstOutputToken: func(e any) bool { return chat.IsOpenAIChatCompletionsFirstOutputToken(object(e)) },

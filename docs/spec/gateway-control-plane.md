@@ -6,7 +6,7 @@ Dashboard and management API. The dashboard is a standalone static web bundle th
 |---|---|
 | This file | Package layout, vector format, common HTTP rules, route table, `routes.ts`, `index.ts`, `agent-setup.ts` |
 | [gateway-control-plane-schemas.md](gateway-control-plane-schemas.md) | `schemas.ts` schemas for all bodies and queries |
-| [gateway-control-plane-accounts.md](gateway-control-plane-accounts.md) | `auth`, `users`, `api-keys` and password, token and ID helpers in `shared/` |
+| [gateway-control-plane-accounts.md](gateway-control-plane-accounts.md) | `auth`, [passkeys](gateway-control-plane-accounts.md#passkeys), `users`, `api-keys` and password, token and ID helpers in `shared/` |
 | [gateway-control-plane-oidc.md](gateway-control-plane-oidc.md) | Single sign-on settings, discovery, browser sign-in and provisioning |
 | [gateway-control-plane-access.md](gateway-control-plane-access.md) | `access-control`, `groups` |
 | [gateway-control-plane-settings.md](gateway-control-plane-settings.md) | `client-settings`, `site-settings`, `search-config`, `model-aliases` |
@@ -210,7 +210,7 @@ Hono semantics differ from Go's `http.ServeMux` in several ways.
 - JSON responses use compact `JSON.stringify` text and `content-type: application/json` without charset. Omit undefined fields.
 - Every response passing through CORS includes `access-control-allow-origin: *`, including 401, 404, 500 and public route responses.
 - Errors use `{"error": "<text>"}` except where individual routes specify otherwise.
-- Only [OIDC browser sign-in](gateway-control-plane-oidc.md) uses attempt cookies. See those routes, plugin assets, public Agent Setup routes and the dump stream for cache headers.
+- Only [OIDC browser sign-in](gateway-control-plane-oidc.md) uses attempt cookies. See those routes, passkey start and finish, plugin assets, public Agent Setup routes and the dump stream for cache headers.
 
 ### Numeric path parameters
 
@@ -224,7 +224,7 @@ Repository exceptions without explicit route handling become 500 responses with 
 
 ## 4. Route table
 
-Routes appear in registration order. Access levels are public, authenticated (any valid credential including an API key) and administrator. Body and query entries give schema names.
+Authenticated routes accept any valid credential including an API key. Session routes also require a dashboard session after body validation. Body and query entries give schema names.
 
 | Method and path | Access | Schema | Handler |
 |---|---|---|---|
@@ -233,7 +233,9 @@ Routes appear in registration order. Access levels are public, authenticated (an
 | `POST /auth/login` | Public | `authLoginBody` | `authLogin` |
 | `GET /auth/oidc/start` | Public | | `startOidcSignIn` |
 | `POST /auth/oidc/complete` | Public | `oidcCompleteBody` | `completeOidcSignIn` |
-| `GET /api/bootstrap` | Public | | Site name, runtime and single sign-on offer |
+| `POST /auth/passkey/login/start` | Public | | `startPasskeyLogin` |
+| `POST /auth/passkey/login/finish` | Public | `passkeyLoginFinishBody` | `finishPasskeyLogin` |
+| `GET /api/bootstrap` | Public | | Site name, public origin, runtime, passkey and SSO offers |
 | `/api/plugins/sdk/…` | Public | | `createPluginSdkRoutes` |
 | `POST /auth/logout` | Authenticated | | `authLogout` |
 | `GET /auth/me` | Authenticated | | `authMe` |
@@ -264,10 +266,16 @@ Routes appear in registration order. Access levels are public, authenticated (an
 | `PATCH /api/users/me/email` | Authenticated | `updateOwnEmailBody` | `updateOwnEmail` |
 | `PATCH /api/users/me/password` | Authenticated | `changeOwnPasswordBody` | `changeOwnPassword` |
 | `PATCH /api/users/me/preferences` | Authenticated | `updateOwnPreferencesBody` | `updateOwnPreferences` |
+| `GET /api/users/me/passkeys` | Session | | `listPasskeys` |
+| `POST /api/users/me/passkeys/register/start` | Session | | `startPasskeyRegistration` |
+| `POST /api/users/me/passkeys/register/finish` | Session | `passkeyRegistrationFinishBody` | `finishPasskeyRegistration` |
+| `PATCH /api/users/me/passkeys/:id` | Session | `renamePasskeyBody` | `renamePasskey` |
+| `DELETE /api/users/me/passkeys/:id` | Session | | `deletePasskey` |
 | `PUT /api/users/me/client-settings` | Authenticated | `clientSettingsOverridesBody` | `putOwnClientSettings` |
 | `GET /api/permissions` | Authenticated | | `getPermissionsData` |
 | `GET /api/access-records` | Authenticated | | `listAccessRecords` |
 | `POST /api/access-resolve` | Authenticated | `resolveAccessBody` | `resolveAccess` |
+| `DELETE /api/users/:id/passkeys` | Administrator | | `clearPasskeys` |
 | `GET /api/users`, `GET /api/user-directory` | Administrator | | `listUsers`, `getUserDirectory` |
 | `POST /api/users` | Administrator | `createUserBody` | `createUser` |
 | `PATCH /api/users/:id` | Administrator | `updateUserBody` | `updateUser` |

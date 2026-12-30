@@ -11,28 +11,27 @@ See [routing and validation](gateway-control-plane.md), [URL and scope contracts
 | `enabled` | Boolean |
 | `providerName` | Trim string, maximum 64 UTF-16 units (`Provider name must be at most 64 characters`) |
 | `issuer`, `clientId`, `clientSecret` | Trim strings. Preserve issuer trailing slashes |
-| `publicOrigin` | Apply `normalizeSingleSignOnOrigin` to the string |
 | `scopes` | Trim string, preserving interior whitespace |
 | `defaultGroupIds` | Ordered array of positive safe integers, possibly empty. Reject repeats with `Default groups contain duplicates` |
 | `sessionTtlHours` | Integer from 1 to 8760. Type, fractional and range errors give `Session length must be a whole number of hours, at most 8760` |
 
 When enabled, apply these checks in order.
 
-1. Collect empty fields under labels `Provider name`, `Issuer URL`, `Client ID`, `Client secret`, `Public address`. Report `Single sign-on cannot be turned on without: <labels joined by comma and space>`.
-2. Apply `parseSignInUrl` to issuer and `parseSingleSignOnPublicOrigin` to the transformed public address. The latter normalizes again, so two trailing slashes can pass with one stored. Errors are `<label> must be an absolute URL`, `<label> must use https, except on a loopback address` or `Public address must be an origin without a path, such as <serialized origin>`.
+1. Collect empty fields under labels `Provider name`, `Issuer URL`, `Client ID`, `Client secret`. Report `Single sign-on cannot be turned on without: <labels joined by comma and space>`.
+2. Apply `parseSignInUrl` to the issuer. Errors are `Issuer URL must be an absolute URL` or `Issuer URL must use https, except on a loopback address`.
 3. Require `hasOpenIdScope` or report `Scopes must include openid`.
 
 Administrator routes under `/api/single-sign-on` use the following rules.
 
 - GET returns the complete stored settings including `clientSecret`.
-- PUT validates the body. When enabled with defaults, check IDs against `groups.list` first. Any miss yields 400 `One or more default groups no longer exist. Remove them and try again.` Always run fresh discovery when enabled. Save only on success and return the validated object directly.
+- PUT validates the body. Disabled drafts may be incomplete. When enabled, first require a non-null site origin or return 400 `Single sign-on requires External URL to be configured in Site settings.` Then check nonempty defaults against `groups.list`. Any miss yields 400 `One or more default groups no longer exist. Remove them and try again.` Always run fresh discovery when enabled. Save only on success and return the validated object directly.
 - POST `/test` uses `singleSignOnTestBody`. Require only a trimmed issuer string with the same URL checks. Ignore extras. Run fresh discovery even while disabled and return `{"ok":true}` without saving.
 
 Both discovery checks validate metadata alone. A `SignInFailure` yields 400 `The identity provider cannot be used: <message>`. Other exceptions propagate.
 
 ## Browser routes
 
-Both public handlers set `Cache-Control: no-store` and load current settings before handling known failures. Disabled SSO yields 404 `{"error":"Single sign-on is not enabled."}`. `loadOidcConfig` parses the issuer as a URL, appends `/login/callback` directly to stored `publicOrigin` for `redirectUri` and multiplies hours by 3600000 for `sessionTtlMs`. Use the configured client credentials, scopes and default groups. Both authorization operations receive the request's background scheduler.
+Both public handlers set `Cache-Control: no-store` and load SSO and site settings concurrently before handling known failures. The site owns `publicOrigin`, which the strict SSO schema rejects. Enabled SSO with a null site origin raises `single_sign_on_settings is enabled while site_settings.public_origin is null` (500). Disabled SSO yields 404 `{"error":"Single sign-on is not enabled."}`. `loadOidcConfig` parses the issuer as a URL, appends `/login/callback` directly to stored `publicOrigin` for `redirectUri` and multiplies hours by 3600000 for `sessionTtlMs`. Use the configured client credentials, scopes and default groups. Both authorization operations receive the request's background scheduler.
 
 - GET `/auth/oidc/start` ignores caller parameters and Origin. Begin authorization, store the attempt cookie and redirect with 302 to the authorization URL. On known failure report it and redirect with 302 to `<publicOrigin>/?sso_error=<code>`.
 - POST `/auth/oidc/complete` first validates `oidcCompleteBody` before handler entry. Require an object with a string `callback` of at most 8192 UTF-16 units. Keep empty strings and whitespace. Strip extra fields. Return 400 with only `error` containing the first issue or `Invalid input` on schema failure.

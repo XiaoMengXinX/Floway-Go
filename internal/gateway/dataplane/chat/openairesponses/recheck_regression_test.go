@@ -608,7 +608,7 @@ func TestWSInterruptedResponsePreservesObject(t *testing.T) {
 			return true
 		}}
 		active := &activeTurn{id: "resp_test", created: true, interrupts: make(chan *string)}
-		turn := &wsTurn{wsSession: &wsSession{ws: ws}, activeTurn: active, reader: reader, committer: newCommitter(&stateStore{}, active.id), frame: createFrame{model: "m"}}
+		turn := &wsTurn{wsSession: &wsSession{ws: ws}, activeTurn: active, host: host, reader: reader, committer: newCommitter(&stateStore{}, active.id), frame: createFrame{model: "m"}}
 		callbacks := make(chan core.InterruptCallbacks, 1)
 		defer turn.controller.Register(func(cb core.InterruptCallbacks) { callbacks <- cb })()
 		d := &delivery{wsTurn: turn}

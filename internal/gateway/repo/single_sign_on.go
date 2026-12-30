@@ -14,7 +14,6 @@ type SingleSignOnSettings struct {
 	Issuer          string
 	ClientID        string
 	ClientSecret    string
-	PublicOrigin    string
 	Scopes          string
 	DefaultGroupIDs []int64
 	SessionTTLHours int64
@@ -23,7 +22,7 @@ type SingleSignOnSettings struct {
 type SingleSignOnStore struct{ *database }
 
 func (s *SingleSignOnStore) Get(ctx context.Context) (SingleSignOnSettings, error) {
-	rows, err := queryAll(ctx, s.database, readSingleSignOn, `SELECT enabled, provider_name, issuer, client_id, client_secret, public_origin,
+	rows, err := queryAll(ctx, s.database, readSingleSignOn, `SELECT enabled, provider_name, issuer, client_id, client_secret,
 		scopes, default_group_ids_json, session_ttl_hours FROM single_sign_on_settings WHERE id = 1`)
 	if err != nil {
 		return SingleSignOnSettings{}, err
@@ -38,7 +37,7 @@ func readSingleSignOn(scan scanFunc) (SingleSignOnSettings, error) {
 	var v SingleSignOnSettings
 	var enabled int64
 	var raw string
-	if err := scan(&enabled, &v.ProviderName, &v.Issuer, &v.ClientID, &v.ClientSecret, &v.PublicOrigin, &v.Scopes, &raw, &v.SessionTTLHours); err != nil {
+	if err := scan(&enabled, &v.ProviderName, &v.Issuer, &v.ClientID, &v.ClientSecret, &v.Scopes, &raw, &v.SessionTTLHours); err != nil {
 		return v, err
 	}
 	v.Enabled = enabled == 1
@@ -77,7 +76,7 @@ func (v SingleSignOnSettings) DefaultGroupIDArray() *jsonx.Array {
 
 func (s *SingleSignOnStore) Save(ctx context.Context, v SingleSignOnSettings) error {
 	_, err := s.exec(ctx, `UPDATE single_sign_on_settings SET enabled=?, provider_name=?, issuer=?, client_id=?, client_secret=?,
-		public_origin=?, scopes=?, default_group_ids_json=?, session_ttl_hours=?, updated_at=`+sqlNow+` WHERE id=1`,
-		v.Enabled, v.ProviderName, v.Issuer, v.ClientID, v.ClientSecret, v.PublicOrigin, v.Scopes, encodeJSON(v.DefaultGroupIDArray()), v.SessionTTLHours)
+		scopes=?, default_group_ids_json=?, session_ttl_hours=?, updated_at=`+sqlNow+` WHERE id=1`,
+		v.Enabled, v.ProviderName, v.Issuer, v.ClientID, v.ClientSecret, v.Scopes, encodeJSON(v.DefaultGroupIDArray()), v.SessionTTLHours)
 	return err
 }

@@ -2,7 +2,9 @@ package schemas
 
 import (
 	"context"
+	"errors"
 
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/contracts"
 	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	cp "github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/controlplane"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/shared"
@@ -103,8 +105,26 @@ var UpdateAliasBody = aliasBodyCore.SuperRefine(aliasBodyRulesRefinement)
 
 const SiteNameMaxLength = 64
 
+var PublicOriginSchema = z.String().Trim().Transform(func(v j.Value) (j.Value, error) {
+	raw := v.(string)
+	if raw == "" {
+		return nil, nil
+	}
+	origin, issue := contracts.ParsePublicOrigin(raw)
+	switch issue {
+	case "":
+		return origin, nil
+	case contracts.SignInURLOriginOnly:
+		u, _ := contracts.ParseSignInURL(raw)
+		return nil, errors.New("External URL must be an origin without a path, such as " + u.Origin())
+	default:
+		return nil, errors.New(signInURLError("External URL", issue))
+	}
+}).Nullable()
+
 var SiteSettingsBody = z.Object(
 	z.F("site_name", z.String().Max(SiteNameMaxLength, "site_name must be at most 64 characters").Nullish()),
+	z.F("public_origin", PublicOriginSchema),
 	z.F("offload_large_request_fields", z.Boolean().Nullable()),
 ).Transform(func(v j.Value) (j.Value, error) {
 	o := v.(*j.Object)
@@ -113,13 +133,13 @@ var SiteSettingsBody = z.Object(
 	if name = j.Trim(name); name != "" {
 		normalized = name
 	}
-	return j.NewObject(j.M("site_name", normalized), j.M("offload_large_request_fields", o.Field("offload_large_request_fields"))), nil
+	return j.NewObject(j.M("site_name", normalized), j.M("public_origin", o.Field("public_origin")), j.M("offload_large_request_fields", o.Field("offload_large_request_fields"))), nil
 })
 
-const ExportVersion = 39
+const ExportVersion = 40
 
 var ImportBody = z.Object(
-	z.F("version", z.Literal(ExportVersion).Message("version must be 39 — older export formats are not supported; re-export from the current deployment")),
+	z.F("version", z.Literal(ExportVersion).Message("version must be 40 — older export formats are not supported; re-export from the current deployment")),
 	z.F("mode", z.Enum("merge", "replace").Message("mode must be 'merge' or 'replace'")),
 	z.F("data", z.Unknown().ExactOptional()),
 )

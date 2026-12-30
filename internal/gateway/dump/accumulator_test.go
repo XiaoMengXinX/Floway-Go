@@ -38,12 +38,21 @@ func (m *archiveMock) CreateSession(key, id string, startedAt int64) SpillSessio
 	m.trace.Append(jsonx.NewArray("createSession", key, id, startedAt))
 	return archiveSession{NewMemorySpillSession(), m}
 }
-func (s archiveSession) CaptureRequest(ctx context.Context, ct string, data []byte) (contracts.DumpRequestBody, error) {
-	s.mock.trace.Append(jsonx.NewArray("captureRequest", len(data)))
-	if err := s.mock.failure("captureFails"); err != nil {
-		return contracts.DumpRequestBody{}, err
+
+type archiveWriter struct {
+	SpillWriter
+	mock *archiveMock
+}
+
+func (s archiveSession) NewRequestWriter(ct string) SpillWriter {
+	s.mock.trace.Append(jsonx.NewArray("newRequestWriter", ct))
+	return archiveWriter{s.SpillSession.NewRequestWriter(ct), s.mock}
+}
+func (w archiveWriter) Finish(ctx context.Context) (contracts.DumpBlobBody, error) {
+	if err := w.mock.failure("captureFails"); err != nil {
+		return contracts.DumpBlobBody{}, err
 	}
-	return s.SpillSession.CaptureRequest(ctx, ct, data)
+	return w.SpillWriter.Finish(ctx)
 }
 func (s archiveSession) Discard(context.Context) error {
 	s.mock.trace.Append(jsonx.NewArray("discard"))
@@ -79,7 +88,11 @@ func (m *archiveMock) Put(_ context.Context, key string, r contracts.DumpWriteRe
 		response.Set("upstream", responseValue(contracts.StoredDumpResponse{Status: u.Status, Headers: u.Headers, Body: contracts.StoredDumpResponseBody{Type: u.Body.Type, Events: u.Body.Events, Bytes: u.Body.Body.Bytes}}))
 	}
 	req := r.Request
-	body := object("kind", req.Body.Kind, "encoding", req.Body.Encoding, "bytes", req.Body.Bytes)
+	body := object("kind", req.Body.Kind)
+	if req.Body.Encoding != "" {
+		body.Set("encoding", req.Body.Encoding)
+	}
+	body.Set("bytes", req.Body.Bytes)
 	request := object("method", req.Method, "path", req.Path, "headers", headerValues(req.Headers), "body", body)
 	m.trace.Append(jsonx.NewArray("put", key, object("capture", expandCapture(m.c, r.Capture), "meta", r.Meta, "request", request, "response", response)))
 	return m.failure("putFails")
@@ -117,13 +130,18 @@ func accumulatorVector(c *testvec.Case, ids *ulidGenerator) {
 	m := &archiveMock{c: c, opts: obj(input, "options"), trace: jsonx.NewArray()}
 	now := startMS
 	ids.random = randomBytes(c, c.Raw)
-	length := num(req.Field("bodyByteLength"))
+
 	a, err := newDumpAccumulator(c.Context(), "key1", RequestSnapshot{
 		Method: str(req, "method"), Path: str(req, "path"), Headers: headerPairs(arr(req, "headers")),
-		BodyByteLength: &length, StreamError: ptrString(req.Field("streamError")),
-	}, []byte("abc"), now, AccumulatorOptions{Store: m, Broker: m, Upstreams: m, Now: func() int64 { return now }}, ids)
+	}, now, AccumulatorOptions{Store: m, Broker: m, Upstreams: m, Now: func() int64 { return now }}, ids)
 	must(c, err)
-	<-a.prepared
+	writer := a.BeginRequestBody(ContentTypeOf(a.request.Headers))
+	writer.Write(req.Field("bytes").([]byte))
+	if msg, ok := req.String("streamError"); ok {
+		writer.Fail(errors.New(msg))
+	} else {
+		writer.Finish()
+	}
 	returned := jsonx.NewArray()
 	var recorders []core.CaptureRecorder
 	for _, v := range arr(input, "ops").All() {
@@ -196,4 +214,35 @@ func accumulatorVector(c *testvec.Case, ids *ulidGenerator) {
 	}
 	c.Diff("sentPayloadBytes", c.Raw.Field("sentPayloadBytes"), a.SentPayloadBytes())
 	c.Diff("trace", c.Raw.Field("trace"), m.trace)
+}
+
+func TestRetainedDisconnect(t *testing.T) {
+	for _, status := range []int{200, 499} {
+		store := &captureArchive{session: NewMemorySpillSession()}
+		a, err := NewDumpAccumulator(t.Context(), "k", RequestSnapshot{}, nil, 1, AccumulatorOptions{Store: store, Broker: store})
+		must(t, err)
+		a.MarkClientDisconnected()
+		response := ResponseSnapshot{Status: &status}
+		if status == 499 {
+			a.Error("upstream")
+		} else {
+			response.RawCaptured = true
+			response.Streamed = true
+			response.Bytes = []byte("part")
+			response.PayloadBytes = 4
+		}
+		must(t, a.WriteCaptured(t.Context(), response))
+		meta := store.record.Meta
+		if meta.Field("clientDisconnected") != true || num(meta.Field("status")) != int64(status) {
+			t.Fatal(meta)
+		}
+		raw := store.record.Capture.Response
+		if status == 499 {
+			if raw != nil || str(obj(meta, "error"), "kind") != "upstream" {
+				t.Fatal(store.record)
+			}
+		} else if meta.Field("error") != nil || raw == nil || !raw.Complete || string(raw.Body.Bytes) != "part" {
+			t.Fatal(store.record)
+		}
+	}
 }

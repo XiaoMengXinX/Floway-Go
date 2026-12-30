@@ -67,6 +67,7 @@ func (s *UserPreferencesStore) DeleteAll(ctx context.Context) error {
 // SiteSettings are the settings of the dashboard for everybody.
 type SiteSettings struct {
 	SiteName                  *string // from 1 to 64 characters; nil for the default
+	PublicOrigin              *string
 	OffloadLargeRequestFields *bool
 }
 
@@ -77,9 +78,9 @@ type SiteSettingsStore struct{ *database }
 func (s *SiteSettingsStore) Get(ctx context.Context) (SiteSettings, error) {
 	settings, err := queryAll(ctx, s.database, func(scan scanFunc) (SiteSettings, error) {
 		var site SiteSettings
-		err := scan(&site.SiteName, &site.OffloadLargeRequestFields)
+		err := scan(&site.SiteName, &site.PublicOrigin, &site.OffloadLargeRequestFields)
 		return site, err
-	}, "SELECT site_name, offload_large_request_fields = 1 FROM site_settings WHERE id = 1")
+	}, "SELECT site_name, public_origin, offload_large_request_fields = 1 FROM site_settings WHERE id = 1")
 	if err != nil {
 		return SiteSettings{}, err
 	}
@@ -91,8 +92,8 @@ func (s *SiteSettingsStore) Get(ctx context.Context) (SiteSettings, error) {
 
 // Save replaces the settings.
 func (s *SiteSettingsStore) Save(ctx context.Context, settings SiteSettings) error {
-	_, err := s.exec(ctx, "UPDATE site_settings SET site_name = ?, offload_large_request_fields = ?, updated_at = "+sqlNow+" WHERE id = 1",
-		settings.SiteName, settings.OffloadLargeRequestFields)
+	_, err := s.exec(ctx, "UPDATE site_settings SET site_name = ?, public_origin = ?, offload_large_request_fields = ?, updated_at = "+sqlNow+" WHERE id = 1",
+		settings.SiteName, settings.PublicOrigin, settings.OffloadLargeRequestFields)
 	return err
 }
 

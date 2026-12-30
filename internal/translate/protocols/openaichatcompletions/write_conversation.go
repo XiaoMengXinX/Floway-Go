@@ -1,6 +1,8 @@
 package openaichatcompletions
 
 import (
+	"strings"
+
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/common"
 	"github.com/XiaoMengXinX/Floway-Go/internal/translate/ir"
@@ -8,7 +10,9 @@ import (
 )
 
 func audioFormat(mime any) (string, error) {
-	switch mime {
+	text, _ := mime.(string)
+	essence, _, _ := strings.Cut(text, ";")
+	switch strings.ToLower(jsonx.Trim(essence)) {
 	case "audio/wav":
 		return "wav", nil
 	case "audio/mp3", "audio/mpeg":
@@ -16,6 +20,39 @@ func audioFormat(mime any) (string, error) {
 	default:
 		return "", inputError("Cannot translate audio MIME type '%s' to OpenAI Chat Completions.", mime)
 	}
+}
+
+func audioPart(media *jsonx.Object) (*jsonx.Object, error) {
+	data, mime := media.Field("data"), media.Field("media_type")
+	switch source := media.Field("source_kind"); source {
+	case "file":
+		return nil, shared.NewInputError("Cannot translate file_id-only audio content to OpenAI Chat Completions.")
+	case "url", "data":
+		value := media.Field(source.(string))
+		if !shared.IsDataURL(value) {
+			if source == "url" {
+				return nil, shared.NewInputError("Cannot translate a remote audio URL to OpenAI Chat Completions.")
+			}
+			return nil, shared.NewInputError("Cannot translate untyped audio data to OpenAI Chat Completions.")
+		}
+		parsed, err := shared.ParseDataURL(value)
+		if err != nil {
+			return nil, err
+		}
+		if parsed.MediaType == "" {
+			return nil, shared.NewInputError("Cannot translate an untyped audio data URL to OpenAI Chat Completions.")
+		}
+		data, mime = parsed.Data, parsed.MediaType
+	default:
+		if !present(mime) {
+			return nil, shared.NewInputError("Cannot translate untyped audio to OpenAI Chat Completions.")
+		}
+	}
+	format, err := audioFormat(mime)
+	if err != nil {
+		return nil, err
+	}
+	return typed("input_audio", jsonx.NewObject(jsonx.M("data", data), jsonx.M("format", format))), nil
 }
 
 func dataURL(media *jsonx.Object) (any, error) {
@@ -140,12 +177,7 @@ func appendPart(out *jsonx.Array, part *jsonx.Object) error {
 	case "document":
 		return documentParts(out, object(part.Field("document")))
 	case "audio":
-		audio := object(part.Field("audio"))
-		format, e := audioFormat(audio.Field("media_type"))
-		if e != nil {
-			return e
-		}
-		value = typed("input_audio", jsonx.NewObject(jsonx.M("data", audio.Field("data")), jsonx.M("format", format)))
+		value, err = audioPart(object(part.Field("audio")))
 	}
 	if err != nil {
 		return err
@@ -196,7 +228,7 @@ func writeToolResult(callID, output any, lifted *jsonx.Array) (any, error) {
 			texts = append(texts, part.Field("text"))
 			continue
 		}
-		label := map[string]string{"image": "Image output", "file": "File output", "document": "Document output"}[kind]
+		label := map[string]string{"audio": "Audio output", "image": "Image output", "file": "File output", "document": "Document output"}[kind]
 		if noun == "" {
 			noun = label
 		} else if noun != label {

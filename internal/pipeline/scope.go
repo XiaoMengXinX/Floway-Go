@@ -34,7 +34,11 @@ func (s *Scope) HostAborted() bool { return s.state.host.external.Err() != nil }
 // request must have exactly the declared keys. Unlike a call made with Next or
 // To, a run must always be cancelled or moved, even when it has completed.
 func (s *Scope) Run(compiled *Compiled, req Record, services any) *Call {
-	return s.state.launch(&Call{kind: callRun}, "run", Record{}, func() (entry, error) {
+	return s.RunWithOptions(compiled, req, services, RunCallOptions{})
+}
+
+func (s *Scope) RunWithOptions(compiled *Compiled, req Record, services any, options RunCallOptions) *Call {
+	return s.state.launch(options.Signal, &Call{kind: callRun}, "run", Record{}, func() (entry, error) {
 		if compiled == nil || compiled.root == nil {
 			return entry{}, errors.New("run() expects a CompiledPipeline created by compile")
 		}
@@ -99,7 +103,7 @@ type StageScope struct{ Scope }
 func newStageScope(state *scopeState) *StageScope         { return &StageScope{Scope{state}} }
 func (s *StageScope) child(state *scopeState) *StageScope { return newStageScope(state) }
 
-// Services returns the value given to Run. See [ServicesOf].
+// Services returns the effective services of this stage. See [ServicesOf].
 func (s *StageScope) Services() any { return s.state.stage.services }
 
 // ServicesOf returns the services of scope as the interface that a stage needs.
@@ -122,17 +126,7 @@ type Worker func(ctx context.Context, services any, log *Logger) error
 // end of the scope. Its context carries values but never ends. The worker should
 // capture only what it needs, and must not use the scope.
 func (s *StageScope) Detach(worker Worker) error {
-	state := s.state
-	state.host.mu.Lock()
-	if err := state.assertOpen("detach"); err != nil {
-		state.host.mu.Unlock()
-		return err
-	}
-	state.host.pending++
-	state.host.mu.Unlock()
-	defer state.host.addPending(-1)
-	ctx, services, log := context.WithoutCancel(state.host.external), s.Services(), s.Log()
-	return state.host.submit(SourceDetachedWorker, stopIfRefused, func() error {
+	return s.DetachWithOptions(DetachOptions{}, func(ctx context.Context, services any, log *Logger, _ *DetachedScope) error {
 		if worker == nil {
 			return &TypeError{"worker is not a function"}
 		}
@@ -149,9 +143,13 @@ func (s *StepScope) child(state *scopeState) *StepScope { return newStepScope(st
 // Next starts the next stage of the pipeline with req. It may be called more
 // than once, also concurrently.
 func (s *StepScope) Next(req Record) *Call {
+	return s.NextWithOptions(req, CallOptions{})
+}
+
+func (s *StepScope) NextWithOptions(req Record, options CallOptions) *Call {
 	stage := s.state.stage
 	step := stage.pipeline.steps[stage.index]
-	return s.state.launch(&Call{kind: callStep}, "next", stage.request, func() (entry, error) {
+	return s.state.launch(options.Signal, &Call{kind: callStep}, "next", stage.request, func() (entry, error) {
 		if s.state.host.assertions {
 			context := fmt.Sprintf(`stage "%s" next()`, step.name)
 			if err := assertHandoff(req, stage.request, step.request.provides, step.request.consumes, context); err != nil {
@@ -161,6 +159,9 @@ func (s *StepScope) Next(req Record) *Call {
 		next := stage.entry
 		next.index++
 		next.request = req
+		if err := next.overrideServices(stage.node, options.Services); err != nil {
+			return entry{}, err
+		}
 		return resolveEntry(next), nil
 	})
 }
@@ -194,10 +195,14 @@ func (s *BranchScope) TargetKeys() []string {
 // To starts the downstream pipeline bound as key, which must exist. The pipeline
 // sees only the keys of req that it declares.
 func (s *BranchScope) To(key string, req Record) *Call {
+	return s.ToWithOptions(key, req, CallOptions{})
+}
+
+func (s *BranchScope) ToWithOptions(key string, req Record, options CallOptions) *Call {
 	stage := s.state.stage
 	branch := stage.pipeline.tail.(*BoundBranch)
 	declared := branch.edgeForTarget(key)
-	return s.state.launch(&Call{kind: callBranch, edge: declared}, "to."+key, stage.request, func() (entry, error) {
+	return s.state.launch(options.Signal, &Call{kind: callBranch, edge: declared}, "to."+key, stage.request, func() (entry, error) {
 		target := stage.compiled.target(stage.pipeline, key)
 		if target == nil {
 			return entry{}, fmt.Errorf(`Branch "%s" has no target "%s"`, branch.name, key)
@@ -210,6 +215,9 @@ func (s *BranchScope) To(key string, req Record) *Call {
 		}
 		next := stage.entry
 		next.pipeline, next.index, next.request = target, 0, req.Project(target.request)
+		if err := next.overrideServices(stage.node, options.Services); err != nil {
+			return entry{}, err
+		}
 		return resolveEntry(next), nil
 	})
 }
@@ -361,8 +369,7 @@ func (s *scopeState) cleanup() error {
 	return nil
 }
 
-// Unopened streams give up moved custody before the hook, retaining their
-// cancel lease until the hook completes.
+// Keep the cancellation lease through disposal, including asynchronous hooks.
 func (s *scopeState) discardCustody() error {
 	host := s.host
 	host.mu.Lock()
@@ -392,7 +399,7 @@ func (s *scopeState) settleResources(outbound []*resource, stage *stageNode) err
 		if stage != nil {
 			return fmt.Errorf(`Stage "%s" exited with unfulfilled resource custody`, stage.name)
 		}
-		return errors.New("Resource scope exited with unfulfilled resource custody")
+		return fmt.Errorf("%s exited with unfulfilled resource custody", s.exitLabel())
 	}
 	// discardLocked can change the slice before the next iteration.
 	resources := s.resources
@@ -418,13 +425,22 @@ func (s *scopeState) settleResources(outbound []*resource, stage *stageNode) err
 	return nil
 }
 
-// checkChildNormalExit closes a producer scope. host.mu must be held.
+func (s *scopeState) exitLabel() string {
+	if s.node == nil {
+		return "Detached worker"
+	}
+	return "Resource scope"
+}
+
+// checkChildNormalExit closes a producer or detached scope. host.mu must be held.
 func (s *scopeState) checkChildNormalExit() error {
 	s.closed = true
 	if n := len(s.calls); n > 0 {
 		// The outstanding calls keep this signal connected through cleanup.
-		s.node.refresh(false)
-		return fmt.Errorf("Resource scope exited with %d uncancelled child call(s)", n)
+		if s.node != nil {
+			s.node.refresh(false)
+		}
+		return fmt.Errorf("%s exited with %d uncancelled child call(s)", s.exitLabel(), n)
 	}
 	err := s.settleResources(nil, nil)
 	if err == nil {
@@ -475,4 +491,34 @@ func (s *scopeState) checkTransfer(outbound []*resource) error {
 		}
 	}
 	return nil
+}
+
+// An unopened stream hook can consume or hand off moved custody. Only the
+// original, still unused items are automatically relinquished on success.
+func (s *scopeState) cleanupRemainingMovedCustody(calls []*Call, resources []Resource) error {
+	host := s.host
+	host.mu.Lock()
+	s.closed = true
+	for _, call := range calls {
+		if slices.Contains(s.calls, call) {
+			rest := s.sever(call)
+			host.mu.Unlock()
+			if err := rest.finish(); err != nil {
+				return err
+			}
+			host.mu.Lock()
+		}
+	}
+	for _, item := range resources {
+		r := item.handle()
+		if r.owner == s && r.state == resourceUnopened {
+			if err := r.discardLocked(); err != nil {
+				return err
+			}
+			host.mu.Lock()
+		}
+	}
+	err := s.checkChildNormalExit()
+	host.mu.Unlock()
+	return err
 }

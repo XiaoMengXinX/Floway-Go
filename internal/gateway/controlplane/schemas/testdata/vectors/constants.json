@@ -1,5 +1,5 @@
 [
-{"name":"EXPORT_VERSION","symbol":"EXPORT_VERSION","args":[],"result":39},
+{"name":"EXPORT_VERSION","symbol":"EXPORT_VERSION","args":[],"result":40},
 {"name":"SITE_NAME_MAX_LENGTH","symbol":"SITE_NAME_MAX_LENGTH","args":[],"result":64},
 {"name":"USERNAME_PATTERN","symbol":"USERNAME_PATTERN","args":[],"result":"/^[a-zA-Z0-9_.\\-]{1,64}$/"}
 ]

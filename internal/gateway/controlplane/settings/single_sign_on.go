@@ -33,7 +33,6 @@ func singleSignOnSettings(body *j.Object) repo.SingleSignOnSettings {
 		Issuer:          body.Field("issuer").(string),
 		ClientID:        body.Field("clientId").(string),
 		ClientSecret:    body.Field("clientSecret").(string),
-		PublicOrigin:    body.Field("publicOrigin").(string),
 		Scopes:          body.Field("scopes").(string),
 		DefaultGroupIDs: shared.IDs(body, "defaultGroupIds"),
 		SessionTTLHours: hours,
@@ -44,7 +43,7 @@ func SingleSignOnWire(s repo.SingleSignOnSettings) *j.Object {
 	return j.NewObject(
 		j.M("enabled", s.Enabled), j.M("providerName", s.ProviderName),
 		j.M("issuer", s.Issuer), j.M("clientId", s.ClientID), j.M("clientSecret", s.ClientSecret),
-		j.M("publicOrigin", s.PublicOrigin), j.M("scopes", s.Scopes),
+		j.M("scopes", s.Scopes),
 		j.M("defaultGroupIds", s.DefaultGroupIDArray()), j.M("sessionTtlHours", j.Int(s.SessionTTLHours)),
 	)
 }
@@ -61,6 +60,13 @@ func (d Deps) putSingleSignOn(w http.ResponseWriter, r *http.Request, body *j.Ob
 	s := singleSignOnSettings(body)
 	ctx := r.Context()
 	if s.Enabled {
+		site, err := d.Repo.SiteSettings.Get(ctx)
+		if err != nil {
+			return err
+		}
+		if site.PublicOrigin == nil {
+			return gwruntime.WriteError(w, r, 400, "Single sign-on requires External URL to be configured in Site settings.")
+		}
 		if len(s.DefaultGroupIDs) > 0 {
 			groups, err := d.Repo.Groups.List(ctx)
 			if err != nil {

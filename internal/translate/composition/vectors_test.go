@@ -90,7 +90,7 @@ func TestVectors(t *testing.T) {
 		"allocateToolNames": testAllocateToolNames,
 		"unspillIRLazyTurns": func(c *testvec.Case) {
 			var options composition.UnspillOptions
-			options.NonCanonicalDataURLs, _ = object(c, 1).Bool("nonCanonicalDataUrls")
+			options.NonCanonicalDataURLs, _ = object(c, 1).String("nonCanonicalDataUrls")
 			options.ToolResultText, _ = object(c, 1).Bool("toolResultText")
 			turns, err := composition.UnspillTurns(t.Context(), translatetest.Turns(c.Arg(0)), translatetest.NewStore(c), options)
 			c.Check(translatetest.TurnsValue(turns), err)

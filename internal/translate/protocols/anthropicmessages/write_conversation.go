@@ -195,7 +195,7 @@ func partBlocks(parts *jsonx.Array, toolResult bool) ([]*jsonx.Object, error) {
 		}
 		var block *jsonx.Object
 		kind := part.Field("type")
-		if toolResult && kind != "text" && kind != "file" && kind != "document" {
+		if toolResult && kind != "audio" && kind != "text" && kind != "file" && kind != "document" {
 			kind = "image"
 		}
 		switch kind {
@@ -220,6 +220,9 @@ func partBlocks(parts *jsonx.Array, toolResult bool) ([]*jsonx.Object, error) {
 			audio, readErr := common.ReadableObject(part.Field("audio"), "media_type")
 			if readErr != nil {
 				return nil, readErr
+			}
+			if source := audio.Field("source_kind"); (source != "base64" && source != "url") || audio.Field("media_type") == jsonx.Undefined {
+				return nil, shared.NewInputError("Cannot translate an audio part to Anthropic Messages.")
 			}
 			var mediaType string
 			if mediaType, err = common.ToString(audio.Field("media_type")); err == nil {

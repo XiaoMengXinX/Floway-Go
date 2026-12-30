@@ -408,7 +408,7 @@ The result contains only known fields. Trim all strings.
 | `runWebImageSearchAndRecordUsage` | `backend.searchImages` | `search`, requests = 1 |
 | `fetchPageAndRecordUsage` | `backend.fetchPage` | One `fetch_page` record with requests equal to the URL count |
 
-Record usage even when query validation prevents HTTP dispatch. Writes must still occur after an abort, so Go must use a context independent of the canceled `ctx`.
+Both search methods first validate the trimmed query using `validateWebSearchQuery`. Return its error directly for an empty query or more than 1000 UTF-16 code units, skipping the backend and usage write. Pass the original request, including query whitespace, to the backend on success. Once invoked, the backend counts as one request even for an HTTP 400 with the same error code as a local rejection. Usage writes run independently of request cancellation.
 
 ## 13. service.ts
 

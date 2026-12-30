@@ -42,10 +42,36 @@ func base64Length(f func(any) (int64, bool)) callback {
 }
 
 const lazySource = `
+class LazyTextBlobError extends Error{
+ constructor(message,options){super(message,options);this.name="LazyTextBlobError"}
+}
+async function withBlobStore(store,read){
+ let cause;
+ const adapter=store&&!values.has(store)?{async get(...args){
+  try{return await store.get(...args)}catch(e){cause=e;throw e}
+ }}:store;
+ try{return await read(adapter)}catch(e){
+  if(e.name!=="LazyTextBlobError")throw e;
+  throw new LazyTextBlobError(e.message,cause===undefined?undefined:{cause})
+ }
+}
+async function readLazyTextPrefix(text,maxChars,fileStore){
+ if(!Number.isSafeInteger(maxChars)||maxChars<0)throw new RangeError("Invalid maxChars for readLazyTextPrefix: "+maxChars);
+ return withBlobStore(fileStore,store=>go.json.readLazyTextPrefix(text,maxChars,store))
+}
+async function readLazyBase64PrefixBytes(text,maxBytes,fileStore){
+ return withBlobStore(fileStore,store=>go.json.readLazyBase64PrefixBytes(text,maxBytes,store))
+}
+async function readLazyBase64Bytes(text,fileStore){
+ return withBlobStore(fileStore,store=>go.json.readLazyBase64Bytes(text,store))
+}
 async function readBlob(blob,store){
  const key=blob.fileKey;
- const data=await store.get(key);
- if(data==null)throw new Error("External lazy-text blob missing: "+key);
+ let data;
+ try{data=await store.get(key)}catch(cause){
+  throw new LazyTextBlobError("Failed to read external lazy-text blob: "+key,{cause})
+ }
+ if(data==null)throw new LazyTextBlobError("External lazy-text blob missing: "+key);
  if(blob.encoding==="base64-binary")return web.base64(data);
  return new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(data)
 }
@@ -55,7 +81,7 @@ async function unspillLazyText(x,store,cache=new Map()){
   if(kind==="inline")return text;
   const key=blob.fileKey+"\0"+blob.encoding;
   if(!cache.has(key)){
-   if(!store)throw new Error("Cannot unspill LazyText without a fileStore");
+   if(!store)throw new LazyTextBlobError("Cannot unspill LazyText without a fileStore");
    cache.set(key,readBlob(blob,store))
   }
   return cache.get(key)

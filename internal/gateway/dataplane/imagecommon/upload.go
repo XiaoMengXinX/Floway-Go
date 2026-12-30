@@ -63,7 +63,7 @@ func prepareEagerUploadedImage(ctx context.Context, text, mime string, index int
 func PrepareOpenAIImagesEditsUploadFromInline(ctx context.Context, raw images.InlineImage, index int, s *common.GatewayServices) (*protocol.UploadedFile, error) {
 	if n, ok := jsonx.StrictLazyBase64DecodedLen(raw.Data); ok {
 		lazy := raw.Data.(jsonx.LazyText)
-		prefix, err := common.ReadLazyImageHeaderPrefix(ctx, lazy, common.ImageHeaderSniffBytes, s.FileStore)
+		prefix, err := jsonx.ReadLazyBase64PrefixBytes(ctx, lazy, s.FileStore, common.ImageHeaderSniffBytes)
 		if err != nil {
 			return nil, err
 		}

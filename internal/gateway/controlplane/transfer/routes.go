@@ -169,11 +169,15 @@ func (d Deps) importData(w http.ResponseWriter, r *http.Request, body *j.Object)
 	var users []*repo.User
 	if merge {
 		var identities []*repo.ExternalIdentity
-		if err = common.Parallel(read(ctx, &users, db.Users.ListIncludingDeleted), read(ctx, &identities, db.ExternalIdentities.ListAll)); err != nil {
+		var passkeys []*repo.Passkey
+		if err = common.Parallel(read(ctx, &users, db.Users.ListIncludingDeleted), read(ctx, &identities, db.ExternalIdentities.ListAll), read(ctx, &passkeys, db.Passkeys.ListAll)); err != nil {
 			return err
 		}
 		if err = data.validateExternalIdentityMerge(users, identities); err != nil {
 			return gw.WriteError(w, r, 400, "invalid externalIdentities: "+err.Error())
+		}
+		if err = data.validatePasskeyMerge(passkeys); err != nil {
+			return gw.WriteError(w, r, 400, "invalid passkeys: "+err.Error())
 		}
 	}
 	if err = validateUserEmails(data.Users, users); err != nil {
@@ -216,7 +220,7 @@ func (d Deps) importData(w http.ResponseWriter, r *http.Request, body *j.Object)
 
 func (d *Data) counts() *j.Object {
 	count := func(name string, n int) j.Member { return j.M(name, j.Int(int64(n))) }
-	return j.NewObject(count("users", len(d.Users)), count("externalIdentities", len(d.ExternalIdentities)), count("userPreferences", len(d.UserPreferences)), count("groups", len(d.Groups)),
+	return j.NewObject(count("users", len(d.Users)), count("externalIdentities", len(d.ExternalIdentities)), count("passkeys", len(d.Passkeys)), count("userPreferences", len(d.UserPreferences)), count("groups", len(d.Groups)),
 		count("accessRecords", len(d.AccessRecords)), count("apiKeys", len(d.APIKeys)), count("upstreams", len(d.Upstreams)),
 		count("proxies", len(d.Proxies)), count("usage", len(d.Usage)), count("searchUsage", len(d.SearchUsage)),
 		count("upstreamMetrics", len(d.UpstreamMetrics)), count("performance", len(d.Performance)))

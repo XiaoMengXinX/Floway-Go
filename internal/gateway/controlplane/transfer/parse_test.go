@@ -192,3 +192,22 @@ func TestImportLargeIDRoundTrip(t *testing.T) {
 		t.Fatalf("id=%v", got)
 	}
 }
+
+func TestParsedImportShape(t *testing.T) {
+	registry, err := cp.NewRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := transfer.ParseImportData(t.Context(), minimal(t), registry, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	obj := data.Object()
+	want := []string{"users", "externalIdentities", "passkeys", "userPreferences", "groups", "accessRecords", "apiKeys", "upstreams", "proxies", "usage", "searchUsage", "upstreamMetrics", "performance", "performanceIncluded", "searchConfig", "siteSettings", "singleSignOn", "clientSettings"}
+	if !slices.Equal(obj.Keys(), want) {
+		t.Fatalf("import fields %v", obj.Keys())
+	}
+	if rows, ok := obj.Array("performance"); !ok || rows.Len() != 0 {
+		t.Fatalf("performance = %v", obj.Field("performance"))
+	}
+}

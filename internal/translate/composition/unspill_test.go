@@ -31,7 +31,7 @@ func TestToolResultOutputBeforeCallMatching(t *testing.T) {
 		item.Set("output", tc.output)
 		turns := []ir.Turn{{Kind: ir.ClientTurn, Items: []*jsonx.Object{item}}}
 		got, err := composition.UnspillTurns(t.Context(), turns, nil, composition.UnspillOptions{
-			NonCanonicalDataURLs: true, ToolResultText: true,
+			NonCanonicalDataURLs: "all", ToolResultText: true,
 		})
 		if tc.want == "" {
 			if err != nil || got[0].Items[0] != item {
@@ -72,7 +72,7 @@ func TestToolResultFirstFailure(t *testing.T) {
 		synctest.Wait()
 		select {
 		case err := <-result:
-			if err == nil || err.Error() != "fast" {
+			if err == nil || err.Error() != "Failed to read external lazy-text blob: fast" {
 				t.Fatal(err)
 			}
 		default:

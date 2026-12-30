@@ -127,9 +127,9 @@ gateway/web-search/src/operations.ts	runBackendOpenPage	function	local	938	gatew
 gateway/web-search/src/operations.ts	runBackendFind	function	local	961	gateway/websearch.runBackendFind	
 gateway/web-search/src/operations.ts	executeOperationToIr	function	export	999	gateway/websearch.ExecuteOperationToIR	
 gateway/web-search/src/operations.ts	executeOperationToText	function	export	1026	gateway/websearch.ExecuteOperationToText	
-gateway/web-search/src/search.ts	runAndRecordSearchUsage	function	local	19	gateway/websearch.Service.recordUsage	
-gateway/web-search/src/search.ts	runWebSearchAndRecordUsage	function	export	41	gateway/websearch.Service.Search	
-gateway/web-search/src/search.ts	runWebImageSearchAndRecordUsage	function	export	46	gateway/websearch.Service.SearchImages	
+gateway/web-search/src/search.ts	runAndRecordSearchUsage	function	local	20	gateway/websearch.Service.recordUsage	
+gateway/web-search/src/search.ts	runWebSearchAndRecordUsage	function	export	46	gateway/websearch.Service.Search	
+gateway/web-search/src/search.ts	runWebImageSearchAndRecordUsage	function	export	51	gateway/websearch.Service.SearchImages	
 gateway/web-search/src/service.ts	createLocalWebSearchService	function	export	56	gateway/websearch.CreateLocalWebSearchService	
 gateway/web-search/src/text.ts	truncatePreservingCodePoints	function	export	1	gateway/websearch.TruncatePreservingCodePoints	
 gateway/web-search/src/types.ts	DEFAULT_WEB_SEARCH_RESULT_COUNT	const	export	6	gateway/websearch.DefaultWebSearchResultCount	

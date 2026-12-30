@@ -116,7 +116,7 @@ func (r *reader) systemOneQuestion(name string, v jsonx.Value, idx assetIndex) Q
 	return q
 }
 
-func validateAssets(body *jsonx.Object, files map[string]*imagePart) (*jsonx.Object, error) {
+func validateAssets(body *jsonx.Object, resolve func(string, *jsonx.Object) (*jsonx.Object, error)) (*jsonx.Object, error) {
 	if body.Field("assets") == jsonx.Undefined {
 		return nil, nil
 	}
@@ -124,7 +124,7 @@ func validateAssets(body *jsonx.Object, files map[string]*imagePart) (*jsonx.Obj
 	if !ok {
 		return nil, fmt.Errorf("assets must be an object keyed by reference")
 	}
-	if files != nil {
+	if resolve != nil {
 		assets = assets.ShallowCopy()
 	}
 	for key, value := range assets.All() {
@@ -141,10 +141,10 @@ func validateAssets(body *jsonx.Object, files map[string]*imagePart) (*jsonx.Obj
 		if obj.Field("part") == jsonx.Undefined {
 			continue
 		}
-		if files == nil {
+		if resolve == nil {
 			return nil, fmt.Errorf("assets.%s.part requires a multipart/form-data request", key)
 		}
-		asset, err := resolveAsset(key, obj, files)
+		asset, err := resolve(key, obj)
 		if err != nil {
 			return nil, err
 		}

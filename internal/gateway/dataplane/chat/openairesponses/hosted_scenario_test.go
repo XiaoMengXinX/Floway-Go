@@ -112,6 +112,14 @@ func (m *hostedMock) Get(_ context.Context, key string) ([]byte, error) {
 	m.trace(j.NewArray("file.get", key))
 	return m.file(key)
 }
+func (m *hostedMock) GetRange(_ context.Context, key string, offset, length int64) ([]byte, error) {
+	m.trace(j.NewArray("file.get", key, j.NewObject(j.M("offset", j.Int(offset)), j.M("length", j.Int(length)))))
+	data, err := m.file(key)
+	if err != nil || data == nil {
+		return nil, err
+	}
+	return data[offset:min(int64(len(data)), offset+length)], nil
+}
 func (m *hostedMock) GetStream(_ context.Context, key string) (io.ReadCloser, error) {
 	m.trace(j.NewArray("file.getStream", key))
 	data, err := m.file(key)

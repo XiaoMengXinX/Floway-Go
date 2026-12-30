@@ -14,40 +14,6 @@ import (
 	protocol "github.com/XiaoMengXinX/Floway-Go/internal/protocols/common"
 )
 
-func requestErrorMessage(err error) string {
-	msg := strings.Join(strings.FieldsFunc(err.Error(), jsonx.IsSpace), " ")
-	if jsonx.UTF16Len(msg) > 500 {
-		return jsonx.Slice(msg, 0, 497) + "…"
-	}
-	return msg
-}
-
-func (o *inboundOffload) readRequestBody(r *http.Request, d *dump.DumpAccumulator) (common.HTTPRequestBody, error) {
-	if r.Body == nil || r.Body == http.NoBody {
-		return common.HTTPRequestBody{Kind: common.BodyNone}, nil
-	}
-	contentType := strings.Join(r.Header.Values("Content-Type"), ", ")
-	if protocol.IsMultipartFormDataMediaType(contentType) {
-		data, err := io.ReadAll(r.Body)
-		r.Body.Close()
-		var streamError *string
-		if err != nil {
-			data = []byte{}
-			msg := requestErrorMessage(err)
-			streamError = &msg
-		}
-		if d != nil {
-			d.CaptureBuffered(contentType, data, streamError)
-		}
-		return parseMultipartBody(data, contentType), nil
-	}
-	var writer *dump.InboundWriter
-	if d != nil {
-		writer = d.NewInboundWriter(contentType)
-	}
-	return o.readJSONBody(r, writer)
-}
-
 // Keep an incomplete final rune for the next read. Invalid sequences stay
 // in the prefix so utf8.Valid rejects them immediately.
 func completePrefix(data []byte) int {
@@ -88,59 +54,106 @@ func (d *textDecoder) feed(chunk []byte) {
 
 const readSize uint16 = 32 << 10
 
-var jsonReadBuffers = sync.Pool{New: func() any { return new([readSize]byte) }}
+var inboundReadBuffers = sync.Pool{New: func() any { return new([readSize]byte) }}
 
-func (o *inboundOffload) readJSONBody(r *http.Request, writer *dump.InboundWriter) (body common.HTTPRequestBody, err error) {
+func (o *inboundOffload) readRequestBody(r *http.Request, d *dump.DumpAccumulator) (body common.HTTPRequestBody, err error) {
+	none := common.HTTPRequestBody{Kind: common.BodyNone}
+	if r.Body == nil || r.Body == http.NoBody {
+		return none, nil
+	}
 	defer r.Body.Close()
 	ctx := r.Context()
+	contentType := strings.Join(r.Header.Values("Content-Type"), ", ")
+	var writer *dump.InboundWriter
+	if d != nil {
+		writer = d.BeginRequestBody(contentType)
+	}
+	var mp *multipartParser
 	var parser *jsonx.SpillParser
 	var inline textDecoder
 	var total int64
-	// Keep read boundaries for replay without allocating a slice per short read.
 	var pending []byte
 	var sizes []uint16
-	var invalid bool
+	invalidKind := common.BodyInvalidJSON
+	invalid := false
+	if protocol.IsMultipartFormDataMediaType(contentType) {
+		invalidKind = common.BodyInvalidMultipart
+		var boundaryErr error
+		mp, boundaryErr = newMultipartParser(ctx, contentType)
+		invalid = boundaryErr != nil
+	}
+	abort := func(reason error) {
+		if mp != nil {
+			mp.Abort(reason)
+		}
+		if parser != nil {
+			parser.Abort(reason)
+		}
+		o.discard(ctx, reason)
+	}
+	fail := func(reason error) {
+		abort(reason)
+		if writer != nil {
+			writer.Fail(reason)
+		}
+	}
 	defer func() {
 		if err != nil {
-			if parser != nil {
-				parser.Abort(err)
-			}
-			o.discard(ctx, err)
-			if writer != nil {
-				writer.Fail(err, requestErrorMessage(err))
-			}
+			fail(err)
 		}
 	}()
+	start := func() error {
+		if mp != nil {
+			enabled, e := o.enabled(ctx)
+			if e != nil || !enabled {
+				return e
+			}
+			mp.offload = o
+			return o.startPack(ctx)
+		}
+		var e error
+		parser, e = o.start(ctx)
+		return e
+	}
 	var declared int64
-	if o.schema != nil {
+	undecided := !invalid && (mp != nil || o.schema != nil)
+	if undecided {
 		declared = declaredContentLength(r)
-	}
-	undecided := o.schema != nil && declared < offloadBodyThreshold
-	if o.schema != nil && !undecided {
-		parser, err = o.start(ctx)
-		if err != nil {
-			return body, err
+		if declared >= offloadBodyThreshold {
+			undecided = false
+			if err = start(); err != nil {
+				return body, err
+			}
 		}
 	}
-	feed := func(chunk []byte) error {
-		if invalid {
+	check := func(e error) error {
+		if e == nil {
 			return nil
 		}
-		if parser == nil {
-			inline.feed(chunk)
-			return nil
-		}
-		e := parser.Feed(chunk)
-		if _, ok := errors.AsType[*jsonx.StreamParseError](e); ok {
-			o.discard(ctx, e)
-			parser = nil
+		_, badJSON := errors.AsType[*jsonx.StreamParseError](e)
+		_, badMultipart := errors.AsType[*MultipartParseError](e)
+		if mp != nil && badMultipart || parser != nil && badJSON {
+			abort(e)
 			invalid = true
 			return nil
 		}
 		return e
 	}
-	buf := jsonReadBuffers.Get().(*[readSize]byte)
-	defer jsonReadBuffers.Put(buf)
+	feed := func(chunk []byte) error {
+		switch {
+		case invalid:
+			return nil
+		case mp != nil:
+			return check(mp.Feed(chunk))
+		case parser != nil:
+			return check(parser.Feed(chunk))
+		default:
+			inline.feed(chunk)
+			return nil
+		}
+	}
+	buf := inboundReadBuffers.Get().(*[readSize]byte)
+	defer inboundReadBuffers.Put(buf)
 	for {
 		n, readErr := r.Body.Read(buf[:])
 		if n > 0 {
@@ -161,7 +174,7 @@ func (o *inboundOffload) readJSONBody(r *http.Request, writer *dump.InboundWrite
 			default:
 				if undecided {
 					undecided = false
-					parser, err = o.start(ctx)
+					err = start()
 					if err != nil {
 						return body, err
 					}
@@ -182,33 +195,50 @@ func (o *inboundOffload) readJSONBody(r *http.Request, writer *dump.InboundWrite
 			continue
 		}
 		if readErr != io.EOF {
-			if parser != nil {
-				parser.Abort(readErr)
-			}
-			o.discard(ctx, readErr)
-			if writer != nil {
-				writer.Fail(readErr, requestErrorMessage(readErr))
-			}
-			return common.HTTPRequestBody{Kind: common.BodyNone}, nil
+			fail(readErr)
+			return none, nil
 		}
 		break
 	}
 	if writer != nil {
-		writer.Finish(total)
+		writer.Finish()
+		writer = nil
 	}
 	if total == 0 {
-		o.discard(ctx, nil)
-		return common.HTTPRequestBody{Kind: common.BodyNone}, nil
+		abort(nil)
+		return none, nil
 	}
-	if parser != nil {
-		value, e := parser.Finish()
-		if _, ok := errors.AsType[*jsonx.StreamParseError](e); ok {
-			o.discard(ctx, e)
-			return common.HTTPRequestBody{Kind: common.BodyInvalidJSON}, nil
+	if undecided && mp == nil {
+		return ParseHTTPRequestBody(pending, contentType), nil
+	}
+	if undecided {
+		mp.eager = true
+		if err = feed(pending); err != nil {
+			return body, err
 		}
-		if e != nil {
-			return body, e
+	}
+	if !invalid {
+		switch {
+		case mp != nil:
+			body.Kind = common.BodyMultipart
+			body.Parts, err = mp.Finish()
+		case parser != nil:
+			body.Kind = common.BodyJSON
+			body.Value, err = parser.Finish()
+		default:
+			if inline.invalid || len(inline.pending) != 0 {
+				return common.HTTPRequestBody{Kind: common.BodyInvalidJSON}, nil
+			}
+			return parseJSONText(inline.text.String()), nil
 		}
+		if err = check(err); err != nil {
+			return body, err
+		}
+	}
+	if invalid {
+		return common.HTTPRequestBody{Kind: invalidKind}, nil
+	}
+	if o.pack != nil {
 		key, e := o.pack.Commit(ctx)
 		if e != nil {
 			return body, e
@@ -216,15 +246,8 @@ func (o *inboundOffload) readJSONBody(r *http.Request, writer *dump.InboundWrite
 		if key == "" {
 			o.discard(ctx, nil)
 		}
-		return common.HTTPRequestBody{Kind: common.BodyJSON, Value: value}, nil
 	}
-	if undecided {
-		return ParseHTTPRequestBody(pending, ""), nil
-	}
-	if invalid || inline.invalid || len(inline.pending) != 0 {
-		return common.HTTPRequestBody{Kind: common.BodyInvalidJSON}, nil
-	}
-	return parseJSONText(inline.text.String()), nil
+	return body, nil
 }
 
 func parseJSONText(text string) common.HTTPRequestBody {
@@ -251,14 +274,8 @@ func parseMultipartBody(data []byte, contentType string) common.HTTPRequestBody 
 	if len(data) == 0 {
 		return common.HTTPRequestBody{Kind: common.BodyNone}
 	}
-	result := ParseMultipartZeroCopy(data, contentType)
-	switch result.Kind {
-	case "ok":
-		return common.HTTPRequestBody{Kind: common.BodyMultipart, Parts: result.Parts}
-	case "fallback":
-		if parts, ok := parseFormData(data, contentType); ok {
-			return common.HTTPRequestBody{Kind: common.BodyMultipart, Parts: parts}
-		}
+	if parts := ParseMultipartBytes(data, contentType); parts != nil {
+		return common.HTTPRequestBody{Kind: common.BodyMultipart, Parts: parts}
 	}
 	return common.HTTPRequestBody{Kind: common.BodyInvalidMultipart}
 }

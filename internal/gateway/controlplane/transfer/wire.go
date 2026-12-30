@@ -123,6 +123,11 @@ func (d *Data) wire(exportedUpstreams *j.Array) *j.Object {
 		return j.NewObject(j.M("issuer", e.Issuer), j.M("subject", e.Subject), j.M("userId", id(e.UserID)),
 			j.M("providerUsername", e.ProviderUsername), j.M("idTokenClaims", e.IDTokenClaims), j.M("createdAt", e.CreatedAt))
 	}))
+	o.Set("passkeys", array(d.Passkeys, func(k *repo.Passkey) *j.Object {
+		return j.NewObject(j.M("id", k.ID), j.M("userId", id(k.UserID)), j.M("name", k.Name), j.M("publicKey", k.PublicKey),
+			j.M("counter", j.Int(k.Counter)), j.M("deviceType", k.DeviceType), j.M("backedUp", k.BackedUp), j.M("transports", stringsArray(k.Transports)),
+			j.M("aaguid", k.AAGUID), j.M("createdAt", k.CreatedAt), j.M("lastUsedAt", nullable(k.LastUsedAt)))
+	}))
 	o.Set("userPreferences", array(d.UserPreferences, func(p repo.UserPreferencesRecord) *j.Object {
 		return j.NewObject(j.M("userId", id(p.UserID)), j.M("preferences", p.Preferences.Object()))
 	}))
@@ -176,23 +181,23 @@ func (d *Data) wire(exportedUpstreams *j.Array) *j.Object {
 		}
 		return m
 	}))
-	if export {
-		o.Set("performanceIncluded", d.PerformanceIncluded)
+	if !export {
+		o.Set("performance", array(d.Performance, func(r *contracts.PerformanceMetricsRecord) *j.Object { return performanceObject(r, false) }))
 	}
+	o.Set("performanceIncluded", d.PerformanceIncluded)
 	o.Set("searchConfig", d.SearchConfig.Object())
 	o.Set("siteSettings", j.NewObject(
 		j.M("siteName", nullable(d.SiteSettings.SiteName)),
+		j.M("publicOrigin", nullable(d.SiteSettings.PublicOrigin)),
 		j.M("offloadLargeRequestFields", nullable(d.SiteSettings.OffloadLargeRequestFields)),
 	))
 	o.Set("singleSignOn", settings.SingleSignOnWire(d.SingleSignOn))
 	o.Set("clientSettings", array(d.ClientSettings, func(r repo.ClientSettingsRecord) *j.Object {
 		return j.NewObject(j.M("scope", string(r.Scope)), j.M("scopeId", r.ScopeID), j.M("settings", r.Settings.Object()))
 	}))
-	if d.PerformanceIncluded {
+	if export && d.PerformanceIncluded {
 		o.Set("performance", array(d.Performance, func(r *contracts.PerformanceMetricsRecord) *j.Object { return performanceObject(r, export) }))
 	}
-	if !export {
-		o.Set("performanceIncluded", d.PerformanceIncluded)
-	}
+
 	return o
 }

@@ -143,7 +143,7 @@ func userContentPart(part *jsonx.Object) (*jsonx.Object, error) {
 		if err != nil {
 			return nil, err
 		}
-		return typed("audio", jsonx.NewObject(jsonx.M("media_type", mime), jsonx.M("data", audio.Field("data")))), nil
+		return typed("audio", jsonx.NewObject(jsonx.M("source_kind", "base64"), jsonx.M("media_type", mime), jsonx.M("data", audio.Field("data")))), nil
 	case "file":
 		file, err := common.ReadableObject(part.Field("file"), "filename")
 		if err != nil {

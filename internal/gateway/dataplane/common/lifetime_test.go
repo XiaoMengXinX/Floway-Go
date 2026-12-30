@@ -217,21 +217,11 @@ func TestExternalImageSharedCancellation(t *testing.T) {
 }
 
 type blobStore struct {
-	data   []byte
-	reader *bytes.Reader
-	closed bool
+	j.BlobStore
+	data []byte
 }
 
 func (b *blobStore) Get(context.Context, string) ([]byte, error) { return b.data, nil }
-func (b *blobStore) GetStream(context.Context, string) (io.ReadCloser, error) {
-	if b.data == nil {
-		return nil, nil
-	}
-	b.reader = bytes.NewReader(b.data)
-	return b, nil
-}
-func (b *blobStore) Read(p []byte) (int, error) { return b.reader.Read(p) }
-func (b *blobStore) Close() error               { b.closed = true; return nil }
 
 func TestLazyImageReads(t *testing.T) {
 	t.Parallel()
@@ -239,33 +229,16 @@ func TestLazyImageReads(t *testing.T) {
 	store := &blobStore{data: data}
 	ref := j.BlobRef{FileKey: "k", Encoding: j.BlobBase64Binary, RawByteLength: int64(len(data))}
 	lazy := j.NewText(j.BlobChunk(ref)).(j.LazyText)
-	prefix, err := common.ReadLazyImageHeaderPrefix(t.Context(), lazy, 3, store)
-	if err != nil || string(prefix) != "ima" || store.reader.Len() != len(data)-3 || !store.closed {
-		t.Fatal(prefix, err)
-	}
-	mixed := j.NewText(j.InlineChunk("YWJj"), j.BlobChunk(ref)).(j.LazyText)
-	prefix, err = common.ReadLazyImageHeaderPrefix(t.Context(), mixed, 5, store)
-	if err != nil || string(prefix) != "abcim" {
-		t.Fatal(prefix, err)
-	}
 	full, err := common.UnspillLazyImageBytes(t.Context(), lazy, store)
 	if err != nil || !bytes.Equal(full, data) {
 		t.Fatal(full, err)
 	}
-	store.data = []byte("short")
-	if prefix, err := common.ReadLazyImageHeaderPrefix(t.Context(), lazy, 8, store); err != nil || string(prefix) != "short" || !store.closed {
-		t.Fatal(prefix, err)
-	}
-	full, err = common.UnspillLazyImageBytes(t.Context(), lazy, store)
-	if err != nil || string(full) != "short" {
-		t.Fatal(full, err)
-	}
 	full[0] = 'S'
-	if string(store.data) != "short" {
+	if string(store.data) != "image-data" {
 		t.Fatal("shared file bytes")
 	}
 	store.data = nil
-	if _, err := common.ReadBinaryBlobBytes(t.Context(), &ref, store); err == nil || err.Error() != "External lazy-text blob missing: k" {
+	if _, err := common.UnspillLazyImageBytes(t.Context(), lazy, store); err == nil || err.Error() != "External lazy-text blob missing: k" {
 		t.Fatal(err)
 	}
 }

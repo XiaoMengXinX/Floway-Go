@@ -132,7 +132,7 @@ func TestFirstBlobFailure(t *testing.T) {
 		s := failingStore{unblock: make(chan struct{})}
 		defer close(s.unblock)
 		_, err := UnspillText(t.Context(), NewText(emptyChunk("a"), emptyChunk("b")), s, nil)
-		if err == nil || err.Error() != "b" {
+		if err == nil || err.Error() != "Failed to read external lazy-text blob: b" {
 			t.Fatal(err)
 		}
 	})

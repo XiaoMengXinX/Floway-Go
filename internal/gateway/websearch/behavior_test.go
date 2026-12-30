@@ -261,3 +261,36 @@ func TestDispatchWaitsForFetchBoundary(t *testing.T) {
 		}
 	})
 }
+
+func TestSearchUsageValidation(t *testing.T) {
+	store := newMockStore(j.NewObject())
+	service := store.service()
+	fetches := 0
+	backend := &ConfiguredBackend{Backend: contracts.Tavily, Impl: NewTavily("test", BackendOptions{Fetch: func(context.Context, string, httpx.FetchInit) (*httpx.Response, error) {
+		fetches++
+		return &httpx.Response{Status: 400, Body: io.NopCloser(strings.NewReader("bad query"))}, nil
+	}})}
+	for _, search := range []func(context.Context, *ConfiguredBackend, string, *j.Object) (*j.Object, error){service.Search, service.SearchImages} {
+		for _, tc := range []struct{ query, code, message string }{
+			{" \t\ufeff", "invalid_tool_input", "Search query must not be empty."},
+			{strings.Repeat("x", 1001), "query_too_long", "Search query must be at most 1000 characters."},
+			{strings.Repeat("😀", 500) + "x", "query_too_long", "Search query must be at most 1000 characters."},
+		} {
+			got, err := search(t.Context(), backend, "key", j.NewObject(j.M("query", tc.query)))
+			if err != nil || got.Field("type") != "error" || got.Field("errorCode") != tc.code || got.Field("message") != tc.message {
+				t.Fatal(got, err)
+			}
+		}
+	}
+	if fetches != 0 || store.calls.Len() != 0 {
+		t.Fatal(fetches, store.calls.Items())
+	}
+	got, err := service.Search(t.Context(), backend, "key", j.NewObject(j.M("query", "Floway")))
+	if err != nil || got.Field("errorCode") != "invalid_tool_input" || fetches != 1 || store.calls.Len() != 1 {
+		t.Fatal(got, err, fetches, store.calls.Items())
+	}
+	record := object(array(store.calls.At(0)).At(1))
+	if record.Field("action") != "search" || record.Field("requests") != j.Int(1) {
+		t.Fatal(record)
+	}
+}

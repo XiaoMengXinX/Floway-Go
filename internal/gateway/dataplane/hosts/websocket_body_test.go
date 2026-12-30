@@ -244,7 +244,7 @@ func TestWebSocketInboundPacks(t *testing.T) {
 	plain.Finish(nil, refs)
 	writes.drain()
 	var count int
-	check(db.QueryRow("SELECT count(*) FROM spilled_files WHERE file_key LIKE 'inbound-json-packs/%'").Scan(&count))
+	check(db.QueryRow("SELECT count(*) FROM spilled_files WHERE file_key LIKE 'inbound-packs/%'").Scan(&count))
 	if count != 0 || len(files.deleted) != 7 || pool.size() != 0 {
 		t.Fatal(count, files.deleted)
 	}

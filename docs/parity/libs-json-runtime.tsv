@@ -49,18 +49,17 @@ libs/json/runtime/src/json-spill-stream.ts	StringValueSpiller.writeBase64Chunk	m
 libs/json/runtime/src/json-spill-stream.ts	isAcceptingNumberState	function	local	649	jsonx.SpillParser.Finish	
 libs/json/runtime/src/json-spill-stream.ts	pushDecodedToSpiller	function	local	652	jsonx.SpillParser.readString	
 libs/json/runtime/src/json-spill-stream.ts	createJsonSpillStreamParser	function	export	687	jsonx.NewSpillParser	
-libs/json/runtime/src/lazy-json.ts	LAZY_JSON_PREFETCH_WINDOW	const	local	14	jsonx.prefetchWindow	
-libs/json/runtime/src/lazy-json.ts	NEEDS_JSON_ESCAPE_PATTERN	const	local	18	jsonx.needsEscape	
-libs/json/runtime/src/lazy-json.ts	LITERAL_FLUSH_CHARS	const	local	19	jsonx.flushUnits	
-libs/json/runtime/src/lazy-json.ts	LARGE_INLINE_STRING_THRESHOLD_CHARS	const	local	20	jsonx.largeStringUnits	
-libs/json/runtime/src/lazy-json.ts	UTF8_ENCODE_SLICE_CHARS	const	local	21	jsonx.largeStringUnits	
-libs/json/runtime/src/lazy-json.ts	BASE64_ENCODE_BLOCK_BYTES	const	local	24	jsonx.blobBlockBytes	
-libs/json/runtime/src/lazy-json.ts	textEncoder	const	local	26		Go strings are already UTF-8
-libs/json/runtime/src/lazy-json.ts	replaceJsonValue	function	local	41		the value model has no toJSON methods, functions, symbols or boxed primitives
-libs/json/runtime/src/lazy-json.ts	validateBlobRefLengths	function	local	64	jsonx.validateBlobLengths	
-libs/json/runtime/src/lazy-json.ts	compileLazyJsonPlan	function	local	76	jsonx.compileBody	
-libs/json/runtime/src/lazy-json.ts	cancelReaderQuietly	function	local	232	jsonx.bodyStream.stop	
-libs/json/runtime/src/lazy-json.ts	cancelStreamQuietly	function	local	245	jsonx.bodyStream.stop	
-libs/json/runtime/src/lazy-json.ts	emitBase64Chunk	function	local	256	jsonx.blobReader.next,jsonx.blobReader.finish	
-libs/json/runtime/src/lazy-json.ts	openJsonStream	function	local	304	jsonx.replayableBody.Open,jsonx.bodyStream.Read	
-libs/json/runtime/src/lazy-json.ts	jsonReplayableBody	function	export	624	jsonx.NewReplayableBody	
+libs/json/runtime/src/lazy-json.ts	LAZY_JSON_PREFETCH_WINDOW	const	local	15	jsonx.prefetchWindow	
+libs/json/runtime/src/lazy-json.ts	NEEDS_JSON_ESCAPE_PATTERN	const	local	19	jsonx.needsEscape	
+libs/json/runtime/src/lazy-json.ts	LITERAL_FLUSH_CHARS	const	local	20	jsonx.flushUnits	
+libs/json/runtime/src/lazy-json.ts	LARGE_INLINE_STRING_THRESHOLD_CHARS	const	local	21	jsonx.largeStringUnits	
+libs/json/runtime/src/lazy-json.ts	UTF8_ENCODE_SLICE_CHARS	const	local	22	jsonx.largeStringUnits	
+libs/json/runtime/src/lazy-json.ts	BASE64_ENCODE_BLOCK_BYTES	const	local	25	jsonx.blobBlockBytes	
+libs/json/runtime/src/lazy-json.ts	textEncoder	const	local	27		Go strings are already UTF-8
+libs/json/runtime/src/lazy-json.ts	validateBlobRefLengths	function	local	40	jsonx.validateBlobLengths	
+libs/json/runtime/src/lazy-json.ts	compileLazyJsonPlan	function	local	52	jsonx.compileBody	
+libs/json/runtime/src/lazy-json.ts	cancelReaderQuietly	function	local	208	jsonx.bodyStream.stop	
+libs/json/runtime/src/lazy-json.ts	cancelStreamQuietly	function	local	221	jsonx.bodyStream.stop	
+libs/json/runtime/src/lazy-json.ts	emitBase64Chunk	function	local	232	jsonx.blobReader.next,jsonx.blobReader.finish	
+libs/json/runtime/src/lazy-json.ts	openJsonStream	function	local	280	jsonx.replayableBody.Open,jsonx.bodyStream.Read	
+libs/json/runtime/src/lazy-json.ts	jsonReplayableBody	function	export	600	jsonx.NewReplayableBody	

@@ -157,6 +157,9 @@ func collectResult(s *p.StageScope, stream chat.EventStream) (*j.Object, error) 
 			return nil, err
 		}
 		if item.Err != nil {
+			if c.IsAbortedOperationStreamError(item.Err) {
+				return nil, &core.OperationError{Kind: core.FailureAborted, Cause: c.AbortedOperationStreamReason(item.Err)}
+			}
 			return nil, c.OperationStreamErrorToError(item.Err)
 		}
 		if err = a.Accept(item.Value); err != nil {
@@ -206,6 +209,10 @@ func collectSummary(s *p.StepScope, req p.Record) (compactTurn, error) {
 	}
 	stream, _ := p.AsStream[*j.Object](r.Value.Body)
 	turn.result, err = collectResult(&s.StageScope, stream)
+	if failure, ok := err.(*core.OperationError); ok && failure.Kind == core.FailureAborted {
+		turn.record = record.With(core.Response.Of(p.Err[core.OperationResponse](failure)))
+		return turn, nil
+	}
 	if err == nil {
 		turn.text, err = summaryText(arr(turn.result, "output"))
 	}

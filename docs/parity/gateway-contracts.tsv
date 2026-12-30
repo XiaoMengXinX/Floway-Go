@@ -43,18 +43,18 @@ gateway/contracts/src/dump-schemas.ts	dumpErrorSchema	const	export	5	gateway/con
 gateway/contracts/src/dump-schemas.ts	dumpUpstreamRefSchema	const	export	10	gateway/contracts.DumpUpstreamRefSchema	
 gateway/contracts/src/dump-schemas.ts	dumpTargetApiSchema	const	export	17	gateway/contracts.DumpTargetAPISchema	
 gateway/contracts/src/dump-schemas.ts	dumpMetadataSchema	const	export	26	gateway/contracts.DumpMetadataSchema	
-gateway/contracts/src/dump-schemas.ts	persistedDumpMetadataSchema	const	export	51	gateway/contracts.PersistedDumpMetadataSchema	
-gateway/contracts/src/dump-schemas.ts	dumpHeadersSchema	const	export	53	gateway/contracts.DumpHeadersSchema	
-gateway/contracts/src/dump-schemas.ts	dumpBodyDescriptorSchema	const	export	55	gateway/contracts.DumpBodyDescriptorSchema	
-gateway/contracts/src/dump-schemas.ts	dumpProtocolFrameSchema	const	local	61	gateway/contracts.dumpProtocolFrameSchema	
-gateway/contracts/src/dump-schemas.ts	dumpStreamEventSchema	const	export	66	gateway/contracts.DumpStreamEventSchema	
-gateway/contracts/src/dump-schemas.ts	dumpStreamEventsSchema	const	export	71	gateway/contracts.DumpStreamEventsSchema	
-gateway/contracts/src/dump-schemas.ts	rawBodySchema	const	local	73	gateway/contracts.rawBodySchema	
-gateway/contracts/src/dump-schemas.ts	storedCaptureBodySchema	const	local	81	gateway/contracts.storedBodySchema	
-gateway/contracts/src/dump-schemas.ts	captureSchema	function	local	89	gateway/contracts.captureSchema	
-gateway/contracts/src/dump-schemas.ts	dumpCaptureSchema	const	export	111	gateway/contracts.DumpCaptureSchema	
-gateway/contracts/src/dump-schemas.ts	dumpStoredCaptureSchema	const	export	116	gateway/contracts.DumpStoredCaptureSchema	
-gateway/contracts/src/dump-schemas.ts	dumpBrokerFrameSchema	const	export	129	gateway/contracts.DumpBrokerFrameSchema	
+gateway/contracts/src/dump-schemas.ts	persistedDumpMetadataSchema	const	export	55	gateway/contracts.PersistedDumpMetadataSchema	
+gateway/contracts/src/dump-schemas.ts	dumpHeadersSchema	const	export	57	gateway/contracts.DumpHeadersSchema	
+gateway/contracts/src/dump-schemas.ts	dumpBodyDescriptorSchema	const	export	59	gateway/contracts.DumpBodyDescriptorSchema	
+gateway/contracts/src/dump-schemas.ts	dumpProtocolFrameSchema	const	local	65	gateway/contracts.dumpProtocolFrameSchema	
+gateway/contracts/src/dump-schemas.ts	dumpStreamEventSchema	const	export	70	gateway/contracts.DumpStreamEventSchema	
+gateway/contracts/src/dump-schemas.ts	dumpStreamEventsSchema	const	export	75	gateway/contracts.DumpStreamEventsSchema	
+gateway/contracts/src/dump-schemas.ts	rawBodySchema	const	local	77	gateway/contracts.rawBodySchema	
+gateway/contracts/src/dump-schemas.ts	storedCaptureBodySchema	const	local	85	gateway/contracts.storedBodySchema	
+gateway/contracts/src/dump-schemas.ts	captureSchema	function	local	93	gateway/contracts.captureSchema	
+gateway/contracts/src/dump-schemas.ts	dumpCaptureSchema	const	export	115	gateway/contracts.DumpCaptureSchema	
+gateway/contracts/src/dump-schemas.ts	dumpStoredCaptureSchema	const	export	120	gateway/contracts.DumpStoredCaptureSchema	
+gateway/contracts/src/dump-schemas.ts	dumpBrokerFrameSchema	const	export	133	gateway/contracts.DumpBrokerFrameSchema	
 gateway/contracts/src/gateway-paths.ts	GATEWAY_PATH_PREFIXES	const	export	8	gateway/contracts.GatewayPathPrefixes	
 gateway/contracts/src/gateway-paths.ts	GATEWAY_EXACT_PATHS	const	export	19	gateway/contracts.GatewayExactPaths	
 gateway/contracts/src/gateway-paths.ts	GATEWAY_EXACT_PATH_SET	const	local	42	gateway/contracts.GatewayExactPaths	
@@ -77,6 +77,10 @@ gateway/contracts/src/metrics-time.ts	createMetricsBucket	function	export	58	gat
 gateway/contracts/src/metrics.ts	PERFORMANCE_OPERATIONS	const	local	18	gateway/contracts.performanceOperations	
 gateway/contracts/src/metrics.ts	parsePerformanceOperation	function	export	30	gateway/contracts.ParsePerformanceOperation	
 gateway/contracts/src/metrics.ts	currentHour	function	export	43	gateway/contracts.HourOf	
+gateway/contracts/src/passkeys.ts	PASSKEY_NAME_MAX_LENGTH	const	export	3	gateway/contracts.PasskeyNameMaxLength	
+gateway/contracts/src/passkeys.ts	PASSKEY_DEVICE_TYPES	const	export	4	gateway/contracts.PasskeyDeviceTypes	
+gateway/contracts/src/passkeys.ts	isIpAddressHostname	function	local	9	gateway/contracts.isIPAddressHostname	
+gateway/contracts/src/passkeys.ts	describePasskeyOrigin	function	export	19	gateway/contracts.ResolvePasskeyOrigin	
 gateway/contracts/src/preferences.ts	SUPPORTED_LANGUAGES	const	export	3	gateway/contracts.SupportedLanguages	
 gateway/contracts/src/preferences.ts	defaultUserPreferences	const	export	21	gateway/contracts.DefaultUserPreferences	
 gateway/contracts/src/preferences.ts	isQuotaDisplay	function	local	29	gateway/contracts.ParseUserPreferences	
@@ -85,6 +89,10 @@ gateway/contracts/src/preferences.ts	parseBooleanPreference	function	local	37	ga
 gateway/contracts/src/preferences.ts	parseUserPreferences	function	export	48	gateway/contracts.ParseUserPreferences	
 gateway/contracts/src/preferences.ts	serializeUserPreferences	function	export	70	gateway/contracts.UserPreferences.Serialize	
 gateway/contracts/src/preferences.ts	parseStoredUserPreferences	function	export	72	gateway/contracts.ParseStoredUserPreferences	
+gateway/contracts/src/public-origin.ts	LOOPBACK_HOSTS	const	local	1	gateway/contracts.ParseSignInURL	The HTTP branch matches loopback hostnames directly
+gateway/contracts/src/public-origin.ts	parseSignInUrl	function	export	6	gateway/contracts.ParseSignInURL	
+gateway/contracts/src/public-origin.ts	normalizePublicOrigin	function	export	16	gateway/contracts.NormalizePublicOrigin	
+gateway/contracts/src/public-origin.ts	parsePublicOrigin	function	export	18	gateway/contracts.ParsePublicOrigin	
 gateway/contracts/src/retention.ts	SECONDS_PER_DAY	const	export	1	gateway/contracts.SecondsPerDay	
 gateway/contracts/src/retention.ts	MILLISECONDS_PER_DAY	const	export	2	gateway/contracts.MillisecondsPerDay	
 gateway/contracts/src/retention.ts	RETENTION_MAX_SECONDS	const	export	3	gateway/contracts.RetentionMaxSeconds	
@@ -93,11 +101,7 @@ gateway/contracts/src/sensitive-headers.ts	REDACTED_HEADER_VALUE	const	export	11
 gateway/contracts/src/sensitive-headers.ts	isSensitiveHeader	function	export	13	gateway/contracts.IsSensitiveHeader	
 gateway/contracts/src/single-sign-on.ts	SINGLE_SIGN_ON_PROVIDER_NAME_MAX_LENGTH	const	export	1	gateway/contracts.SingleSignOnProviderNameMaxLength	
 gateway/contracts/src/single-sign-on.ts	SINGLE_SIGN_ON_SESSION_MAX_HOURS	const	export	2	gateway/contracts.SingleSignOnSessionMaxHours	
-gateway/contracts/src/single-sign-on.ts	LOOPBACK_HOSTS	const	local	4	gateway/contracts.ParseSignInURL	The HTTP branch matches loopback hostnames directly
-gateway/contracts/src/single-sign-on.ts	parseSignInUrl	function	export	8	gateway/contracts.ParseSignInURL	
-gateway/contracts/src/single-sign-on.ts	normalizeSingleSignOnOrigin	function	export	18	gateway/contracts.NormalizeSingleSignOnOrigin	
-gateway/contracts/src/single-sign-on.ts	parseSingleSignOnPublicOrigin	function	export	20	gateway/contracts.ParseSingleSignOnPublicOrigin	
-gateway/contracts/src/single-sign-on.ts	hasOpenIdScope	function	export	30	gateway/contracts.HasOpenIDScope	
+gateway/contracts/src/single-sign-on.ts	hasOpenIdScope	function	export	4	gateway/contracts.HasOpenIDScope	
 gateway/contracts/src/site-settings.ts	defaultOffloadLargeRequestFields	function	export	6	gateway/contracts.DefaultOffloadLargeRequestFields	
 gateway/contracts/src/usage-metrics.ts	usageUpstreamDimensionPrefix	const	export	15	gateway/contracts.UsageUpstreamDimensionPrefix	
 gateway/contracts/src/usage-metrics.ts	usageWithoutUpstreamDimensionValue	const	export	16	gateway/contracts.UsageWithoutUpstreamDimensionValue	

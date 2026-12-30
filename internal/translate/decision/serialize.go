@@ -6,6 +6,7 @@ import (
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/common"
+	"github.com/XiaoMengXinX/Floway-Go/internal/translate/shared"
 )
 
 func SerializeRequest(target Protocol, model string, req *Request) (*jsonx.Object, error) {
@@ -152,16 +153,14 @@ func serializeSystemOne(model string, req *Request) (*jsonx.Object, error) {
 	return body, nil
 }
 
-func openAIImageURL(p Part, i int) (string, error) {
+func openAIImageURL(p Part, i int) (jsonx.Value, error) {
 	if reason := openAIMediaIncompatibility(p, i); reason != "" {
 		return "", errors.New(reason)
 	}
 	if uri, ok := p.Source.String("uri"); ok {
 		return uri, nil
 	}
-	mime, _ := p.Source.String("mimeType")
-	data, _ := p.Source.String("data")
-	return "data:" + mime + ";base64," + data, nil
+	return shared.ToBase64DataURL(p.Source.Field("mimeType"), p.Source.Field("data"))
 }
 
 func (c Content) openAIValue(state bool) (jsonx.Value, error) {

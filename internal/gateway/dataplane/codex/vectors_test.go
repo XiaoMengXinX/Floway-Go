@@ -128,7 +128,7 @@ func synthesizeVector(c *testvec.Case) {
 		base = candidate
 		base.Set("input_modalities", jsonx.NewArray("text", "audio"))
 		caps.AudioInput = true
-	case "audio on translated route dropped":
+	case "audio on translated route":
 		audio()
 		m.Set("endpoints", mustObject(`{"openaiChatCompletions":{}}`))
 	case "audio granted on direct responses with audio upstream":
@@ -136,7 +136,7 @@ func synthesizeVector(c *testvec.Case) {
 	case "audio denied when one direct upstream lacks audio":
 		audio()
 		sources = append(sources, ModelSource{Endpoints: object(m, "endpoints")})
-	case "alias ignores direct upstream models for audio":
+	case "alias without a route denies audio":
 		audio()
 		sources = []ModelSource{{}}
 		m.Set("aliasedFrom", mustObject(`{"targets":[]}`))

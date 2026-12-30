@@ -79,7 +79,7 @@ func TestInboundPackClaim(t *testing.T) {
 		t.Fatal("accepted duplicate key")
 	}
 	var owner string
-	if err := db.QueryRow("SELECT owner_key FROM spilled_files WHERE file_key='p'").Scan(&owner); err != nil || owner != `["key","a\"b"]` {
+	if err := db.QueryRow("SELECT owner_key FROM spilled_files WHERE file_key='p' AND owner_kind='inbound-pack'").Scan(&owner); err != nil || owner != `["key","a\"b"]` {
 		t.Fatalf("owner=%s err=%v", owner, err)
 	}
 	if !must(s.ClaimStagedInboundPack(ctx, "first", "p", 10)) || must(s.ClaimStagedInboundPack(ctx, "first", "p", 11)) || must(s.ClaimStagedInboundPack(ctx, "second", "p", 999)) {
