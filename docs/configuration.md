@@ -99,7 +99,7 @@ docker compose pull server
 docker compose up -d --wait server
 ```
 
-Compose reports an unsuccessful health check to the caller. To roll back, set `FLOWAY_IMAGE` to the recorded repository digest and repeat the pull and start commands. Recreating the container preserves `/data/floway.db` and `/data/files/`. Startup applies pending database migrations. Switching images leaves those changes in place. Check schema compatibility before downgrading. For a recoverable snapshot, stop writes and copy the database and file store together.
+Compose reports an unsuccessful health check to the caller. To roll back, set `FLOWAY_IMAGE` to the recorded repository digest and repeat the pull and start commands. Recreating the container preserves `/data/floway.db` and `/data/files/`. Startup applies pending database migrations. Switching images leaves those changes in place. Check schema compatibility before downgrading. See [Backups and imports](#backups-and-imports) for a full snapshot.
 
 ### Build the image locally
 
@@ -125,7 +125,15 @@ Configure OpenID Connect in **Site settings**. Register the Dashboard’s public
 
 The gateway identifies a user by issuer and subject. The first sign-in creates a local account, a default API key and the selected group memberships. A matching email alone never links accounts. SSO sessions expire after the configured lifetime (168 hours by default). Deleting a user preserves the binding until an administrator releases it.
 
-Treat exported backups as sensitive. Format 40 includes the provider secret, identity claims and passkey records with public keys. The authenticator keeps each private key. Avoid concurrent account changes while importing a backup.
+## Backups and imports
+
+For a full snapshot, stop the gateway and copy the entire `/data` volume. On a native installation, copy the SQLite database and file store together. Keep the deployment configuration and secrets separately. Restore both stores from the same snapshot before restarting the gateway.
+
+A [Dashboard export](spec/gateway-control-plane-transfer.md#1-file-format) transfers accounts, settings, upstreams and usage records. It excludes plugin archives, sessions, request dumps and stored Responses history. Performance statistics are optional (`GET /api/export?include_performance=1`). A replacement import preserves existing performance statistics when the export omits them.
+
+Protect exports as secrets. Format 40 includes plaintext API keys, upstream credentials, the SSO client secret, identity claims and passkey records with public keys. The authenticator keeps each private key.
+
+Avoid concurrent account changes during import. A replacement import clears tables before restoring records. Each repository commits independently, so a failure can leave some changes in place.
 
 ## Checking access
 

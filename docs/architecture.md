@@ -43,13 +43,15 @@ ChatGPT, Copilot and Claude Code keep client versions, editor and device identif
 
 **Storage.** `modernc.org/sqlite` runs with a single connection and foreign keys enabled. Release rows, connections and transactions before reusing the pool. The [driver](../internal/gateway/repo/sqldb/connection.go) caches up to 12 idle statements per connection across parameterized reads and single-statement INSERTs and UPDATEs. API key authentication leases one connection for the key, user and settings lookups. Each request reads the current values. Reentrant operation hooks use the pool between lookups. The driver resets each statement and clears its bindings before reuse. The migration runner records applied files in `_migrations`. File contents, including plugin archives, live in the file store. Back up both stores together.
 
+**Concurrent access.** The native SQLite [performance store](../internal/gateway/repo/performance.go) reads summaries and histogram buckets from one snapshot during export. Clearing performance data deletes both sets of rows in one transaction. The [access record store](../internal/gateway/repo/access_records.go) holds the same connection from the sort order check through the write in `Save` and `Replace`. This prevents another request from claiming the same position between those steps.
+
 **Metering.** The [write queue](../internal/gateway/repo/record_queue.go) groups background usage, performance and API key timestamp writes. After an idle period it waits 1 ms for related writes. Under sustained load it spaces batch starts 20 ms apart to give reads time on the same connection. The wait holds no database connection and includes time spent executing the previous batch. Incoming writes cannot extend the deadline. Each caller waits for its own result, though the HTTP response can finish before the transaction commits. The interval controls batching only. Lock contention and disk I/O can add further delay. After a confirmed rollback, workers retry their writes independently to isolate the failure. An uncertain commit is never replayed. Cancellable calls, in-memory databases and SQLite URI filenames use independent writes.
 
 **Large requests.** For multipart requests and JSON routes with a spill schema, the HTTP host checks the site setting `offload_large_request_fields` when the declared or observed body size reaches 4 MiB. The setting defaults to off for the standalone server. When enabled, the parser can store eligible JSON strings of at least 128 KiB in a temporary pack. It measures the decoded string in UTF-8 bytes. [Multipart parsing](spec/gateway-multipart.md) streams binary parts of at least 128 KiB into the pack when offloading is enabled. The pack stays available until background work and dump capture finish. Responses WebSocket connections retain packs referenced by later turns. [Session resolution](spec/gateway-data-plane-responses-session.md#44-runopenairesponseswebsocketturn) backfills or refreshes history when durable writes are enabled. The subsequent expiry check closes the connection if the hydrated input references a pack at least three hours old.
 
 **Client disconnects.** The default policy cancels an upstream attempt. With [onClientDisconnect](spec/gateway-disconnect.md) set to `complete`, an eligible in-flight attempt can finish in the background for up to ten minutes. Metering and dump capture follow the retained attempt.
 
-**Plugins.** The plugin manager validates archives, persists their metadata and activates upstream contributions. The [host](../internal/gateway/plugins/host) runs server entries with `modernc.org/quickjs` and exposes gateway modules and selected Web APIs. The browser runs web entries. `internal/jsregexp` uses QuickJS for JavaScript regular expressions.
+**Plugins.** The plugin manager validates archives, persists their metadata and activates upstream contributions. The [host](../internal/gateway/plugins/host/host.go) creates a QuickJS realm with `modernc.org/quickjs` when it loads the first server plugin. All server plugins in the process share that realm and its gateway modules and Web APIs. Built-in provider drivers run directly in Go. The browser runs web entries. `internal/jsregexp` uses QuickJS for JavaScript regular expressions.
 
 **Networking.** The direct fetch path controls request header order and HTTP framing. Platform sockets use `httpx.StartNodeTLS` with `crypto/tls`. The separate userspace path uses uTLS to configure the ClientHello. The trust store uses embedded Mozilla roots plus certificates supplied through `NODE_EXTRA_CA_CERTS`. See [TLS identity checks](spec/libs-http-tls.md).
 
@@ -64,12 +66,12 @@ From the repository root, run the checks independently.
 ```sh
 go run ./tools/parity
 CGO_ENABLED=0 go build ./...
-go test -count=1 ./...
+CGO_ENABLED=0 python3 .github/scripts/check_tests.py
 ```
 
 [Parity tables](parity/) map upstream symbols to Go declarations. `go_symbol` contains one or more comma-separated names such as `httpx.AbortReason` or `package.Type.Method`. A row with no Go declaration requires a `note` explaining where the behavior lives. Pass a table name without the extension, such as `libs-http`, to check one module. This checks declaration coverage only.
 
-The tests exercise package interfaces with [golden vectors](spec/README.md#golden-vectors) and focused regressions. The strict suite currently reports [known differences](known-quirks.md#strict-vector-comparisons). For concurrent changes, run the relevant package tests with `-race` on a supported host with cgo enabled.
+The tests exercise package interfaces with [golden vectors](spec/README.md#golden-vectors) and focused regressions. The [CI test runner](../.github/scripts/check_tests.py) compares failures with the [known differences](known-quirks.md#strict-vector-comparisons). Matching failures produce warnings. New or changed failures block publication. Run `go test -count=1 ./...` to see the raw failures and a nonzero exit status while those differences remain. For concurrent changes, run the relevant package tests with `-race` on a supported host with cgo enabled.
 
 The [gateway benchmarks](benchmarks.md) measure throughput, full-response latency and process memory with a simulated upstream.
 
