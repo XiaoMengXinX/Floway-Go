@@ -18,6 +18,31 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/shared"
 )
 
+func TestWebSocketCloseQueuedTurns(t *testing.T) {
+	for name, abort := range map[string]bool{"drain": false, "abort": true} {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			host := p.NewHost(ctx, p.HostOptions{})
+			defer host.Close()
+			s := &wsSession{
+				ws:    c.WebSocketSessionContext{Scope: &p.StageScope{Scope: host.Scope}},
+				turns: c.NewAsyncMessageQueue[httpx.Message](),
+			}
+			s.turns.Push(c.WSTextMessage("pending"))
+			if abort {
+				cancel()
+				<-host.Context().Done()
+			}
+			mustOK(t, s.close())
+			step := <-s.turns.Shift()
+			if step.Done != abort || (!abort && step.Value.Text != "pending") {
+				t.Fatalf("queued turn after close: %+v", step)
+			}
+		})
+	}
+}
+
 func TestRetainedWebSocketTurns(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())

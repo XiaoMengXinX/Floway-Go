@@ -199,3 +199,53 @@ func TestSessionFileSource(t *testing.T) {
 		})
 	}
 }
+
+func TestWebSocketContinuationBackfill(t *testing.T) {
+	settings := contracts.ResolveClientSettings(nil, nil, nil)
+	settings.OpenAIResponsesRetentionSeconds.Value = 86400
+	auth := &common.GatewayAuth{APIKey: &repo.APIKey{ID: "key", ServerSecret: strings.Repeat("ab", 32)}, ClientSettings: &settings}
+	services := &common.GatewayServices{Auth: auth, StartedAt: time.Now()}
+	h, err := common.ResponsesContentHasherFor(auth)
+	mustOK(t, err)
+	for _, tc := range []struct{ name, previous, missing string }{
+		{"durable snapshot replaces local items", "B", "msg_A"},
+		{"local snapshot survives failed continuation", "A", "missing"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			durable := &writeRecorder{memoryBacking: newSessionMemory().scoped(h)}
+			ctx := context.WithValue(t.Context(), backingFactoryKey{}, func(*repo.Repo, int64, int64, platform.FileStore) (backing, error) {
+				return durable, nil
+			})
+			memory := newSessionMemory()
+			seed := func(local *sessionMemory, id string, store bool) {
+				s, err := createStore(ctx, services, local, store)
+				mustOK(t, err)
+				item := j.NewObject(j.M("type", "message"), j.M("role", "user"), j.M("id", "msg_"+id), j.M("content", id))
+				mustOK(t, s.stageInputItems(j.NewArray(item)))
+				mustOK(t, s.commitSnapshot(ctx, id, false, nil))
+			}
+			seed(memory, "A", false)
+			if tc.previous == "B" {
+				seed(nil, "B", true)
+			}
+			payload := j.NewObject(j.M("previous_response_id", tc.previous), j.M("store", true),
+				j.M("input", j.NewArray(j.NewObject(j.M("type", "item_reference"), j.M("id", tc.missing)))))
+			expired := func(j.Value) bool { return false }
+			_, failure, err := resolveSessionInput(ctx, payload, services, memory, expired)
+			mustOK(t, err)
+			if failure == nil || failure.status != 404 || failure.details.Field("message") != "Item with id '"+tc.missing+"' not found." {
+				t.Fatalf("expected missing item %s, got %+v", tc.missing, failure)
+			}
+			payload.Set("input", j.NewArray())
+			input, failure, err := resolveSessionInput(ctx, payload, services, newSessionMemory(), expired)
+			mustOK(t, err)
+			if failure != nil {
+				t.Fatalf("reconnect failed: %+v", failure)
+			}
+			items := arr(input.payload, "input").Items()
+			if len(items) != 1 || items[0].(*j.Object).Field("content") != tc.previous {
+				t.Fatalf("recovered input %v", items)
+			}
+		})
+	}
+}

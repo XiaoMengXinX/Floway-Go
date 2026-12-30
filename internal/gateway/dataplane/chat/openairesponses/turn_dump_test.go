@@ -70,11 +70,14 @@ func TestWebSocketInterruptDetection(t *testing.T) {
 }
 
 func TestWebSocketExpiredContinuation(t *testing.T) {
-	t.Run("local", func(t *testing.T) { checkExpiredContinuation(t, "false") })
-	t.Run("durable", func(t *testing.T) { checkExpiredContinuation(t, "true") })
+	t.Run("local", func(t *testing.T) { checkExpiredContinuation(t, "false", `"next"`, 400) })
+	t.Run("durable", func(t *testing.T) { checkExpiredContinuation(t, "true", `"next"`, 400) })
+	t.Run("missing item takes precedence", func(t *testing.T) {
+		checkExpiredContinuation(t, "true", `[{"type":"item_reference","id":"missing"}]`, 404)
+	})
 }
 
-func checkExpiredContinuation(t *testing.T, store string) {
+func checkExpiredContinuation(t *testing.T, store, input string, wantStatus int) {
 	durable := &writeRecorder{memoryBacking: newSessionMemory().scoped(nil)}
 	ctx := context.WithValue(t.Context(), backingFactoryKey{}, func(*repo.Repo, int64, int64, platform.FileStore) (backing, error) {
 		return durable, nil
@@ -107,18 +110,27 @@ func checkExpiredContinuation(t *testing.T, store string) {
 				return true
 			}, Finish: func(status *int, keys func() map[string]bool) {
 				finished++
-				if status == nil || *status != 400 || len(keys()) != 0 {
+				if status == nil || *status != wantStatus || len(keys()) != 0 {
 					t.Fatal(status, keys())
 				}
 			}}, nil
 		},
 	}}
-	message := c.WSTextMessage(`{"type":"response.create","event_id":"e","model":"m","input":"next","previous_response_id":"prev","generate":false,"store":` + store + `}`)
+	message := c.WSTextMessage(`{"type":"response.create","event_id":"e","model":"m","input":` + input + `,"previous_response_id":"prev","generate":false,"store":` + store + `}`)
 	mustOK(t, (&wsTurn{wsSession: s, activeTurn: &activeTurn{id: "next"}}).run(&message))
 	if len(durable.inserts)+len(durable.refreshes)+len(durable.snapshotsWritten) != 0 {
 		t.Fatalf("expired continuation reached durable storage: %+v", durable)
 	}
-	if finished != 1 || closed != 1 || len(memory.snapshots) != 0 || sent != `{"type":"error","status":400,"error":{"type":"invalid_request_error","code":"websocket_connection_limit_reached","message":"Responses websocket connection limit reached. Create a new websocket connection to continue."},"event_id":"e"}` {
+	if finished != 1 || len(memory.snapshots) != 0 {
+		t.Fatal(finished, memory.snapshots)
+	}
+	if wantStatus == 404 {
+		if closed != 0 || sent != `{"type":"error","status":404,"error":{"message":"Item with id 'missing' not found.","type":"invalid_request_error","param":"input","code":"invalid_request_error"},"event_id":"e"}` {
+			t.Fatal(closed, sent)
+		}
+		return
+	}
+	if closed != 1 || sent != `{"type":"error","status":400,"error":{"type":"invalid_request_error","code":"websocket_connection_limit_reached","message":"Responses websocket connection limit reached. Create a new websocket connection to continue."},"event_id":"e"}` {
 		t.Fatal(finished, closed, sent)
 	}
 }

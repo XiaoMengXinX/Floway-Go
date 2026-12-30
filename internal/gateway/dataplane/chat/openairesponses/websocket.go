@@ -81,10 +81,14 @@ func (s *wsSession) onMessage(m httpx.Message) error {
 func (s *wsSession) close() error {
 	s.mu.Lock()
 	s.closed = true
-	s.turns.Close()
 	var cancel func()
-	if s.ws.Scope.Context().Err() != nil && s.active != nil {
-		cancel = s.active.cancelCall
+	if s.ws.Scope.Context().Err() != nil {
+		s.turns.Abort()
+		if s.active != nil {
+			cancel = s.active.cancelCall
+		}
+	} else {
+		s.turns.Close()
 	}
 	s.mu.Unlock()
 	if cancel != nil {
@@ -269,7 +273,7 @@ func (t *wsTurn) run(message *httpx.Message) (err error) {
 }
 func (t *wsTurn) execute(services *c.GatewayServices, started time.Time, expired func(j.Value) bool) error {
 	ctx := t.ws.Scope.Context()
-	input, failure, err := resolveSessionInput(ctx, t.frame.payload, services, t.memory)
+	input, failure, err := resolveSessionInput(ctx, t.frame.payload, services, t.memory, expired)
 	if err != nil {
 		return err
 	}
@@ -285,9 +289,6 @@ func (t *wsTurn) execute(services *c.GatewayServices, started time.Time, expired
 		t.status = new(400)
 		err = t.fail(400, wsFailure("invalid_request_error", "websocket_connection_limit_reached", "Responses websocket connection limit reached. Create a new websocket connection to continue."), nil)
 		t.ws.Close()
-		return err
-	}
-	if err := input.store.refreshPrevious(); err != nil {
 		return err
 	}
 	t.committer = newCommitter(input.store, t.id)

@@ -29,8 +29,7 @@ type stateStore struct {
 	committed        map[backing]map[string]persistedItem
 	hashes           map[*j.Object]string
 	now              func() time.Time
-	deferRefresh     bool
-	pendingRefresh   func() error
+	hasExpiredBlobs  func(j.Value) bool
 }
 
 func httpSessionWritesState(retention int64, store any) bool { return retention != 0 && store != false }
@@ -66,10 +65,7 @@ func createStore(ctx context.Context, services *c.GatewayServices, memory *sessi
 	if err != nil {
 		return nil, err
 	}
-	s := newStateStore(auth.APIKey.ID, h, memory, b, store)
-	// WS backfill may read virtual blobs, so wait for admission of the hydrated input.
-	s.deferRefresh = memory != nil
-	return s, nil
+	return newStateStore(auth.APIKey.ID, h, memory, b, store), nil
 }
 func (s *stateStore) apiKeyID() string  { return s.key }
 func (s *stateStore) writesState() bool { return len(s.writes) > 0 }
@@ -152,24 +148,19 @@ func (s *stateStore) loadSnapshot(ctx context.Context, id string) (*snapshot, er
 			continue
 		}
 		result := row.Clone()
-		if s.writesState() {
+		if s.writesState() && !s.expiredSnapshot(rows) {
 			now := s.timestamp()
-			refresh := func() error {
-				if err := s.commitAndRefreshItems(ctx, rows, now); err != nil {
-					return err
-				}
-				renewed := *row
-				renewed.RefreshedAt = now
-				return s.writeAll(func(dest backing) error {
-					if dest == b && row.RefreshedAt >= now {
-						return nil
-					}
-					return dest.insertSnapshot(ctx, renewed)
-				})
+			if err := s.commitAndRefreshItems(ctx, rows, now); err != nil {
+				return nil, err
 			}
-			if s.deferRefresh {
-				s.pendingRefresh = refresh
-			} else if err := refresh(); err != nil {
+			renewed := *row
+			renewed.RefreshedAt = now
+			if err := s.writeAll(func(dest backing) error {
+				if dest == b && row.RefreshedAt >= now {
+					return nil
+				}
+				return dest.insertSnapshot(ctx, renewed)
+			}); err != nil {
 				return nil, err
 			}
 			result.RefreshedAt = max(row.RefreshedAt, now)
@@ -179,13 +170,18 @@ func (s *stateStore) loadSnapshot(ctx context.Context, id string) (*snapshot, er
 	}
 	return nil, nil
 }
-func (s *stateStore) refreshPrevious() error {
-	refresh := s.pendingRefresh
-	if refresh == nil {
-		return nil
+
+// Backfill can read virtual blobs. Leave rejection to the hydrated input
+// check so a missing item still takes precedence over connection expiry.
+func (s *stateStore) expiredSnapshot(rows []*storedItem) bool {
+	if s.hasExpiredBlobs == nil {
+		return false
 	}
-	s.pendingRefresh = nil
-	return refresh()
+	items := j.NewArray()
+	for _, row := range rows {
+		items.Append(row.Payload.Field("item"))
+	}
+	return s.hasExpiredBlobs(items)
 }
 func (s *stateStore) loadInputItems(ctx context.Context, source, original *j.Array) error {
 	var ids, hashes []string
