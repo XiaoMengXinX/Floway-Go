@@ -54,13 +54,21 @@ type usageOverviewRow struct {
 }
 
 type usageBucket struct {
-	result contracts.UsageOverviewResult
-	groups map[string]map[string]*contracts.UsageOverviewRecord
+	result                  contracts.UsageOverviewResult
+	groups                  map[string]map[string]*contracts.UsageOverviewRecord
+	keys, models, upstreams map[string]struct{}
+	users                   map[int64]struct{}
 }
 
 func newUsageBucket(hour string) *usageBucket {
-	b := &usageBucket{result: contracts.UsageOverviewResult{FirstHour: hour, LastHour: hour, Axes: map[string][]contracts.UsageOverviewRecord{},
-		DimensionValues: contracts.UsageDimensionValues{KeyIDs: []string{}, UserIDs: []int64{}, Models: []string{}, Upstreams: []string{}}}, groups: map[string]map[string]*contracts.UsageOverviewRecord{}}
+	b := &usageBucket{
+		result:    contracts.UsageOverviewResult{FirstHour: hour, LastHour: hour, Axes: map[string][]contracts.UsageOverviewRecord{}},
+		groups:    map[string]map[string]*contracts.UsageOverviewRecord{},
+		keys:      map[string]struct{}{},
+		models:    map[string]struct{}{},
+		upstreams: map[string]struct{}{},
+		users:     map[int64]struct{}{},
+	}
 	for _, axis := range usageAxes {
 		b.groups[axis] = map[string]*contracts.UsageOverviewRecord{}
 	}
@@ -74,6 +82,7 @@ func (b *usageBucket) record(axis, key string) *contracts.UsageOverviewRecord {
 	}
 	return groups[key]
 }
+
 func (b *usageBucket) add(row *usageOverviewRow) error {
 	if row.requests != nil {
 		n, err := safeInteger(*row.requests, "Usage overview requests")
@@ -86,29 +95,27 @@ func (b *usageBucket) add(row *usageOverviewRow) error {
 	result := &b.result
 	result.FirstHour = min(result.FirstHour, row.hour)
 	result.LastHour = max(result.LastHour, row.hour)
-	values := &result.DimensionValues
+
 	upstream := row.upstream
 	user, err := strconv.ParseFloat(row.user, 64)
 	if err != nil {
 		return err
 	}
-	userID := int64(user)
-	values.Models = append(values.Models, row.model)
-	values.UserIDs = append(values.UserIDs, userID)
-	values.Upstreams = append(values.Upstreams, upstream)
+	b.models[row.model] = struct{}{}
+	b.users[int64(user)] = struct{}{}
+	b.upstreams[upstream] = struct{}{}
 	if row.owned {
-		values.KeyIDs = append(values.KeyIDs, row.key)
+		b.keys[row.key] = struct{}{}
 	}
 	if !row.included || row.metric == nil {
 		return nil
 	}
-	var cost *string
+	var cost string
 	if row.price != nil {
-		product, err := pricing.MultiplyDecimalStrings(*row.quantity, *row.price)
+		cost, err = pricing.MultiplyDecimalStrings(*row.quantity, *row.price)
 		if err != nil {
 			return err
 		}
-		cost = &product
 	}
 	for i, key := range []string{"all", row.key, row.user, row.model, upstream} {
 		axis := usageAxes[i]
@@ -126,19 +133,27 @@ func (b *usageBucket) add(row *usageOverviewRow) error {
 				return err
 			}
 		}
-		if cost != nil {
+		if row.price != nil {
 			if r.Cost == nil {
-				r.Cost = cost
+				r.Cost = new(cost)
 			} else {
-				sum, err := pricing.AddDecimalStrings(*r.Cost, *cost)
+				*r.Cost, err = pricing.AddDecimalStrings(*r.Cost, cost)
 				if err != nil {
 					return err
 				}
-				r.Cost = &sum
 			}
 		}
 	}
 	return nil
+}
+
+func sortedDimension[T comparable](set map[T]struct{}, compare func(T, T) int) []T {
+	values := make([]T, 0, len(set))
+	for value := range set {
+		values = append(values, value)
+	}
+	slices.SortFunc(values, compare)
+	return values
 }
 
 func (b *usageBucket) finish() contracts.UsageOverviewResult {
@@ -156,10 +171,10 @@ func (b *usageBucket) finish() contracts.UsageOverviewResult {
 		b.result.Axes[axis] = rows
 	}
 	v := &b.result.DimensionValues
-	v.KeyIDs = sortedUnique(v.KeyIDs, jsonx.Compare)
-	v.UserIDs = sortedUnique(v.UserIDs, cmp.Compare[int64])
-	v.Models = sortedUnique(v.Models, jsonx.Compare)
-	v.Upstreams = sortedUnique(v.Upstreams, jsonx.Compare)
+	v.KeyIDs = sortedDimension(b.keys, jsonx.Compare)
+	v.UserIDs = sortedDimension(b.users, cmp.Compare[int64])
+	v.Models = sortedDimension(b.models, jsonx.Compare)
+	v.Upstreams = sortedDimension(b.upstreams, jsonx.Compare)
 	return b.result
 }
 

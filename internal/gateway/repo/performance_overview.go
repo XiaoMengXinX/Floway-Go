@@ -228,12 +228,23 @@ func (g *performanceGroup) display() contracts.PerformanceDisplayRecord {
 	return record
 }
 
-func (s *PerformanceStore) QueryOverview(ctx context.Context, q PerformanceOverviewQuery) (*contracts.PerformanceOverviewResult, error) {
-	rows, err := s.overviewRows(ctx, q)
+// QueryOverviewTotals returns the none axis with the same validation as QueryOverview.
+func (s *PerformanceStore) QueryOverviewTotals(ctx context.Context, q PerformanceOverviewQuery) ([]contracts.PerformanceDisplayRecord, error) {
+	aggregate, err := s.overviewAggregate(ctx, q, true)
 	if err != nil {
 		return nil, err
 	}
-	aggregate, err := assemblePerformance(rows, false)
+	totals := []contracts.PerformanceDisplayRecord{}
+	for _, g := range aggregate.groups {
+		if g.axis == "none" {
+			totals = append(totals, g.display())
+		}
+	}
+	return totals, nil
+}
+
+func (s *PerformanceStore) QueryOverview(ctx context.Context, q PerformanceOverviewQuery) (*contracts.PerformanceOverviewResult, error) {
+	aggregate, err := s.overviewAggregate(ctx, q, false)
 	if err != nil {
 		return nil, err
 	}
@@ -277,7 +288,7 @@ func (s *PerformanceStore) QuerySlices(ctx context.Context, q PerformanceSlicesQ
 	if q.IncludeTotals {
 		axes = append(axes, "none")
 	}
-	sql := performanceSQL(q.OwnedKeysOnly, q.bucketSQL("t.hour"))
+	sql := performanceSQL(q.OwnedKeysOnly, q.bucketSQL("t.hour"), false)
 	rows, err := s.aggregate(ctx, sql, args, q.OverviewScope, axes, q.Dimension, q.Filters, q.IncludeFacets)
 	if err != nil {
 		return nil, err

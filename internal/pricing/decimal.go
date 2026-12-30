@@ -2,6 +2,7 @@ package pricing
 
 import (
 	"errors"
+	"math"
 	"math/big"
 	"regexp"
 	"strconv"
@@ -210,14 +211,7 @@ func (d decimal) String() string {
 	if d.coefficient.Sign() == 0 {
 		return "0"
 	}
-	digits := new(big.Int).Abs(d.coefficient).String()
-	if d.scale > 0 {
-		if missing := d.scale + 1 - len(digits); missing > 0 {
-			digits = strings.Repeat("0", missing) + digits
-		}
-		point := len(digits) - d.scale
-		digits = digits[:point] + strings.TrimSuffix("."+strings.TrimRight(digits[point:], "0"), ".")
-	}
+	digits := formatMagnitude(new(big.Int).Abs(d.coefficient).String(), d.scale)
 	if d.coefficient.Sign() < 0 {
 		return "-" + digits
 	}
@@ -236,6 +230,9 @@ func ParseDecimalString(value jsonx.Value, label string) (string, error) {
 // ParseNonNegativeDecimalString is [ParseDecimalString] for a JSON value that
 // has to be a string holding a number ≥ 0.
 func ParseNonNegativeDecimalString(value jsonx.Value, label string) (string, error) {
+	if n, scale, ok := smallDecimal(value); ok {
+		return formatMagnitude(strconv.FormatUint(n, 10), scale), nil
+	}
 	if _, ok := value.(string); !ok {
 		description, err := stringify(value)
 		if err != nil {
@@ -277,8 +274,61 @@ func parseOperands(left jsonx.Value, leftLabel string, right jsonx.Value, rightL
 	return a, b, err
 }
 
+// Up to 18 digits fit in uint64 even when two such coefficients are
+// added. Other forms go through parseDecimal for limits and diagnostics.
+const smallDigits = 18
+
+func smallDecimal(value jsonx.Value) (uint64, int, bool) {
+	s, ok := value.(string)
+	if !ok || len(s) == 0 || len(s) > smallDigits {
+		return 0, 0, false
+	}
+	var n uint64
+	scale := 0
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c == '.' && i > 0 && i+1 < len(s) && scale == 0 {
+			scale = len(s) - i - 1
+		} else if c >= '0' && c <= '9' {
+			n = n*10 + uint64(c-'0')
+		} else {
+			return 0, 0, false
+		}
+	}
+	return n, scale, true
+}
+
+func formatMagnitude(digits string, scale int) string {
+	if scale == 0 || digits == "0" {
+		return digits
+	}
+	point := len(digits) - scale
+	if point <= 0 {
+		return "0." + strings.Repeat("0", -point) + strings.TrimRight(digits, "0")
+	}
+	fraction := strings.TrimRight(digits[point:], "0")
+	if fraction == "" {
+		return digits[:point]
+	}
+	return digits[:point] + "." + fraction
+}
+
 // AddDecimalStrings returns the exact sum.
 func AddDecimalStrings(left, right jsonx.Value) (string, error) {
+	x, xs, xok := smallDecimal(left)
+	y, ys, yok := smallDecimal(right)
+	if xok && yok {
+		if xs < ys {
+			x, y, xs, ys = y, x, ys, xs
+		}
+		for ys < xs && y < 1e17 {
+			y *= 10
+			ys++
+		}
+		if xs == ys {
+			return formatMagnitude(strconv.FormatUint(x+y, 10), xs), nil
+		}
+	}
 	a, b, err := parseOperands(left, "left decimal", right, "right decimal")
 	if err != nil {
 		return "", err
@@ -292,6 +342,11 @@ func AddDecimalStrings(left, right jsonx.Value) (string, error) {
 
 // MultiplyDecimalStrings returns the exact product.
 func MultiplyDecimalStrings(left, right jsonx.Value) (string, error) {
+	x, xs, xok := smallDecimal(left)
+	y, ys, yok := smallDecimal(right)
+	if xok && yok && (y == 0 || x <= math.MaxUint64/y) {
+		return formatMagnitude(strconv.FormatUint(x*y, 10), xs+ys), nil
+	}
 	a, b, err := parseOperands(left, "left decimal", right, "right decimal")
 	if err != nil {
 		return "", err

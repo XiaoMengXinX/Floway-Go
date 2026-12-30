@@ -69,9 +69,29 @@ const facetRowsSQL = `SELECT 'facet',facet_bucket,grouping,` + groupingSQL + ` A
  FROM visible CROSS JOIN (SELECT value AS grouping FROM json_each(?19))
  WHERE facet IS NOT NULL GROUP BY facet_bucket,grouping,facet`
 
+// Keep all axes when a subgroup could fail independently of the total.
+// For nonnegative integers with safe totals, every subgroup is safe too.
+const overviewTotalAxesSQL = `json_each(CASE WHEN EXISTS (
+ SELECT 1 FROM cube WHERE requests<0 OR errors_with_output<0 OR errors_no_output<0
+ OR ttft_samples_ok<0 OR tpot_samples<0 OR neutral<0
+ OR typeof(requests)<>'integer' OR typeof(errors_with_output)<>'integer' OR typeof(errors_no_output)<>'integer'
+ OR typeof(ttft_samples_ok)<>'integer' OR typeof(tpot_samples)<>'integer' OR typeof(neutral)<>'integer')
+ OR EXISTS (SELECT count(*) FROM cube HAVING sum(requests)>9007199254740991
+ OR sum(errors_with_output+errors_no_output)>9007199254740991 OR sum(ttft_samples_ok+errors_with_output)>9007199254740991
+ OR sum(tpot_samples)>9007199254740991 OR sum(neutral)>9007199254740991)
+ OR EXISTS (SELECT 1 FROM histogram WHERE count<0 OR typeof(count)<>'integer'
+ OR typeof(lower) NOT IN ('integer','real') OR typeof(upper) NOT IN ('integer','real','null')
+ OR lower NOT BETWEEN -9007199254740991 AND 9007199254740991
+ OR upper NOT BETWEEN -9007199254740991 AND 9007199254740991)
+ THEN ?11 ELSE '["none"]' END)`
+
 // performanceSQL builds both views from one snapshot. Overview supplies a
 // caller-defined map of hours, while slices use the bucket expression directly.
-func performanceSQL(scoped bool, sliceBucket string) string {
+func performanceSQL(scoped bool, sliceBucket string, totalsOnly bool) string {
+	axes := "json_each(?11)"
+	if totalsOnly {
+		axes = overviewTotalAxesSQL
+	}
 	bucket := "CASE WHEN axis='series' THEN mapped ELSE 'all' END"
 	facetBucket := "'all'"
 	mapped := "hours.value"
@@ -92,7 +112,7 @@ func performanceSQL(scoped bool, sliceBucket string) string {
  FROM performance_summary t LEFT JOIN api_keys k ON k.id=t.key_id CROSS JOIN settings` + hourJoin + `
  WHERE ` + scopedRange("t", scoped) + `),
  visible AS (SELECT *,` + facetBucket + ` AS facet_bucket FROM ranged WHERE ` + visibilitySQL("user_id", "upstream") + `),
- axes AS (SELECT value AS axis,CASE WHEN value='series' THEN ?12 ELSE value END AS grouping FROM json_each(?11)),
+ axes AS (SELECT value AS axis,CASE WHEN value='series' THEN ?12 ELSE value END AS grouping FROM ` + axes + `),
  filtered AS MATERIALIZED (SELECT * FROM visible WHERE ` + performanceFiltersSQL + `),
  cube AS (
  SELECT mapped, ` + performanceCubeDimensions + `, min(hour) AS first_hour,max(hour) AS last_hour,
@@ -140,7 +160,7 @@ func (s *PerformanceStore) aggregate(ctx context.Context, query string, args []a
 	}, query, args...)
 }
 
-func (s *PerformanceStore) overviewRows(ctx context.Context, q PerformanceOverviewQuery) ([]performanceRow, error) {
+func (s *PerformanceStore) overviewAggregate(ctx context.Context, q PerformanceOverviewQuery, totalsOnly bool) (*performanceResult, error) {
 	scoped := q.GroupBy == "keyId"
 	args := []any{q.Start, q.End}
 	if scoped {
@@ -151,7 +171,7 @@ func (s *PerformanceStore) overviewRows(ctx context.Context, q PerformanceOvervi
 		return nil, err
 	}
 	mapping := jsonx.NewObject()
-	sql := performanceSQL(scoped, "")
+	sql := performanceSQL(scoped, "", totalsOnly)
 	for {
 		for _, hour := range hours {
 			if mapping.Has(hour) {
@@ -174,7 +194,7 @@ func (s *PerformanceStore) overviewRows(ctx context.Context, q PerformanceOvervi
 			}
 		}
 		if len(hours) == 0 {
-			return rows, nil
+			return assemblePerformance(rows, false)
 		}
 	}
 }

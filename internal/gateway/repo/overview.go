@@ -2,7 +2,6 @@ package repo
 
 import (
 	"math"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -158,9 +157,4 @@ func safeInteger(value, label string) (int64, error) {
 		return 0, jsonx.RangeErrorf("%s exceeds the safe integer range: %s", label, value)
 	}
 	return int64(n), nil
-}
-
-func sortedUnique[T comparable](values []T, compare func(T, T) int) []T {
-	slices.SortFunc(values, compare)
-	return slices.Compact(values)
 }

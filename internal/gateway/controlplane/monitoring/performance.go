@@ -39,7 +39,8 @@ func (d Deps) performanceOverview(w http.ResponseWriter, r *http.Request, raw *j
 		return err
 	}
 	query := repo.PerformanceOverviewQuery{OverviewScope: id.scope(q.Start, q.End), GroupBy: q.groupBy, Filters: q.filters, BucketForHour: bucket}
-	var result, global *contracts.PerformanceOverviewResult
+	var result *contracts.PerformanceOverviewResult
+	var global []contracts.PerformanceDisplayRecord
 	read := func() error {
 		var err error
 		result, err = d.Repo.Performance.QueryOverview(ctx, query)
@@ -48,7 +49,7 @@ func (d Deps) performanceOverview(w http.ResponseWriter, r *http.Request, raw *j
 	if q.globalSummary(id) {
 		err = shared.Parallel(read, func() error {
 			var err error
-			global, err = d.Repo.Performance.QueryOverview(ctx, repo.PerformanceOverviewQuery{
+			global, err = d.Repo.Performance.QueryOverviewTotals(ctx, repo.PerformanceOverviewQuery{
 				OverviewScope: repo.OverviewScope{Start: q.Start, End: q.End, IsAdmin: true, ActorUserID: id.actor.ID}, GroupBy: "model", BucketForHour: bucket})
 			return err
 		})
@@ -59,7 +60,7 @@ func (d Deps) performanceOverview(w http.ResponseWriter, r *http.Request, raw *j
 		return err
 	}
 	if global != nil {
-		result.Axes["none"] = global.Axes["none"]
+		result.Axes["none"] = global
 	}
 	byKey := func(a, b contracts.PerformanceDisplayRecord) int {
 		return cmp.Or(collation.Compare(a.Bucket, b.Bucket), id.compareOwnedKeyGroup(a.Group, b.Group))
