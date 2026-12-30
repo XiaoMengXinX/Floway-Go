@@ -9,6 +9,12 @@ import (
 	"testing"
 )
 
+func TestPrepareRequiresReleaseTimestamp(t *testing.T) {
+	if _, err := prepare(t.TempDir(), "", release{}, false); err == nil || err.Error() != "missing asset release timestamp" {
+		t.Fatalf("expected missing release timestamp error, got %v", err)
+	}
+}
+
 func TestExtractLayer(t *testing.T) {
 	const prefix = "app/web/app/dist/client/"
 	layer := func(names ...string) []byte {
