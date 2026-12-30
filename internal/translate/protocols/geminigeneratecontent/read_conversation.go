@@ -286,7 +286,7 @@ func inlinePart(part *jsonx.Object, response bool) (*jsonx.Object, error) {
 		kind = "image"
 	default:
 		mime, _ := data.String("mimeType")
-		if strings.HasPrefix(strings.ToLower(mime), "audio/") {
+		if strings.HasPrefix(shared.LowerCase(mime), "audio/") {
 			kind = "audio"
 		}
 	}

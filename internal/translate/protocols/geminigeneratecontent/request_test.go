@@ -313,6 +313,24 @@ func TestAudioMediaTypeValues(t *testing.T) {
 	}
 }
 
+func TestInlineMediaTypeCase(t *testing.T) {
+	t.Parallel()
+	for mediaType, kind := range map[string]string{
+		"AUDIO/OGG": "audio",
+		// JavaScript lowercases U+0130 to two characters.
+		"AUDİO/wav": "file",
+	} {
+		data := jsonx.NewObject(jsonx.M("mimeType", mediaType), jsonx.M("data", "AA=="))
+		part, err := inlinePart(jsonx.NewObject(jsonx.M("inlineData", data)), false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := part.Field("type"); got != kind {
+			t.Errorf("%s: got %v, want %s", mediaType, got, kind)
+		}
+	}
+}
+
 func TestDocumentConversionBeforeOpening(t *testing.T) {
 	t.Parallel()
 	part := parseObject(t, `{"type":"document","document":{"title":5,"source":{"source_kind":"media","media":{"source_kind":"file","file_id":"x"}}}}`)
