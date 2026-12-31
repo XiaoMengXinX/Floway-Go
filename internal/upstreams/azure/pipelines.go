@@ -177,7 +177,7 @@ var Pipelines = func() map[core.ProtocolOp]*pipeline.Pipeline {
 		}
 		if op == core.OpenAIResponses {
 			def.Request = core.UpstreamOpenAIResponsesRequest
-			def.Stages = append(def.Stages, core.NewDecodeOpenAIResponsesStage(core.DecodeOpenAIResponsesOptions{}), core.ReadHTTPResponseStage, core.SendHTTPStage)
+			def.Stages = append(def.Stages, core.NewDecodeOpenAIResponsesStage(core.DecodeOpenAIResponsesOptions{}), core.ReadHTTPResponseStageFor(op), core.SendHTTPStage)
 			def.Stages = []pipeline.Stage{normalizeResponsesPayload, responsesBranch(def)}
 		} else {
 			def.Stages = append(def.Stages, core.NewDecodeProtocolResponseStage(op, core.DecodeResponseOptions{}), core.ReadHTTPResponseStageFor(op), core.SendHTTPStage)

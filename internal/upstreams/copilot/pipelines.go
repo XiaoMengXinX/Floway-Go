@@ -299,7 +299,7 @@ func compose(op core.ProtocolOp) *p.Pipeline {
 	} else {
 		def.Stages = append(def.Stages, core.NewDecodeProtocolResponseStage(op, core.DecodeResponseOptions{}))
 	}
-	def.Stages = append(def.Stages, captureQuotaStage, core.ReadHTTPResponseStage, core.SendHTTPStage)
+	def.Stages = append(def.Stages, captureQuotaStage, core.ReadHTTPResponseStageFor(op), core.SendHTTPStage)
 	return p.MustCompose(def)
 }
 

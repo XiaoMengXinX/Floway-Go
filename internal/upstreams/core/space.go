@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"sync/atomic"
 	"time"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/httpx"
@@ -65,6 +66,8 @@ const (
 type RawResponse struct {
 	Head ResponseHead
 	Body *pipeline.Stream[[]byte] // nil if there is none
+	// stopBody is local transport control, independent of downstream stage completion.
+	stopBody *atomic.Bool
 }
 
 // CarriedResources implements [pipeline.Carrier].

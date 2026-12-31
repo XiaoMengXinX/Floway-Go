@@ -31,7 +31,7 @@ var Pipelines = map[c.ProtocolOp]*p.Pipeline{
 			c.NewFilterInboundHeadersStage(Kind+":filter-inbound-headers", c.ClaudeCodeInboundHeaders...), c.AttachAnthropicBetaHeaderStage,
 			p.MustStep(loadAccountDef), p.MustStep(buildRequestDef), p.MustStep(authenticateDef), p.MustStep(observeSentinelDef),
 			c.NewDecodeProtocolResponseStage(c.AnthropicMessages, c.DecodeResponseOptions{Name: messagesName + ":decode-protocol-response", Stream: c.NewStreamDecoder(DecodeMessagesStream)}),
-			p.MustStep(captureQuotaDef), c.ReadHTTPResponseStage, c.SendHTTPStage,
+			p.MustStep(captureQuotaDef), c.ReadHTTPResponseStageFor(c.AnthropicMessages), c.SendHTTPStage,
 		},
 	}),
 }

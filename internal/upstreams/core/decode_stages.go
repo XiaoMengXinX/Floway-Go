@@ -51,7 +51,7 @@ func decodeProtocolDef(op ProtocolOp, options DecodeResponseOptions) pipeline.St
 		}
 		switch {
 		case framed.Events != nil && spec.stream == nil:
-			return rejectEventStream(scope, framed, `for scalar operation "`+string(op)+`"`)
+			return rejectEventStream(scope, framed, `for non-SSE operation "`+string(op)+`"`)
 		case framed.Events != nil || spec.scalar == nil:
 			return decodeStreamOnly(op, spec.stream, scope, request, framed)
 		}

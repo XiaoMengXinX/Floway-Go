@@ -63,7 +63,7 @@ func sessionBranch(name string) *p.BoundBranch {
 	restore := p.MustStep(restoreOutput)
 	http := p.MustCompose(p.PipelineDef{Name: name + ":http", Spaces: transportSpaces, Request: transportRequest, Response: c.OperationResponseSpec, Stages: []p.Stage{
 		restore, c.NewBuildHTTPRequestStage(c.OpenAIResponses, c.BuildHTTPRequestOptions{Name: name + ":build-http-request", Build: responsesHTTP, Needs: needs, Consumes: p.Keys{contextKey}}),
-		c.NewDecodeOpenAIResponsesStage(c.DecodeOpenAIResponsesOptions{}), c.ReadHTTPResponseStage, p.MustStep(ensureSSE), c.SendHTTPStage,
+		c.NewDecodeOpenAIResponsesStage(c.DecodeOpenAIResponsesOptions{}), c.ReadHTTPResponseStageFor(c.OpenAIResponses), p.MustStep(ensureSSE), c.SendHTTPStage,
 	}})
 	ws := p.MustCompose(p.PipelineDef{Name: name + ":ws", Spaces: transportSpaces, Request: wsRequest, Response: c.OperationResponseSpec, Stages: []p.Stage{
 		restore, c.NewSendResponsesWebSocketStage(c.SendResponsesWebSocketOptions{Name: name + ":send-ws", Needs: needs, Build: responsesWS, MaxMessageBytes: maxMessageBytes, SupportsGracefulInterrupt: true}),
@@ -168,7 +168,7 @@ func newPipelines() map[c.ProtocolOp]*p.Pipeline {
 			if op != c.AlphaSearch {
 				def.Stages = append(def.Stages, p.MustStep(checkImagePlan))
 			}
-			def.Stages = append(def.Stages, capture, c.NewDecodeProtocolResponseStage(op, c.DecodeResponseOptions{}), c.ReadHTTPResponseStage, c.SendHTTPStage)
+			def.Stages = append(def.Stages, capture, c.NewDecodeProtocolResponseStage(op, c.DecodeResponseOptions{}), c.ReadHTTPResponseStageFor(op), c.SendHTTPStage)
 		}
 		pipes[op] = p.MustCompose(def)
 	}

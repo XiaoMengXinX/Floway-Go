@@ -7,6 +7,7 @@ import (
 	"iter"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
 	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/common"
@@ -151,7 +152,8 @@ var sendHTTPStageDef = pipeline.TerminalDef{
 				retention.Disarm()
 			}
 		} else {
-			body, err := responseBodyStream(ctx, scope, sent, retention)
+			raw.stopBody = new(atomic.Bool)
+			body, err := responseBodyStream(ctx, scope, sent, retention, raw.stopBody)
 			if err != nil {
 				return pipeline.Record{}, err
 			}
@@ -161,7 +163,7 @@ var sendHTTPStageDef = pipeline.TerminalDef{
 	},
 }
 
-func responseBodyStream(ctx context.Context, scope *pipeline.StageScope, sent SendResult, retention AttemptRetention) (pipeline.Stream[[]byte], error) {
+func responseBodyStream(ctx context.Context, scope *pipeline.StageScope, sent SendResult, retention AttemptRetention, stopBody *atomic.Bool) (pipeline.Stream[[]byte], error) {
 	body, recorder := sent.Body, sent.Recorder
 	return pipeline.NewStream(scope, pipeline.StreamOptions{
 		OnDisposeUnopened: func() func() error {
@@ -215,6 +217,12 @@ func responseBodyStream(ctx context.Context, scope *pipeline.StageScope, sent Se
 				// The transport has already reached EOF in that case.
 				if ctx.Err() != nil && (err != io.EOF || producer.HostAborted()) {
 					aborted()
+					return nil
+				}
+				// Discard resumes the suspended producer. A bounded diagnostic
+				// already has its prefix; don't drain the remaining HTTP body.
+				if stopBody.Load() && err != io.EOF {
+					recorder.Cancel(nil)
 					return nil
 				}
 			}
@@ -282,20 +290,29 @@ func (b *chunkBuffer) read(source io.Reader) ([]byte, error) {
 // ReadHTTPResponseStage reads the body of a response, except that a successful
 // event stream is passed on as a stream of its events.
 var ReadHTTPResponseStage = pipeline.MustStep(readHTTPResponseStageDef)
-var readSpeechHTTPResponseStage = pipeline.MustStep(newReadHTTPResponseStageDef(true))
+var readSpeechHTTPResponseStage = pipeline.MustStep(newReadHTTPResponseStageDef(true, false, false))
 
-// ReadHTTPResponseStageFor keeps successful binary audio as a lazy stream.
+var readBoundedHTTPResponseStage = pipeline.MustStep(newReadHTTPResponseStageDef(false, true, false))
+var readResponsesHTTPResponseStage = pipeline.MustStep(newReadHTTPResponseStageDef(false, true, true))
+
+// ReadHTTPResponseStageFor keeps successful binary audio lazy and limits the
+// diagnostic body for successful non-SSE replies to streaming-only operations.
 func ReadHTTPResponseStageFor(op ProtocolOp) *pipeline.Step {
-	if op == OpenAIAudioSpeech {
+	switch op {
+	case OpenAIAudioSpeech:
 		return readSpeechHTTPResponseStage
+	case OpenAIResponses:
+		return readResponsesHTTPResponseStage
+	case OpenAIChatCompletions, AnthropicMessages, GeminiGenerateContent:
+		return readBoundedHTTPResponseStage
 	}
 	return ReadHTTPResponseStage
 }
 
-var readHTTPResponseStageDef = newReadHTTPResponseStageDef(false)
+var readHTTPResponseStageDef = newReadHTTPResponseStageDef(false, false, false)
 
-func newReadHTTPResponseStageDef(streamBytes bool) pipeline.StepDef {
-	return pipeline.StepDef{
+func newReadHTTPResponseStageDef(streamBytes, bounded, compactAware bool) pipeline.StepDef {
+	def := pipeline.StepDef{
 		Name: "upstream:read-http-response",
 		Response: pipeline.Edge{
 			Needs:    pipeline.Spec{OutboundHTTPRaw.Required()},
@@ -312,13 +329,18 @@ func newReadHTTPResponseStageDef(streamBytes bool) pipeline.StepDef {
 			if raw.Err != nil {
 				return res.With(OutboundHTTPFramed.Of(pipeline.Err[FramedResponse](raw.Err))), nil
 			}
-			framed, err := frameHTTPResponse(&scope.StageScope, raw.Value, streamBytes)
+			limit := bounded && (!compactAware || Action.Get(req) != ActionCompact)
+			framed, err := frameHTTPResponseLimited(&scope.StageScope, raw.Value, streamBytes, limit)
 			if err != nil {
 				return pipeline.Record{}, err
 			}
 			return res.With(OutboundHTTPFramed.Of(pipeline.OkCarrying(framed))), nil
 		},
 	}
+	if compactAware {
+		def.Request.Needs = pipeline.Spec{Action.Required()}
+	}
+	return def
 }
 
 func discardReader[T any](reader *pipeline.Reader[T], result *error) {
@@ -332,6 +354,10 @@ func frameResponse(scope *pipeline.StageScope, raw RawResponse) (FramedResponse,
 }
 
 func frameHTTPResponse(scope *pipeline.StageScope, raw RawResponse, streamBytes bool) (framed FramedResponse, err error) {
+	return frameHTTPResponseLimited(scope, raw, streamBytes, false)
+}
+
+func frameHTTPResponseLimited(scope *pipeline.StageScope, raw RawResponse, streamBytes, bounded bool) (framed FramedResponse, err error) {
 	framed = FramedResponse{Head: raw.Head, Body: common.BufferedHTTPBody{Kind: common.BodyNone}}
 	if raw.Body == nil {
 		return framed, nil
@@ -355,6 +381,9 @@ func frameHTTPResponse(scope *pipeline.StageScope, raw RawResponse, streamBytes 
 	}
 	defer discardReader(reader, &err)
 	var data []byte
+	// Three UTF-8 bytes per UTF-16 code unit, optional BOM and one sentinel.
+	const maxBytes = SnippetChars*3 + 4
+	bounded = bounded && raw.Head.successful()
 	for item, err := range reader.All() {
 		if err != nil {
 			return framed, err
@@ -363,13 +392,31 @@ func frameHTTPResponse(scope *pipeline.StageScope, raw RawResponse, streamBytes 
 			errors.As(item.Err, &framed.Failure)
 			return framed, nil
 		}
+		if bounded {
+			remaining := maxBytes - len(data)
+			data = append(data, item.Value[:min(remaining, len(item.Value))]...)
+			if len(data) == maxBytes {
+				// The body producer is suspended at its last yield. Tell it
+				// to stop when the deferred discard resumes it, without
+				// cancelling the successfully completed downstream stage.
+				if raw.stopBody != nil {
+					raw.stopBody.Store(true)
+				}
+				break
+			}
+			continue
+		}
 		if data == nil {
 			data = item.Value
 		} else {
 			data = append(data, item.Value...)
 		}
 	}
-	framed.Body = ParseBufferedBody(data, contentType)
+	if bounded && len(data) != 0 {
+		framed.Body = common.BufferedHTTPBody{Kind: common.BodyText, Text: decodeText(data)}
+	} else {
+		framed.Body = ParseBufferedBody(data, contentType)
+	}
 	return framed, nil
 }
 

@@ -55,7 +55,7 @@ func newPipelines() map[c.ProtocolOp]*p.Pipeline {
 		if op != c.AnthropicMessagesCountTokens {
 			stages = append(stages, ArmProbesStage)
 		}
-		stages = append(stages, c.ReadHTTPResponseStage, c.SendHTTPStage)
+		stages = append(stages, c.ReadHTTPResponseStageFor(op), c.SendHTTPStage)
 		result[op] = p.MustCompose(p.PipelineDef{
 			Name:     name,
 			Spaces:   []*p.Space{c.UpstreamSpace, op.Space()},
