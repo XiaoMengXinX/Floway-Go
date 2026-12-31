@@ -130,12 +130,12 @@ Object.assign(RT,{
  async authenticateDataPlaneRequest(c){
   const r=await go.auth("data",c.req.method,c.req.url,[...c.req.raw.headers]);
   if(r.failure)return r.failure;
-  Object.assign(c.var,r.vars);return null
+  setHonoVars(c,r.vars);return null
  },
  async controlPlaneAuthMiddleware(c,next){
   const r=await go.auth("control",c.req.method,c.req.url,[...c.req.raw.headers]);
   if(!r.vars)return c.body(r.body||null,r.status,{"content-type":r.type});
-  Object.assign(c.var,r.vars);return next()
+  setHonoVars(c,r.vars);return next()
  },
  async resolveAuthenticatedAdminKey(c,repository,key){return go.auth("admin",key)},
  async resolveAuthenticatedApiKey(repository,key){return go.auth("api",key)}

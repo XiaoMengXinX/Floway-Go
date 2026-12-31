@@ -125,7 +125,7 @@ const modelsCatalogActions = `
    }
    data=pack(entries,new Set(),false,true);
    return new Response(null)
-  }},url,init,{},"",{},watch);
+  }},url,init,{},{},watch);
   return data??response
  },
 `

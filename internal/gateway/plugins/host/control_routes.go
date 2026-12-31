@@ -10,9 +10,10 @@ import (
 )
 
 const controlRoutesSource = `
-const controlApps=new WeakMap(),controlContexts=new WeakSet();
+const controlApps=new WeakMap();
 class ControlHTTPException extends Error{
  constructor(status,message){super(message);this.status=status}
+ getResponse(){return new Response(this.message,{status:this.status})}
 }
 function controlCause(value){
  if(value instanceof Error)return {name:value.name,message:value.message,stack:value.stack,cause:controlCause(value.cause)};
@@ -23,34 +24,27 @@ function controlError(e,c){
  console.error(e);
  return c.json({error:{type:"internal_error",name:e.name,message:e.message,stack:e.stack,cause:controlCause(e.cause),method:c.req.method,path:c.req.path}},500)
 }
-{
- const runtime=modules["@floway-dev/gateway-runtime"],validate=runtime.zValidator;
- runtime.zValidator=(target,schema)=>{
-  const original=validate(target,schema);
-  return async(c,next)=>{
-   if(!controlContexts.has(c))return original(c,next);
-   let input=Object.create(null);
-   if(target==="param")input=c.req.param();
-   else if(target==="header"){
-    const names=new Map(Object.keys(schema.shape??{}).map(k=>[k.toLowerCase(),k]));
-    for(const [key,value] of Object.entries(c.req.header()))input[names.get(key)??key]=value
-   }else if(target==="query"){
-    for(const [k,values] of Object.entries(c.req.queries()))if(k)input[k]=values.length===1?values[0]:values
-   }else if(target==="json"||target==="form"){
-    const type=c.req.header("content-type")??"";
-    if(type.replace(/"(?:\\.|[^"\\])*"/g,"").includes(","))throw new ControlHTTPException(400,"Invalid Content-Type");
-    if(target==="json"&&/^application\/([\w.-]+\+)?json$/i.test(type.split(";")[0].trim())){
-     try{input=await c.req.json()}catch{throw new ControlHTTPException(400,"Malformed JSON in request body")}
-    }else if(target==="form"&&honoFormType(type)){
-     try{input=await c.req.parseBody({all:true})}catch(e){throw new ControlHTTPException(400,"Malformed FormData request. "+e.message)}
-    }
-   }
-   const r=await schema.safeParseAsync(input);
-   if(!r.success)return c.json({error:r.error.issues[0]?.message??"Invalid input"},400);
-   c.vars[target]=r.data;await next()
+modules["@floway-dev/gateway-runtime"].zValidator=(target,schema)=>async(c,next)=>{
+ let input=Object.create(null);
+ if(target==="param")input=c.req.param();
+ else if(target==="header"){
+  const names=new Map(Object.keys(schema.shape??{}).map(k=>[k.toLowerCase(),k]));
+  for(const [key,value] of Object.entries(c.req.header()))input[names.get(key)??key]=value
+ }else if(target==="query"){
+  for(const [k,values] of Object.entries(c.req.queries()))if(k)input[k]=values.length===1?values[0]:values
+ }else if(target==="json"||target==="form"){
+  const type=c.req.header("content-type")??"";
+  if(type.replace(/"(?:\\.|[^"\\])*"/g,"").includes(","))throw new ControlHTTPException(400,"Invalid Content-Type");
+  if(target==="json"&&/^application\/([\w.-]+\+)?json$/i.test(type.split(";")[0].trim())){
+   try{input=await c.req.json()}catch{throw new ControlHTTPException(400,"Malformed JSON in request body")}
+  }else if(target==="form"&&honoFormType(type)){
+   try{input=await c.req.parseBody({all:true})}catch(e){throw new ControlHTTPException(400,"Malformed FormData request. "+e.message)}
   }
  }
-}
+ const r=await schema.safeParseAsync(input);
+ if(!r.success)return c.json({error:r.error.issues[0]?.message??"Invalid input"},400);
+ c.req.addValidatedData(target,r.data);await next()
+};
 
 function bindControlRoutes({id,declared,register}){
  let registered=false;
@@ -66,21 +60,22 @@ function bindControlRoutes({id,declared,register}){
 }
 class ControlApp{
  constructor(app){this.app=app}
- fetch(req,env,executionCtx,prefix,{path,auth,reader}){
+ fetch(req,env,{path,auth,reader}){
   const url=new URL(req.url);
   if(url.searchParams.has("key"))url.searchParams.delete("key");
   Object.freeze(auth.user);
   Object.freeze(auth);
   const request=new Request(url,{method:req.method,headers:req.headers,body:readBody(reader,req.signal),duplex:"half",signal:req.signal});
   if(!this.router){
-   this.router=new Hono().route("/",this.app);
-   this.router.onError(this.app.error??controlError)
+   this.router=new Hono({getPath:(_,options)=>options.env.path}).onError(controlError);
+   this.router.use((c,next)=>{
+    c.set("auth",c.env.auth);
+    c.env=undefined;
+    return next()
+   });
+   this.router.route("/",this.app)
   }
-  // Each request has a relative routing path and a full, sanitized URL.
-  const router=Object.create(this.router);
-  const setup={handler:async(c,next)=>{controlContexts.add(c);c.env=undefined;c.req.path=path;await next()}};
-  router.matching=method=>[setup,...this.router.matching(method,path)];
-  return router.fetch(request,undefined,undefined,"",{auth})
+  return this.router.fetch(request,{path,auth})
  }
 }
 `
@@ -123,7 +118,7 @@ func (routes *ControlRoutes) Prepare(r *http.Request, auth *jsonx.Object) (http.
 	}
 	var abort routeAbort
 	init := object("method", r.Method, "headers", headers)
-	v, err := routes.app.realm.run(ctx, "request", routes.app, url.String(), init, jsonx.NewObject(), "", object("path", path, "auth", auth, "reader", reader), callback(abort.watch))
+	v, err := routes.app.realm.run(ctx, "request", routes.app, url.String(), init, jsonx.NewObject(), object("path", path, "auth", auth, "reader", reader), callback(abort.watch))
 	status, header, body, err := routeResponse(ctx, &abort, v, err)
 	if err != nil {
 		return nil, err

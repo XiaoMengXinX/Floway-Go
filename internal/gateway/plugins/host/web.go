@@ -60,6 +60,12 @@ function webClass(ctor){
  webMembers(ctor.prototype,Object.getOwnPropertyNames(ctor.prototype).filter(k=>k!=="constructor"&&!k.startsWith("_")))
 }
 const hostToken=Symbol();
+class Navigator{
+ constructor(token=undefined){checkConstructor(token)}
+ get userAgent(){return "Node.js/26"}
+}
+const navigator=new Navigator(hostToken);
+
 function checkConstructor(token){
  if(token!==hostToken)throw Object.assign(new TypeError("Illegal constructor"),{code:"ERR_ILLEGAL_CONSTRUCTOR"})
 }

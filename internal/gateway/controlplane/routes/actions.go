@@ -19,8 +19,6 @@ import (
 
 const UpstreamsAPIBasePath = "/api/upstreams"
 
-func upstreamKindBasePath(kind string) string { return UpstreamsAPIBasePath + "/" + kind }
-
 // Lease runs work while the plugin providing kind is active.
 type Lease func(r *http.Request, kind string, work func() error) error
 
@@ -175,7 +173,8 @@ func (d UpstreamDeps) dynamicActions() (routing.Dispatch, func()) {
 		if !ok {
 			return false, nil
 		}
-		kind, _, ok := strings.Cut(rest, "/")
+		segment, tail, ok := strings.Cut(rest, "/")
+		kind := gwruntime.DecodePathParameter(segment)
 		if !ok || !shared.IsValidUpstreamKind(kind) {
 			return false, nil
 		}
@@ -189,7 +188,7 @@ func (d UpstreamDeps) dynamicActions() (routing.Dispatch, func()) {
 			if app == nil {
 				return nil
 			}
-			local := strings.TrimPrefix(path, upstreamKindBasePath(kind))
+			local := "/" + tail
 			// ServeMux redirects unclean paths before matching registered routes.
 			_, standardMux := app.(*http.ServeMux)
 			if standardMux && strings.Contains(local, "//") {

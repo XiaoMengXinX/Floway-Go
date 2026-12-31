@@ -9,7 +9,6 @@ import (
 	gw "github.com/XiaoMengXinX/Floway-Go/internal/gateway/runtime"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/platform"
-	cp "github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/controlplane"
 )
 
 func httpHeaders(v any) http.Header {
@@ -21,11 +20,7 @@ func httpHeaders(v any) http.Header {
 	return h
 }
 func gatewayBindings() *jsonx.Object {
-	base := jsonx.NewObject()
-	for _, f := range cp.UpstreamBaseFields {
-		base.Set(f.Name, object("run", nativeSchema(f.Schema), "optional", f.Schema.Optional()))
-	}
-	return object("base", base, "seed", repo.SeedAdminUserID,
+	return object("seed", repo.SeedAdminUserID,
 		"shortId", unary(gw.ShortID), "sqlRepo", callback(newSQLRepo),
 		"fetch", callback(func(context.Context, []any) (any, error) { return fetcher(platform.Fetcher()), nil }),
 		"negotiate", callback(func(_ context.Context, a []any) (any, error) {
@@ -123,8 +118,12 @@ Object.assign(modules["@floway-dev/gateway-repo"],{SqlRepo,SEED_ADMIN_USER_ID:gw
  return currentRepo
 }});
 globalThis.fetch=(input,init)=>gw.fetch()(input,init);
-cp.upstreamRecordEnvelope.shape={id:z.string(),kind:z.string(),config:z.unknown(),state:z.unknown(),proxy_fallback_list:cp.proxyFallbackListSchema.optional()};
-const baseFields=Object.fromEntries(Object.entries(gw.base).map(([k,s])=>[k,new ZodType(s.run,s.optional)]));
+const baseFields={
+ name:z.string().min(1),enabled:z.boolean().exactOptional(),usage_refresh_interval_minutes:z.number().int().nonnegative().exactOptional(),
+ sort_order:z.never({error:"New upstreams always append after the current order."}).exactOptional(),
+ option_overrides:cp.optionOverridesSchema.exactOptional(),disabled_public_model_ids:cp.disabledPublicModelIdsSchema.exactOptional(),
+ proxy_fallback_list:cp.proxyFallbackListSchema.exactOptional(),model_prefix:cp.modelPrefixSchema.exactOptional(),hue:cp.upstreamHueSchema
+};
 cp.createUpstreamControlPlaneRegistry=entries=>{
  const byKind=new Map(entries.map(r=>[r.kind,r]));
  return {kinds:()=>[...byKind.keys()],list:()=>[...byKind.values()],find:k=>byKind.get(k),has:k=>byKind.has(k),get:k=>{

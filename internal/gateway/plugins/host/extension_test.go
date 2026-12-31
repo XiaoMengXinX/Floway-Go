@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	plugins "github.com/XiaoMengXinX/Floway-Go/internal/gateway/plugins/runtime"
+	gw "github.com/XiaoMengXinX/Floway-Go/internal/gateway/runtime"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	p "github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core"
@@ -116,6 +117,85 @@ func TestPipelineHooks(t *testing.T) {
 	}
 }
 
+func TestHonoClient(t *testing.T) {
+	ctx := t.Context()
+	mod, err := testRealm(t).load(ctx, "file:///client/index.mjs", plugins.LoadOptions{HostImport: ServerImport, Source: `export default h=>({async setup(){
+ const {Hono}=h("hono"),{hc,parseResponse,DetailedError}=h("hono/client");
+ const app=new Hono().post("/items/:id", async c=>c.json({id:c.req.param("id"),value:await c.req.json()}))
+  .get("/missing",c=>c.json({error:"unknown"},404));
+ const client=hc("https://test.invalid",{fetch:(url,init)=>app.request(url,init)});
+ const out=await parseResponse(client.items[":id"].$post({param:{id:"42"},json:{enabled:true}}));
+ if(out.id!=="42"||out.value.enabled!==true)throw Error("client POST");
+ try{await parseResponse(client.missing.$get())}catch(e){if(e instanceof DetailedError&&e.statusCode===404)return;throw e}
+ throw Error("missing client error")
+}})`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = mod.Setup(ctx, object()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRouteActionMount(t *testing.T) {
+	ctx := gw.WithAuth(t.Context(), gw.AuthVars{SessionID: "session"})
+	m, err := testRealm(t).load(ctx, "file:///actions/index.mjs", plugins.LoadOptions{HostImport: ServerImport, Source: `export default h=>({
+ setup(){},createRoutes(){
+  const {Hono}=h("hono"),{z}=h("zod");
+  const {sessionIdFromContext,zValidator}=h("@floway-dev/gateway-runtime");
+  return new Hono().use(async(c,next)=>{await next();c.header("X-Session",sessionIdFromContext(c))})
+   .get("/strict/:id",zValidator("param",z.strictObject({id:z.string()})),c=>c.json(c.req.valid("param")))
+   .get("/lookup/:id",zValidator("param",z.strictObject({id:z.string(),kind:z.string()})),
+     zValidator("query",z.object({tag:z.array(z.string())})),c=>c.json([c.req.valid("param"),c.req.valid("query")]))
+   .get("/item/:id",c=>c.json([c.req.param(),c.req.path,c.req.url]))
+ }
+})`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fn, err := m.Value(ctx, "createRoutes")
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler, err := createRoutes(object("kind", "demo:id", "createRoutes", fn), cp.RouteDeps{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	routes := handler.(*Routes)
+	if _, pattern := routes.Handler(httptest.NewRequest("GET", "/other", nil)); pattern != "" {
+		t.Fatal("unexpected route match")
+	}
+	t.Run("strict params include kind", func(t *testing.T) {
+		w := httptest.NewRecorder()
+		routes.ServeHTTP(w, httptest.NewRequestWithContext(ctx, "GET", "https://test.invalid/api/upstreams/demo%3Aid/strict/7", nil))
+		if w.Code != 400 || w.Body.String() != `{"error":"Unrecognized key: \"kind\""}` {
+			t.Fatalf("%d %s", w.Code, w.Body)
+		}
+	})
+	t.Run("validators", func(t *testing.T) {
+		w := httptest.NewRecorder()
+		routes.ServeHTTP(w, httptest.NewRequestWithContext(ctx, "GET", "https://test.invalid/api/upstreams/demo:id/lookup/7?tag=a&tag=b", nil))
+		if w.Code != 200 || w.Body.String() != `[{"id":"7","kind":"demo:id"},{"tag":["a","b"]}]` {
+			t.Fatalf("%d %s", w.Code, w.Body)
+		}
+	})
+	for _, method := range []string{"GET", "HEAD"} {
+		action, pattern := routes.Handler(httptest.NewRequest(method, "/item/1", nil))
+		if pattern != "GET /item/:id" {
+			t.Fatal(pattern)
+		}
+		w := httptest.NewRecorder()
+		action.ServeHTTP(w, httptest.NewRequestWithContext(ctx, method, "https://test.invalid/api/upstreams/demo:id/item/a%2Fb?q=x", nil))
+		want := `[{"id":"a/b","kind":"demo:id"},"/api/upstreams/demo:id/item/a%2Fb","https://test.invalid/api/upstreams/demo:id/item/a%2Fb?q=x"]`
+		if method == "HEAD" {
+			want = ""
+		}
+		if w.Code != 200 || w.Header().Get("X-Session") != "session" || w.Body.String() != want {
+			t.Fatalf("%s: %d %v %s", method, w.Code, w.Header(), w.Body)
+		}
+	}
+}
+
 func TestPluginHostContracts(t *testing.T) {
 	ctx := t.Context()
 	m, err := testRealm(t).load(ctx, "file:///contracts/index.mjs", plugins.LoadOptions{HostImport: ServerImport, Source: `export default h=>({
@@ -129,13 +209,14 @@ func TestPluginHostContracts(t *testing.T) {
    return c.json([before,c.get("secret"),c.env.secret,c.req.queries()],201)
   });
   const get=await app.request("/api/x?a=1&a=2",{},{secret:"s"});
-  const head=await app.request("/api/x",{method:"HEAD"});
+  const head=await app.request("/api/x",{method:"HEAD"},{secret:"s"});
   return JSON.stringify([url.href,await get.json(),head.status,head.headers.get("content-type"),await head.text()]);
  },
  async mounted(){
   const {Hono}=h("hono");
   const app=new Hono().get("/",c=>c.text("root")).get("/foo/*",c=>c.text("yes"));
-  const get=path=>app.fetch(new Request("https://example.org/api"+path),{},null,"/api");
+  const mounted=new Hono().route("/api",app);
+  const get=path=>mounted.fetch(new Request("https://example.org/api"+path));
   return JSON.stringify([(await get("/")).status,await (await get("/foo")).text(),await (await get("/foo/a")).text()]);
  },
  async optional(){

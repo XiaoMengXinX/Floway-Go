@@ -162,11 +162,7 @@ class Performance extends EventTarget{
  get timeOrigin(){return this.#origin}
  now(){return go.now()}
 }
-class Navigator{
- constructor(token=undefined){checkConstructor(token)}
- get userAgent(){return "Node.js/26"}
-}
-const performance=new Performance(hostToken),navigator=new Navigator(hostToken);
+const performance=new Performance(hostToken);
 function nodeRange(name,range,value){
  return Object.assign(new RangeError('The value of "'+name+'" is out of range. It must be '+range+'. Received '+value),{code:"ERR_OUT_OF_RANGE"})
 }

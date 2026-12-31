@@ -37,6 +37,8 @@ function pack(v,seen=new Set(),retain=false,plain=false){
  if(secrets.has(v))return ["secret",secrets.get(v)];
  if(JSON.isRawJSON(v))return ["raw",v.rawJSON];
  if(v instanceof Uint8Array)return ["bytes",v.toHex()];
+ const proto=Object.getPrototypeOf(v);
+ if(proto!==Object.prototype&&proto!==null&&!Array.isArray(v)&&v instanceof z.ZodType)return ["schema",hold(v)];
  if(seen.has(v))return ["ref",hold(v)];
  seen.add(v);
  if(v instanceof Error){
@@ -46,13 +48,12 @@ function pack(v,seen=new Set(),retain=false,plain=false){
   return e
  }
  if(v instanceof SidecarTaggedValue)return ["tagged",v.tag,pack(v.value,seen)];
- if(v instanceof ZodType)return ["schema",hold(v),v.optionalInput,v.type==="exactOptional"];
  if(Array.isArray(v)){
   const result=["a",...Array.from(v,x=>pack(x,seen,retain,plain))];
   seen.delete(v);
   return result
  }
- if(typeof v==="symbol"||!plain&&Object.getPrototypeOf(v)!==Object.prototype&&Object.getPrototypeOf(v)!==null)return ["ref",hold(v)];
+ if(typeof v==="symbol"||!plain&&proto!==Object.prototype&&proto!==null)return ["ref",hold(v)];
  const result=["o",retain||ids.has(v)?hold(v):0];
  for(const k of Object.keys(v))result.push(k,pack(v[k],seen,retain,plain));
  seen.delete(v);
@@ -296,12 +297,8 @@ const actions={
  repoFields:(o,keys)=>pack(Object.fromEntries(keys.map(k=>[k,o[k]]))),
  validateRoutes:(fn,deps)=>typeof fn(deps)?.fetch==="function",
  hasFetch:v=>typeof v?.fetch==="function",
- route:(app,method,path)=>{
-  const r=app.matching(method,path).find(r=>r.method!=="ALL"||!["*","/*"].includes(r.path));
-  return r?r.method+" "+r.path:null
- },
- matches:(app,method,path)=>app.matching(method,path).some(r=>r.method!=="ALL"||!["*","/*"].includes(r.path)),
- request:async(app,url,init,env,prefix,variables,watch)=>{
+ route:actionRoute,
+ request:async(app,url,init,env,variables,watch)=>{
   if(env.bindings?.repo)env.bindings.repo=nativeRepo(env.bindings.repo);
   const controller=new AbortController();
   init.signal=controller.signal;
@@ -315,7 +312,7 @@ const actions={
   };
   const reason=watch(reason=>{try{controller.abort(reason)}finally{cancel()}});
   if(reason!==undefined)controller.abort(reason);
-  const res=await app.fetch(new Request(url,init),env,undefined,prefix,variables);
+  const res=await app.fetch(new Request(url,init),env,variables);
   const headers=pack([...res.headers]);
   if(init.method!=="HEAD")reader=res.body?.getReader();
   if(init.signal.aborted)cancel();
@@ -431,7 +428,7 @@ const actions={
  encodeStored:value=>stringify(storedJSON(value),rawJSONReplacer)??"null",
  call:async(f,t,args)=>pack(await Reflect.apply(f,t,args)),
  mutateState:(f,state,version)=>pack(storedJSON(f(state,version))),
- schema:async(s,v)=>pack(await s.run(v)),
+ schema:async(s,v,present)=>pack(await validateField(s,v,present)),
  evaluate:s=>{const v=(0,eval)(s);return v==null?pack(v):["ref",hold(v)]},
  inspect:(o,f)=>pack((0,eval)(f)(o)),
 ` + pluginJobActions + modelsCatalogActions + customMetadataActions + manualModelActions + `

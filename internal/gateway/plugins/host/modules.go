@@ -13,6 +13,7 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/openairesponses"
 	gem "github.com/XiaoMengXinX/Floway-Go/internal/translate/protocols/geminigeneratecontent"
 	cp "github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/controlplane"
+	upstream "github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/shared"
 	"github.com/XiaoMengXinX/Floway-Go/internal/zodx"
 )
 
@@ -26,19 +27,14 @@ var serverModules = func() *Modules {
 
 var ServerImport = CreateHostImport(serverModules)
 
-func nativeSchema(s zodx.Schema) callback {
-	return func(ctx context.Context, a []any) (any, error) {
-		result, err := s.Run(ctx, a[0])
-		if err != nil {
-			return nil, err
-		}
-		issues := jsonx.NewArray()
-		for _, i := range result.Issues {
-			issues.Append(i.Object())
-		}
-		return object("value", result.Value, "issues", issues), nil
+func schemaKeys(schema zodx.ObjectType) []string {
+	keys := make([]string, 0, len(schema.Fields()))
+	for _, field := range schema.Fields() {
+		keys = append(keys, field.Name)
 	}
+	return keys
 }
+
 func bindings(origin time.Time) *jsonx.Object {
 	// Only synchronous bindings access this map, under the realm lock.
 	timers := make(map[int]*time.Timer)
@@ -102,33 +98,17 @@ func bindings(origin time.Time) *jsonx.Object {
 		"parse", callback(func(_ context.Context, a []any) (any, error) { return jsonx.Parse(str(a[0])) }),
 		"partial", callback(func(_ context.Context, a []any) (any, error) { return jsonx.ParsePartial(str(a[0])) }),
 		"raw", callback(func(_ context.Context, a []any) (any, error) { return jsonx.RawNumber(str(a[0])) }),
-		"strictURL", nativeSchema(zodx.WebURL()),
-		"schemas", object(
-			"upstreamModelSchema", nativeSchema(cp.UpstreamModelSchema),
-			"modelEndpointsSchema", nativeSchema(cp.ModelEndpointsSchema),
-			"generationSchema", nativeSchema(cp.GenerationSchema),
-			"limitsSchema", nativeSchema(cp.LimitsSchema),
-			"modelPrefixSchema", nativeSchema(cp.ModelPrefixSchema),
-			"upstreamHueSchema", nativeSchema(cp.UpstreamHueSchema),
-			"optionOverridesSchema", nativeSchema(cp.OptionOverridesSchema),
-			"disabledPublicModelIdsSchema", nativeSchema(cp.DisabledPublicModelIDsSchema),
-			"proxyFallbackListSchema", nativeSchema(cp.ProxyFallbackListSchema),
-			"recordOnlyBody", nativeSchema(cp.RecordOnlyBody),
-			"upstreamRecordEnvelope", nativeSchema(cp.UpstreamRecordEnvelope),
-			"oauthAuthorizeUrlBody", nativeSchema(cp.OAuthAuthorizeURLBody)))
+		"endpointKeys", schemaKeys(cp.ModelEndpointsSchema), "limitKeys", schemaKeys(cp.LimitsSchema), "hueDegrees", upstream.UpstreamHueDegrees)
 }
 
-const modulesSource = schemaSource + schemaJSONSource + schemaTypesSource + schemaCollectionSource + schemaParseSource + `
-const modules=Object.fromEntries(go.names.map(s=>[s,{}]));
-const cp=modules["@floway-dev/upstream-control-plane"];
-for(const [k,f] of Object.entries(go.schemas))cp[k]=new ZodType(f);
+const modulesSource = schemaSource + `
 Object.assign(cp,{defineUpstreamControlPlaneRegistration:()=>x=>x,
  isRecord:x=>typeof x==="object"&&x!==null&&!Array.isArray(x),
  hasSecret:x=>typeof x==="string"&&x.length>0,
  cloneValue:x=>cloneGraph(x,hostDatePrototype),
  upstreamErrorMessage:e=>e instanceof Error?e.message:String(e)
 });
-Object.assign(modules.zod,z,{z,default:z});
+Object.assign(modules.zod,bundlez);
 ` + honoSource + controlRoutesSource + pluginStorageSource + pluginContractsSource + graphSource + scopeSource + hostScopeSource + upstreamSource + sharedSource + serviceSource + librarySource + protocolSource + eventSource + translationSource + gatewaySource + authSource + dependencySource + httpSource + cryptoSource + profileSource + responseSource + repoSource + `
 // JS callbacks bound through the variadic Go bridge inherit their export name.
 const signatures={

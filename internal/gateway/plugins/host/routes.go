@@ -6,7 +6,6 @@ import (
 	"io"
 	"net/http"
 	"reflect"
-	"strings"
 	"sync"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo"
@@ -19,17 +18,19 @@ import (
 
 type Routes struct {
 	*Reference
-	prefix     string
 	background func(*http.Request) platform.BackgroundScheduler
 }
 
 const manualModelActions = `
- manualRoutes:(f,t,save,fullUpstreamActionError,listPluginsWithContribution)=>pack(Reflect.apply(f,t,[{
-  // The async callback packs ordinary arrays by value. Capture the original
-  // before crossing that boundary, just as for a validator result.
-  saveUpstream:async({manualModels,...change})=>save(change,()=>manualModels),
-  fullUpstreamActionError,listPluginsWithContribution
- }])),
+ manualRoutes:(f,t,save,fullUpstreamActionError,listPluginsWithContribution)=>{
+  const app=Reflect.apply(f,t,[{
+   // The async callback packs ordinary arrays by value. Capture the original
+   // before crossing that boundary, just as for a validator result.
+   saveUpstream:async({manualModels,...change})=>save(change,()=>manualModels),
+   fullUpstreamActionError,listPluginsWithContribution
+  }]);
+  return pack(typeof app?.fetch==="function"&&Array.isArray(app.routes)?new ActionApp(app):null)
+ },
  manualInput:(f,t,v)=>{
   const value=Reflect.apply(f,t,[v]);
   if(value==null)return pack(value);
@@ -217,11 +218,7 @@ func createRoutes(raw *jsonx.Object, d cp.RouteDeps) (http.Handler, error) {
 	if !ok {
 		return nil, jsonx.TypeErrorf("createRoutes() must return a Hono instance")
 	}
-	return &Routes{ref, "/api/upstreams/" + str(raw.Field("kind")), d.Background}, nil
-}
-func (r *Routes) Matches(method, path string) bool {
-	v, err := r.realm.run(context.Background(), "matches", r.Reference, method, strings.TrimPrefix(path, r.prefix))
-	return err == nil && v == true
+	return &Routes{Reference: ref, background: d.Background}, nil
 }
 
 func (r *Routes) ServeHTTP(w http.ResponseWriter, req *http.Request) {
@@ -310,7 +307,7 @@ func (r *Routes) PrepareAction(req *http.Request) (int, http.Header, func(http.R
 	}
 	var abort routeAbort
 	init := object("method", req.Method, "headers", headers, "body", body)
-	v, err := r.realm.run(ctx, "request", r.Reference, url, init, env, r.prefix, authVars(ctx), callback(abort.watch))
+	v, err := r.realm.run(ctx, "request", r.Reference, url, init, env, authVars(ctx), callback(abort.watch))
 	return routeResponse(ctx, &abort, v, err)
 }
 

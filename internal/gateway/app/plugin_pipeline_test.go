@@ -196,6 +196,21 @@ func TestEpochDevinArchive(t *testing.T) {
 	if rec.Code != 200 || requests != 1 || !strings.Contains(body, `"content":"hello"`) || !strings.Contains(body, `"finish_reason":"stop"`) || !strings.Contains(body, "data: [DONE]") || strings.Contains(body, `"error":`) {
 		t.Fatalf("gateway %d, %d calls: %.600s", rec.Code, requests, body)
 	}
+
+	var created struct{ ID string }
+	c.request(t, "POST", "/api/upstreams", []byte(`{"kind":"xiaomengxin.devin:devin","name":"Devin","hue":4,
+  "config":{"apiKey":"cog_fixture","cacheKeepalive":true}}`), 201, "", &created)
+	stored, err := c.options.Repo.Upstreams.GetByID(t.Context(), created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored == nil || stored.Kind != kind || stored.State != nil {
+		t.Fatalf("expected a stored Devin upstream with null state, got %+v", stored)
+	}
+	config, ok := stored.Config.(*j.Object)
+	if !ok || config.Field("apiKey") != "cog_fixture" || config.Field("cacheKeepalive") != true {
+		t.Fatalf("unexpected stored config: %v", stored.Config)
+	}
 }
 
 func mockDevinResponse() *httpx.Response {

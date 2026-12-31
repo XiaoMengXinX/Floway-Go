@@ -4,3 +4,4 @@ docs/parity/*.tsv text eol=lf whitespace=-blank-at-eol
 # Preserve the distributed files and embedded scripts byte for byte.
 internal/gateway/agentsetup/assets/installers/** -text
 internal/gateway/plugins/runtime/third_party/** -text
+internal/gateway/plugins/host/third_party/*/*.js -text linguist-generated=true

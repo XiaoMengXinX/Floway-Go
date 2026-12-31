@@ -97,6 +97,21 @@ type Field struct {
 // F is shorthand for a Field literal.
 func F(name string, schema Schema) Field { return Field{name, schema} }
 
+// A foreign object parser may distinguish an absent key from an explicit undefined.
+type missingParser interface {
+	RunMissing(context.Context) (Result, error)
+}
+
+func (f Field) parse(ctx context.Context, value jsonx.Value, present bool) (Result, error) {
+	if !present {
+		if parser, ok := f.Schema.(missingParser); ok {
+			return parser.RunMissing(ctx)
+		}
+		value = jsonx.Undefined
+	}
+	return f.Schema.Run(ctx, value)
+}
+
 type unknownKeys uint8
 
 const (
@@ -144,9 +159,8 @@ func newObject(unknown unknownKeys, fields []Field) ObjectType {
 				if t, ok := field.Schema.(*Type); ok && t.skipMissing {
 					continue
 				}
-				value = jsonx.Undefined
 			}
-			member, err := field.Schema.Run(ctx, value)
+			member, err := field.parse(ctx, value, present)
 			if err != nil {
 				return Result{}, err
 			}

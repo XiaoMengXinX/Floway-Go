@@ -359,7 +359,7 @@ func (r *realm) decode(v any) any {
 		}
 		return e
 	case "schema":
-		return &Schema{Reference: r.ref(integer(a.At(1))), optional: a.At(2) == true, exactOptional: a.At(3) == true}
+		return &Schema{r.ref(integer(a.At(1)))}
 	}
 	panic("invalid plugin bridge tag")
 }

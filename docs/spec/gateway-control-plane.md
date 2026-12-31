@@ -384,7 +384,7 @@ Read JSON following the rules for `zValidator`'s `json` target, then call `valid
 
 `createDynamicUpstreamActionRoutes(registry, pluginManager, routeDeps)` returns a Hono subapp mounted at `UPSTREAMS_API_BASE_PATH`. It handles `/api/upstreams/:kind/*` by dispatching to the result of that kind's `createRoutes(routeDeps)`. Continue matching later routes in any of the following cases.
 
-1. The path lacks the prefix `/api/upstreams/<kind>/` or the kind fails `isValidUpstreamKind`.
+1. The path lacks the prefix `/api/upstreams/<kind>/` or the kind fails `isValidUpstreamKind` after decoding the segment once.
 2. The kind is unregistered or lacks `createRoutes`.
 3. No handler for the kind matches both the method (`HEAD` treated as `GET`) and remaining path. An entry with both `method === "ALL"` and `path === "/*"` alone does not count as a match. Evaluate case 1 outside the lease and cases 2 and 3 inside it.
 

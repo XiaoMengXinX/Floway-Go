@@ -8,15 +8,21 @@ import (
 )
 
 // Schema exposes the plugin's original parser as a field of a Go Zod object.
-type Schema struct {
-	*Reference
-	optional      bool
-	exactOptional bool
+type Schema struct{ *Reference }
+
+// Zod decides whether a missing member is valid, including through wrappers.
+func (s *Schema) Optional() bool { return true }
+
+func (s *Schema) RunMissing(ctx context.Context) (zodx.Result, error) {
+	return s.validate(ctx, jsonx.Undefined, false)
 }
 
-func (s *Schema) Optional() bool { return s.optional }
 func (s *Schema) Run(ctx context.Context, input any) (zodx.Result, error) {
-	v, err := s.realm.run(ctx, "schema", s.Reference, input)
+	return s.validate(ctx, input, true)
+}
+
+func (s *Schema) validate(ctx context.Context, input any, present bool) (zodx.Result, error) {
+	v, err := s.realm.run(ctx, "schema", s.Reference, input, present)
 	if err != nil {
 		return zodx.Result{}, err
 	}
@@ -31,111 +37,80 @@ func (s *Schema) Run(ctx context.Context, input any) (zodx.Result, error) {
 }
 
 const schemaSource = `
-class ZodError extends Error{
- constructor(issues){super(JSON.stringify(issues,null,2));this.name="ZodError";this.issues=issues}
+const z=bundlez.z;
+// Object parsing preserves the distinction between omitted and explicit undefined.
+const fieldSchemas=new WeakMap();
+async function validateField(schema,value,present){
+ let parser=fieldSchemas.get(schema);
+ if(!parser){parser=z.object({field:schema});fieldSchemas.set(schema,parser)}
+ const result=await parser.safeParseAsync(present?{field:value}:{});
+ if(result.success)return {value:result.data.field,issues:[]};
+ return {value,issues:result.error.issues.map(issue=>({...issue,path:issue.path.slice(1)}))}
 }
-const valid=value=>({value,issues:[]});
-function invalid(value,fields,message){return {value,issues:[{...fields,path:[],message}]}}
-function typeInvalid(v,expected,extra={}){
- const received=v===null?"null":Array.isArray(v)?"array":Number.isNaN(v)?"NaN":typeof v;
- return invalid(v,{expected,...extra,code:"invalid_type"},"Invalid input: expected "+expected+", received "+received)
+// Public control-plane schemas support Zod composition and introspection.
+const modules=Object.fromEntries(go.names.map(s=>[s,{}]));
+const cp=modules["@floway-dev/upstream-control-plane"];
+{
+ const convert=fn=>(v,ctx)=>{
+  try{return fn(v)}catch(e){ctx.addIssue({code:"custom",message:e.message});return z.NEVER}
+ };
+ const optionalFields=(keys,schema)=>Object.fromEntries(keys.map(k=>[k,schema.exactOptional()]));
+ cp.upstreamHueSchema=z.number().int().min(0).max(go.hueDegrees-1);
+ cp.limitsSchema=z.object(optionalFields(go.limitKeys,z.number()));
+ cp.modelEndpointsSchema=z.object(optionalFields(go.endpointKeys,z.object({})));
+ cp.proxyFallbackListSchema=z.array(z.object({id:z.string().min(1),colos:z.array(z.string().min(1)).nonempty().exactOptional()}));
+ const form=z.enum(["unprefixed","prefixed"]);
+ cp.modelPrefixSchema=z.object({
+  prefix:z.string().max(go.shared.MODEL_PREFIX_MAX_LENGTH).regex(new RegExp(go.shared.MODEL_PREFIX_REGEX),"must end with / and use letters, digits, dot, dash, underscore, or slash"),
+  addressable:z.array(form).nonempty(),listed:z.array(form)
+ }).nullable();
+ cp.optionOverridesSchema=z.unknown().refine(v=>v!==undefined).transform(convert(go.up.wire));
+ cp.disabledPublicModelIdsSchema=z.array(z.string()).transform(convert(go.models.normalizeDisabledPublicModelIds));
+ const unique=schema=>z.array(schema).nonempty().transform(items=>[...new Set(items)]);
+ const effort=z.object({supported:unique(z.string().min(1)),default:z.string().min(1)}).superRefine((v,ctx)=>{
+  if(v.supported.some(s=>s.toLowerCase()==="none"))ctx.addIssue({code:"custom",path:[],message:'effort.supported must not include "none"; declare reasoning.can_disable'});
+  if(!v.supported.includes(v.default))ctx.addIssue({code:"custom",path:[],message:"effort.default must appear in effort.supported"})
+ });
+ const budget=z.object(optionalFields(["min","max"],z.number().int().nonnegative()))
+  .refine(v=>v.min===undefined||v.max===undefined||v.max>=v.min,"budget_tokens.max must be >= budget_tokens.min");
+ const reasoning=z.object({
+  effort:effort.exactOptional(),budget_tokens:budget.exactOptional(),
+  adaptive:z.literal(true).exactOptional(),can_disable:z.literal(true).exactOptional()
+ }).refine(v=>v.effort||v.budget_tokens||v.adaptive,"reasoning must have at least one of effort, budget_tokens, adaptive");
+ cp.generationSchema=z.object({
+  modalities:z.object({input:unique(z.enum(["text","image","audio"])),output:unique(z.enum(["text","image"]))}).exactOptional(),
+  image_detail_original:z.boolean().exactOptional(),reasoning:reasoning.exactOptional()
+ });
+ const price=z.string().transform(convert(v=>go.pricing.parseNonNegativeDecimalString(v,"price")));
+ const pricing=z.strictObject({entries:z.array(z.strictObject({
+  selector:z.record(z.string(),z.unknown()).exactOptional(),
+  rates:z.strictObject(optionalFields(["input_tokens","output_tokens","input_cache_read_tokens","input_cache_write_tokens",
+   "input_cache_write_1h_tokens","input_image_tokens","output_image_tokens","input_audio_tokens","input_audio_seconds","rerank_searches"],price))
+ })).nonempty()});
+ const target=paths=>z.strictObject({protocol:z.enum(Object.keys(paths)),path:z.string().exactOptional()});
+ cp.upstreamModelSchema=z.object({
+  upstreamModelId:z.string().min(1),publicModelId:z.string().exactOptional(),kind:z.enum(go.shared.MODEL_KINDS).exactOptional(),
+  endpoints:cp.modelEndpointsSchema,rerankTarget:target(go.protocols.rerank.DEFAULT_RERANK_PATHS).exactOptional(),
+  decisionTarget:target(go.protocols.decision.DEFAULT_DECISION_PATHS).exactOptional(),display_name:z.string().exactOptional(),
+  pricing:pricing.exactOptional(),optionOverrides:cp.optionOverridesSchema.exactOptional(),limits:cp.limitsSchema.exactOptional(),
+  generation:cp.generationSchema.exactOptional(),opaqueBlobCompatibilityScope:z.strictObject({bindToUpstream:z.boolean(),key:z.string().min(1).exactOptional()}).exactOptional()
+ }).superRefine((model,ctx)=>{
+  const issue=(field,message)=>ctx.addIssue({code:"custom",path:[field],message});
+  if(model.generation&&model.kind!==undefined&&model.kind!=="generation")issue("generation","generation metadata only allowed when kind === 'generation'");
+  const output=model.generation?.modalities?.output;
+  if(output){
+   const problem=go.shared.validateOutputModalitiesForEndpoints(model.endpoints,output);
+   if(problem)ctx.addIssue({code:"custom",message:problem==="missing-image-output"?"OpenAI image endpoints require 'image' output modality":"OpenAI image-only endpoints cannot declare 'text' output modality",path:["generation","modalities","output"]})
+  }
+  const kind=go.up.kind(model.endpoints);
+  if(kind==="rerank"&&!model.rerankTarget)issue("rerankTarget","rerankTarget is required when endpoints select rerank");
+  if(kind!=="rerank"&&model.rerankTarget)issue("rerankTarget","rerankTarget is only allowed when endpoints select rerank");
+  if(kind!=="decision"&&model.decisionTarget)issue("decisionTarget","decisionTarget is only allowed when endpoints select decision")
+ });
 }
-function finish(r){return r.issues.length?{success:false,error:new ZodError(r.issues)}:{success:true,data:r.value}}
-function unbox(r){if(!r.success)throw r.error;return r.data}
-function chain(r,f){return r instanceof Promise?r.then(f):f(r)}
-class ZodType{
- constructor(run,optional=false){this.run=run;this.optionalInput=optional}
- describe(text){globalRegistry.add(this,{...globalRegistry.get(this),description:text});return describeSchema(this,text)}
- meta(data){if(!arguments.length)return globalRegistry.get(this);globalRegistry.add(this,data);return this}
- register(reg,data){reg.add(this,data);return this}
- isOptional(){return this.safeParse(undefined).success}
- isNullable(){return this.safeParse(null).success}
- unwrap(){return this.inner}
- toJSONSchema(opts){return toJSONSchema(this,opts)}
- email(message){return this.formatCheck("email",emailPattern,message)}
- formatCheck(format,pattern,message){
-  const s=this.after(v=>{pattern.lastIndex=0;return pattern.test(v)?valid(v):invalid(v,{origin:"string",code:"invalid_format",format,pattern:String(pattern)},message??"Invalid "+format+" address")});
-  s.jsonSchema={type:"string",format,pattern:pattern.source};return s
- }
- regex(re,message){return this.formatCheck("regex",re,message??"Invalid string: must match pattern "+re)}
- nonempty(message){return this.min(1,message)}
- length(n,message){return this.min(n,message).max(n,message)}
- positive(message){return this.refine(v=>v>0,message)}
- nonnegative(message){return this.min(0,message)}
- negative(message){return this.refine(v=>v<0,message)}
- nonpositive(message){return this.max(0,message)}
- startsWith(prefix,message){return this.refine(v=>v.startsWith(prefix),message)}
- endsWith(suffix,message){return this.refine(v=>v.endsWith(suffix),message)}
- includes(part,message){return this.refine(v=>v.includes(part),message)}
- toLowerCase(){return this.transform(v=>v.toLowerCase())}
- toUpperCase(){return this.transform(v=>v.toUpperCase())}
- normalize(form){return this.transform(v=>v.normalize(form))}
- superRefine(fn){return this.after(v=>{
-  const issues=[];const addIssue=i=>issues.push({code:"custom",path:[],message:"Invalid input",...typeof i==="string"?{message:i}:i});
-  return chain(fn(v,{addIssue}),()=>({value:v,issues}))
- })}
- parse(v){return unbox(this.safeParse(v))}
- safeParse(v){const r=this.run(v);if(r instanceof Promise)throw new Error("Encountered Promise during synchronous parse. Use .parseAsync() instead.");return finish(r)}
- async parseAsync(v){return unbox(await this.safeParseAsync(v))}
- async safeParseAsync(v){return finish(await this.run(v))}
- optional(){return Object.assign(new ZodType(v=>v===undefined?valid(v):this.run(v),true),{inner:this})}
- nullable(){return new ZodType(v=>v===null?valid(v):this.run(v),this.optionalInput)}
- nullish(){return this.nullable().optional()}
- default(d){return new ZodType(v=>v===undefined?valid(typeof d==="function"?d():d):this.run(v),true)}
- array(){return z.array(this)}
- or(s){return z.union([this,s])}
- pipe(s){return this.after(v=>s.run(v))}
- after(f){return new ZodType(v=>chain(this.run(v),r=>r.issues.length?r:f(r.value)),this.optionalInput)}
- transform(f){return this.after(v=>chain(f(v),valid))}
- refine(f,p){return this.after(v=>chain(f(v),ok=>ok?valid(v):{value:v,issues:[{code:"custom",path:p?.path??[],message:typeof p==="string"?p:p?.message??"Invalid input"}]}))}
- trim(){return this.transform(v=>v.trim())}
- int(){return this.after(v=>Number.isSafeInteger(v)?valid(v):typeInvalid(v,"int",{format:"safeint"}))}
- min(n,m){return this.bound(n,m,true)}
- max(n,m){return this.bound(n,m,false)}
- bound(n,m,min){return this.after(v=>{
-  const origin=Array.isArray(v)?"array":typeof v, size=origin==="number"?v:v.length;
-  if(min?size>=n:size<=n)return valid(v);
-  const fields={origin,code:min?"too_small":"too_big",[min?"minimum":"maximum"]:n,inclusive:true};
-  return invalid(v,fields,m??("Too "+(min?"small":"big")+": expected "+origin+" to "+(origin==="number"?"be ":"have ")+(min?">=":"<=")+n+(origin==="number"?"":origin==="string"?" characters":" items")))
- })}
-}
-function container(value,pairs){
- const issues=[],pending=[];
- for(const [key,result,has] of pairs){
-  const update=r=>{if(has||r.value!==undefined)value[key]=r.value;for(const i of r.issues)issues.push({...i,path:[key,...i.path]})};
-  if(result instanceof Promise)pending.push(result.then(update));else update(result)
- }
- return pending.length?Promise.all(pending).then(()=>({value,issues})):({value,issues})
-}
-class ZodObject extends ZodType{
- constructor(shape,mode="strip"){
-  super(v=>{
-   if(!v||typeof v!=="object"||Array.isArray(v))return typeInvalid(v,"object");
-   const items=Object.keys(shape).map(k=>{const has=Object.hasOwn(v,k);return [k,!has&&shape[k].optionalInput?chain(shape[k].run(undefined),r=>r.issues.length?valid(undefined):r):shape[k].run(v[k]),has]});
-   const keys=Object.keys(v).filter(k=>!Object.hasOwn(shape,k));
-   return chain(container({},items),r=>{
-    if(mode==="strict"&&keys.length)r.issues.push({code:"unrecognized_keys",keys,path:[],message:"Unrecognized key"+(keys.length>1?"s":"")+": "+keys.map(k=>JSON.stringify(k)).join(", ")});
-    if(mode==="loose")for(const k of keys)r.value[k]=v[k];
-    return r
-   })
-  });this.shape=shape;this.mode=mode
- }
- strict(){return new ZodObject(this.shape,"strict")}
- loose(){return new ZodObject(this.shape,"loose")}
- omit(mask){return new ZodObject(Object.fromEntries(Object.entries(this.shape).filter(([k])=>!mask[k])),this.mode)}
- pick(mask){return new ZodObject(Object.fromEntries(Object.entries(this.shape).filter(([k])=>mask[k])),this.mode)}
- partial(mask){return new ZodObject(Object.fromEntries(Object.entries(this.shape).map(([k,s])=>[k,!mask||mask[k]?s.optional():s])),this.mode)}
- extend(s){return new ZodObject({...this.shape,...s},this.mode)}
-}
-const scalar=t=>p=>Object.assign(new ZodType(v=>typeof v===t&&!Number.isNaN(v)?valid(v):typeInvalid(v,t)),{jsonSchema:{type:t}});
-const z={int:()=>z.number().int(),ZodType,ZodError,ZodObject,string:scalar("string"),number:scalar("number"),boolean:scalar("boolean"),
- unknown:()=>new ZodType(valid),any:()=>new ZodType(valid),
- literal:x=>new ZodType(v=>v===x?valid(v):invalid(v,{code:"invalid_value",values:[x]},"Invalid input: expected "+JSON.stringify(x))),
- url:()=>new ZodType(go.strictURL),object:shape=>new ZodObject(shape),
- strictObject:shape=>new ZodObject(shape,"strict"),looseObject:shape=>new ZodObject(shape,"loose"),
- array:s=>new ZodType(v=>Array.isArray(v)?container([],v.map((x,i)=>[i,s.run(x),true])):typeInvalid(v,"array")),
- record:(key,s)=>new ZodType(v=>v&&typeof v==="object"&&!Array.isArray(v)?container({},Object.keys(v).map(k=>[k,s.run(v[k]),true])):typeInvalid(v,"record")),
- union:schemas=>new ZodType(v=>{const errors=[];for(const s of schemas){const r=s.run(v);if(!r.issues.length)return r;errors.push(r.issues)}return invalid(v,{code:"invalid_union",errors},"Invalid input")}),
- coerce:{number:()=>new ZodType(v=>z.number().run(Number(v))),string:()=>new ZodType(v=>valid(String(v)))}
-};
+cp.upstreamRecordEnvelope=z.looseObject({
+ id:z.string(),kind:z.string(),config:z.unknown(),state:z.unknown(),proxy_fallback_list:cp.proxyFallbackListSchema.exactOptional()
+});
+cp.recordOnlyBody=z.object({record:cp.upstreamRecordEnvelope});
+cp.oauthAuthorizeUrlBody=cp.recordOnlyBody.extend({challenge:z.string().min(1),state:z.string().min(1)});
 `

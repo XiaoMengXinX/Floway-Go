@@ -196,6 +196,112 @@ func TestPluginCreateExactOptional(t *testing.T) {
 	}
 }
 
+func TestPluginCreateFieldPresence(t *testing.T) {
+	const missing = "<missing>"
+	required := errors.New("Invalid input: expected string, received undefined")
+	nonoptional := errors.New("Invalid input: expected nonoptional, received undefined")
+	for _, tc := range []struct {
+		schema            string
+		absent, undefined any
+	}{
+		{"z.unknown()", nonoptional, j.Undefined},
+		{"z.string().optional()", missing, j.Undefined},
+		{"z.string().exactOptional()", missing, required},
+		{"z.string().exactOptional().nullable()", missing, required},
+		{"z.string().exactOptional().optional()", missing, j.Undefined},
+		{"z.string().optional().exactOptional()", missing, j.Undefined},
+		{"z.string().default('D').optional()", "D", "D"},
+		{"z.string().default('D').exactOptional()", "D", "D"},
+		{"z.string().optional().default('D')", "D", "D"},
+		{"z.string().exactOptional().default('D')", "D", "D"},
+	} {
+		for _, nested := range []bool{false, true} {
+			fields := "{value:" + tc.schema + "}"
+			if nested {
+				fields = "{config:z.object(" + fields + ")}"
+			}
+			t.Run(fields, func(t *testing.T) {
+				reg := hostRegistration(t, `export default h => ({setup(c) {
+  const {z} = h("zod");
+  c.registerUpstream({kind:"demo", runtime:{}, createBodyFields:`+fields+`});
+}})`)
+				registry, err := cp.NewRegistry(reg)
+				if err != nil {
+					t.Fatal(err)
+				}
+				check := func(input, want any) {
+					t.Helper()
+					body := j.NewObject(j.M("name", "Demo"), j.M("kind", reg.Kind), j.M("hue", j.Int(5)))
+					fields := body
+					if nested {
+						fields = j.NewObject()
+						body.Set("config", fields)
+					}
+					if input != missing {
+						fields.Define("value", input)
+					}
+					parsed, err := cp.ValidateCreateUpstreamBody(t.Context(), registry, body)
+					if failure, ok := want.(error); ok {
+						if err == nil || err.Error() != failure.Error() {
+							t.Errorf("input %#v: got %v, want %v", input, err, failure)
+						}
+						return
+					}
+					if err != nil {
+						t.Errorf("input %#v: %v", input, err)
+						return
+					}
+					if nested {
+						parsed = parsed.Field("config").(*j.Object)
+					}
+					got, present := parsed.Get("value")
+					if present != (want != missing) || present && !j.Equal(got, want) {
+						t.Errorf("input %#v: value = %#v, present = %t, want %#v", input, got, present, want)
+					}
+				}
+				check(missing, tc.absent)
+				check(j.Undefined, tc.undefined)
+				check("input", "input")
+				if tc.schema == "z.unknown()" {
+					input := j.NewObject(j.M("_zod", j.NewObject(j.M("traits", j.NewObject()))))
+					check(input, input)
+				}
+			})
+		}
+	}
+}
+
+func TestPluginCreateSharedSchema(t *testing.T) {
+	reg := hostRegistration(t, `export default h => ({setup(c) {
+  const {z} = h("zod");
+  const tags = z.array(z.string()).default([]).transform(items => {
+    items.push("added");
+    return items;
+  });
+  c.registerUpstream({kind:"demo", runtime:{}, createBodyFields:{first:tags, second:tags}});
+}})`)
+	registry, err := cp.NewRegistry(reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := j.NewObject(j.M("name", "Demo"), j.M("kind", reg.Kind), j.M("hue", j.Int(5)))
+	for range 2 {
+		parsed, err := cp.ValidateCreateUpstreamBody(t.Context(), registry, body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, key := range []string{"first", "second"} {
+			if got := parsed.Field(key); !j.Equal(got, j.NewArray("added")) {
+				t.Fatalf("%s = %v, want a fresh default with one item", key, got)
+			}
+		}
+	}
+	body.Set("second", j.NewArray(false))
+	if _, err := cp.ValidateCreateUpstreamBody(t.Context(), registry, body); err == nil || err.Error() != "Invalid input: expected string, received boolean" {
+		t.Fatalf("invalid second array: %v", err)
+	}
+}
+
 func TestPluginModelCacheDecision(t *testing.T) {
 	for _, tc := range []struct {
 		name, mode, hook string
@@ -469,6 +575,45 @@ func TestCreateValidatorPluginErrorIsInternalError(t *testing.T) {
 	w := scenarioRequest(s, "POST", "/api/upstreams", `{"kind":"demo","name":"x","hue":10,"x":"x"}`)
 	if w.Code != 500 || !strings.Contains(w.Body.String(), `"type":"internal_error"`) || !strings.Contains(w.Body.String(), `"message":"synthetic"`) {
 		t.Fatalf("response: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestDynamicActionNamespacedKind(t *testing.T) {
+	s := newScenario(t, nil)
+	reg := hostRegistration(t, `export default h=>{
+ const {Hono}=h("hono"),{sessionIdFromContext}=h("@floway-dev/gateway-runtime");
+ let builds=0;
+ return {setup(c){c.registerUpstream({kind:"demo:id",runtime:{},createBodyFields:{},createRoutes(){
+  builds++;
+  return new Hono().get("/item/:id",c=>c.json([builds,c.req.param("id"),c.req.param("kind"),c.req.path,c.req.url,sessionIdFromContext(c)]));
+ }})}}
+}`)
+	setOverlay(t, s, reg)
+	var leases []string
+	registerActions(t, s, routes.UpstreamDeps{WithLease: func(_ *http.Request, kind string, work func() error) error {
+		leases = append(leases, kind)
+		return work()
+	}})
+	for _, method := range []string{"GET", "HEAD"} {
+		for _, segment := range []string{"demo:id", "demo%3Aid", "demo%3aid"} {
+			path := "/api/upstreams/" + segment + "/item/42"
+			leases = nil
+			w := scenarioRequest(s, method, "https://test.invalid"+path+"?a=1", "")
+			want := fmt.Sprintf(`[1,"42","demo:id",%q,%q,"sess-admin"]`, path, "https://test.invalid"+path+"?a=1")
+			if method == "HEAD" {
+				want = ""
+			}
+			if w.Code != 200 || w.Body.String() != want || !slices.Equal(leases, []string{"demo:id"}) {
+				t.Errorf("%s %s: %d %s leases %q", method, path, w.Code, w.Body, leases)
+			}
+		}
+		for _, segment := range []string{"demo%253Aid", "demo%2Fid"} {
+			leases = nil
+			w := scenarioRequest(s, method, "/api/upstreams/"+segment+"/item/42", "")
+			if w.Code != 404 || len(leases) != 0 {
+				t.Errorf("%s %s: %d leases %q", method, segment, w.Code, leases)
+			}
+		}
 	}
 }
 

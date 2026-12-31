@@ -60,7 +60,7 @@ func newRealm() (*realm, error) {
 		err = vm.RegisterHostFunc("__floway", r.receive)
 	}
 	if err == nil {
-		r.dispatch, err = vm.EvalValue(bridgeSource+platformSource+webSource+modulesSource+nodeSource+languageSource+entrySource, js.EvalGlobal)
+		r.dispatch, err = vm.EvalValue(bridgeSource+platformSource+webSource+officialHonoSource+officialZodSource+modulesSource+nodeSource+languageSource+entrySource, js.EvalGlobal)
 	}
 	if err != nil {
 		vm.Close()
