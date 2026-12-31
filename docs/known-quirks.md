@@ -21,9 +21,31 @@ The 2026-12-31 replay on macOS arm64 with Go 1.27.4 matched 56,209 of 56,220 dis
 
 [CI](../.github/workflows/ci.yml) runs the full suite with `CGO_ENABLED=0 python3 .github/scripts/check_tests.py`. The [baseline](../.github/scripts/known-failures.json) pairs each failing test with the SHA-256 of its Go assertion diagnostics, including the expected and actual values. Source locations are stripped before hashing. A match produces a warning. New failures, changed diagnostics and missing or skipped tests from the baseline block publication. A passing case produces a notice to remove its entry. Review the underlying behavior before changing a fingerprint. Keep the original assertions in the tests.
 
+## Plugin host
+
+The [plugin host](spec/gateway-plugins-host.md) runs QuickJS with selected Web APIs and [bundled libraries](../internal/gateway/plugins/host/third_party/README.md). The following limits do not change the CI baseline.
+
+### Plugin development
+
+- **Header validation.** The bundled Hono validator reads the input schema's shape to match header names. Registering `zValidator("header", z.any())` throws a TypeError. Use `z.looseObject({})` for arbitrary headers or a transform with an object input.
+- **Runtime APIs.** Test plugins that depend on Node-specific APIs, WebAssembly memory, table or global constructors, or the full SubtleCrypto, Performance and Navigator interfaces. Timer handles track reference state within the plugin without controlling gateway lifetime.
+- **Transfers.** `structuredClone` supports `ArrayBuffer` transfer. A cloned view over a resizable buffer can keep its initial length as the buffer grows. Other transferable types have limited support.
+- **Binary data and text.** UCS-2 searches with a byte-array needle in `Buffer.includes` or `Buffer.indexOf` can differ at odd offsets or lengths. In ISO-2022-JP's JIS Roman mode, the host decodes bytes `5C` and `7E` as backslash and tilde, while Node returns ¥ and ‾. Invalid sequences can also produce replacement characters at different positions.
+- **HTTP bodies.** `Response.blob().type` can differ in parameter spacing and handling of repeated Content-Type headers. Malformed multipart parameters can produce different parse results.
+
+### Streaming and cleanup
+
+- When abort, close and cancellation overlap, promise settlement and error precedence can differ from Node, including when a queue's `size()` callback closes the stream. Piping into a closing destination with `preventCancel` may leave a different number of chunks in the source. Check BYOB reads at allocation boundaries.
+- Under backpressure, aborting compression can reject a pending write immediately. Node may wait for the reader to resume. If a gzip chunk ends inside a DEFLATE block, the host may need more input before returning bytes that Node already exposes.
+- QuickJS can exit a `for await...of` loop on `break` before the iterator's asynchronous `return()` settles. Await `return()` explicitly when cleanup failures matter. Cleanup after a terminal stream error may also finish after the gateway returns the error.
+
+### Performance follow-up
+
+- Reuse compiled `URLPattern` instances outside request loops. Both construction and matching cost more in the bundled polyfill than in the earlier host matcher. Complex patterns, result property order and error codes may differ from Node.
+- In a sustained synthetic Hono and Zod route test, process RSS continued to grow under automatic QuickJS collection. The live object count after explicit collection stayed flat. The steady-state RSS under sustained load remains unknown. Measure RSS, live objects, collection pauses and throughput together before changing the collection policy.
+
 ## Other runtime differences
 
-- **Plugins.** QuickJS provides the [plugin host](spec/gateway-plugins-host.md) and selected Web APIs. Plugins that depend on Node-specific APIs, WebAssembly memory, table or global constructors, or the full SubtleCrypto, Performance and Navigator interfaces need separate testing. The host supports `ArrayBuffer` transfer in `structuredClone`. A cloned view over a resizable buffer can keep its initial length when the buffer grows. Other transferables, stream backpressure, BYOB readers and complex `URLPattern` expressions can behave differently. Timer handles track their reference state within the plugin. They do not control the lifetime of the gateway process. The host processes compression streams incrementally. If a gzip input chunk ends inside a DEFLATE block, a read may wait for more input even when Node already returns a prefix. In QuickJS, a break from a `for await...of` loop can finish before the iterator’s asynchronous `return()` settles. Await `return()` explicitly when the caller needs to observe a cleanup failure. An async cleanup after a terminal stream error may finish after the gateway returns the error.
 - **SQLite.** The current Go driver embeds SQLite 3.54.1. The reference Node runtime used 3.55.0. `sqlite_version()` exposes the difference. Extension support and uncommon SQL inputs may vary. The repository stores IDs as signed 64-bit integers. Imported IDs outside that range can pass numeric validation and fail during the write. Reading integers beyond JavaScript's safe range can raise `RangeError`.
 - **JSON.** Go uses iterative traversal or explicit depth limits for large lazy values. V8 stack limits vary with the call site and JIT state, so extremely deep input can fail at a different depth.
 - **HTTP and TLS.** Malformed gzip streams may produce different inner diagnostics from Node zlib. On the platform socket path, Go's `crypto/tls` applies the configured cipher suite list only to TLS versions before 1.3. Trust roots come from the embedded Mozilla bundle and optional extra CAs. See [TLS](spec/libs-http-tls.md).
