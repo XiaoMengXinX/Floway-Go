@@ -47,11 +47,39 @@ func formatUserLocation(loc *j.Object) string {
 }
 func buildShimFunctionTool(canonical *j.Object, name string) *j.Object {
 	tool := with(webSearchSchema, "name", name)
+	parameters := obj(tool, "parameters").ShallowCopy()
+	properties := obj(parameters, "properties").ShallowCopy()
+	textEnabled := hostedSearchTypeEnabled(canonical, "text")
+	imageEnabled := hostedSearchTypeEnabled(canonical, "image")
+	if !textEnabled {
+		properties.Delete("search_query")
+	}
+	if !imageEnabled {
+		properties.Delete("image_query")
+	}
+	parameters.Set("properties", properties)
+	tool.Set("parameters", parameters)
+	mode := "text search"
+	switch {
+	case textEnabled && imageEnabled:
+		mode = "text and image search"
+	case imageEnabled:
+		mode = "image search"
+	}
+	tool.Set("description", strings.Replace(str(tool, "description"), "text and image search", mode, 1))
 	if location := formatUserLocation(obj(canonical, "user_location")); location != "" {
 		tool.Set("description", str(tool, "description")+" Default user location: "+location+". Use this as the default when the user asks about local information without specifying a location.")
 	}
 	return tool
 }
+func hostedSearchTypeEnabled(tool *j.Object, kind string) bool {
+	types := tool.Field("search_content_types")
+	if nullish(types) {
+		return kind == "text"
+	}
+	return slices.Contains(hArr(types).Items(), any(kind))
+}
+
 func isHostedWebSearchTool(o *j.Object) bool { return slices.Contains(webSearchHostedTypes, hType(o)) }
 func recognizeWebSearchTool(o *j.Object) *j.Object {
 	if !isHostedWebSearchTool(o) {
@@ -101,6 +129,15 @@ func extractFilters(tool *j.Object) (*j.Object, error) {
 		return nil, fmt.Errorf("Unvalidated web_search search_context_size '%s'", text)
 	}
 	result.Set("maxResults", j.Int(int64(ws.MaxResultsForContextSize(str(tool, "search_context_size")))))
+	if hType(tool) == "web_search" {
+		switch tool.Field("external_web_access") {
+		case false, "cached", "indexed":
+			result.Set("indexOnly", true)
+		}
+	}
+	image := obj(tool, "image_settings")
+	result.Set("maxImageResults", image.Field("max_results"))
+	result.Set("imageCaption", image.Field("caption"))
 	return result, nil
 }
 func hostedTypeof(v any) string {
@@ -140,6 +177,28 @@ func validateHostedEntry(tool *j.Object) *j.Object {
 	invalid := func(message, param string) *j.Object { return hostedProblem(message, param, "invalid_request_error") }
 	if v := tool.Field("search_context_size"); !nullish(v) && !ws.IsSearchContextSize(v) {
 		return invalid("web_search tool search_context_size must be one of 'low' | 'medium' | 'high'; got "+protocol.JSONText(v)+".", "tools[].search_context_size")
+	}
+	if types := tool.Field("search_content_types"); !nullish(types) {
+		items := hArr(types)
+		if items.Len() == 0 || slices.ContainsFunc(items.Items(), func(v j.Value) bool { return v != "text" && v != "image" }) {
+			return invalid("web_search search_content_types must contain text, image, or both.", "tools[].search_content_types")
+		}
+	}
+	if settings := tool.Field("image_settings"); !nullish(settings) {
+		image := hObj(settings)
+		if image == nil {
+			return invalid("web_search image_settings must be an object.", "tools[].image_settings")
+		}
+		if value := image.Field("max_results"); !nullish(value) {
+			if n, ok := j.ReadSafeInteger(value); !ok || n <= 0 {
+				return invalid("Image max_results must be a positive safe integer.", "tools[].image_settings.max_results")
+			}
+		}
+		if value := image.Field("caption"); !nullish(value) {
+			if _, ok := value.(bool); !ok {
+				return invalid("Image caption must be a boolean.", "tools[].image_settings.caption")
+			}
+		}
 	}
 	filters := obj(tool, "filters")
 	if v := tool.Field("filters"); !nullish(v) && filters == nil && !j.IsRawNumber(v) {
@@ -199,12 +258,12 @@ func isWebSearchReplayIR(o *j.Object) bool {
 }
 func synthesizeWebSearchCallID() string { return wire.GenerateItemID(wire.WebSearchCallItem) }
 func synthesizeReplayCallID() string    { return gwruntime.ShortID("cc_replay") }
-func actionToShimCallArgsJSON(action *j.Object) any {
+func actionToShimCallArgsJSON(action *j.Object, queryField string) any {
 	var key string
 	entries := j.NewArray()
 	switch hType(action) {
 	case "search":
-		key = "search_query"
+		key = queryField
 		for _, q := range ws.ActionSearchQueries(action) {
 			entries.Append(j.NewObject(j.M("q", q)))
 		}
@@ -224,6 +283,10 @@ func actionToShimCallArgsJSON(action *j.Object) any {
 	return protocol.JSONText(j.NewObject(j.M(key, entries)))
 }
 func expandWebSearchCall(item, replay *j.Object) (historyCall, error) {
+	return expandWebSearchCallWithQuery(item, replay, "search_query")
+}
+
+func expandWebSearchCallWithQuery(item, replay *j.Object, queryField string) (historyCall, error) {
 	if replay != nil {
 		data := obj(replay, "data")
 		if !isWebSearchReplayIR(data) {
@@ -242,7 +305,7 @@ func expandWebSearchCall(item, replay *j.Object) (historyCall, error) {
 		call.arguments = "{}"
 		call.output = "A prior web_search_call item in the conversation history was malformed (no `action` field). Original wire item: " + dump
 	} else {
-		call.arguments = actionToShimCallArgsJSON(obj(item, "action"))
+		call.arguments = actionToShimCallArgsJSON(obj(item, "action"), queryField)
 		call.output = "Prior search results were not preserved in the conversation history. Call web_search again if you need them."
 	}
 	return call, nil
@@ -264,11 +327,11 @@ func derivePlannedWebSearchAction(parsed ws.ParsedOperations, commands *j.Object
 	if len(parsed.Ops) > 0 {
 		first := parsed.Ops[0]
 		switch first.Kind {
-		case "search":
+		case "search", "image-search":
 			var qs []string
 			queries := j.NewArray()
 			for _, op := range parsed.Ops {
-				if op.Kind == "search" {
+				if op.Kind == "search" || op.Kind == "image-search" {
 					qs = append(qs, op.Query)
 					queries.Append(op.Query)
 				}
@@ -294,11 +357,12 @@ func parseAlphaUpstreamError(e *core.OperationError) (string, string, bool) {
 }
 
 type hostedSearch struct {
-	id             string
-	settings       *j.Object
-	alpha, results bool
-	session        *ws.Session
-	mu             sync.Mutex
+	id       string
+	settings *j.Object
+	raw      *j.Object
+	results  bool
+	session  *ws.Session
+	mu       sync.Mutex
 }
 
 func (s *hostedSearch) executeAlphaSearchViaSubRequest(r *hostedRound, commands, action *j.Object) (*j.Object, error) {
@@ -390,11 +454,8 @@ func (s *hostedSearch) planShimSlot(r *hostedRound, name string, commands *j.Obj
 	parsed := ws.ParseWebSearchOperations(commands)
 	action := derivePlannedWebSearchAction(parsed, commands)
 	var supportErr error
-	if r.iteration <= iterationCap && !s.alpha && len(parsed.Ops) > 0 {
+	if r.iteration <= iterationCap && len(parsed.Ops) > 0 {
 		supportErr = ws.AssertLocalWebSearchSupport(commands)
-	}
-	if supportErr != nil {
-		action = derivePlannedWebSearchAction(ws.ParsedOperations{}, commands)
 	}
 	get := settleSlot(r, action, func() (*j.Object, error) {
 		if r.iteration > iterationCap {
@@ -403,37 +464,66 @@ func (s *hostedSearch) planShimSlot(r *hostedRound, name string, commands *j.Obj
 		if len(parsed.Ops) == 0 {
 			return ws.SchemaErrorIR("malformed shim call arguments", "Malformed arguments", "Error: arguments must be a JSON object with sub-property arrays (search_query[], open[], find[])."), nil
 		}
-		if s.alpha {
+		config, err := r.services.LocalWebSearch.LoadConfig(r.ctx)
+		if err != nil {
+			return nil, err
+		}
+		if config.PassthroughOpenAISearch.Enabled {
 			return s.executeAlphaSearchViaSubRequest(r, commands, action)
 		}
 		if supportErr != nil {
-			return nil, supportErr
+			return ws.UnsupportedLocalWebSearchFeatureIR(derivePlannedWebSearchAction(ws.ParsedOperations{}, commands), supportErr.Error()), nil
+		}
+		for _, op := range parsed.Ops {
+			kind, field := "", ""
+			switch op.Kind {
+			case "search":
+				kind, field = "text", "search_query"
+			case "image-search":
+				kind, field = "image", "image_query"
+			case "wrong-type":
+				switch op.SubProperty {
+				case "search_query":
+					kind, field = "text", "search_query"
+				case "image_query":
+					kind, field = "image", "image_query"
+				}
+			}
+			if kind != "" && !hostedSearchTypeEnabled(s.raw, kind) {
+				return ws.SchemaErrorIR(field, "Disabled search type", "Error: "+field+" is not enabled by search_content_types."), nil
+			}
+			if op.Kind == "image-search" && op.Error != "" {
+				return ws.SchemaErrorIR("image_query", "Missing argument", op.Error), nil
+			}
 		}
 		session := *s.session
 		if ws.IsSearchResponseLength(commands.Field("response_length")) {
 			session.ResponseLength = str(commands, "response_length")
 		}
 		if len(parsed.Ops) > 1 {
-			if slices.ContainsFunc(parsed.Ops, func(op ws.Operation) bool { return op.Kind != "search" || op.Error != "" }) {
+			if slices.ContainsFunc(parsed.Ops, func(op ws.Operation) bool {
+				return (op.Kind != "search" && op.Kind != "image-search") || op.Error != ""
+			}) {
 				return ws.SchemaErrorIR("ambiguous shim call", "Ambiguous tool call", "Error: ambiguous `"+name+"` tool call — each function_call maps to one web_search_call. Multiple `search_query` entries are fine (they collapse into one search). For `open`/`find`, or any mix of kinds, split into one call per `open[]` entry, `find[]` entry, or `search_query[]` batch."), nil
 			}
 			return ws.RunBackendSearchMulti(r.ctx, parsed.Ops, &session)
 		}
 		// A single operation uses at most one URL. Keep I/O outside the cache lock.
 		url := parsed.Ops[0].URL
+		cacheKey := session.PageCacheKey(url)
 		session.PageCache = j.NewInsertionOrderedObject()
 		if url != "" {
 			s.mu.Lock()
-			session.PageCache.Set(url, s.session.PageCache.Field(url))
+			session.PageCache.Set(cacheKey, s.session.PageCache.Field(cacheKey))
 			s.mu.Unlock()
 		}
 		batch, err := ws.StartBatchFetch(r.ctx, parsed, &session)
 		if err != nil {
 			return nil, err
 		}
-		if cached, ok := session.PageCache.Get(url); ok {
+		if cached, ok := session.PageCache.Get(cacheKey); ok {
 			s.mu.Lock()
-			s.session.PageCache.Set(url, cached)
+			s.session.PageCache.Set(cacheKey, cached)
 			s.mu.Unlock()
 		}
 		return ws.ExecuteOperationToIR(r.ctx, parsed.Ops[0], &session, batch)
@@ -449,8 +539,13 @@ func (s *hostedSearch) planShimSlot(r *hostedRound, name string, commands *j.Obj
 			status = "failed"
 		}
 		item := j.NewObject(j.M("type", slot.kind), j.M("status", status), j.M("action", result.ir.Field("action")))
+		public := result.ir.Field("publicResults")
+		result.ir.Delete("publicResults")
 		if s.results {
-			item.Set("results", result.ir.Field("results"))
+			if public == j.Undefined {
+				public = result.ir.Field("results")
+			}
+			item.Set("results", public)
 		}
 		return hostedOutcome{item: item, data: result.ir, completedEvent: true}
 	}
@@ -473,14 +568,15 @@ func webSearchHostedTool(ctx context.Context, r *hostedRequest, entries []wire.T
 		return nil, nil, nil
 	}
 	service := r.services.LocalWebSearch
-	config, err := service.LoadConfig(ctx)
-	if err != nil {
-		return nil, nil, err
-	}
 	include := arr(r.payload, "include").Items()
-	search := &hostedSearch{id: uuid.NewString(), settings: alphaSearchSettingsFromHosted(raw), alpha: config.PassthroughOpenAISearch.Enabled, results: slices.Contains(include, any("web_search_call.results"))}
+	search := &hostedSearch{id: uuid.NewString(), settings: alphaSearchSettingsFromHosted(raw), raw: raw, results: slices.Contains(include, any("web_search_call.results"))}
 	search.session = service.CreateSession(ws.SessionOptions{APIKeyID: r.services.Auth.APIKey.ID, Filters: filters, IncludeSearchActionSources: slices.Contains(include, any("web_search_call.action.sources"))})
 	tool := &hostedTool{base: searchShimToolName, matches: isHostedWebSearchTool, recognize: recognizeWebSearchTool, build: buildShimFunctionTool, itemType: "web_search_call", expand: expandWebSearchCall}
+	if raw != nil && !hostedSearchTypeEnabled(raw, "text") && hostedSearchTypeEnabled(raw, "image") {
+		tool.expand = func(item, replay *j.Object) (historyCall, error) {
+			return expandWebSearchCallWithQuery(item, replay, "image_query")
+		}
+	}
 	if raw != nil {
 		tool.dispatch = func(round *hostedRound, commands *j.Object) (*hostedSlot, error) {
 			if commands == nil {

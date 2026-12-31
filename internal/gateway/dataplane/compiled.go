@@ -22,10 +22,10 @@ type CompiledDataPlane struct {
 }
 
 var httpRouteKeys = []string{
-	"alphaSearch", "openaiChatCompletions", "openaiResponses", "openaiResponsesCompact",
+	"alphaSearch", "openaiChatCompletions", "openaiResponses", "openaiResponsesCompact", "openaiResponsesInputTokens",
 	"anthropicMessages", "anthropicMessagesCountTokens", "geminiGenerateContent",
 	"openaiEmbeddings", "openaiCompletions", "openaiImagesGenerations", "openaiImagesEdits",
-	"openaiAudioTranscriptions", "cohereV1Rerank", "cohereV2Rerank", "jinaV1Rerank",
+	"openaiAudioSpeech", "openaiAudioTranscriptions", "cohereV1Rerank", "cohereV2Rerank", "jinaV1Rerank",
 	"voyageV1Rerank", "typesafeSystemOne", "openAiDecisions", "geminiDecisions",
 }
 

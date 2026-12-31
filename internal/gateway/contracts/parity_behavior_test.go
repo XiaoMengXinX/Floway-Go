@@ -24,8 +24,14 @@ func TestExplicitNullUsage(t *testing.T) {
 
 func TestUnknownProtocolOverride(t *testing.T) {
 	o := ClientSettingsOverrides{EarlyStreamResponse: &EarlyStreamOverride{PerProtocol: map[StreamingHTTPProtocol]bool{"bogus": true}}}
-	if got := ResolveClientSettings(&o, nil, nil).EarlyStreamResponse.ByProtocol; len(got) != 6 {
+	got := ResolveClientSettings(&o, nil, nil).EarlyStreamResponse.ByProtocol
+	if len(got) != len(StreamingHTTPProtocols) {
 		t.Fatal(got)
+	}
+	for _, protocol := range StreamingHTTPProtocols {
+		if value, present := got[protocol]; !present || value.Value || value.Source != DefaultScope {
+			t.Fatalf("%s: unexpected early-stream setting: %+v", protocol, value)
+		}
 	}
 	if text, ok := o.Serialize(); ok {
 		t.Fatal(text)

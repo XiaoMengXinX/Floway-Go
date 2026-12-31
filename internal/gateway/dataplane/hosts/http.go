@@ -141,7 +141,7 @@ func bufferedResponse(status int, lines [][2]string, data []byte) (*gwruntime.Bu
 
 func RenderBufferedInboundHTTPResponse(response pipeline.Record) (*gwruntime.BufferedResponse, error) {
 	v := common.InboundHTTPResponseKey.Get(response)
-	if v.Stream != nil {
+	if v.Stream != nil || v.Bytes != nil {
 		return nil, errBuffered
 	}
 	lines, err := v.Head.Headers.PlainEntries()

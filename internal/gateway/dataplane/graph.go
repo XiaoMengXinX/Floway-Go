@@ -41,6 +41,7 @@ var sharedPlane = sync.OnceValue(func() *DataPlane {
 	targets := map[core.ProtocolOp]*pipeline.Pipeline{
 		core.OpenAIChatCompletions:            chat.Target,
 		core.OpenAIResponses:                  responses.Target,
+		core.OpenAIResponsesInputTokens:       responses.InputTokensTarget,
 		core.AnthropicMessages:                anthropic.Target,
 		core.AnthropicMessagesCountTokens:     anthropic.CountTokensTarget,
 		core.GeminiGenerateContent:            gemini.Target,
@@ -67,6 +68,7 @@ var sharedPlane = sync.OnceValue(func() *DataPlane {
 			"openaiChatCompletions":        chat.NewRoute(targets).WithSpillSchema(openaichatcompletions.PayloadSpillSchema),
 			"openaiResponses":              responses.NewRoute(targets).WithSpillSchema(openairesponses.PayloadSpillSchema),
 			"openaiResponsesCompact":       responses.NewCompactRoute(targets).WithSpillSchema(openairesponses.PayloadSpillSchema),
+			"openaiResponsesInputTokens":   responses.NewInputTokensRoute(targets).WithSpillSchema(openairesponses.PayloadSpillSchema),
 			"anthropicMessages":            anthropic.NewRoute(targets).WithSpillSchema(anthropicmessages.PayloadSpillSchema),
 			"anthropicMessagesCountTokens": anthropic.NewCountTokensRoute(targets).WithSpillSchema(anthropicmessages.PayloadSpillSchema),
 			"geminiGenerateContent":        gemini.NewRoute(targets).WithSpillSchema(geminiRouteSpillSchema),
@@ -74,6 +76,7 @@ var sharedPlane = sync.OnceValue(func() *DataPlane {
 			"openaiCompletions":            completions.OpenAICompletionsRoute,
 			"openaiImagesGenerations":      images.Generations,
 			"openaiImagesEdits":            images.Edits.WithSpillSchema(openaiimages.EditsSpillSchema),
+			"openaiAudioSpeech":            audio.OpenAIAudioSpeechRoute,
 			"openaiAudioTranscriptions":    audio.OpenAIAudioTranscriptionsRoute,
 			"cohereV1Rerank":               rerank.CohereV1RerankRoute,
 			"cohereV2Rerank":               rerank.CohereV2RerankRoute,

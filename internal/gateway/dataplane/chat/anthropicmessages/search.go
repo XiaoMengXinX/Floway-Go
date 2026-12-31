@@ -79,9 +79,7 @@ func validateTools(tools *j.Array) (searchState, string) {
 		if !ok {
 			return searchState{}, path + "." + pair[0] + ": Expected a list of domains with optional paths."
 		}
-		if list.Len() > 0 {
-			state.filters.Set(pair[1], list)
-		}
+		state.filters.Set(pair[1], list)
 	}
 	if value := native.Field("max_uses"); present(value) {
 		n, ok := j.ReadSafeInteger(value)
@@ -215,13 +213,20 @@ func searchStage(op core.ProtocolOp, picker chat.TargetPicker, provider searchPr
 		ShortCircuit: common.GatewayCoreResponse, Response: responseEdge}
 	if op == count {
 		def.Name = "gateway:anthropic-messages-count-tokens:prepare-web-search"
+		def.Request.Needs = def.Request.Needs.With(core.Upstream.Required())
 		def.Response = p.Edge{}
 	}
 	def.Execute = func(ctx context.Context, req p.Record, s *p.StepScope) (p.Record, error) {
 		model := core.RequestModel.Get(req)
-		api, err := picker.Pick(child(model, "endpoints"))
-		if err != nil {
-			return p.Record{}, err
+		var api core.ProtocolOp
+		if op == count {
+			api = chat.PickTokenCountTarget(core.Upstream.Get(req).Kind, model, generate)
+		} else {
+			var err error
+			api, err = picker.Pick(child(model, "endpoints"))
+			if err != nil {
+				return p.Record{}, err
+			}
 		}
 		if !shouldShim(api, child(model, "options")) {
 			return s.Next(req).Wait()

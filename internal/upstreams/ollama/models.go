@@ -12,6 +12,7 @@ import (
 var (
 	generationEndpoints = j.NewObject(j.M("openaiCompletions", j.NewObject()), j.M("openaiChatCompletions", j.NewObject()), j.M("openaiResponses", j.NewObject()), j.M("anthropicMessages", j.NewObject()))
 	embeddingEndpoints  = j.NewObject(j.M("openaiEmbeddings", j.NewObject()))
+	speechEndpoints     = j.NewObject(j.M("openaiAudioSpeech", j.NewObject()))
 	decisionEndpoints   = j.NewObject(j.M("decision", j.NewObject()))
 )
 
@@ -65,6 +66,8 @@ func finalizeModels(raw []RawModel, opts s.Options, manual []s.ModelConfig) []s.
 		endpoints := generationEndpoints
 		if slices.Contains(r.Capabilities, "embedding") {
 			endpoints = embeddingEndpoints
+		} else if slices.Contains(r.Capabilities, "speech") {
+			endpoints = speechEndpoints
 		} else if slices.Contains(r.Capabilities, "decision") {
 			endpoints = decisionEndpoints
 		}

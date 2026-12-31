@@ -89,6 +89,9 @@ func extractTargetTokenCount(api core.ProtocolOp, body *j.Object) (int64, bool) 
 	if api == core.GeminiGenerateContent {
 		return j.ReadSafeInteger(body.Field("totalTokens"))
 	}
+	if api == core.OpenAIResponses {
+		return j.ReadSafeInteger(body.Field("input_tokens"))
+	}
 	if n, ok := j.ReadSafeInteger(body.Field("input_tokens")); ok {
 		return n, true
 	}

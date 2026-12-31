@@ -38,6 +38,9 @@ func InferEndpointsFromModelID(id string) shared.Endpoints {
 	if audio {
 		return endpointsFor("openaiAudioTranscriptions")
 	}
+	if slices.Contains(tokens, "tts") {
+		return endpointsFor("openaiAudioSpeech")
+	}
 	return nil
 }
 
@@ -93,6 +96,8 @@ func autoModelEndpoints(raw *jsonx.Object, configured shared.Endpoints, output [
 		return endpointsFor("openaiEmbeddings")
 	case "transcription":
 		return endpointsFor("openaiAudioTranscriptions")
+	case "speech":
+		return endpointsFor("openaiAudioSpeech")
 	case "generation":
 		hasImage := shared.HasImageEndpoint(configured)
 		if slices.Contains(output, "image") {

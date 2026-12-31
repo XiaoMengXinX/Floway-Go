@@ -91,7 +91,7 @@ func actionPipeline(api core.ProtocolOp, targets map[core.ProtocolOp]*p.Pipeline
 		Supports: func(candidate catalog.ModelCandidate) bool {
 			endpoints := field(candidate.Model, "endpoints")
 			if count {
-				return countPicker.CanServe(endpoints)
+				return u.SupportsTextOutput(candidate.Model) && cc.PickTokenCountTarget(candidate.Upstream.Kind, candidate.Model, op) != ""
 			}
 			return u.HasChatEndpoint(endpoints) || u.HasImageEndpoint(endpoints)
 		}}))
@@ -152,7 +152,7 @@ var translators = map[core.ProtocolOp]composition.Translator{
 func routeTarget(api core.ProtocolOp, targets map[core.ProtocolOp]*p.Pipeline) *p.BoundBranch {
 	others := []core.ProtocolOp{core.AnthropicMessages, core.OpenAIChatCompletions, core.OpenAIResponses, core.OpenAIImagesGenerations, core.OpenAIImagesEdits}
 	if api == countOp {
-		others = others[:1]
+		others = []core.ProtocolOp{core.AnthropicMessages, core.OpenAIResponses}
 	}
 	edges := []p.BranchEdge{{Name: "self"}}
 	branches := p.Targets{{Key: "self", Pipeline: targets[api]}}
@@ -162,12 +162,14 @@ func routeTarget(api core.ProtocolOp, targets map[core.ProtocolOp]*p.Pipeline) *
 		case core.AnthropicMessages:
 			fields = fields.With(core.AnthropicBeta.Required())
 		case core.OpenAIResponses:
-			fields = fields.With(core.Action.Required())
+			if api != countOp {
+				fields = fields.With(core.Action.Required())
+			}
 		}
 		key := string(other)
 		edges = append(edges, p.BranchEdge{Name: key, Request: p.Edge{Provides: fields}, Response: c.TranslatedResponseEdge()})
 		if api == countOp {
-			other = core.AnthropicMessagesCountTokens
+			other = cc.TokenCountOperation(other)
 		}
 		branches = append(branches, p.BranchTarget{Key: key, Pipeline: targets[other]})
 	}
@@ -177,7 +179,7 @@ func routeTarget(api core.ProtocolOp, targets map[core.ProtocolOp]*p.Pipeline) *
 			var target core.ProtocolOp
 			var err error
 			if api == countOp {
-				target, err = countPicker.Pick(field(model, "endpoints"))
+				target = cc.PickTokenCountTarget(core.Upstream.Get(r).Kind, model, op)
 			} else {
 				target, err = pickTarget(model, payload)
 			}
@@ -196,12 +198,14 @@ func routeTarget(api core.ProtocolOp, targets map[core.ProtocolOp]*p.Pipeline) *
 				case core.AnthropicMessages:
 					next = next.With(core.AnthropicBeta.Of([]string{}))
 				case core.OpenAIResponses:
-					next = next.With(core.Action.Of(core.ActionGenerate))
+					if api != countOp {
+						next = next.With(core.Action.Of(core.ActionGenerate))
+					}
 				}
 				return s.To(string(target), next).Wait()
 			}
 			if api == countOp {
-				return translateCount(ctx, s, payload, model, call)
+				return translateCount(ctx, s, target, payload, model, call)
 			}
 			return cc.ExecutePairwiseTranslation(cc.PairwiseTranslationOptions{SourceAPI: op, TargetAPI: target, Model: model, Payload: payload, Scope: &s.StageScope, Translate: translators[target], RenderInputError: inputError, CallTarget: call})
 		}}).MustBind(branches)
@@ -222,8 +226,7 @@ func countMaxTokens(model object) (any, error) {
 	return maxTokens, nil
 }
 
-func translateCount(ctx context.Context, s *p.BranchScope, payload, model object, call func(object) (p.Record, error)) (p.Record, error) {
-	const target = core.AnthropicMessages
+func translateCount(ctx context.Context, s *p.BranchScope, target core.ProtocolOp, payload, model object, call func(object) (p.Record, error)) (p.Record, error) {
 	services := p.ServicesOf[*c.GatewayServices](s)
 	payload, msg, err := rewriteHosted(payload, model, target, services)
 	if err != nil {
@@ -240,19 +243,27 @@ func translateCount(ctx context.Context, s *p.BranchScope, payload, model object
 	if err != nil {
 		return p.Record{}, err
 	}
-	trip, err := translators[target](ctx, payload, composition.Options{SidecarCodec: factory.CodecFor(cc.TranslatedAssistantTurn), FallbackModel: str(model, "id"), FallbackMaxOutputTokens: maxTokens, FallbackMaxOutputTokensSet: maxTokens != j.Undefined})
+	trip, err := translators[target](ctx, payload, composition.Options{SidecarCodec: factory.CodecFor(cc.TranslatedAssistantTurn), FileStore: services.FileStore, FallbackModel: str(model, "id"), FallbackMaxOutputTokens: maxTokens, FallbackMaxOutputTokensSet: maxTokens != j.Undefined})
 	if input, ok := errors.AsType[*translation.InputError](err); ok {
 		return reply(inputError(input)), nil
 	}
 	if err != nil {
 		return p.Record{}, err
 	}
-	res, err := call(without(trip.Target, "stream"))
+	res, err := call(cc.ProjectTokenCountPayload(target, trip.Target))
 	if err != nil {
 		return p.Record{}, err
 	}
-	return cc.ReshapeTranslatedCountTokens(res, cc.TranslatedCountTokensOptions{TargetAPI: target, TranslateError: trip.Error, FallbackErrorBody: rpc,
-		InvalidResponseError: func(msg string) object { return rpc(502, msg) }, EncodeCount: func(n int64) any { return j.NewObject(j.M("totalTokens", j.Int(n))) }})
+	opts := cc.TranslatedCountTokensOptions{TargetAPI: target, TranslateError: trip.Error,
+		InvalidResponseError: func(msg string) object { return rpc(502, msg) }, EncodeCount: func(n int64) any { return j.NewObject(j.M("totalTokens", j.Int(n))) }}
+	if target == core.AnthropicMessages {
+		opts.FallbackErrorBody = rpc
+	}
+	shaped, err := cc.ReshapeTranslatedCountTokens(res, opts)
+	if err != nil {
+		return p.Record{}, err
+	}
+	return res.With(core.Response.Of(core.Response.Get(shaped)), c.UpstreamTranslation.Of(c.UpstreamTranslation.Get(shaped))), nil
 }
 
 func resolvePrompt(ctx context.Context, segments []any, store j.BlobStore) (string, error) {

@@ -16,11 +16,12 @@ const (
 	Embedding     ModelKind = "embedding"
 	Rerank        ModelKind = "rerank"
 	Transcription ModelKind = "transcription"
+	Speech        ModelKind = "speech"
 	Decision      ModelKind = "decision"
 )
 
 // ModelKinds lists the kinds.
-var ModelKinds = []ModelKind{Generation, Embedding, Rerank, Transcription, Decision}
+var ModelKinds = []ModelKind{Generation, Embedding, Rerank, Transcription, Speech, Decision}
 
 // ParseModelKind returns value as a kind. Label names it in the error, for
 // example "model kind".
@@ -47,7 +48,7 @@ var chatEndpointKeys = []string{"openaiChatCompletions", "openaiResponses", "ant
 var ImageEndpointKeys = []string{"openaiImagesGenerations", "openaiImagesEdits"}
 
 var modelEndpointKeys = slices.Concat(GenerationEndpointKeys,
-	[]string{"openaiEmbeddings", "openaiAudioTranscriptions", "rerank", "decision"})
+	[]string{"openaiEmbeddings", "openaiAudioSpeech", "openaiAudioTranscriptions", "rerank", "decision"})
 
 // HasChatEndpoint reports whether there is an endpoint for conversations.
 func HasChatEndpoint(endpoints Endpoints) bool {
@@ -74,6 +75,8 @@ func KindForEndpoints(endpoints Endpoints) ModelKind {
 		return Rerank
 	case present("openaiAudioTranscriptions"):
 		return Transcription
+	case present("openaiAudioSpeech"):
+		return Speech
 	case present("decision"):
 		return Decision
 	}

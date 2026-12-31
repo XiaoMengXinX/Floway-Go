@@ -71,7 +71,7 @@ Lowercasing precedes pattern matching, so U+212A (Kelvin sign) counts as `k`.
 | `openaiResponsesRetentionSeconds` | number | L2 resumption retention in seconds |
 | `openaiResponsesWebSocket` | boolean | |
 
-`CUSTOM_PATH_OVERRIDE_KEYS` (with Set `PATH_OVERRIDE_KEYS`) contains `/completions`, `/chat/completions`, `/responses`, `/messages`, `/v1beta/models`, `/embeddings`, `/alpha/search`, `/images/generations`, `/images/edits` and `/audio/transcriptions`.
+`CUSTOM_PATH_OVERRIDE_KEYS` (with Set `PATH_OVERRIDE_KEYS`) contains `/completions`, `/chat/completions`, `/responses`, `/messages`, `/v1beta/models`, `/embeddings`, `/alpha/search`, `/images/generations`, `/images/edits`, `/audio/transcriptions` and `/audio/speech`.
 
 `CUSTOM_AUTH_STYLES` is the Set of three auth styles.
 
@@ -189,7 +189,8 @@ Use `limit` only for an object with finite numeric `limit.context`. Allow either
 1. Split on `/[/_\-.]+/`. If any token belongs to `EMBEDDING_TOKENS` return `{openaiEmbeddings: {}}`. The set contains `embed`, `embedding`, `embeddings`, `bge`, `e5`, `gte`, `uae`, `nomic` and `voyage`.
 2. Match for `/^gpt-image(-|$)/`: `{openaiImagesGenerations: {}, openaiImagesEdits: {}}`.
 3. Any token in `AUDIO_TRANSCRIPTION_TOKENS` (`whisper`, `transcribe`): `{openaiAudioTranscriptions: {}}`.
-4. Otherwise null.
+4. Any `tts` token: `{openaiAudioSpeech: {}}`.
+5. Otherwise null.
 
 Neither `:` nor space is a separator.
 
@@ -225,6 +226,7 @@ Layer options in order from `CUSTOM_DEFAULT_OPTIONS` to `record.optionOverrides`
 |---|---|---|
 | `embedding` | | `openaiEmbeddings` |
 | `transcription` | | `openaiAudioTranscriptions` |
+| `speech` | | `openaiAudioSpeech` |
 | `generation` | Declared output includes image but excludes text, and configured has an image endpoint or `geminiGenerateContent` | configured |
 | | Same output, configured has neither | Both image endpoints |
 | | Declared output excludes image, configured has both image and text endpoints | `withoutImageEndpoints(configured)`: copy without either image key |
@@ -284,6 +286,7 @@ Each pipeline is named `custom:{slug}`. Requests combine shared operation keys w
 | `openaiImagesGenerations` | `/images/generations` | bearer | `{...payload, model}` |
 | `openaiImagesEdits` | `/images/edits` | bearer | `serializeOpenAIImagesEditsRequest`, multipart or JSON, with `bodyKind` taking its kind |
 | `openaiAudioTranscriptions` | `/audio/transcriptions` | bearer | `serializeModelFieldOpenAIAudioTranscriptionRequest`, multipart |
+| `openaiAudioSpeech` | `/audio/speech` | bearer | JSON with the upstream model ID |
 | `rerank` | `rerankTarget.path`, default `DEFAULT_RERANK_PATHS[protocol]` | bearer | `serializeRerankRequest(protocol, m, payload)` |
 | `decision` | `decisionTarget.path`, default `DEFAULT_DECISION_PATHS[protocol]` | x-goog-api-key for `gemini-decisions`, otherwise bearer | `serializeDecisionRequest(protocol, m, payload)` |
 

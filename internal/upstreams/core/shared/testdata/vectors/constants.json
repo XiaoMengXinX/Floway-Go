@@ -1,7 +1,7 @@
 [
 {"name":"CLIENT_PROFILES","symbol":"CLIENT_PROFILES","args":[],"result":["claude-code"]},
 {"name":"CLAUDE_CODE_CLIENT_PROFILE_OPTIONS","symbol":"CLAUDE_CODE_CLIENT_PROFILE_OPTIONS","args":[],"result":{"anthropicMessagesStripBillingAttribution":false,"inlineSystem":"rewrite-disallowed"}},
-{"name":"MODEL_KINDS","symbol":"MODEL_KINDS","args":[],"result":["generation","embedding","rerank","transcription","decision"]},
+{"name":"MODEL_KINDS","symbol":"MODEL_KINDS","args":[],"result":["generation","embedding","rerank","transcription","speech","decision"]},
 {"name":"GENERATION_ENDPOINT_KEYS","symbol":"GENERATION_ENDPOINT_KEYS","args":[],"result":["openaiCompletions","openaiChatCompletions","openaiResponses","anthropicMessages","geminiGenerateContent","openaiImagesGenerations","openaiImagesEdits"]},
 {"name":"IMAGE_ENDPOINT_KEYS","symbol":"IMAGE_ENDPOINT_KEYS","args":[],"result":["openaiImagesGenerations","openaiImagesEdits"]},
 {"name":"UPSTREAM_HUE_DEGREES","symbol":"UPSTREAM_HUE_DEGREES","args":[],"result":360},

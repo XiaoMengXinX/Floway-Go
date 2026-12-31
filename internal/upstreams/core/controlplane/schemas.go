@@ -41,7 +41,7 @@ func optionalFields(schema z.Schema, names ...string) []z.Field {
 var ModelEndpointsSchema = z.Object(optionalFields(z.Object(),
 	"openaiCompletions", "openaiChatCompletions", "openaiResponses", "anthropicMessages",
 	"geminiGenerateContent", "openaiEmbeddings", "openaiImagesGenerations", "openaiImagesEdits",
-	"openaiAudioTranscriptions", "rerank", "decision")...)
+	"openaiAudioSpeech", "openaiAudioTranscriptions", "rerank", "decision")...)
 
 var LimitsSchema = z.Object(optionalFields(z.Number(), "max_context_window_tokens", "max_prompt_tokens", "max_output_tokens")...)
 

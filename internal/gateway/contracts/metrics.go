@@ -12,7 +12,7 @@ import (
 type PerformanceOperation string
 
 var performanceOperations = []PerformanceOperation{
-	"chat", "text_completion", "embeddings", "image_generation", "image_edit", "rerank", "audio_transcription", "decision",
+	"chat", "text_completion", "embeddings", "image_generation", "image_edit", "rerank", "audio_speech", "audio_transcription", "decision",
 }
 
 // ParsePerformanceOperation returns value as an operation, or a TypeError.

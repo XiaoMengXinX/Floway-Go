@@ -23,7 +23,7 @@ var Pipelines = newPipelines()
 
 func newPipelines() map[c.ProtocolOp]*p.Pipeline {
 	result := map[c.ProtocolOp]*p.Pipeline{}
-	for _, op := range []c.ProtocolOp{c.OpenAIChatCompletions, c.OpenAIResponses, c.AnthropicMessages, c.AnthropicMessagesCountTokens, c.OpenAICompletions, c.OpenAIEmbeddings, c.OpenAIAudioTranscriptions, c.Decision} {
+	for _, op := range []c.ProtocolOp{c.OpenAIChatCompletions, c.OpenAIResponses, c.AnthropicMessages, c.AnthropicMessagesCountTokens, c.OpenAICompletions, c.OpenAIEmbeddings, c.OpenAIAudioSpeech, c.OpenAIAudioTranscriptions, c.Decision} {
 		name := Kind + ":" + op.Slug()
 		request := c.UpstreamRequest
 		var stages []p.Stage
@@ -37,16 +37,19 @@ func newPipelines() map[c.ProtocolOp]*p.Pipeline {
 			request = c.UpstreamAnthropicRequest
 			stages = append(stages, c.AttachAnthropicBetaHeaderStage)
 		}
+		if op == c.OpenAIAudioSpeech {
+			stages = append(stages, armSpeechProbesStage)
+		}
 		if op == c.OpenAIResponses {
 			request = c.UpstreamOpenAIResponsesRequest
 			stages = append(stages, c.NewDecodeOpenAIResponsesStage(c.DecodeOpenAIResponsesOptions{}))
 		} else {
 			stages = append(stages, c.NewDecodeProtocolResponseStage(op, c.DecodeResponseOptions{}))
 		}
-		if op != c.AnthropicMessagesCountTokens {
+		if op != c.AnthropicMessagesCountTokens && op != c.OpenAIAudioSpeech {
 			stages = append(stages, ArmProbesStage)
 		}
-		stages = append(stages, c.ReadHTTPResponseStage, c.SendHTTPStage)
+		stages = append(stages, c.ReadHTTPResponseStageFor(op), c.SendHTTPStage)
 		result[op] = p.MustCompose(p.PipelineDef{
 			Name:     name,
 			Spaces:   []*p.Space{c.UpstreamSpace, op.Space()},

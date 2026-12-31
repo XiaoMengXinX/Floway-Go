@@ -18,6 +18,13 @@ func filtersFromSettings(settings *jsonx.Object) *jsonx.Object {
 	filters, _ := settings.Object("filters")
 	result := jsonx.NewObject(jsonx.M("maxResults", jsonx.Int(int64(websearch.MaxResultsForContextSize(size)))),
 		jsonx.M("allowedDomains", filters.Field("allowed_domains")), jsonx.M("blockedDomains", filters.Field("blocked_domains")))
+	switch settings.Field("external_web_access") {
+	case false, "cached", "indexed":
+		result.Set("indexOnly", true)
+	}
+	image, _ := settings.Object("image_settings")
+	result.Set("maxImageResults", image.Field("max_results"))
+	result.Set("imageCaption", image.Field("caption"))
 	location, _ := settings.Object("user_location")
 	user := jsonx.NewObject()
 	for _, key := range []string{"city", "region", "country", "timezone"} {
@@ -55,7 +62,7 @@ func localStage(createSession func(context.Context, *websearch.Service, websearc
 			}
 			parsed := websearch.ParseWebSearchOperations(commands)
 			if len(parsed.Ops) == 0 {
-				return jsonOKResponse("No web search commands were provided. Populate at least one of `search_query`, `open`, or `find`."), nil
+				return jsonOKResponse("No web search commands were provided. Populate at least one of `search_query`, `image_query`, `open`, or `find`."), nil
 			}
 			services := pipeline.ServicesOf[*common.GatewayServices](scope)
 			settings, _ := payload.Object("settings")

@@ -47,6 +47,7 @@ var defaultPaths = map[string]string{
 	"/images/generations":   "/v1/images/generations",
 	"/images/edits":         "/v1/images/edits",
 	"/audio/transcriptions": "/v1/audio/transcriptions",
+	"/audio/speech":         "/v1/audio/speech",
 }
 
 func pathOverridesField(value jsonx.Value) (*jsonx.Object, error) {

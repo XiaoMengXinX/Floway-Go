@@ -19,6 +19,7 @@ var PublicDataPlaneRoutes = []Route{
 	{"openaiChatCompletions", "POST", []string{"/v1/chat/completions", "/chat/completions"}},
 	{"openaiResponses", "POST", []string{"/v1/responses", "/responses"}},
 	{"openaiResponsesCompact", "POST", []string{"/v1/responses/compact", "/responses/compact"}},
+	{"openaiResponsesInputTokens", "POST", []string{"/v1/responses/input_tokens", "/responses/input_tokens"}},
 	{"anthropicMessages", "POST", []string{"/v1/messages", "/messages"}},
 	{"anthropicMessagesCountTokens", "POST", []string{"/v1/messages/count_tokens", "/messages/count_tokens"}},
 	{"openaiResponsesWebSocket", "GET", []string{"/v1/responses", "/responses"}},
@@ -36,6 +37,7 @@ var PublicDataPlaneRoutes = []Route{
 	{"openaiCompletions", "POST", []string{"/v1/completions", "/completions"}},
 	{"openaiImagesGenerations", "POST", []string{"/v1/images/generations", "/images/generations"}},
 	{"openaiImagesEdits", "POST", []string{"/v1/images/edits", "/images/edits"}},
+	{"openaiAudioSpeech", "POST", []string{"/v1/audio/speech", "/audio/speech"}},
 	{"openaiAudioTranscriptions", "POST", []string{"/v1/audio/transcriptions"}},
 	{"cohereV1Rerank", "POST", []string{"/v1/rerank"}},
 	{"cohereV2Rerank", "POST", []string{"/v2/rerank"}},
@@ -55,14 +57,14 @@ var GatewayPathPrefixes = []string{
 // GatewayExactPaths: see [GatewayPathPrefixes].
 var GatewayExactPaths = []string{
 	"/api", "/auth", "/favicon.ico", "/v1", "/v2", "/v1beta", "/jina", "/voyage", "/azure-api.codex",
-	"/alpha/search", "/completions", "/chat/completions", "/responses", "/responses/compact", "/messages",
-	"/messages/count_tokens", "/embeddings", "/models", "/images/generations", "/images/edits",
+	"/alpha/search", "/completions", "/chat/completions", "/responses", "/responses/compact", "/responses/input_tokens", "/messages",
+	"/messages/count_tokens", "/embeddings", "/models", "/images/generations", "/images/edits", "/audio/speech",
 }
 
 // ViteProxiedGatewayPaths lists the exact paths that the development server of
 // the dashboard passes on to the gateway.
 var ViteProxiedGatewayPaths = slices.DeleteFunc(slices.Clone(GatewayExactPaths), func(path string) bool {
-	return path == "/responses/compact" || path == "/messages/count_tokens"
+	return path == "/responses/compact" || path == "/responses/input_tokens" || path == "/messages/count_tokens"
 })
 
 // IsGatewayPath reports whether the gateway, not the dashboard, serves a path.

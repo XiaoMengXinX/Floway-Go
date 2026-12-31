@@ -162,6 +162,7 @@ Except for `openaiResponses`, the stages run in order from build through `attach
 | `openaiImagesGenerations` | v1 `/images/generations?api-version=preview` | OpenAI | `{...payload, model}` |
 | `openaiImagesEdits` | v1 `/images/edits?api-version=preview` | OpenAI by body kind | `serializeOpenAIImagesEditsRequest(payload, model)` |
 | `openaiAudioTranscriptions` | deployment URL | OpenAI by body kind | `serializeModelPathOpenAIAudioTranscriptionRequest(payload)` without `model` |
+| `openaiAudioSpeech` | `/openai/v1/audio/speech` | OpenAI JSON | JSON with the upstream model ID |
 | `decision` | `joinBaseAndPath(azureResourceRootUrl(endpoint), path)` | OpenAI | `serializeDecisionRequest(protocol, model, payload)` |
 
 - “v1” means `azureOpenAiV1Url`. `model` is `model.upstreamModelId`.

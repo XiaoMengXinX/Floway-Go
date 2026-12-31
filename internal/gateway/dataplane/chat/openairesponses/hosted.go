@@ -60,6 +60,12 @@ func prepareHostedToolsRequest(ctx context.Context, req p.Record, services *comm
 	if err != nil {
 		return nil, nil, err
 	}
+	return prepareHostedToolsRequestForTarget(ctx, req, services, target)
+}
+
+func prepareHostedToolsRequestForTarget(ctx context.Context, req p.Record, services *common.GatewayServices, target core.ProtocolOp) (*hostedRequest, *j.Object, error) {
+	model := core.RequestModel.Get(req)
+	var err error
 	options := obj(model, "options")
 	r := &hostedRequest{payload: core.ObjectPayload.Get(req), services: services, dispatchers: make(map[string]*hostedTool)}
 	var entries []wire.ToolEntry

@@ -50,7 +50,7 @@ Located in `internal/upstreams/core/shared/testdata/vectors/`. `constants.json` 
 | `CHAT_ENDPOINT_KEYS` (internal) | `openaiChatCompletions`, `openaiResponses`, `anthropicMessages`, `geminiGenerateContent` |
 | `IMAGE_ENDPOINT_KEYS` | `openaiImagesGenerations`, `openaiImagesEdits` |
 
-The full endpoint key set also includes `openaiEmbeddings`, `openaiAudioTranscriptions`, `rerank`, `decision`.
+The full endpoint key set also includes `openaiEmbeddings`, `openaiAudioTranscriptions`, `openaiAudioSpeech`, `rerank`, `decision`.
 
 | Function | Behavior |
 |---|---|
@@ -58,7 +58,7 @@ The full endpoint key set also includes `openaiEmbeddings`, `openaiAudioTranscri
 | `hasChatEndpoint(endpoints)` | Any chat key is defined |
 | `hasTextGenerationEndpoint(endpoints)` | Has `openaiCompletions` or any chat key |
 | `hasImageEndpoint(endpoints)` | Any image key is defined |
-| `kindForEndpoints(endpoints)` | Check in order: `openaiEmbeddings` → `embedding`, `rerank` → `rerank`, `openaiAudioTranscriptions` → `transcription`, `decision` → `decision`, defaulting to `generation`. Empty maps also yield `generation` |
+| `kindForEndpoints(endpoints)` | Check in order: `openaiEmbeddings` → `embedding`, `rerank` → `rerank`, `openaiAudioTranscriptions` → `transcription`, `openaiAudioSpeech` → `speech`, `decision` → `decision`, defaulting to `generation`. Empty maps also yield `generation` |
 
 ## hue.ts
 

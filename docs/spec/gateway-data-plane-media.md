@@ -2,7 +2,7 @@
 
 Covers `gateway/data-plane/src/pipelines/audio` and `pipelines/image`. The scenario format and shared behavior in sections 2 and 3 also apply to completions, decision, embeddings, rerank and alpha-search in [gateway-data-plane-misc.md](gateway-data-plane-misc.md).
 
-Contents — [1. Packages and dependencies](#1-packages-and-dependencies), [2. Vector format](#2-vector-format), [3. Shared behavior of non-chat routes](#3-shared-behavior-of-non-chat-routes), [4. Audio Transcriptions](#4-audio-transcriptions), [5. image/common](#5-imagecommon), [6. OpenAI Images pipeline](#6-openai-images-pipeline), [7. OpenAI Images request parsing](#7-openai-images-request-parsing), [8. OpenAI Images stages](#8-openai-images-stages), [9. OpenAI Images lib](#9-openai-images-lib), [10. Platform behavior](#10-platform-behavior)
+Contents — [1. Packages and dependencies](#1-packages-and-dependencies), [2. Vector format](#2-vector-format), [3. Shared behavior of non-chat routes](#3-shared-behavior-of-non-chat-routes), [4. Audio Transcriptions](#4-audio-transcriptions), [5. image/common](#5-imagecommon), [6. OpenAI Images pipeline](#6-openai-images-pipeline), [7. OpenAI Images request parsing](#7-openai-images-request-parsing), [8. OpenAI Images stages](#8-openai-images-stages), [9. OpenAI Images lib](#9-openai-images-lib), [10. Platform behavior](#10-platform-behavior), [11. Audio Speech](#11-audio-speech)
 
 ## 1. Packages and dependencies
 
@@ -603,3 +603,12 @@ A `text/plain` data URL yields different messages on the lazy and string paths.
 | V8 text for `TypeError` and `SyntaxError` | Translation panics and invalid JSON in streams |
 | Close propagation in `AsyncGenerator` | Release of translated streams and upstream bodies |
 | Multiple arguments to `console.warn` joined with spaces | Audio usage warnings |
+
+
+## 11. Audio Speech
+
+`POST /v1/audio/speech` and `POST /audio/speech` require a JSON object with a nonempty string `model` and a string `input`. An empty input is valid. The gateway retains other fields and replaces the public model ID with the upstream model ID. Candidates must advertise the `openaiAudioSpeech` endpoint.
+
+The request uses early SSE only if `stream_format` is exactly `"sse"` and the client settings enable it. Otherwise the upstream content type determines framing. Successful byte responses preserve the upstream head subject to normal header filtering and stream unchanged without buffering. A read failure after commitment aborts the response. An SSE response preserves frames; an in-band error or `speech.audio.done` ends the stream without waiting for connection close. EOF or a conventional `[DONE]` marker without a terminal speech event is incomplete.
+
+A completed binary response records one request. A completed SSE response also records input and output token usage when its done event provides nonnegative safe integers and their sum matches the declared total. Invalid usage is ignored; it does not invalidate the successful audio response.

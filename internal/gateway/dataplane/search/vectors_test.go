@@ -60,6 +60,13 @@ func (m *localMock) Search(_ context.Context, req *j.Object) (*j.Object, error) 
 	return m.reply("search", req, reply)
 }
 
+func (m *localMock) SearchImages(_ context.Context, req *j.Object) (*j.Object, error) {
+	search, _ := m.backend.Object("searchImages")
+	q, _ := req.String("query")
+	reply, _ := search.Object(q)
+	return m.reply("searchImages", req, reply)
+}
+
 func (m *localMock) FetchPage(_ context.Context, req *j.Object) (*j.Object, error) {
 	reply, _ := m.backend.Object("fetchPage")
 	return m.reply("fetchPage", req, reply)

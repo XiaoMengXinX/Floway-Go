@@ -159,6 +159,7 @@ func ServePipelineHTTP(w http.ResponseWriter, r *http.Request, route common.Comp
 		}
 	}
 	var reader *pipeline.Reader[protocol.SSEFrame]
+	var byteReader *pipeline.Reader[[]byte]
 	retained := false
 	closeHost := func() {
 		if call != nil {
@@ -166,6 +167,9 @@ func ServePipelineHTTP(w http.ResponseWriter, r *http.Request, route common.Comp
 		}
 		if reader != nil {
 			reader.Discard()
+		}
+		if byteReader != nil {
+			byteReader.Discard()
 		}
 		host.Close()
 		if services != nil {
@@ -184,7 +188,7 @@ func ServePipelineHTTP(w http.ResponseWriter, r *http.Request, route common.Comp
 		res = route.RenderHostError(common.HostError{Error: callErr})
 	}
 	v := common.InboundHTTPResponseKey.Get(res)
-	if callErr != nil && v.Stream != nil {
+	if callErr != nil && (v.Stream != nil || v.Bytes != nil) {
 		return errBuffered
 	}
 	headers := v.Head.Headers
@@ -203,7 +207,7 @@ func ServePipelineHTTP(w http.ResponseWriter, r *http.Request, route common.Comp
 	if d != nil {
 		snapshot.Headers = dumpHeaders(lines)
 	}
-	if v.Stream == nil || !allowsBody(status) {
+	if v.Stream == nil && v.Bytes == nil || !allowsBody(status) {
 		if callErr == nil {
 			closeHost()
 		}
@@ -242,6 +246,22 @@ func ServePipelineHTTP(w http.ResponseWriter, r *http.Request, route common.Comp
 	init, err := responseInit(status, lines)
 	if err != nil {
 		return err
+	}
+	if v.Bytes != nil {
+		byteReader, err = v.Bytes.Open(host)
+		if err != nil {
+			return err
+		}
+		for key, values := range init.Header {
+			w.Header()[key] = values
+		}
+		w.WriteHeader(status)
+		snapshot.Streamed = true
+		snapshot.Encoding = "base64"
+		gwruntime.WriteResponseStream(w, func(w http.ResponseWriter) error {
+			return tap.writeRawAudio(ctx, w, byteReader, cancel, r.Method)
+		})
+		return nil
 	}
 	reader, err = v.Stream.Open(host)
 	if err != nil {
@@ -332,6 +352,58 @@ func (tap *sseCapture) writeSSE(ctx context.Context, w http.ResponseWriter, read
 				cancel(err)
 			}
 			snapshot.StreamError = &msg
+			return err
+		}
+		flush()
+	}
+	return nil
+}
+
+func (tap *sseCapture) writeRawAudio(ctx context.Context, w http.ResponseWriter, reader *pipeline.Reader[[]byte], cancel context.CancelCauseFunc, method string) error {
+	flush := func() {
+		if f, ok := w.(http.Flusher); ok {
+			f.Flush()
+		}
+	}
+	flush()
+	for item, err := range reader.AllContext(ctx) {
+		if ctx.Err() != nil {
+			msg := "Stream aborted"
+			tap.snapshot.StreamError = &msg
+			return nil
+		}
+		if err == nil {
+			err = item.Err
+		}
+		if err != nil {
+			msg := err.Error()
+			tap.snapshot.StreamError = &msg
+			if tap.dump != nil {
+				if failure := tap.dump.Failed(err); failure != nil {
+					return failure
+				}
+			}
+			// The status and audio bytes are already on the wire. Propagate
+			// the failure so the host aborts rather than closes successfully.
+			return err
+		}
+		chunk := item.Value
+		if len(chunk) == 0 {
+			continue
+		}
+		if tap.dump != nil {
+			tap.chunks = append(tap.chunks, chunk)
+			tap.snapshot.PayloadBytes += int64(len(chunk))
+		}
+		if _, err := w.Write(chunk); err != nil {
+			msg := err.Error()
+			if ctx.Err() != nil || disconnectedWrite(err) {
+				msg = "Stream aborted"
+				cancel(HTTPDisconnectReason(method))
+			} else {
+				cancel(err)
+			}
+			tap.snapshot.StreamError = &msg
 			return err
 		}
 		flush()

@@ -282,30 +282,43 @@ func (b *chunkBuffer) read(source io.Reader) ([]byte, error) {
 // ReadHTTPResponseStage reads the body of a response, except that a successful
 // event stream is passed on as a stream of its events.
 var ReadHTTPResponseStage = pipeline.MustStep(readHTTPResponseStageDef)
+var readSpeechHTTPResponseStage = pipeline.MustStep(newReadHTTPResponseStageDef(true))
 
-var readHTTPResponseStageDef = pipeline.StepDef{
-	Name: "upstream:read-http-response",
-	Response: pipeline.Edge{
-		Needs:    pipeline.Spec{OutboundHTTPRaw.Required()},
-		Provides: pipeline.Spec{OutboundHTTPFramed.Required()},
-		Consumes: pipeline.Keys{OutboundHTTPRaw},
-	},
-	Execute: func(_ context.Context, req pipeline.Record, scope *pipeline.StepScope) (pipeline.Record, error) {
-		res, err := scope.Next(req).Wait()
-		if err != nil {
-			return pipeline.Record{}, err
-		}
-		raw := OutboundHTTPRaw.Get(res)
-		res = res.Without(OutboundHTTPRaw)
-		if raw.Err != nil {
-			return res.With(OutboundHTTPFramed.Of(pipeline.Err[FramedResponse](raw.Err))), nil
-		}
-		framed, err := frameResponse(&scope.StageScope, raw.Value)
-		if err != nil {
-			return pipeline.Record{}, err
-		}
-		return res.With(OutboundHTTPFramed.Of(pipeline.OkCarrying(framed))), nil
-	},
+// ReadHTTPResponseStageFor keeps successful binary audio as a lazy stream.
+func ReadHTTPResponseStageFor(op ProtocolOp) *pipeline.Step {
+	if op == OpenAIAudioSpeech {
+		return readSpeechHTTPResponseStage
+	}
+	return ReadHTTPResponseStage
+}
+
+var readHTTPResponseStageDef = newReadHTTPResponseStageDef(false)
+
+func newReadHTTPResponseStageDef(streamBytes bool) pipeline.StepDef {
+	return pipeline.StepDef{
+		Name: "upstream:read-http-response",
+		Response: pipeline.Edge{
+			Needs:    pipeline.Spec{OutboundHTTPRaw.Required()},
+			Provides: pipeline.Spec{OutboundHTTPFramed.Required()},
+			Consumes: pipeline.Keys{OutboundHTTPRaw},
+		},
+		Execute: func(_ context.Context, req pipeline.Record, scope *pipeline.StepScope) (pipeline.Record, error) {
+			res, err := scope.Next(req).Wait()
+			if err != nil {
+				return pipeline.Record{}, err
+			}
+			raw := OutboundHTTPRaw.Get(res)
+			res = res.Without(OutboundHTTPRaw)
+			if raw.Err != nil {
+				return res.With(OutboundHTTPFramed.Of(pipeline.Err[FramedResponse](raw.Err))), nil
+			}
+			framed, err := frameHTTPResponse(&scope.StageScope, raw.Value, streamBytes)
+			if err != nil {
+				return pipeline.Record{}, err
+			}
+			return res.With(OutboundHTTPFramed.Of(pipeline.OkCarrying(framed))), nil
+		},
+	}
 }
 
 func discardReader[T any](reader *pipeline.Reader[T], result *error) {
@@ -314,7 +327,11 @@ func discardReader[T any](reader *pipeline.Reader[T], result *error) {
 	}
 }
 
-func frameResponse(scope *pipeline.StageScope, raw RawResponse) (framed FramedResponse, err error) {
+func frameResponse(scope *pipeline.StageScope, raw RawResponse) (FramedResponse, error) {
+	return frameHTTPResponse(scope, raw, false)
+}
+
+func frameHTTPResponse(scope *pipeline.StageScope, raw RawResponse, streamBytes bool) (framed FramedResponse, err error) {
 	framed = FramedResponse{Head: raw.Head, Body: common.BufferedHTTPBody{Kind: common.BodyNone}}
 	if raw.Body == nil {
 		return framed, nil
@@ -327,6 +344,10 @@ func frameResponse(scope *pipeline.StageScope, raw RawResponse) (framed FramedRe
 		events, err := eventStream(scope, *raw.Body)
 		framed.Events = &events
 		return framed, err
+	}
+	if streamBytes && raw.Head.successful() {
+		framed.Bytes = raw.Body
+		return framed, nil
 	}
 	reader, err := raw.Body.Open(scope)
 	if err != nil {

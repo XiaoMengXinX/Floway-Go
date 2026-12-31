@@ -541,6 +541,10 @@ func rewriteCollaboration(payload, model *j.Object) (*collaborationPlan, error) 
 	if err != nil {
 		return nil, err
 	}
+	return rewriteCollaborationForTarget(payload, model, targetAPI)
+}
+
+func rewriteCollaborationForTarget(payload, model *j.Object, targetAPI core.ProtocolOp) (*collaborationPlan, error) {
 	if targetAPI == op && obj(model, "options").Field("openaiResponsesCollaboration") != "shim" {
 		return nil, nil
 	}

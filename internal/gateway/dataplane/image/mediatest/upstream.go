@@ -47,7 +47,7 @@ func (x *exchanges) upstream(op core.ProtocolOp) *pipeline.Pipeline {
 		},
 	})
 	return pipeline.MustCompose(pipeline.PipelineDef{Name: "media:" + string(op), Spaces: []*pipeline.Space{core.UpstreamSpace, op.Space()}, Request: request, Response: core.OperationResponseSpec,
-		Stages: []pipeline.Stage{build, core.NewDecodeProtocolResponseStage(op, core.DecodeResponseOptions{}), core.ReadHTTPResponseStage, core.SendHTTPStage}})
+		Stages: []pipeline.Stage{build, core.NewDecodeProtocolResponseStage(op, core.DecodeResponseOptions{}), core.ReadHTTPResponseStageFor(op), core.SendHTTPStage}})
 }
 
 func exchangeError(o *j.Object) error {

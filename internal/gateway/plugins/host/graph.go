@@ -226,7 +226,7 @@ func headerArray(hs p.Headers) *jsonx.Array {
 
 func graphBindings() *jsonx.Object {
 	ops, spaces := jsonx.NewObject(), jsonx.NewObject()
-	for _, op := range core.ProtocolOps {
+	for _, op := range epoch1ProtocolOps {
 		ops.Set(string(op), object("slug", op.Slug()))
 		spaces.Set(string(op), op.Space())
 	}

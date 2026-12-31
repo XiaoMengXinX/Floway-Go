@@ -32,7 +32,7 @@ func renameOutputCap(body *j.Object) {
 
 var paths = map[c.ProtocolOp]string{
 	c.OpenAIChatCompletions: "/v1/chat/completions", c.OpenAIResponses: "/v1/responses", c.AnthropicMessages: "/v1/messages",
-	c.AnthropicMessagesCountTokens: "/v1/messages/count_tokens", c.OpenAICompletions: "/v1/completions", c.OpenAIEmbeddings: "/v1/embeddings", c.OpenAIAudioTranscriptions: "/v1/audio/transcriptions",
+	c.AnthropicMessagesCountTokens: "/v1/messages/count_tokens", c.OpenAICompletions: "/v1/completions", c.OpenAIEmbeddings: "/v1/embeddings", c.OpenAIAudioTranscriptions: "/v1/audio/transcriptions", c.OpenAIAudioSpeech: "/v1/audio/speech",
 }
 
 func buildHTTPRequest(op c.ProtocolOp, in c.BuildInput) (c.HTTPRequest, error) {

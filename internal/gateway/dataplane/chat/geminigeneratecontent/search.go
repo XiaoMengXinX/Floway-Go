@@ -322,30 +322,17 @@ func (r *toolRunner) runURLs(ctx context.Context, b *backend, urls *j.Array, tur
 		res.metadata = metadata
 		return res, nil
 	}
-	exact, normalized, failures := map[string]object{}, map[string]object{}, map[string]object{}
-	pages := arr(batch, "pages")
-	for _, v := range pages.All() {
-		page := as(v)
-		url := str(page, "url")
-		exact[url] = page
-		normalized[canonical(url)] = page
+	requests := make([]string, 0, urls.Len())
+	for _, v := range urls.All() {
+		requests = append(requests, v.(string))
 	}
-	for _, v := range arr(batch, "failures").All() {
-		failures[str(as(v), "url")] = as(v)
-	}
+	matches := websearch.MatchPageResults(requests, batch)
 	rows := j.NewArray()
-	for i, v := range urls.All() {
-		url := v.(string)
-		page := exact[url]
-		if page == nil {
-			page = normalized[canonical(url)]
-		}
-		if page == nil && urls.Len() == 1 && pages.Len() == 1 {
-			page = as(pages.At(0))
-		}
+	for i, url := range requests {
+		page := matches[i].Page
 		index := fmt.Sprintf("%d.%d", turn, i+1)
 		if page == nil {
-			f := failures[url]
+			f := matches[i].Failure
 			reason, ok := f.String("message")
 			if !ok {
 				reason, ok = f.String("errorCode")

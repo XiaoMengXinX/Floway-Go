@@ -27,6 +27,7 @@ import (
 //	GeminiGenerateContent                Stream[*jsonx.Object]
 //	OpenAICompletions                    Stream[*jsonx.Object] or *jsonx.Object
 //	OpenAIImagesGenerations, ...Edits    Stream[openaiimages.StreamItem] or *jsonx.Object
+//	OpenAIAudioSpeech                    Stream[openaiaudio.SpeechItem]
 //	OpenAIAudioTranscriptions            Stream[openaiaudio.StreamItem] or common.BufferedHTTPBody
 //	AlphaSearch                          common.BufferedHTTPBody
 //	...CountTokens, OpenAIEmbeddings     *jsonx.Object
@@ -36,6 +37,7 @@ type ProtocolOp string
 const (
 	OpenAIChatCompletions            ProtocolOp = "openaiChatCompletions"
 	OpenAIResponses                  ProtocolOp = "openaiResponses"
+	OpenAIResponsesInputTokens       ProtocolOp = "openaiResponsesInputTokens"
 	AnthropicMessages                ProtocolOp = "anthropicMessages"
 	AnthropicMessagesCountTokens     ProtocolOp = "anthropicMessagesCountTokens"
 	GeminiGenerateContent            ProtocolOp = "geminiGenerateContent"
@@ -45,6 +47,7 @@ const (
 	OpenAIImagesGenerations          ProtocolOp = "openaiImagesGenerations"
 	OpenAIImagesEdits                ProtocolOp = "openaiImagesEdits"
 	OpenAIAudioTranscriptions        ProtocolOp = "openaiAudioTranscriptions"
+	OpenAIAudioSpeech                ProtocolOp = "openaiAudioSpeech"
 	Rerank                           ProtocolOp = "rerank"
 	Decision                         ProtocolOp = "decision"
 	AlphaSearch                      ProtocolOp = "alphaSearch"
@@ -52,9 +55,9 @@ const (
 
 // ProtocolOps lists the operations.
 var ProtocolOps = []ProtocolOp{
-	OpenAIChatCompletions, OpenAIResponses, AnthropicMessages, AnthropicMessagesCountTokens, GeminiGenerateContent,
+	OpenAIChatCompletions, OpenAIResponses, OpenAIResponsesInputTokens, AnthropicMessages, AnthropicMessagesCountTokens, GeminiGenerateContent,
 	GeminiGenerateContentCountTokens, OpenAICompletions, OpenAIEmbeddings, OpenAIImagesGenerations, OpenAIImagesEdits,
-	OpenAIAudioTranscriptions, Rerank, Decision, AlphaSearch,
+	OpenAIAudioSpeech, OpenAIAudioTranscriptions, Rerank, Decision, AlphaSearch,
 }
 
 // Slug returns the name of the operation in the names of stages and pipelines.
@@ -91,6 +94,7 @@ var protocolOps = map[ProtocolOp]protocolOp{
 	OpenAIResponses: {
 		slug: "openai-responses", stream: plainStreamDecoder(openairesponses.DecodeStream), error: openairesponses.DecodeError,
 	},
+	OpenAIResponsesInputTokens: {slug: "openai-responses-input-tokens", scalar: decodeObject, error: openairesponses.DecodeError},
 	AnthropicMessages: {
 		slug: "anthropic-messages", error: anthropicmessages.DecodeError,
 		stream: plainStreamDecoder(func(ctx context.Context, frames iter.Seq2[common.SSEFrame, error]) iter.Seq2[*jsonx.Object, error] {
@@ -121,9 +125,10 @@ var protocolOps = map[ProtocolOp]protocolOp{
 	OpenAIAudioTranscriptions: {
 		slug: "openai-audio-transcriptions", stream: plainStreamDecoder(openaiaudio.DecodeStream), scalar: passBody, error: common.DecodeOpenAIError,
 	},
-	Rerank:      {slug: "rerank", scalar: decodeRerank},
-	Decision:    {slug: "decision", scalar: decodeDecision},
-	AlphaSearch: {slug: "alpha-search", scalar: passBody, error: common.DecodeOpenAIError},
+	OpenAIAudioSpeech: {slug: "openai-audio-speech", stream: plainStreamDecoder(openaiaudio.DecodeSpeechStream), error: common.DecodeOpenAIError},
+	Rerank:            {slug: "rerank", scalar: decodeRerank},
+	Decision:          {slug: "decision", scalar: decodeDecision},
+	AlphaSearch:       {slug: "alpha-search", scalar: passBody, error: common.DecodeOpenAIError},
 }
 
 func init() {

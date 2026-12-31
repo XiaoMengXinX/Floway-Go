@@ -18,9 +18,9 @@ import (
 )
 
 var operations = []core.ProtocolOp{
-	core.AlphaSearch, core.OpenAICompletions, core.OpenAIChatCompletions, core.OpenAIResponses,
+	core.AlphaSearch, core.OpenAICompletions, core.OpenAIChatCompletions, core.OpenAIResponses, core.OpenAIResponsesInputTokens,
 	core.AnthropicMessages, core.AnthropicMessagesCountTokens, core.GeminiGenerateContent, core.GeminiGenerateContentCountTokens,
-	core.OpenAIEmbeddings, core.OpenAIImagesGenerations, core.OpenAIImagesEdits, core.OpenAIAudioTranscriptions, core.Rerank, core.Decision,
+	core.OpenAIEmbeddings, core.OpenAIImagesGenerations, core.OpenAIImagesEdits, core.OpenAIAudioSpeech, core.OpenAIAudioTranscriptions, core.Rerank, core.Decision,
 }
 
 func buildHTTPRequest(op core.ProtocolOp, in core.BuildInput) (core.HTTPRequest, error) {
@@ -88,6 +88,8 @@ func buildHTTPRequest(op core.ProtocolOp, in core.BuildInput) (core.HTTPRequest,
 				path = PathOverrideFor(config, "/responses")
 				value.Set("stream", true)
 			}
+		case core.OpenAIResponsesInputTokens:
+			path = DerivedPathFor(config, "/responses", "/input_tokens")
 		case core.AnthropicMessages:
 			style = "x-api-key"
 			path = PathOverrideFor(config, "/messages")
@@ -95,6 +97,8 @@ func buildHTTPRequest(op core.ProtocolOp, in core.BuildInput) (core.HTTPRequest,
 		case core.AnthropicMessagesCountTokens:
 			style = "x-api-key"
 			path = DerivedPathFor(config, "/messages", "/count_tokens")
+		case core.OpenAIAudioSpeech:
+			path = PathOverrideFor(config, "/audio/speech")
 		case core.OpenAIEmbeddings:
 			path = PathOverrideFor(config, "/embeddings")
 		case core.OpenAIImagesGenerations:
@@ -187,7 +191,7 @@ var Pipelines = func() map[core.ProtocolOp]*pipeline.Pipeline {
 			def.Stages = []pipeline.Stage{build, core.NewDecodeOpenAIResponsesStage(core.DecodeOpenAIResponsesOptions{}), core.ReadHTTPResponseStage, core.SendHTTPStage}
 			def.Stages = []pipeline.Stage{FilterInboundHeadersStage, responsesBranch(def)}
 		} else {
-			def.Stages = append(def.Stages, build, core.NewDecodeProtocolResponseStage(op, core.DecodeResponseOptions{}), core.ReadHTTPResponseStage, core.SendHTTPStage)
+			def.Stages = append(def.Stages, build, core.NewDecodeProtocolResponseStage(op, core.DecodeResponseOptions{}), core.ReadHTTPResponseStageFor(op), core.SendHTTPStage)
 		}
 		def.Request = def.Request.With(core.InboundHTTPHeaders.Required())
 		result[op] = pipeline.MustCompose(def)

@@ -2,7 +2,6 @@ package websearch
 
 import (
 	"fmt"
-	"math"
 	"slices"
 
 	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
@@ -36,9 +35,10 @@ func MaxResultsForResponseLength(length string) int {
 	return 20
 }
 
-var supportedKeys = []string{"search_query", "open", "find"}
+var supportedKeys = []string{"search_query", "image_query", "open", "find"}
 var localSupportedCommandFields = map[string][]string{
 	"search_query": {"q", "recency", "domains"},
+	"image_query":  {"q", "recency", "domains"},
 	"open":         {"ref_id"},
 	"find":         {"ref_id", "pattern"},
 }
@@ -141,8 +141,11 @@ func refIDError(ref string) string {
 
 func parseCommand(key string, i int, entry *j.Object) Operation {
 	op := Operation{Kind: key, ArrayIndex: i}
-	if key == "search_query" {
+	if key == "search_query" || key == "image_query" {
 		op.Kind = "search"
+		if key == "image_query" {
+			op.Kind = "image-search"
+		}
 		op.Query = stringField(entry, "q")
 		if op.Query == "" {
 			op.Error, op.ErrorKind = missingArgError("q"), "missing-arg"
@@ -151,11 +154,9 @@ func parseCommand(key string, i int, entry *j.Object) Operation {
 		if ds := stringsOf(array(entry.Field("domains"))); len(ds) > 0 {
 			op.Domains = ds
 		}
-		if n, ok := entry.Number("recency"); ok && !n.IsRaw() {
-			d := n.Float64()
-			if d >= 0 && !math.IsInf(d, 0) && math.Trunc(d) == d {
-				op.RecencyDays = &d
-			}
+		if n, ok := j.ReadSafeInteger(entry.Field("recency")); ok && n >= 0 {
+			d := float64(n)
+			op.RecencyDays = &d
 		}
 		return op
 	}

@@ -26,9 +26,8 @@ const (
 
 var (
 	generateOps    = []core.ProtocolOp{generate, core.OpenAIResponses, core.OpenAIChatCompletions, core.GeminiGenerateContent}
-	countOps       = []core.ProtocolOp{generate, core.GeminiGenerateContent}
+	countOps       = []core.ProtocolOp{generate, core.OpenAIResponses, core.GeminiGenerateContent}
 	generatePicker = chat.ChatTargetPicker(generateOps)
-	countPicker    = chat.ChatTargetPicker(countOps)
 	// Target handles native Messages requests from any chat route.
 	Target = target(generate)
 	// CountTokensTarget handles native token counting requests.
@@ -73,7 +72,7 @@ func newRoute(op core.ProtocolOp, targets map[core.ProtocolOp]*p.Pipeline, searc
 	picker, ops, path := generatePicker, generateOps, "/messages"
 	stages := []p.Stage{parseStage(op), common.EncodeHTTPStage}
 	if op == count {
-		picker, ops, path = countPicker, countOps, "/messages/count_tokens"
+		ops, path = countOps, "/messages/count_tokens"
 		stages = append(stages, countEncodeStage)
 	} else {
 		stages = append(stages, encodeStage,
@@ -83,6 +82,9 @@ func newRoute(op core.ProtocolOp, targets map[core.ProtocolOp]*p.Pipeline, searc
 	}
 	stages = append(stages, common.NewResolveCandidatesStage(common.ResolveCandidatesOptions{
 		Kind: up.Generation, Supports: func(c catalog.ModelCandidate) bool {
+			if op == count {
+				return up.SupportsTextOutput(c.Model) && chat.PickTokenCountTarget(c.Upstream.Kind, c.Model, generate) != ""
+			}
 			return up.SupportsTextOutput(c.Model) && picker.CanServe(child(c.Model, "endpoints"))
 		},
 		MissingModelError: missingModel, UnsupportedModelError: unsupportedModel(path),
@@ -119,13 +121,13 @@ func routeTarget(op core.ProtocolOp, picker chat.TargetPicker, ops []core.Protoc
 	for _, api := range ops[1:] {
 		key := string(api)
 		fields := p.Spec{core.Payload.Required()}
-		if api == core.OpenAIResponses {
+		if api == core.OpenAIResponses && op != count {
 			fields = fields.With(core.Action.Required())
 		}
 		edges = append(edges, p.BranchEdge{Name: key, Request: p.Edge{Provides: fields}, Response: common.TranslatedResponseEdge()})
 		targetOp := api
 		if op == count {
-			targetOp = core.GeminiGenerateContentCountTokens
+			targetOp = chat.TokenCountOperation(api)
 		}
 		bound = append(bound, p.BranchTarget{Key: key, Pipeline: targets[targetOp]})
 	}
@@ -133,9 +135,15 @@ func routeTarget(op core.ProtocolOp, picker chat.TargetPicker, ops []core.Protoc
 		ShortCircuit: common.GatewayCoreResponse,
 		Execute: func(ctx context.Context, req p.Record, s *p.BranchScope) (p.Record, error) {
 			model := core.RequestModel.Get(req)
-			api, err := picker.Pick(child(model, "endpoints"))
-			if err != nil {
-				return p.Record{}, err
+			var api core.ProtocolOp
+			if op == count {
+				api = chat.PickTokenCountTarget(core.Upstream.Get(req).Kind, model, generate)
+			} else {
+				var err error
+				api, err = picker.Pick(child(model, "endpoints"))
+				if err != nil {
+					return p.Record{}, err
+				}
 			}
 			if api == generate {
 				return s.To("self", req).Wait()
@@ -143,13 +151,13 @@ func routeTarget(op core.ProtocolOp, picker chat.TargetPicker, ops []core.Protoc
 			payload := with(core.ObjectPayload.Get(req), "stream", true)
 			call := func(o *j.Object) (p.Record, error) {
 				r := req.With(core.ObjectPayload.Of(o))
-				if api == core.OpenAIResponses {
+				if api == core.OpenAIResponses && op != count {
 					r = r.With(core.Action.Of(core.ActionGenerate))
 				}
 				return s.To(string(api), r).Wait()
 			}
 			if op == count {
-				return translateCount(ctx, s, model, payload, call)
+				return translateCount(ctx, s, api, model, payload, call)
 			}
 			return chat.ExecutePairwiseTranslation(chat.PairwiseTranslationOptions{
 				SourceAPI: generate, TargetAPI: api, Model: model, Payload: payload, Scope: &s.StageScope,
@@ -158,23 +166,24 @@ func routeTarget(op core.ProtocolOp, picker chat.TargetPicker, ops []core.Protoc
 		}}).MustBind(bound)
 }
 
-func translateCount(ctx context.Context, s *p.BranchScope, model, payload *j.Object, call func(*j.Object) (p.Record, error)) (p.Record, error) {
-	factory, err := chat.SidecarCodecFactoryFor(p.ServicesOf[*common.GatewayServices](s).Auth)
+func translateCount(ctx context.Context, s *p.BranchScope, api core.ProtocolOp, model, payload *j.Object, call func(*j.Object) (p.Record, error)) (p.Record, error) {
+	services := p.ServicesOf[*common.GatewayServices](s)
+	factory, err := chat.SidecarCodecFactoryFor(services.Auth)
 	if err != nil {
 		return p.Record{}, err
 	}
-	trip, err := routes.RouteAnthropicMessagesViaGeminiGenerateContent(ctx, payload, composition.Options{SidecarCodec: factory.CodecFor(chat.TranslatedAssistantTurn), FallbackModel: str(model, "id")})
+	trip, err := translators[api](ctx, payload, composition.Options{SidecarCodec: factory.CodecFor(chat.TranslatedAssistantTurn), FileStore: services.FileStore, FallbackModel: str(model, "id")})
 	if input, ok := errors.AsType[*translation.InputError](err); ok {
 		return p.NewRecord(core.Response.Of(inputError(input))), nil
 	}
 	if err != nil {
 		return p.Record{}, err
 	}
-	res, err := call(trip.Target)
+	res, err := call(chat.ProjectTokenCountPayload(api, trip.Target))
 	if err != nil {
 		return p.Record{}, err
 	}
-	shaped, err := chat.ReshapeTranslatedCountTokens(res, chat.TranslatedCountTokensOptions{TargetAPI: core.GeminiGenerateContent, TranslateError: trip.Error,
+	shaped, err := chat.ReshapeTranslatedCountTokens(res, chat.TranslatedCountTokensOptions{TargetAPI: api, TranslateError: trip.Error,
 		InvalidResponseError: func(msg string) *j.Object { return errorBody("api_error", msg, nil) },
 		EncodeCount:          func(n int64) any { return j.NewObject(j.M("input_tokens", j.Int(n))) }})
 	if err != nil {

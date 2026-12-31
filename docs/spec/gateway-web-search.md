@@ -2,6 +2,23 @@
 
 This specification covers `gateway/web-search/src`. The Go implementation lives in `internal/gateway/websearch`. The module provides three search backends (Tavily, Microsoft Web IQ, and Jina), parses and executes OpenAI search commands locally, and records usage.
 
+Local Alpha Search and the Responses shim execute `image_query` through
+the same search session and usage accounting as text queries. Each image query
+has its own result cap (`image_settings.max_results`, falling back to the text
+cap); an explicit zero limit skips the backend. Results keep approved direct
+image links in model feedback and expose a structured Responses image only
+when a distinct source page is available. Image captions are opt-in.
+Responses defaults to text-only and advertises and executes only the query types
+declared by `search_content_types`. Existing native and Alpha-passthrough calls
+are forwarded as before. The signed replay data retains the feedback and does
+not add the separate public image list.
+
+Local page open/find honors cached or indexed-only access settings without
+falling back to a live fetch; Microsoft Web IQ supports indexed reads. The
+page cache separates indexed-only and live results. An explicit empty tool
+allow-list denies all destinations; a returned redirect destination is
+checked before its content is made available or cached.
+
 Contents — [1. Vector format](#1-vector-format), [2. Dependencies](#2-dependencies), [3. types.ts](#3-typests), [4. Utilities](#4-utilities), [5. backends/shared.ts](#5-backendssharedts), [6. HTTP transport conventions](#6-http-transport-conventions), [7. Tavily](#7-tavily), [8. Microsoft Web IQ](#8-microsoft-web-iq), [9. Jina](#9-jina), [10. backend.ts](#10-backendts), [11. config.ts](#11-configts), [12. Usage recording](#12-usage-recording), [13. service.ts](#13-servicets), [14. operations.ts parsing](#14-operationsts-parsing), [15. operations.ts IR and text](#15-operationsts-ir-and-text), [16. operations.ts execution](#16-operationsts-execution), [17. Date.parse](#17-dateparse), [18. Platform behavior](#18-platform-behavior)
 
 ## 1. Vector format
@@ -72,7 +89,7 @@ This format applies to `loadWebSearchConfig`, `saveWebSearchConfig`, `recordWebS
 | Field | Type | Meaning |
 |---|---|---|
 | `query` | string | |
-| `allowedDomains`, `blockedDomains` | optional string[] | An empty list imposes no restriction |
+| `allowedDomains`, `blockedDomains` | optional string[] | An explicit empty allow-list rejects all results; an empty blocked list excludes nothing |
 | `userLocation` | optional `{city?, region?, country?, timezone?, coordinates?: {latitude, longitude}}` | Only `country` and `coordinates` are used |
 | `language` | optional BCP-47 tag | |
 | `maxResults` | optional number | Defaults to 10 |
@@ -464,7 +481,7 @@ Null yields `malformed`. Otherwise produce ops in the fixed order `search_query`
 
 | Command | Per-entry rules |
 |---|---|
-| `search_query` | If `q` is empty, set query to an empty string and report missing `q` with `missing-arg`. Otherwise keep the untrimmed query. For a `domains` array, keep only string entries and include the list only if nonempty. Only a nonnegative integer double in `recency` supplies `recencyDays`. Ignore raw numbers such as `3.0`. |
+| `search_query` | If `q` is empty, set query to an empty string and report missing `q` with `missing-arg`. Otherwise keep the untrimmed query. For a `domains` array, keep only string entries and include the list only if nonempty. A nonnegative safe integer in `recency` supplies `recencyDays`, including exact raw integer representations such as `3.0`. Nonintegral or unsafe raw values are rejected. |
 | `open` | If `ref_id` is empty, set url to an empty string and report missing `ref_id`. If `isUrl` fails, keep the original url and report `invalid-ref`. |
 | `find` | Check in order for an empty `ref_id` (keep pattern), validity under `isUrl`, and an empty `pattern` (keep url). |
 
@@ -508,7 +525,9 @@ Error text
 
 ### Domain filtering
 
-`matchesAnyDomain(hostname, domains)` tests for equality or a `.<domain>` suffix. `isUrlAllowed(url, filter)` returns false if URL parsing fails, a nonempty normalized blocked list matches, or a nonempty normalized allowed list fails to match. Otherwise return true. A list of entirely invalid entries imposes no restrictions. Hostnames ending in a dot do not match.
+Domain rules accept a hostname and an optional path prefix containing `*` wildcards. Hosts match themselves and subdomains, including a URL hostname with a trailing dot. Paths retain case, normalize percent-encoded unreserved bytes and non-ASCII UTF-8, and require a path boundary after the last literal segment unless it ends in a wildcard. Escaped separators and wildcards are not decoded. Invalid URL hosts are rejected. An explicitly empty or entirely invalid allowed list denies all; blocked rules take precedence.
+
+The shared search service sends only hostname hints to the backend. A path-specific exclusion must not exclude the entire host. All returned text and image hits are checked against the original domain rules and per-query host scope. A provider click URL may identify a known destination host without identifying its destination path: a restricted request accepts that destination only if a whole-host allowance covers it and no exclusion covers it. Unknown destination hosts are rejected when a filter applies. Internal destination metadata is removed before returning hits to callers.
 
 ### In-page search
 
@@ -538,7 +557,7 @@ Use `matches` when n exceeds 1. Join lines with `\n` and strip trailing whitespa
 
 ### Search
 
-`intersectAllowedDomains(filters, queryDomains)` returns a copy of the filter's allowed domains or `undefined` when the query specifies no domains. If the filter specifies none, copy the query domains. When both exist, keep entries from queryDomains that appear exactly in the filter, comparing original strings without normalization or suffix matching.
+Allowed-domain intersection compares normalized hostnames, retaining the more specific hostname for every overlapping parent/subdomain pair. Query overrides are local to the query and do not change the restrictions for other operations. An explicitly empty intersection skips the operation without contacting the backend or recording usage.
 
 `runOneSearchQuery(op, session, active)`
 
@@ -565,7 +584,7 @@ Use `matches` when n exceeds 1. Join lines with `\n` and strip trailing whitespa
 2. Pass `{urls, signal?}` to `fetchPageAndRecordUsage`, omitting maxBytes.
 3. On an error result or exception, fail every URL using the same message selection rules as search. Propagate thrown errors unchanged if the signal has aborted.
 4. For ok, claim an outcome for each URL in request order, checking failures before pages. Among unclaimed entries, `claimFetchOutcome(outcomes, claimed, requestedUrl)` first looks for an exact url match, then for equal `comparablePageUrl` values. Mark the match as claimed immediately.
-5. If exactly one URL remains unmatched and exactly one outcome remains across failures and pages, pair them to handle redirects. Make no other guesses.
+5. Fan-out page backends retain the original requested URL separately from the returned URL; use this identity to associate multiple simultaneous redirects without ambiguity. For backends without this metadata, pair a single remaining unmatched URL with its single unmatched outcome. Make no other guesses. Before exposing or caching content, check the final returned URL against the tool filters.
 6. For a failure, use `openFailedText(url, message or errorCode)`. For a missing outcome, use `openFailedText(url, "No page returned")`. Store each page in `pageCache` under the requested URL and mark it successful.
 
 `comparablePageUrl(value)` returns the `href` after WHATWG parsing and fragment removal. On parse failure, return the original string.

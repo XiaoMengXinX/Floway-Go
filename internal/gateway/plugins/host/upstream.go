@@ -61,7 +61,7 @@ func builtinRuntime(ctx context.Context, a []any) (any, error) {
 			pipelines.Set(string(core.OpenAICompletions), p)
 		}
 	}
-	for _, op := range core.ProtocolOps {
+	for _, op := range epoch1ProtocolOps {
 		if p := reg.Pipelines[op]; p != nil {
 			pipelines.Set(string(op), p)
 		}

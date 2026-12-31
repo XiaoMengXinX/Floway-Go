@@ -132,6 +132,11 @@ libs/protocols/src/openai-audio/index.ts	decodeOpenAIAudioTranscriptionsStream	f
 libs/protocols/src/openai-audio/request.ts	buildOpenAIAudioTranscriptionBody	function	local	21	protocols/openaiaudio.TranscriptionRequest.ModelPathBody	
 libs/protocols/src/openai-audio/request.ts	serializeModelFieldOpenAIAudioTranscriptionRequest	function	export	37	protocols/openaiaudio.TranscriptionRequest.ModelFieldBody	
 libs/protocols/src/openai-audio/request.ts	serializeModelPathOpenAIAudioTranscriptionRequest	function	export	42	protocols/openaiaudio.TranscriptionRequest.ModelPathBody	
+libs/protocols/src/openai-audio/speech.ts	OpenAIAudioSpeechStreamItem	type	export	69	protocols/openaiaudio.SpeechItem	Go uses the non-nil event to distinguish SSE from raw bytes.
+libs/protocols/src/openai-audio/speech.ts	isOpenAIAudioSpeechDeltaEvent	const	export	73	protocols/openaiaudio.IsSpeechDelta	
+libs/protocols/src/openai-audio/speech.ts	isOpenAIAudioSpeechDoneEvent	const	export	78	protocols/openaiaudio.IsSpeechDone	
+libs/protocols/src/openai-audio/speech.ts	decodeOpenAIAudioSpeechStream	const	export	86	protocols/openaiaudio.DecodeSpeechStream	
+libs/protocols/src/openai-audio/speech.ts	decodeOpenAIAudioSpeechBytesStream	const	export	122	upstreams/core.speechBytes	The raw HTTP body stage propagates transport errors.
 libs/protocols/src/openai-chat-completions/errors.ts	openaiChatCompletionsErrorPayloadMessage	function	export	4	protocols/common.OpenAIErrorPayloadMessage	
 libs/protocols/src/openai-chat-completions/errors.ts	isOpenAIChatCompletionsErrorEvent	function	export	7	protocols/openaichatcompletions.IsErrorEvent	
 libs/protocols/src/openai-chat-completions/history.ts	toOpenAIChatCompletionsInputAssistantMessage	function	export	3	protocols/openaichatcompletions.ToInputMessage	

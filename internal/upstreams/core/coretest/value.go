@@ -16,6 +16,7 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
 	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/common"
+	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/openaiaudio"
 	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/openaicommon"
 	"github.com/XiaoMengXinX/Floway-Go/internal/testvec"
 	"github.com/XiaoMengXinX/Floway-Go/internal/translate/decision"
@@ -87,6 +88,11 @@ func Value(v any) any {
 		return frame
 	case openaicommon.StreamItem:
 		return object("frame", v.Frame, "event", v.Event)
+	case openaiaudio.SpeechItem:
+		if v.Event == nil {
+			return object("kind", "audio", "chunk", v.Bytes)
+		}
+		return object("kind", "sse", "frame", v.Frame, "event", v.Event)
 	case *decision.Response:
 		return decisionValue(v)
 	case *rerank.Response:

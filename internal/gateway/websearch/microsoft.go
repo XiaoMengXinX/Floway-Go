@@ -86,11 +86,28 @@ func toMicrosoftFreshness(filter *DateFilter) string {
 }
 
 func normalizeImageResult(o *j.Object) *j.Object {
-	return imageResult(stringField(o, "url"), stringField(o, "hostPageUrl"), stringField(o, "title"), stringField(o, "domain"), stringField(o, "caption"))
+	row := imageResult(stringField(o, "url"), stringField(o, "hostPageUrl"), stringField(o, "title"), stringField(o, "domain"), stringField(o, "caption"))
+	return microsoftRedirect(row, o, "imageUrl")
 }
 
 func normalizeMicrosoftResult(o *j.Object) *j.Object {
-	return normalizeResult(o, o.Field("content"), "lastUpdatedAt", "crawledAt")
+	return microsoftRedirect(normalizeResult(o, o.Field("content"), "lastUpdatedAt", "crawledAt"), o, "source")
+}
+
+// Retain provider-known redirect host only until the shared domain check.
+func microsoftRedirect(row, raw *j.Object, urlField string) *j.Object {
+	if row == nil {
+		return nil
+	}
+	url := j.Trim(stringField(row, urlField))
+	if url != "" && j.Trim(stringField(raw, "clickUrl")) == url {
+		if host, ok := NormalizeDomainEntry(stringField(raw, "domain")); ok {
+			row.Set("destinationHost", host)
+		} else {
+			row.Set("destinationHost", nil)
+		}
+	}
+	return row
 }
 
 func microsoftLocale(body, r *j.Object) {
@@ -158,9 +175,9 @@ func (m *microsoft) SearchImages(ctx context.Context, r *j.Object) (*j.Object, e
 	return normalizedResults("images", rows, limit, normalizeImageResult), nil
 }
 
-func (m *microsoft) browseOneURL(ctx context.Context, url string, size float64) (pageOutcome, error) {
+func (m *microsoft) browseOneURL(ctx context.Context, url string, size float64, liveCrawl string) (pageOutcome, error) {
 	maxLength := min(microsoftBrowseMaxLength, max(microsoftBrowseDefaultMaxLength, size))
-	body := j.NewObject(j.M("url", url), j.M("maxLength", j.Float(maxLength)), j.M("liveCrawl", "fallback"), j.M("contentFormat", "markdown"), j.M("renderDynamicPages", true))
+	body := j.NewObject(j.M("url", url), j.M("maxLength", j.Float(maxLength)), j.M("liveCrawl", liveCrawl), j.M("contentFormat", "markdown"), j.M("renderDynamicPages", true))
 	res, err := m.postMicrosoftJSON(ctx, microsoftBrowseURL, body)
 	if err != nil {
 		return pageOutcome{}, err
@@ -183,6 +200,12 @@ func (m *microsoft) browseOneURL(ctx context.Context, url string, size float64) 
 
 func (m *microsoft) FetchPage(ctx context.Context, r *j.Object) (*j.Object, error) {
 	return fetchPages(ctx, r, true, func(ctx context.Context, url string, size float64) (pageOutcome, error) {
-		return m.browseOneURL(ctx, url, size)
+		return m.browseOneURL(ctx, url, size, "fallback")
+	})
+}
+
+func (m *microsoft) FetchIndexedPage(ctx context.Context, r *j.Object) (*j.Object, error) {
+	return fetchPages(ctx, r, true, func(ctx context.Context, url string, size float64) (pageOutcome, error) {
+		return m.browseOneURL(ctx, url, size, "none")
 	})
 }

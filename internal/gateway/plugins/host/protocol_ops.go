@@ -6,6 +6,14 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core"
 )
 
+// Epoch 1 exposes the old operation table and spaces to plugins. Additional
+// gateway operations require a matching SDK ABI before appearing in that view.
+var epoch1ProtocolOps = []core.ProtocolOp{
+	core.OpenAIChatCompletions, core.OpenAIResponses, core.AnthropicMessages, core.AnthropicMessagesCountTokens,
+	core.GeminiGenerateContent, core.GeminiGenerateContentCountTokens, core.OpenAICompletions, core.OpenAIEmbeddings,
+	core.OpenAIImagesGenerations, core.OpenAIImagesEdits, core.OpenAIAudioTranscriptions, core.Rerank, core.Decision, core.AlphaSearch,
+}
+
 // Keep the original error envelope in JS, including Gemini's single array element.
 func isProtocolError(_ context.Context, args []any) (any, error) {
 	op := core.ProtocolOp(str(args[0]))

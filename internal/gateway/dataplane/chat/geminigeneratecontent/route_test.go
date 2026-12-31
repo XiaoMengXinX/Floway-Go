@@ -23,13 +23,13 @@ import (
 )
 
 func TestCountTokensRoute(t *testing.T) {
-	targets := map[core.ProtocolOp]*p.Pipeline{countOp: CountTokensTarget, core.AnthropicMessagesCountTokens: anthropicmessages.CountTokensTarget}
+	targets := map[core.ProtocolOp]*p.Pipeline{countOp: CountTokensTarget, core.OpenAIResponsesInputTokens: openairesponses.InputTokensTarget, core.AnthropicMessagesCountTokens: anthropicmessages.CountTokensTarget}
 	runScenarios(t, targets, "count-tokens")
 }
 
 func TestRoute(t *testing.T) {
 	targets := map[core.ProtocolOp]*p.Pipeline{
-		op: Target, countOp: CountTokensTarget, core.AnthropicMessages: anthropicmessages.Target, core.AnthropicMessagesCountTokens: anthropicmessages.CountTokensTarget,
+		op: Target, countOp: CountTokensTarget, core.AnthropicMessages: anthropicmessages.Target, core.OpenAIResponsesInputTokens: openairesponses.InputTokensTarget, core.AnthropicMessagesCountTokens: anthropicmessages.CountTokensTarget,
 		core.OpenAIChatCompletions: openaichatcompletions.Target, core.OpenAIResponses: openairesponses.Target,
 		core.OpenAIImagesGenerations: imagecommon.OpenAIImagesGenerationsTarget, core.OpenAIImagesEdits: imagecommon.OpenAIImagesEditsTarget,
 	}

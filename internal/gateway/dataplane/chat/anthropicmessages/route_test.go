@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/chat/geminigeneratecontent"
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/chat/openairesponses"
 	chat "github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/chatcommon"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/common"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/common/testbody"
@@ -20,7 +21,7 @@ import (
 )
 
 func TestCountTokensRoute(t *testing.T) {
-	runScenarios(t, map[core.ProtocolOp]*p.Pipeline{count: CountTokensTarget, core.GeminiGenerateContentCountTokens: geminigeneratecontent.CountTokensTarget}, "count-tokens")
+	runScenarios(t, map[core.ProtocolOp]*p.Pipeline{count: CountTokensTarget, core.OpenAIResponsesInputTokens: openairesponses.InputTokensTarget, core.GeminiGenerateContentCountTokens: geminigeneratecontent.CountTokensTarget}, "count-tokens")
 }
 
 func runScenarios(t *testing.T, targets map[core.ProtocolOp]*p.Pipeline, files ...string) {

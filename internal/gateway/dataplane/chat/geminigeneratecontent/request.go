@@ -120,7 +120,6 @@ func parseStage(count bool) *p.Step {
 
 var (
 	chatPicker       = cc.ChatTargetPicker([]core.ProtocolOp{op, core.OpenAIChatCompletions, core.AnthropicMessages, core.OpenAIResponses})
-	countPicker      = cc.ChatTargetPicker([]core.ProtocolOp{op, core.AnthropicMessages})
 	generationPicker = im.ImageTargetPicker(op, im.ImageGenerationTargetPreference)
 	editPicker       = im.ImageTargetPicker(op, im.ImageEditTargetPreference)
 )

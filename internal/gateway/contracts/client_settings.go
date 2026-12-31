@@ -30,7 +30,7 @@ type StreamingHTTPProtocol string
 // StreamingHTTPProtocols lists the protocols.
 var StreamingHTTPProtocols = []StreamingHTTPProtocol{
 	"openaiResponses", "openaiChatCompletions", "anthropicMessages", "geminiGenerateContent", "openaiCompletions",
-	"openaiAudioTranscriptions",
+	"openaiAudioSpeech", "openaiAudioTranscriptions",
 }
 
 var (

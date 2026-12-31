@@ -71,7 +71,7 @@ func run(c *testvec.Case, route common.GatewayHTTPRoute) {
 	e := NewEnvironment(c)
 	x := &exchanges{env: e, replies: testvec.Field[*j.Array](c, "exchanges"), dispatches: j.NewArray()}
 	pipelines := map[core.ProtocolOp]*pipeline.Pipeline{}
-	for _, op := range []core.ProtocolOp{core.OpenAIAudioTranscriptions, core.OpenAIImagesGenerations, core.OpenAIImagesEdits, core.GeminiGenerateContent} {
+	for _, op := range []core.ProtocolOp{core.OpenAIAudioSpeech, core.OpenAIAudioTranscriptions, core.OpenAIImagesGenerations, core.OpenAIImagesEdits, core.GeminiGenerateContent} {
 		pipelines[op] = x.upstream(op)
 	}
 	previous, err := core.Registry.ReplaceAllBuiltinsForTesting([]*core.Registration{{Kind: "custom", Pipelines: pipelines}, {Kind: "ollama"}})

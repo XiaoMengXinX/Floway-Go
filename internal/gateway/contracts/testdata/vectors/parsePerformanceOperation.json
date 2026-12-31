@@ -19,5 +19,6 @@
 {"name":"[[]]","symbol":"parsePerformanceOperation","args":[[]],"error":{"name":"TypeError","message":"Invalid performance operation: []"}},
 {"name":"[{}]","symbol":"parsePerformanceOperation","args":[{}],"error":{"name":"TypeError","message":"Invalid performance operation: {}"}},
 {"name":"[[1]]","symbol":"parsePerformanceOperation","args":[[1]],"error":{"name":"TypeError","message":"Invalid performance operation: [1]"}},
-{"name":"[{\"a\":1}]","symbol":"parsePerformanceOperation","args":[{"a":1}],"error":{"name":"TypeError","message":"Invalid performance operation: {\"a\":1}"}}
+{"name":"[{\"a\":1}]","symbol":"parsePerformanceOperation","args":[{"a":1}],"error":{"name":"TypeError","message":"Invalid performance operation: {\"a\":1}"}},
+{"name":"[\"audio_speech\"]","symbol":"parsePerformanceOperation","args":["audio_speech"],"result":"audio_speech"}
 ]

@@ -396,6 +396,7 @@ All requests use `POST` with URL `joinBaseAndPath(baseUrl, path)`.
 | `openaiCompletions` | `/v1/completions` | `{...payload, model}`, retaining the client value of `stream` |
 | `openaiEmbeddings` | `/v1/embeddings` | `{...payload, model}` |
 | `openaiAudioTranscriptions` | `/v1/audio/transcriptions` | multipart: `serializeModelFieldOpenAIAudioTranscriptionRequest(payload, model)` |
+| `openaiAudioSpeech` | `/v1/audio/speech` | JSON with the upstream model ID |
 | `decision` | `target.path`, default `DEFAULT_DECISION_PATHS[target.protocol]` (`/v1/systemone`) | `serializeDecisionRequest(target.protocol, model, payload)`. Throw without a target |
 
 `model` is `model.upstreamModelId`.

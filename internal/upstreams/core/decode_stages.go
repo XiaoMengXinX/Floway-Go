@@ -9,6 +9,7 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
 	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/common"
+	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/openaiaudio"
 	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/openairesponses"
 )
 
@@ -38,6 +39,16 @@ func decodeProtocolDef(op ProtocolOp, options DecodeResponseOptions) pipeline.St
 	}
 	return decodeStageDef(op, options.Name, options.NameSet, nil, func(_ context.Context, scope *pipeline.StepScope, req pipeline.Record, framed FramedResponse) (OperationResult, error) {
 		request := DecodeRequest{RequestModel.Get(req), Payload.Get(req)}
+		if op == OpenAIAudioSpeech && framed.Events == nil {
+			ct, err := framed.Head.contentType()
+			if err != nil {
+				return OperationResult{}, err
+			}
+			if ct == nil || !common.IsEventStreamMediaType(*ct) {
+				body, err := speechBytes(&scope.StageScope, framed.Bytes)
+				return OperationOK(framed.Head, body), err
+			}
+		}
 		switch {
 		case framed.Events != nil && spec.stream == nil:
 			return rejectEventStream(scope, framed, `for scalar operation "`+string(op)+`"`)
@@ -54,6 +65,18 @@ func decodeProtocolDef(op ProtocolOp, options DecodeResponseOptions) pipeline.St
 			}
 		}
 		return spec.scalar(request, framed.Head, framed.Body)
+	})
+}
+
+func speechBytes(scope *pipeline.StageScope, raw *pipeline.Stream[[]byte]) (pipeline.Stream[openaiaudio.SpeechItem], error) {
+	if raw == nil {
+		return pipeline.NewStream(scope, pipeline.StreamOptions{}, func(context.Context, *pipeline.StageScope, pipeline.Yield[openaiaudio.SpeechItem]) error { return nil })
+	}
+	return pipeline.TransformStream(scope, *raw, func(chunk []byte, out *pipeline.Emitter[openaiaudio.SpeechItem]) error {
+		if len(chunk) != 0 {
+			out.Emit(openaiaudio.SpeechItem{Bytes: chunk})
+		}
+		return nil
 	})
 }
 
