@@ -24,11 +24,11 @@ type Routes struct {
 }
 
 const manualModelActions = `
- manualRoutes:(f,t,save,fullUpstreamActionError)=>pack(Reflect.apply(f,t,[{
+ manualRoutes:(f,t,save,fullUpstreamActionError,listPluginsWithContribution)=>pack(Reflect.apply(f,t,[{
   // The async callback packs ordinary arrays by value. Capture the original
   // before crossing that boundary, just as for a validator result.
   saveUpstream:async({manualModels,...change})=>save(change,()=>manualModels),
-  fullUpstreamActionError
+  fullUpstreamActionError,listPluginsWithContribution
  }])),
  manualInput:(f,t,v)=>{
   const value=Reflect.apply(f,t,[v]);
@@ -206,7 +206,10 @@ func createRoutes(raw *jsonx.Object, d cp.RouteDeps) (http.Handler, error) {
 	if !ok {
 		return nil, jsonx.TypeErrorf("%s is not a function", raw.Field("createRoutes"))
 	}
-	app, err := f.realm.run(context.Background(), "manualRoutes", f, raw, save, check)
+	list := asyncCallback(func(ctx context.Context, a []any) (any, error) {
+		return d.ListPluginsWithContribution(ctx, str(a[0]))
+	})
+	app, err := f.realm.run(context.Background(), "manualRoutes", f, raw, save, check, list)
 	if err != nil {
 		return nil, err
 	}
@@ -308,6 +311,10 @@ func (r *Routes) PrepareAction(req *http.Request) (int, http.Header, func(http.R
 	var abort routeAbort
 	init := object("method", req.Method, "headers", headers, "body", body)
 	v, err := r.realm.run(ctx, "request", r.Reference, url, init, env, r.prefix, authVars(ctx), callback(abort.watch))
+	return routeResponse(ctx, &abort, v, err)
+}
+
+func routeResponse(ctx context.Context, abort *routeAbort, v any, err error) (int, http.Header, func(http.ResponseWriter) error, error) {
 	if ctx.Err() != nil {
 		err = context.Cause(ctx)
 	}

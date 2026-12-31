@@ -182,16 +182,22 @@ func scanImport(node *jsonx.Object, path string) *jsonx.Object {
 }
 
 func ScanPluginEntryModule(path, source string) *jsonx.Object {
+	scan, _ := scanEntry(path, source)
+	return scan
+}
+
+func scanEntry(path, source string) (*jsonx.Object, bool) {
+	missingSetup := false
 	syntax, imports := jsonx.NewArray(), jsonx.NewArray()
 	out := jsonx.NewObject(jsonx.M("syntaxErrors", syntax), jsonx.M("disallowedImports", imports), jsonx.M("hasTopLevelAwait", false), jsonx.M("hasDefaultFactory", false))
 	root, err := parseModule(source)
 	if err != nil {
 		syntax.Append(err.Error())
-		return out
+		return out, missingSetup
 	}
 	if msg, ok := root.String("error"); ok {
 		syntax.Append(msg)
-		return out
+		return out, missingSetup
 	}
 	for _, v := range arr(root, "body").All() {
 		node := v.(*jsonx.Object)
@@ -199,7 +205,9 @@ func ScanPluginEntryModule(path, source string) *jsonx.Object {
 			f := obj(node, "declaration")
 			switch f.Field("type") {
 			case "ArrowFunctionExpression", "FunctionExpression", "FunctionDeclaration":
-				out.Set("hasDefaultFactory", f.Field("async") == false && f.Field("generator") == false)
+				syncFactory := f.Field("async") == false && f.Field("generator") == false
+				out.Set("hasDefaultFactory", syncFactory)
+				missingSetup = syncFactory && factoryOmitsSetup(obj(f, "body"))
 			}
 		}
 		walkAST(node, func(n *jsonx.Object) bool {
@@ -210,7 +218,7 @@ func ScanPluginEntryModule(path, source string) *jsonx.Object {
 		})
 	}
 	out.Set("hasTopLevelAwait", detectTopLevelAwait(root))
-	return out
+	return out, missingSetup
 }
 
 func diagnostic(side, code, message string, detail ...string) *jsonx.Object {
@@ -222,7 +230,7 @@ func diagnostic(side, code, message string, detail ...string) *jsonx.Object {
 }
 
 func AuditEntryModuleSource(side, path, source string) *jsonx.Array {
-	scan := ScanPluginEntryModule(path, source)
+	scan, missingSetup := scanEntry(path, source)
 	if syntax := arr(scan, "syntaxErrors"); syntax.Len() > 0 {
 		msg := syntax.At(0).(string)
 		return jsonx.NewArray(diagnostic(side, "LOAD_THROW", fmt.Sprintf("Syntax error in %s entry \"%s\": %s", side, path, msg), msg))
@@ -241,5 +249,50 @@ func AuditEntryModuleSource(side, path, source string) *jsonx.Array {
 	if scan.Field("hasDefaultFactory") == false {
 		out.Append(diagnostic(side, "LOAD_THROW", fmt.Sprintf("Plugin %s entry \"%s\" must default-export a synchronous factory function.", side, path), path))
 	}
+	if missingSetup {
+		out.Append(diagnostic(side, "LOAD_THROW", fmt.Sprintf(`Plugin %s entry "%s" factory must return an object with a named "setup" export (use "export const setup = ..." instead of "export default { setup }").`, side, path), path))
+	}
 	return out
+}
+
+// Report a missing export only when every return is statically conclusive.
+func factoryOmitsSetup(body *jsonx.Object) bool {
+	if body.Field("type") != "BlockStatement" {
+		return literalOmitsSetup(body)
+	}
+	found, missing := false, true
+	walkAST(body, func(node *jsonx.Object) bool {
+		kind := str(node, "type")
+		if skippedTLASubtreeTypes[kind] || !missing {
+			return false
+		}
+		if kind == "ReturnStatement" {
+			found = true
+			missing = literalOmitsSetup(obj(node, "argument"))
+			return false
+		}
+		return true
+	})
+	return found && missing
+}
+
+func literalOmitsSetup(node *jsonx.Object) bool {
+	if node.Field("type") != "ObjectExpression" {
+		return false
+	}
+	for _, v := range arr(node, "properties").All() {
+		prop := v.(*jsonx.Object)
+		if prop.Field("type") != "Property" {
+			return false
+		}
+		key := obj(prop, "key")
+		if key.Field("type") == "Literal" {
+			if key.Field("value") == "setup" {
+				return false
+			}
+		} else if prop.Field("computed") == true || key.Field("name") == "setup" {
+			return false
+		}
+	}
+	return true
 }

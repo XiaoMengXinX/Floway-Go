@@ -52,6 +52,8 @@ type Repo struct {
 	ScheduledMaintenance     *ScheduledMaintenanceStore
 	AgentSetup               *AgentSetupStore
 	Plugins                  *PluginStore
+	PluginStorage            *PluginStorageStore
+	PluginScheduledJobs      *PluginScheduledJobsStore
 	Upstreams                *UpstreamStore
 	UpstreamModels           *UpstreamModelStore
 	UpstreamMetrics          *UpstreamMetricStore
@@ -130,6 +132,8 @@ func New(db *sql.DB, options Options) *Repo {
 		ScheduledMaintenance:     &ScheduledMaintenanceStore{d},
 		AgentSetup:               &AgentSetupStore{d},
 		Plugins:                  &PluginStore{d},
+		PluginStorage:            &PluginStorageStore{d},
+		PluginScheduledJobs:      &PluginScheduledJobsStore{d},
 		Upstreams:                &UpstreamStore{d},
 		UpstreamModels:           &UpstreamModelStore{d},
 		UpstreamMetrics:          &UpstreamMetricStore{d},

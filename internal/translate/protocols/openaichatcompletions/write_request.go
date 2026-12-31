@@ -158,7 +158,7 @@ func HeaderFromIR(request ir.Header) (*jsonx.Object, error) {
 		return nil, err
 	}
 	header.Set("stream", true)
-	header.Set("stream_options", jsonx.NewObject(jsonx.M("include_usage", true), jsonx.M("continuous_usage_stats", true)))
+	header.Set("stream_options", jsonx.NewObject(jsonx.M("include_usage", true)))
 	if len(request.Tools) > 0 {
 		tools := jsonx.NewArray()
 		for _, tool := range request.Tools {

@@ -35,7 +35,15 @@ func predicate(fn func(any) bool) callback {
 	return func(_ context.Context, a []any) (any, error) { return fn(a[0]), nil }
 }
 func canonicalResponse(_ context.Context, a []any) (any, error) {
-	model, payload, err := responses.CanonicalizePayload(a[0])
+	value := a[0]
+	if len(a) > 1 && asObject(a[1]).Field("allowOmittedInput") == true {
+		if o := asObject(value); o != nil && (o.Field("input") == nil || o.Field("input") == jsonx.Undefined) {
+			copy := o.ShallowCopy()
+			copy.Set("input", jsonx.NewArray())
+			value = copy
+		}
+	}
+	model, payload, err := responses.CanonicalizePayload(value)
 	if err == nil {
 		return object("model", model, "payload", payload), nil
 	}
@@ -282,7 +290,16 @@ Object.assign(pc,{captureExtras,decodeSSEFrames,isLazyUploadedFile:f=>"lazyBase6
 });
 const chat=modules["@floway-dev/protocols/openai-chat-completions"];
 chat.reassembleOpenAIChatCompletionsEvents=async events=>{const acc=chat.createOpenAIChatCompletionsEventAccumulator();for await(const e of events)acc.accept(e);return acc.result()};
+function countShape(payload,keys){
+ const out={};
+ for(const key of keys){
+  const v=payload[key];
+  if(key===keys[0]||v!==undefined)out[key]=v
+ }
+ return out
+}
 const responses=modules["@floway-dev/protocols/openai-responses"];
+responses.toOpenAIResponsesInputTokensPayloadShape=payload=>countShape(payload,go.responseCountKeys);
 responses.mapOpenAIResponsesTools=(payload,f)=>{
  const out={...payload};
  if(payload.input===undefined)throw new TypeError("Cannot read properties of undefined (reading 'map')");
@@ -291,8 +308,10 @@ responses.mapOpenAIResponsesTools=(payload,f)=>{
  return out
 };
 const anthropic=modules["@floway-dev/protocols/anthropic-messages"];
+anthropic.toAnthropicMessagesCountTokensPayloadShape=payload=>countShape(payload,go.messageCountKeys);
 anthropic.decodeAnthropicError=body=>body.kind==="json"&&anthropic.isAnthropicMessagesErrorEvent(body.value)?{error:body.value}:null;
 const gemini=modules["@floway-dev/protocols/gemini-generate-content"];
+gemini.SKIP_THOUGHT_SIGNATURE_VALIDATOR=go.skipThoughtSignature;
 gemini.decodeGeminiGenerateContentError=body=>body.kind==="json"&&gemini.isGeminiGenerateContentErrorEvent(body.value)?{error:body.value}:null;
 gemini.appendGeminiGenerateContentPart=(parts,part)=>{
  const mergeable=p=>typeof p?.text==="string"&&!p.thought&&p.thoughtSignature===undefined;

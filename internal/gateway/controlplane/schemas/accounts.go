@@ -133,7 +133,7 @@ var earlyStreamResponseOverrideSchema = z.DiscriminatedUnion("mode",
 	z.StrictObject(z.F("mode", z.Literal("all")), z.F("value", z.Boolean())),
 	z.StrictObject(z.F("mode", z.Literal("per-protocol")), z.F("protocols", streamingHTTPProtocolBooleansSchema)),
 )
-var codexAutoApprovalModelsSchema = z.Array(z.String().Refine(func(v j.Value) bool { return contracts.IsValidCodexAutoApprovalPattern(v.(string)) }, "Enter a non-empty regular expression."))
+var modelPatternsSchema = z.Array(z.String().Refine(func(v j.Value) bool { return contracts.IsValidCodexAutoApprovalPattern(v.(string)) }, "Enter a non-empty regular expression."))
 var ClientSettingsOverridesBody = z.StrictObject(
 	z.F("randomizeUpstreams", z.Boolean().ExactOptional()),
 	z.F("openaiResponsesRetentionSeconds", openAIResponsesRetentionSecondsSchema.ExactOptional()),
@@ -141,7 +141,11 @@ var ClientSettingsOverridesBody = z.StrictObject(
 	z.F("streamItemSerialization", z.Enum(contracts.StreamItemSerializationValues...).ExactOptional()),
 	z.F("openaiResponsesPingKeepAlive", z.Boolean().ExactOptional()),
 	z.F("anthropicMessagesCacheTtl", z.Enum(contracts.AnthropicMessagesCacheTTLValues...).ExactOptional()),
-	z.F("codexAutoApprovalModels", codexAutoApprovalModelsSchema.ExactOptional()),
+	z.F("anthropicMessagesSafeguardsModels", modelPatternsSchema.ExactOptional()),
+	z.F("openaiChatCompletionsReasoningTextField", z.Enum(contracts.OpenAIChatCompletionsReasoningTextFieldValues...).ExactOptional()),
+	z.F("openaiChatCompletionsRoundTripSidecar", z.Enum(contracts.OpenAIChatCompletionsRoundTripSidecarValues...).ExactOptional()),
+	z.F("openaiChatCompletionsNormalizeSameProtocolReasoning", z.Boolean().ExactOptional()),
+	z.F("codexAutoApprovalModels", modelPatternsSchema.ExactOptional()),
 ).Transform(func(v j.Value) (j.Value, error) {
 	// Keep the input Number representation, including negative zero.
 	settings := v.(*j.Object)

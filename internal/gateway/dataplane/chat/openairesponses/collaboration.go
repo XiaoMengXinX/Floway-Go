@@ -537,10 +537,14 @@ func setOf(names []string) nameSet {
 	return s
 }
 func rewriteCollaboration(payload, model *j.Object) (*collaborationPlan, error) {
-	targetAPI, err := TargetPicker.Pick(obj(model, "endpoints"))
+	targetAPI, err := TargetPicker.Pick(model)
 	if err != nil {
 		return nil, err
 	}
+	return rewriteCollaborationForTarget(payload, model, targetAPI)
+}
+
+func rewriteCollaborationForTarget(payload, model *j.Object, targetAPI core.ProtocolOp) (*collaborationPlan, error) {
 	if targetAPI == op && obj(model, "options").Field("openaiResponsesCollaboration") != "shim" {
 		return nil, nil
 	}

@@ -81,6 +81,19 @@ func builtinRuntime(ctx context.Context, a []any) (any, error) {
 			return reg.ModelsNeedNetwork(u)
 		}))
 	}
+	if reg.ModelRefreshPluginRequirements != nil {
+		rt.Set("modelRefreshPluginRequirements", recordHook(func(_ context.Context, u *shared.UpstreamRecord, _ any) (any, error) {
+			requirements, err := reg.ModelRefreshPluginRequirements(u)
+			if err != nil || requirements == nil {
+				return jsonx.Undefined, err
+			}
+			out := jsonx.NewObject()
+			for key, ids := range requirements {
+				out.Set(key, ids)
+			}
+			return out, nil
+		}))
+	}
 	if reg.SameRemoteConnection != nil {
 		rt.Set("sameRemoteConnection", recordHook(func(_ context.Context, previous *shared.UpstreamRecord, next any) (any, error) {
 			current, err := readRecord(asObject(next))
@@ -268,7 +281,7 @@ func runtimeRegistry() *jsonx.Object {
 		"clearPluginOverlay", callback(func(_ context.Context, a []any) (any, error) { return core.Registry.ClearPluginOverlay(str(a[0])) }))
 }
 func upstreamBindings() *jsonx.Object {
-	return object("registry", runtimeRegistry(), "direct", shared.DirectFallbackIDs, "ids", shared.UpstreamOptionIDs,
+	return object("registry", runtimeRegistry(), "thresholds", shared.DefaultBudgetToEffortThresholds(), "direct", shared.DirectFallbackIDs, "ids", shared.UpstreamOptionIDs,
 		"kind", callback(func(_ context.Context, a []any) (any, error) {
 			return string(shared.KindForEndpoints(asObject(a[0]))), nil
 		}),
@@ -346,7 +359,7 @@ func upstreamBindings() *jsonx.Object {
 		}))
 }
 
-const upstreamSource = `
+const upstreamSource = upstreamContributionSource + `
 const up=go.up;
 for(const key of ["register","replaceAllForTesting","setPluginOverlay"])up.registry[key].retain=true;
 function registryFetcher(fetcher){
@@ -483,16 +496,16 @@ async function fetchUpstreamModels(fetch,read){
  return list
 }
 function joinBaseAndPath(base,path){return up.join(base,path)}
-const sharedExports={UpstreamGoneError,createSnapshotConfigReader,joinBaseAndPath,DIRECT_FALLBACK_IDS:up.direct,
+const sharedExports={DEFAULT_BUDGET_TO_EFFORT_THRESHOLDS:up.thresholds,UpstreamGoneError,createSnapshotConfigReader,joinBaseAndPath,DIRECT_FALLBACK_IDS:up.direct,
  UPSTREAM_HUE_DEGREES:360,publicModelId:up.modelID,resolveEffectiveOptions:up.effective,
  assertUpstreamKind:up.assertKind,isRecord:v=>cp.isRecord(v),isDirectFallbackId:id=>up.direct.includes(id),normalizeUpstreamHue:up.hue,
  normalizeOptionOverrides:up.options,parseOptionOverridesWire:up.wire,modelsField:up.models,validateUpstreamPath:up.path,
  requireDecisionTarget:m=>up.target("decision",m),requireRerankTarget:m=>up.target("rerank",m)
 };
-const UPSTREAM_KIND_PATTERN=/^[a-z0-9][a-z0-9-]*$/;
-Object.assign(US,sharedExports,{UPSTREAM_OPTION_IDS:up.ids,UPSTREAM_KIND_PATTERN,isValidUpstreamKind:k=>UPSTREAM_KIND_PATTERN.test(k),
+const UPSTREAM_KIND_PATTERN=contracts.PLUGIN_CONTRIBUTION_ID_PATTERN;
+Object.assign(US,sharedExports,{isNamespacedUpstreamKind:k=>contracts.isNamespacedContributionId(k),modelSupportsDecision:m=>m.endpoints.decision!==undefined,UPSTREAM_OPTION_IDS:up.ids,UPSTREAM_KIND_PATTERN,isValidUpstreamKind:k=>UPSTREAM_KIND_PATTERN.test(k),
  kindForEndpoints:up.kind,DIRECT_FETCH_ID:up.direct[0],DIRECT_CONNECT_ID:up.direct[1]});
-Object.assign(U,sharedExports,{upstreamRegistry,UpstreamContractError,UpstreamModelsUnavailableError,OAuthTokenRateLimitError,
+Object.assign(U,sharedExports,{getUpstreamContributionRegistry,UpstreamPluginDependencyUnavailableError,upstreamRegistry,UpstreamContractError,UpstreamModelsUnavailableError,OAuthTokenRateLimitError,
  createOAuthFlightRegistry,resolveOAuthAccessToken,fetchUpstreamModels,toWebSocketUrl:up.ws,MAX_OPAQUE_TRAILER_BYTES:65535,
  isOAuthTokenRateLimitError:e=>e instanceof OAuthTokenRateLimitError,concatBytes:(...a)=>concat(a),uint16be:n=>Uint8Array.of(n>>8,n),
  upstreamRequiresNetworkForModels:r=>{const rt=upstreamRegistry.get(r.kind);return rt.requiresNetworkForModels?rt.requiresNetworkForModels(r):rt.catalogMode!=="local-manual"},

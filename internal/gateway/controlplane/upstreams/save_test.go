@@ -16,7 +16,9 @@ import (
 	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/platform"
 	"github.com/XiaoMengXinX/Floway-Go/internal/testvec"
+	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core"
 	cp "github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/controlplane"
+	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/shared"
 	"github.com/XiaoMengXinX/Floway-Go/internal/zodx"
 )
 
@@ -182,5 +184,38 @@ func TestGetUpstreamPermissionFailureDoesNotWaitForManualModels(t *testing.T) {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("manual models were never requested")
+	}
+}
+
+func TestEagerRefreshRequirements(t *testing.T) {
+	s := cptest.New(&testvec.Case{TB: t, Raw: j.NewObject(j.M("random", j.NewArray("0100000000000000")))})
+	ctx := gw.WithAuth(t.Context(), gw.AuthVars{User: &repo.User{ID: 1, IsAdmin: true}})
+	d := dependencies(s)
+	reg, err := core.Registry.Get("stub")
+	if err != nil {
+		t.Fatal(err)
+	}
+	failure := errors.New("requirements failed")
+	reg.ModelRefreshPluginRequirements = func(*shared.UpstreamRecord) (map[string][]string, error) { return nil, failure }
+	reg.GetModels = func(context.Context, *shared.UpstreamRecord, core.ModelsRequest) ([]shared.Model, error) {
+		t.Error("getModels called after requirements failed")
+		return nil, nil
+	}
+	r := httptest.NewRequestWithContext(ctx, "POST", "/api/upstreams/up_stub/list-models", nil)
+	r.SetPathValue("id", "up_stub")
+	if err := d.FetchSavedModels(httptest.NewRecorder(), r); err != failure {
+		t.Fatalf("manual refresh: %v", err)
+	}
+	row, err := s.Repo.Upstreams.GetByID(ctx, "up_stub")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var logged error
+	d.Log = func(_ string, err error) { logged = err }
+	next := row.UpstreamRecord
+	next.OptionOverrides = j.NewObject(j.M("stripPromptCacheKey", true))
+	_, err = d.RouteDeps().SaveUpstream(ctx, cp.Change{Previous: &row.UpstreamRecord, PreviousVersion: row.Version, PreviousModelsCache: row.ModelsCache, Next: &next, Scheduler: func(wait func()) { wait() }})
+	if err != nil || logged != failure {
+		t.Fatalf("save: %v, background refresh: %v", err, logged)
 	}
 }

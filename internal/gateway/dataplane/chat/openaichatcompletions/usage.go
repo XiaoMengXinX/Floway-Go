@@ -1,6 +1,7 @@
 package openaichatcompletions
 
 import (
+	chat "github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/chatcommon"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/common"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/shared"
 	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
@@ -19,7 +20,7 @@ func IsZeroTotalUsage(usage *j.Object) bool {
 	return true
 }
 
-func NormalizeUsageObject(usage *j.Object, exclusive bool, identity string) (*j.Object, error) {
+func NormalizeUsageObject(usage *j.Object, exclusive bool, identity, reasoningAccounting string) (*j.Object, error) {
 	out := usage
 	edit := func() *j.Object {
 		if out == usage {
@@ -65,7 +66,7 @@ func NormalizeUsageObject(usage *j.Object, exclusive bool, identity string) (*j.
 			edit().Set("prompt_tokens", j.Float(prompt+read+write))
 		}
 	}
-	return out, nil
+	return chat.FoldReasoningUsage(out, "prompt_tokens", "completion_tokens", "completion_tokens_details", reasoningAccounting, identity)
 }
 
 func billableUsageFromUsage(usage *j.Object, tier any) (*j.Object, error) {

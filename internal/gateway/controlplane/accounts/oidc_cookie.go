@@ -10,11 +10,24 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/contracts"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/controlplane/oidc"
 	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 )
 
 const attemptSeconds = 600
+
+type signInAttempt struct {
+	oidc.Attempt
+	returnTo string
+}
+
+func (a signInAttempt) destination() any {
+	if a.returnTo == "" {
+		return nil
+	}
+	return a.returnTo
+}
 
 func attemptCookie(origin, state string) *http.Cookie {
 	digest := sha256.Sum256([]byte(j.ToWellFormed(state)))
@@ -27,7 +40,7 @@ func attemptCookie(origin, state string) *http.Cookie {
 }
 
 func attemptCipher(secret string) (cipher.AEAD, error) {
-	key, err := hkdf.Key(sha256.New, []byte(j.ToWellFormed(secret)), nil, "floway/oidc-sign-in-transaction/1", 32)
+	key, err := hkdf.Key(sha256.New, []byte(j.ToWellFormed(secret)), nil, "floway/oidc-sign-in-transaction/2", 32)
 	if err != nil {
 		return nil, err
 	}
@@ -38,14 +51,14 @@ func attemptCipher(secret string) (cipher.AEAD, error) {
 	return cipher.NewGCMWithRandomNonce(block)
 }
 
-func (d Deps) storeTransaction(w http.ResponseWriter, c oidc.Config, a oidc.Attempt) error {
+func (d Deps) storeTransaction(w http.ResponseWriter, c oidc.Config, a signInAttempt) error {
 	gcm, err := attemptCipher(c.ClientSecret)
 	if err != nil {
 		return err
 	}
 	payload, err := j.Encode(j.NewObject(
 		j.M("state", a.State), j.M("nonce", a.Nonce), j.M("codeVerifier", a.CodeVerifier),
-		j.M("expiresAt", j.Int(d.Now()+attemptSeconds*1000)),
+		j.M("returnTo", a.destination()), j.M("expiresAt", j.Int(d.Now()+attemptSeconds*1000)),
 	))
 	if err != nil {
 		return err
@@ -57,7 +70,7 @@ func (d Deps) storeTransaction(w http.ResponseWriter, c oidc.Config, a oidc.Atte
 	return nil
 }
 
-func (d Deps) takeTransaction(w http.ResponseWriter, r *http.Request, c oidc.Config, state string) (*oidc.Attempt, error) {
+func (d Deps) takeTransaction(w http.ResponseWriter, r *http.Request, c oidc.Config, state string) (*signInAttempt, error) {
 	cookie := attemptCookie(c.PublicOrigin, state)
 	supplied, err := r.Cookie(cookie.Name)
 	if err == http.ErrNoCookie {
@@ -94,5 +107,6 @@ func (d Deps) takeTransaction(w http.ResponseWriter, r *http.Request, c oidc.Con
 	}
 	nonce, _ := obj.String("nonce")
 	verifier, _ := obj.String("codeVerifier")
-	return &oidc.Attempt{State: state, Nonce: nonce, CodeVerifier: verifier}, nil
+	dest, _ := obj.String("returnTo")
+	return &signInAttempt{oidc.Attempt{State: state, Nonce: nonce, CodeVerifier: verifier}, contracts.ParseReturnTo(dest)}, nil
 }

@@ -78,11 +78,13 @@ func (s *PluginStore) Insert(ctx context.Context, plugin *Plugin) (bool, error) 
 // Update replaces everything but CreatedAt and reports whether the plugin
 // exists.
 func (s *PluginStore) Update(ctx context.Context, plugin *Plugin) (bool, error) {
-	return s.requireHit(ctx, "plugins.update("+plugin.ID+")", `UPDATE plugins SET name = ?2, version = ?3, sha256 = ?4, archive_key = ?5, manifest_json = ?6,
+	return s.requireHit(ctx, "plugins.update("+plugin.ID+")", updatePluginSQL, append(pluginValues(plugin)[:12], plugin.UpdatedAt)...)
+}
+
+const updatePluginSQL = `UPDATE plugins SET name = ?2, version = ?3, sha256 = ?4, archive_key = ?5, manifest_json = ?6,
 			enabled = ?7, archive_incompatible = ?8, archive_diagnostics_json = ?9, server_status = ?10,
 			server_diagnostics_json = ?11, server_compat_fingerprint = ?12, updated_at = ?13
-		WHERE id = ?1`, append(pluginValues(plugin)[:12], plugin.UpdatedAt)...)
-}
+		WHERE id = ?1`
 
 // UpdateEvaluation stores the evaluation of the archive with the given hash and
 // reports whether the plugin still has that archive.

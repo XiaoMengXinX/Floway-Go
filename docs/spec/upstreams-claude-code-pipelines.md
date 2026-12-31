@@ -27,8 +27,8 @@ JavaScript behavior used here includes `JSON.stringify`, `JSON.parse`, `toLowerC
 | `claudeCodeAnthropicMessagesBuildHttpRequestStage` | `claude-code:anthropic-messages:build-http-request` |
 | `claudeCodeAuthenticateRequestStage` | `claude-code:authenticate-request` |
 | `claudeCodeObserveTerminalSentinelStage` | `claude-code:anthropic-messages:observe-terminal-sentinel` |
-| `createDecodeProtocolResponseStage("anthropicMessages", {stream: decodeClaudeCodeAnthropicMessagesStream})` | `claude-code:anthropic-messages:decode-protocol-response` |
 | `claudeCodeCaptureQuotaStage` | `claude-code:capture-quota` |
+| `createDecodeProtocolResponseStage("anthropicMessages", {stream: decodeClaudeCodeAnthropicMessagesStream})` | `claude-code:anthropic-messages:decode-protocol-response` |
 | `readHttpResponseStage`, `sendHttpStage` | |
 
 See `stagePorts.json` for port declarations. Client headers outside the allowlist, including `authorization` and `x-api-key`, never reach the upstream.
@@ -150,9 +150,9 @@ This stage runs below authentication and checks responses from both the initial 
 
 ## 6. capture-quota
 
-`claudeCodeCaptureQuotaStage` reads `outbound.http.framed` after calling downstream and returns the response unchanged:
+`claudeCodeCaptureQuotaStage` reads `response` after calling downstream and returns the response unchanged:
 
-1. Skip framed failures, `body-error`, and `error-body` with status other than 429. Continue for 2xx and 429.
+1. Continue for decoded 2xx and HTTP 429, including 429 body read failures. Skip all other failures, including undecodable 2xx.
 2. Call `parseClaudeCodeQuotaHeaders`. Skip if `raw` is empty. Parsing runs synchronously on the request path. A reset time outside the Date range fails the entire request with `RangeError` and cancels the response body.
 3. Use `scope.detach` to run `persistClaudeCodeQuotaSnapshot` in the background. On failure, call `log.warn("Claude Code quota snapshot persistence failed", {upstreamId, model, error: message text})`.
 

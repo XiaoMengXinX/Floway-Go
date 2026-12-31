@@ -1,6 +1,6 @@
 # upstreams/custom
 
-A configurable third-party upstream uses one base URL and a static key and supports all 14 operations. This specification covers `upstreams/custom/{shared,runtime,control-plane}`.
+A configurable third-party upstream uses one base URL and a static key and supports all 16 operations. This specification covers `upstreams/custom/{shared,runtime,control-plane}`.
 
 Dependencies
 
@@ -71,7 +71,7 @@ Lowercasing precedes pattern matching, so U+212A (Kelvin sign) counts as `k`.
 | `openaiResponsesRetentionSeconds` | number | L2 resumption retention in seconds |
 | `openaiResponsesWebSocket` | boolean | |
 
-`CUSTOM_PATH_OVERRIDE_KEYS` (with Set `PATH_OVERRIDE_KEYS`) contains `/completions`, `/chat/completions`, `/responses`, `/messages`, `/v1beta/models`, `/embeddings`, `/alpha/search`, `/images/generations`, `/images/edits` and `/audio/transcriptions`.
+`CUSTOM_PATH_OVERRIDE_KEYS` (with Set `PATH_OVERRIDE_KEYS`) contains `/completions`, `/chat/completions`, `/responses`, `/messages`, `/v1beta/models`, `/embeddings`, `/alpha/search`, `/images/generations`, `/images/edits`, `/audio/transcriptions` and `/audio/speech`.
 
 `CUSTOM_AUTH_STYLES` is the Set of three auth styles.
 
@@ -189,7 +189,8 @@ Use `limit` only for an object with finite numeric `limit.context`. Allow either
 1. Split on `/[/_\-.]+/`. If any token belongs to `EMBEDDING_TOKENS` return `{openaiEmbeddings: {}}`. The set contains `embed`, `embedding`, `embeddings`, `bge`, `e5`, `gte`, `uae`, `nomic` and `voyage`.
 2. Match for `/^gpt-image(-|$)/`: `{openaiImagesGenerations: {}, openaiImagesEdits: {}}`.
 3. Any token in `AUDIO_TRANSCRIPTION_TOKENS` (`whisper`, `transcribe`): `{openaiAudioTranscriptions: {}}`.
-4. Otherwise null.
+4. Any `tts` token: `{openaiAudioSpeech: {}}`.
+5. Otherwise null.
 
 Neither `:` nor space is a separator.
 
@@ -215,9 +216,13 @@ Layer options in order from `CUSTOM_DEFAULT_OPTIONS` to `record.optionOverrides`
 
 ### Automatic models
 
-`finalizeCustomModels(response, configuredEndpoints, options)` processes rows individually. Skip empty IDs and kinds `rerank` and `decision` because kind alone cannot determine wire format. Each row combines the result of `customRawToUpstreamModel` with `kind` (inferred from endpoints), `endpoints`, `upstreamData` (original ID), `options` and `generation?`.
+Process automatic models in response order. Skip empty IDs, IDs already supplied manually, `rerank` and `decision` rows, and rows with no inferred endpoints. A configured metadata provider still receives an empty batch if the filter removes every candidate.
 
-`customRawToUpstreamModel(model)` sets `id` and `upstreamModelId` to the original ID. `limits` defaults to `{}` and scope defaults to `{bindToUpstream: true}`. Include `owned_by` and `pricing` when present. For `created` prefer a numeric value, otherwise use `floor(Date.parse(created_at) / 1000)` and omit if unparseable. Set `display_name` to `display_name ?? name`.
+The first metadata provider receives each automatic model in `kind`, `endpoints`, `upstreamModelId`, `display_name`, `limits`, `pricing`, `generation`, `opaqueBlobCompatibilityScope` order. Omit absent optional fields. Validate each returned batch with `modelsField` before passing it to the next provider.
+
+Without a metadata provider, emit `id`, `upstreamModelId`, `limits`, `kind`, `endpoints`, `upstreamData`, `options` and `opaqueBlobCompatibilityScope` in that order. Both IDs and `upstreamData` use the original ID. Infer `kind` from the endpoints. The default limits are `{}` and the default scope is `{bindToUpstream: true}`.
+
+Append optional fields in order: `display_name` (from `display_name ?? name`), `owned_by`, `created`, `pricing` and `generation`. For `created` prefer a numeric value, otherwise use `floor(Date.parse(created_at) / 1000)` and omit it if unparseable.
 
 `autoModelEndpoints(model, configured)`:
 
@@ -225,6 +230,7 @@ Layer options in order from `CUSTOM_DEFAULT_OPTIONS` to `record.optionOverrides`
 |---|---|---|
 | `embedding` | | `openaiEmbeddings` |
 | `transcription` | | `openaiAudioTranscriptions` |
+| `speech` | | `openaiAudioSpeech` |
 | `generation` | Declared output includes image but excludes text, and configured has an image endpoint or `geminiGenerateContent` | configured |
 | | Same output, configured has neither | Both image endpoints |
 | | Declared output excludes image, configured has both image and text endpoints | `withoutImageEndpoints(configured)`: copy without either image key |
@@ -276,6 +282,7 @@ Each pipeline is named `custom:{slug}`. Requests combine shared operation keys w
 | `openaiCompletions` | `/completions` | bearer | `{...payload, model}` |
 | `openaiChatCompletions` | `/chat/completions` | bearer | `{...payload, stream: true, model}` |
 | `openaiResponses` | See below | bearer | See below |
+| `openaiResponsesInputTokens` | `/responses` with derived suffix `/input_tokens` | bearer | `{...payload, model}` |
 | `anthropicMessages` | `/messages` | x-api-key | `{...payload, stream: true, model}` |
 | `anthropicMessagesCountTokens` | `/messages` with derived suffix `/count_tokens` | x-api-key | `{...payload, model}` |
 | `geminiGenerateContent` | `geminiGenerateContentPath(…, "streamGenerateContent")` | x-goog-api-key | Payload unchanged |
@@ -284,6 +291,7 @@ Each pipeline is named `custom:{slug}`. Requests combine shared operation keys w
 | `openaiImagesGenerations` | `/images/generations` | bearer | `{...payload, model}` |
 | `openaiImagesEdits` | `/images/edits` | bearer | `serializeOpenAIImagesEditsRequest`, multipart or JSON, with `bodyKind` taking its kind |
 | `openaiAudioTranscriptions` | `/audio/transcriptions` | bearer | `serializeModelFieldOpenAIAudioTranscriptionRequest`, multipart |
+| `openaiAudioSpeech` | `/audio/speech` | bearer | JSON with the upstream model ID |
 | `rerank` | `rerankTarget.path`, default `DEFAULT_RERANK_PATHS[protocol]` | bearer | `serializeRerankRequest(protocol, m, payload)` |
 | `decision` | `decisionTarget.path`, default `DEFAULT_DECISION_PATHS[protocol]` | x-goog-api-key for `gemini-decisions`, otherwise bearer | `serializeDecisionRequest(protocol, m, payload)` |
 

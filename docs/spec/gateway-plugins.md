@@ -1,14 +1,15 @@
 # gateway/plugins — Plugin packages and shared rules
 
-A plugin is a ZIP package uploaded by an administrator. It contains a manifest and precompiled JavaScript entries. The gateway runs the server entry, which can register new upstream kinds. The dashboard runs the web entry. The gateway only validates and serves the static files for that entry.
+A plugin is a ZIP package uploaded by an administrator. It contains a manifest and precompiled JavaScript entries. The gateway runs the server entry, which registers contributions through six drivers. The dashboard runs the web entry. The gateway only validates and serves the static files for that entry.
 
 | Specification | Coverage |
 |---|---|
-| This document | Terminology, package format, manifest, compatibility data, diagnostics, status, and all symbols in `shared` |
+| This document | Terminology, package format, manifest, compatibility data, diagnostics and status |
+| [Shared contract](gateway-plugins-shared.md) | Localized text, contributions, ownership and module levels |
 | [gateway-plugins-manager.md](gateway-plugins-manager.md) | Archive validation, `PluginManager`, storage, reports, and the web asset cache (all symbols in `runtime`) |
 | [gateway-plugins-host.md](gateway-plugins-host.md) | Code loading, available globals, host modules, and every export |
 | [gateway-plugins-extension.md](gateway-plugins-extension.md) | What plugins can register and the invocation contract |
-| [gateway-app.md](gateway-app.md) | Built-in registries, upstream driver, and `createApp` |
+| [gateway-app.md](gateway-app.md) | Built-in registries, driver order, and `createApp` |
 
 See [gateway-control-plane-plugins.md](gateway-control-plane-plugins.md) for the HTTP layer, the `gateway/repo` specification for database tables, and [gateway-runtime.md](gateway-runtime.md) for process startup order.
 
@@ -37,7 +38,7 @@ JavaScript platform behavior determines ordering and length. `Object.keys` lists
 3. Installation writes to the file store and the `plugins` table first, then evaluates host compatibility and updates the evaluation results. The loader instantiates runnable server entries. The manager waits for `setup(ctx)` to finish before processing registrations.
 4. Node loads all enabled plugins before listening. In lazy mode, installation runs a preflight check and leases trigger activation on demand.
 
-Upload preflight, installation, and startup loading each use a separate setup session. See the manager specification for the exact order of side effects.
+An unsupported schema with a recoverable identity installs as archive-incompatible with a null manifest and the original manifest text. With schema 2, an epoch mismatch instead leaves the manifest intact and marks each supplied side incompatible, reporting web before server. Neither case runs setup. Upload preflight, installation and startup loading use separate setup sessions. See the manager specification for the exact order of side effects.
 
 ## 2. Package format
 
@@ -53,15 +54,15 @@ The ZIP archive has the `.flwplg` extension and must contain `manifest.json` at 
 
 Files omitted from the manifest must also pass path validation and remain in the unpacked Map.
 
-Each entry is an ES module that meets these requirements.
+Each bundled server or web entry is an ES module that meets these requirements.
 
 - It contains no `import`, `export … from`, or dynamic `import()`.
 - It contains no top-level await.
 - It uses `export default` to export a synchronous function that takes the host import function and returns an object with `setup(ctx)`.
 
-The factory takes `HostImportFn` as its sole argument. On the server, `setup(ctx)` reads the plugin id from `ctx.pluginId` and registers via `ctx.registerUpstream(registration)`.
+The factory takes `HostImportFn` as its sole argument. See the [registration lifecycle](gateway-plugins-extension.md#registration-lifecycle) for setup methods.
 
-The SDK targets ES2022 without minification and replaces `process.env.NODE_ENV` with `"production"` at build time. It bundles private npm dependencies into the entry and leaves host modules as `__flowayImport` calls. At build time, the SDK writes the host symbols actually used and their hashes to `hostCompat`. Handwritten archives may use newer syntax. The auditor accepts all syntax that acorn 8.19.2 accepts with `ecmaVersion: "latest"`.
+The SDK targets ES2022 without minification and replaces `process.env.NODE_ENV` with `"production"` at build time. It bundles private npm dependencies into the entry and leaves host modules as `__flowayImport` calls. Source entries must export a named `setup` function. The SDK generates the default factory, writes schema version 2 and epoch 2, and records imported host symbols plus the [contract types for each side and contribution](../../internal/gateway/plugins/shared/contracts.go) in `hostCompat`. Internal module declarations must match compiled imports on that side. The SDK rejects unknown, standard or unused declarations, undeclared internal imports and declarations for absent entries. The initializer prefixes a bare `--kind` slug with the plugin id and rejects a foreign namespace. Built-in packages use bare kinds with `overridesBuiltin:true`. Handwritten archives may use newer syntax. The auditor accepts all syntax that acorn 8.19.2 accepts with `ecmaVersion: "latest"`.
 
 ### archive-path.ts
 
@@ -78,12 +79,13 @@ Returns false for an empty string, a leading or trailing `/`, any `\`, any chara
 | Symbol | Value |
 |---|---|
 | `PLUGIN_ARCHIVE_EXTENSION` | `.flwplg` |
-| `PLUGIN_MANIFEST_SCHEMA_VERSION` | `1` |
-| `HOST_CONTRACT_EPOCH` | `1` |
+| `PLUGIN_MANIFEST_SCHEMA_VERSION` | `2` |
+| `HOST_CONTRACT_EPOCH` | `2` |
 | `PLUGIN_ID_PATTERN` | `/^[a-z0-9][a-z0-9._-]{0,63}$/` |
-| `PLUGIN_CONTRIBUTION_ID_PATTERN` | `/^[a-z0-9][a-z0-9-]*$/` |
+| `PLUGIN_CONTRIBUTION_SLUG_PATTERN` | `/^[a-z0-9][a-z0-9-]*$/` |
+| `PLUGIN_CONTRIBUTION_ID_PATTERN` | `/^(?:[a-z0-9][a-z0-9._-]{0,63}:)?[a-z0-9][a-z0-9-]*$/` |
 
-In both patterns, `$` matches only the end of the string. `"a\n"` is invalid.
+In these patterns, `$` matches only the end of the string. `"a\n"` is invalid.
 
 ### pluginManifestSchema
 
@@ -91,28 +93,29 @@ The top level is a strict object. Parsed keys follow table order regardless of i
 
 | Key | Type | Rules and custom error text |
 |---|---|---|
-| `schemaVersion` | literal `1` | |
+| `schemaVersion` | literal `2` | |
 | `id` | string | `PLUGIN_ID_PATTERN`, `Plugin id must match /^[a-z0-9][a-z0-9._-]{0,63}$/` |
-| `name` | string | At least one character |
+| `name` | localized text | Trimmed, nonempty |
 | `version` | string | At least one character. No semver requirement |
-| `description` | string, optional | May be empty |
+| `description` | localized text, optional | Same rules as name |
 | `author` | string, optional | May be empty |
 | `homepage` | URL, optional | `z.url` with protocol matching `/^https?$/`. Trim first, require a `/^https?:\/\//i` prefix, and parse as a WHATWG URL. Remove all TAB, LF, and CR characters from the trimmed output, preserving case |
 | `contributions` | strict object | See below |
+| `internalHostModules` | strict object, optional | Optional server and web arrays of unique nonempty strings |
 | `hostCompat` | strict object | See below |
 | `server` | strict object, optional | `entry` uses `pluginArchivePathSchema` |
 | `web` | strict object, optional | `entry`, optional `styles` array of paths, and optional `locales` record mapping nonempty string keys to paths |
 
-`contributions` (`pluginContributionsSchema`) contains only an optional `upstreams` array of `pluginUpstreamContributionSchema` objects. Each object is strict. `kind` must match `PLUGIN_CONTRIBUTION_ID_PATTERN` or produce `Upstream kind must be a lowercase slug`. `displayName` requires at least one character. A subsequent refinement reports duplicate `kind` values on `contributions` with the message `contributions.upstreams contains duplicate upstream kinds`.
+See the [shared contract](gateway-plugins-shared.md) for localized fields, all seven contribution types, entry requirements and validation order. The schema accepts an empty contributions object. Only built-in overrides use bare upstream kinds.
 
 In `hostCompat` (`pluginHostCompatSchema`), `hostContractEpoch` is a positive safe integer. Both `server` and `web` are optional and use `packageSymbolHashesSchema`, defined as `record(nonempty string, record(nonempty string, nonempty string))`. Outer keys are module specifiers, inner keys are symbol names, and values are hashes.
 
-Two additional top-level refinements run in order.
+After contribution checks, two final refinements run in order.
 
 1. At least one of `server` and `web` must be present or validation reports `Plugin manifest must declare at least one of server or web entry`.
 2. When `server` is present, `server.entry` must not occur in `collectDeclaredWebAssetPaths` or validation reports `Server entry path must not overlap with declared web assets`. Paths are compared literally.
 
-Issues for one manifest follow field order in the table, followed by unknown keys and finally refinements. Whether refinements run after earlier issues depends on whether those issues allow validation to continue. See zod-behavior for the rules. `pluginMetadataFields` groups the seven fields from `id` through `contributions` and also serves the SDK configuration schema. `pluginServerEntrySchema` and `pluginWebEntrySchema` are the schemas for `server` and `web`.
+Issues for one manifest follow field order in the table, followed by unknown keys and finally refinements. Whether refinements run after earlier issues depends on whether those issues allow validation to continue. See zod-behavior for the rules. `pluginMetadataFields` groups the metadata and contribution fields and also serves the SDK configuration schema. `pluginServerEntrySchema` and `pluginWebEntrySchema` are the schemas for `server` and `web`.
 
 | Function | Behavior |
 |---|---|
@@ -122,15 +125,15 @@ Issues for one manifest follow field order in the table, followed by unknown key
 | `formatPluginArchiveFilename(id, version)` | Returns `<id>-<safeVersion>.flwplg`. Replaces each consecutive run of `[^a-zA-Z0-9._-]` in version with one `_` |
 | `readUnsupportedManifestSchemaVersion(raw)` | See below |
 
-`readUnsupportedManifestSchemaVersion` returns a string or null. If `raw` is a non-object, null, an array, or fails the `in` check for `schemaVersion` even along its prototype chain, it returns null and leaves reporting to the schema. It also returns null for a value strictly equal to `1`. Otherwise it returns `JSON.stringify(schemaVersion)`, so `"1"` yields `"\"1\""` and `null` yields `"null"`. A present key with value `undefined` produces `undefined`, which cannot occur in parsed JSON input.
+`readUnsupportedManifestSchemaVersion` returns a string or null. If `raw` is a non-object, null, an array, or fails the `in` check for `schemaVersion` even along its prototype chain, it returns null and leaves reporting to the schema. It also returns null for a value strictly equal to `2`. Otherwise it returns `JSON.stringify(schemaVersion)`, so `"2"` yields `"\"2\""` and `null` yields `"null"`. A present key with value `undefined` produces `undefined`, which cannot occur in parsed JSON input.
 
 ## 4. Host compatibility
 
 ### HOST_COMPAT_TABLE in host-compat.generated.ts
 
-The table has type `HostCompatTable` and shape `{hostContractEpoch: 1, packages: {<specifier>: {<symbol>: <hash>}}}`. It is functional data. The complete deployed contents reside in `internal/gateway/plugins/shared/host-compat.json`, with keys in declaration order. Plugin archives use these same hashes at build time, so Go must use this data verbatim.
+The table has type `HostCompatTable` and shape `{hostContractEpoch: 2, packages: {<specifier>: {<symbol>: <hash>}}}`. It is functional data. The complete deployed contents reside in `internal/gateway/plugins/shared/host-compat.json`, with keys in declaration order. Plugin archives use these same hashes at build time, so Go must use this data verbatim.
 
-`packages` contains the union of server and web specifiers. The build tool computes each ten-character lowercase hexadecimal hash from TypeScript types.
+`packages` includes runtime modules and type-only packages. The build tool computes each ten-character lowercase hexadecimal hash from TypeScript types.
 
 1. For each runtime export, collect the declaration kind and the type text of the value. For classes, include construct signatures and static members. For interfaces and classes, also include members, call signatures, and index signatures.
 2. Normalize local absolute paths, `node_modules` prefixes, and unique symbol numbers in the type text. Collapse whitespace to a single space.
@@ -138,11 +141,11 @@ The table has type `HostCompatTable` and shape `{hostContractEpoch: 1, packages:
 
 The symbol `*` represents the namespace hash. Sort `name=hash` pairs by export name in UTF-16 code unit order, join with newlines, and take the first ten hexadecimal characters of SHA-256. For `default`, if the module permits default imports without an explicit default export, use the first ten hexadecimal characters of the SHA-256 of `synthetic-default|<namespaceHash>`. The build tool checks that specifiers in both groups have identical runtime hashes on both sides.
 
-The JSON table supplies the authoritative runtime keys and values. See the host specification for actual module keys.
+The JSON table supplies the authoritative compatibility hashes. See the host specification for actual module keys.
 
 ### compat.ts
 
-#### evaluateHostCompatSide(side, manifestCompat, hostTable) → diagnostics
+#### evaluateHostCompatSide(side, manifest, hostTable) → diagnostics
 
 Diagnostics appear in the following order and all include `side`.
 
@@ -150,17 +153,18 @@ Diagnostics appear in the following order and all include `side`.
 |---|---|---|---|
 | Epoch mismatch | error | `CONTRACT_EPOCH_MISMATCH` | `Plugin targets host contract epoch <plugin>, but host requires epoch <host>.` |
 | Package absent from table | error | `MISSING_HOST_PACKAGE` | `Host does not expose required <side> package "<package>".` Includes `packageName` |
+| Undeclared internal module | error | `UNDECLARED_INTERNAL_HOST_MODULE` | `Plugin imports internal <side> host module "<package>" without declaring it in internalHostModules.<side>.` Includes `packageName` |
 | Symbol absent from package | error | `MISSING_HOST_SYMBOL` | `Host package "<package>" does not export required symbol "<symbol>".` Includes `packageName` and `symbolName` |
 | Hash mismatch | warning | `HOST_SYMBOL_SIGNATURE_CHANGED` | `Host symbol "<symbol>" in "<package>" changed signature since this plugin was built.` Includes `packageName`, `symbolName`, and `detail` with value `expected <plugin hash>, host has <host hash>` |
 
-Checks continue after an epoch mismatch. A side with no requirements checks only the epoch. Iterate over packages and symbols in `Object.entries` order. Only own properties count, so names such as `toString` and `__proto__` do not match inherited properties. For a package listing no symbols, check only package existence. Diagnostic keys follow the order side, severity, code, optional packageName, optional symbolName, message, optional detail. The check uses the table, so even a listed specifier used exclusively on the other side counts as present regardless of the actual module.
+Checks continue after an epoch mismatch. A side with no requirements checks only the epoch. Iterate over packages and symbols in `Object.entries` order. Only own properties count, so names such as `toString` and `__proto__` do not match inherited properties. Check module level even for empty symbol maps. Only a missing package skips further checks for that package. Diagnostic keys follow the order side, severity, code, optional packageName, optional symbolName, message, optional detail. The check uses the table, so even a listed specifier used exclusively on the other side counts as present regardless of the actual module.
 
-#### computeServerCompatFingerprint(manifestCompat, hostTable) → string
+#### computeServerCompatFingerprint(manifest, hostTable) → string
 
-The 16 lowercase hexadecimal characters identify the host state used for a server evaluation. Only host values and the names required by the plugin contribute. The plugin's own epoch and hashes have no effect.
+The 16 lowercase hexadecimal characters identify the host state used for a server evaluation. Host values, required names and internal module declarations contribute. The plugin's own epoch and hashes have no effect.
 
 1. Start with `epoch:<host epoch>`.
-2. For each package in `manifestCompat.server` and each symbol in that package, sorting both levels by code unit, append one item consisting of `<package length>:<package>`, NUL, `<symbol length>:<symbol>`, NUL, and `<hash length>:<hash>`. Lengths count UTF-16 code units. Use the host hash, substituting `<missing-package>` for an absent package or `<missing-symbol>` for an absent symbol.
+2. Sort packages in `manifest.hostCompat.server` and their symbols by code unit. For each package append `level:<package length>:<package>\0<level>` using NUL and level `standard`, `internal:declared` or `internal:undeclared`. Then for each symbol append one item consisting of `<package length>:<package>`, NUL, `<symbol length>:<symbol>`, NUL, and `<hash length>:<hash>`. Lengths count UTF-16 code units. Use the host hash, substituting `<missing-package>` for an absent package or `<missing-symbol>` for an absent symbol.
 3. For a package listing no symbols, append one item consisting of `<package length>:<package>`, NUL, `0:`, NUL, and `<length>:<present>` or `<missing-package>`.
 4. Join the items with `\n` to form `input`.
 5. Concatenate `fnv1a32Hex(input, 0x811c9dc5)` and `fnv1a32Hex(input + "\x00v2", 0x050c5d1f)`.
@@ -169,15 +173,7 @@ The 16 lowercase hexadecimal characters identify the host state used for a serve
 
 ### Module lists in host-import.ts
 
-`HOST_SERVER_MODULE_SPECIFIERS` (31 entries in fixed order)
-
-`@floway-dev/gateway-repo`, `@floway-dev/gateway-runtime`, `@floway-dev/http`, `@floway-dev/json-shared`, `@floway-dev/pipeline`, `@floway-dev/platform`, `@floway-dev/pricing`, `@floway-dev/protocols/anthropic-messages`, `@floway-dev/protocols/common`, `@floway-dev/protocols/decision`, `@floway-dev/protocols/gemini-generate-content`, `@floway-dev/protocols/openai-alpha-search`, `@floway-dev/protocols/openai-audio`, `@floway-dev/protocols/openai-chat-completions`, `@floway-dev/protocols/openai-completions`, `@floway-dev/protocols/openai-embeddings`, `@floway-dev/protocols/openai-images`, `@floway-dev/protocols/openai-responses`, `@floway-dev/protocols/rerank`, `@floway-dev/translate`, `@floway-dev/translate/decision`, `@floway-dev/translate/images`, `@floway-dev/translate/lowering`, `@floway-dev/translate/rerank`, `@floway-dev/upstream`, `@floway-dev/upstream/client-profiles`, `@floway-dev/upstream-control-plane`, `@floway-dev/upstream-shared`, `hono`, `hono/client`, `zod`.
-
-`HOST_WEB_MODULE_SPECIFIERS` (14 entries)
-
-`@floway-dev/pricing`, `@floway-dev/upstream-shared`, `@floway-dev/upstream-web`, `@floway-dev/web-i18n`, `@floway-dev/web-lib`, `@floway-dev/web-ui`, `@floway-dev/web-ui/markdown`, `@floway-dev/web-winui`, `hono/client`, `react`, `react/jsx-runtime`, `react-dom`, `react-hook-form`, `zod`.
-
-The gateway uses the web list only in the compatibility table and reports. The dashboard provides the web modules.
+The [ordered runtime lists](../../internal/gateway/plugins/shared/specifiers.go) contain 33 server and 15 web specifiers. Both sides expose `@floway-dev/plugin-contracts`. The server also exposes `@floway-dev/gateway-data-plane/pipeline-stages`. The Dashboard supplies the web modules. See [host compatibility](gateway-plugins-shared.md#host-compatibility) for internal and type-only packages.
 
 ### host import
 
@@ -215,11 +211,11 @@ For `PluginDiagnosticItem`, JSON keys follow construction order. See the corresp
 | code | Source |
 |---|---|
 | `UNSUPPORTED_MANIFEST_SCHEMA` | Unsupported manifest `schemaVersion` or structure |
-| `CONTRACT_EPOCH_MISMATCH`, `MISSING_HOST_PACKAGE`, `MISSING_HOST_SYMBOL`, `HOST_SYMBOL_SIGNATURE_CHANGED` | `evaluateHostCompatSide` |
+| `CONTRACT_EPOCH_MISMATCH`, `MISSING_HOST_PACKAGE`, `UNDECLARED_INTERNAL_HOST_MODULE`, `MISSING_HOST_SYMBOL`, `HOST_SYMBOL_SIGNATURE_CHANGED` | `evaluateHostCompatSide` |
 | `DISALLOWED_IMPORT` | Entry audit |
 | `LOAD_THROW` | Entry audit, missing archive, module evaluation failure, or factory failure |
 | `SETUP_THROW` | Exception from `setup` or registry problem |
-| `CONTRIBUTION_ACTIVATION_FAILED` | Invalid individual upstream registration or failure to commit to the registry |
+| `CONTRIBUTION_ACTIVATION_FAILED` | Contribution validation, compilation or commit failure |
 | `WEB_RENDER_CRASH` | Dashboard only |
 
 `PluginUsageRef` contains `contributionType`, `contributionId`, `resourceId`, and `resourceName`, all strings.

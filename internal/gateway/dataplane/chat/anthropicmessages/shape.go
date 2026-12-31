@@ -166,16 +166,18 @@ var shapeStage = p.MustStep(p.StepDef{
 	Execute: func(_ context.Context, req p.Record, s *p.StepScope) (p.Record, error) {
 		orig := core.ObjectPayload.Get(req)
 		opts := child(core.RequestModel.Get(req), "options")
-		payload, err := applyRoles(normalizeEmptyTools(orig, opts), opts)
+		payload, err := applyRoles(chat.PrefixCacheBreak(normalizeEmptyTools(orig, opts), opts, generate), opts)
 		if err != nil {
 			return p.Record{}, err
 		}
+		payload = chat.MergeConsecutiveMessages(payload, opts, generate)
 		if rules := common.Candidate.Get(req).Rules; rules != nil {
 			payload, err = chat.ApplyRulesToAnthropicMessages(payload, rules)
 			if err != nil {
 				return p.Record{}, err
 			}
 		}
+		payload = chat.ApplyMinMaxTokens(payload, opts, generate)
 		if payload != orig {
 			req = req.With(core.ObjectPayload.Of(payload))
 		}

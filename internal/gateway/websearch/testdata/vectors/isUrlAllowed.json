@@ -2,12 +2,12 @@
   {"name":"https://www.example.com/x {\"allowedDomains\":[\"example.com\"]}","symbol":"isUrlAllowed","args":["https://www.example.com/x",{"allowedDomains":["example.com"]}],"result":true},
   {"name":"https://evil-example.com {\"allowedDomains\":[\"example.com\"]}","symbol":"isUrlAllowed","args":["https://evil-example.com",{"allowedDomains":["example.com"]}],"result":false},
   {"name":"https://example.com {\"allowedDomains\":[\"Example.com \"]}","symbol":"isUrlAllowed","args":["https://example.com",{"allowedDomains":["Example.com "]}],"result":true},
-  {"name":"https://example.com {\"allowedDomains\":[\"bad\"]}","symbol":"isUrlAllowed","args":["https://example.com",{"allowedDomains":["bad"]}],"result":true},
-  {"name":"https://example.com {\"allowedDomains\":[]}","symbol":"isUrlAllowed","args":["https://example.com",{"allowedDomains":[]}],"result":true},
+  {"name":"https://example.com {\"allowedDomains\":[\"bad\"]}","symbol":"isUrlAllowed","args":["https://example.com",{"allowedDomains":["bad"]}],"result":false},
+  {"name":"https://example.com {\"allowedDomains\":[]}","symbol":"isUrlAllowed","args":["https://example.com",{"allowedDomains":[]}],"result":false},
   {"name":"https://a.example.com {\"blockedDomains\":[\"example.com\"],\"allowedDomains\":[\"a.example.com\"]}","symbol":"isUrlAllowed","args":["https://a.example.com",{"blockedDomains":["example.com"],"allowedDomains":["a.example.com"]}],"result":false},
   {"name":"nope {}","symbol":"isUrlAllowed","args":["nope",{}],"result":false},
   {"name":"https://x.com {}","symbol":"isUrlAllowed","args":["https://x.com",{}],"result":true},
   {"name":"https://x.com {\"blockedDomains\":[\"y.com\"],\"allowedDomains\":[\"y.com\"]}","symbol":"isUrlAllowed","args":["https://x.com",{"blockedDomains":["y.com"],"allowedDomains":["y.com"]}],"result":false},
   {"name":"mailto:a@b.c {\"allowedDomains\":[\"b.c\"]}","symbol":"isUrlAllowed","args":["mailto:a@b.c",{"allowedDomains":["b.c"]}],"result":false},
-  {"name":"https://example.com. {\"blockedDomains\":[\"example.com\"]}","symbol":"isUrlAllowed","args":["https://example.com.",{"blockedDomains":["example.com"]}],"result":true}
+  {"name":"https://example.com. {\"blockedDomains\":[\"example.com\"]}","symbol":"isUrlAllowed","args":["https://example.com.",{"blockedDomains":["example.com"]}],"result":false}
 ]

@@ -340,7 +340,7 @@ func TestDocumentConversionBeforeOpening(t *testing.T) {
 	part := parseObject(t, `{"type":"document","document":{"title":5,"source":{"source_kind":"media","media":{"source_kind":"file","file_id":"x"}}}}`)
 	message := jsonx.NewObject(jsonx.M("type", "message"), jsonx.M("role", "user"), jsonx.M("content", jsonx.NewArray(part)))
 	header := ir.Header{Settings: parseObject(t, `{"stream":true}`)}
-	_, err := PayloadFromIR(header, []ir.Turn{{Kind: ir.ClientTurn, Items: []*jsonx.Object{message}}}, nil)
+	_, err := PayloadFromIR(header, []ir.Turn{{Kind: ir.ClientTurn, Items: []*jsonx.Object{message}}}, nil, false)
 	if err == nil || testvec.ErrorName(err) != "TranslateInputException" || err.Error() != "Cannot translate a file id reference to Gemini GenerateContent; send the content inline or by URL." {
 		t.Fatalf("got %T %v", err, err)
 	}
@@ -356,6 +356,24 @@ func TestFalsyFunctionResponseAttachments(t *testing.T) {
 		}
 		if got := common.JSONText(ir.ValueAt(items[0], ir.Path{"output", 1})); got != `{"type":"file","file":{"source_kind":"base64"}}` {
 			t.Errorf("%s: got %s", val, got)
+		}
+	}
+}
+
+func TestFunctionCallSignaturePolicy(t *testing.T) {
+	header := ir.Header{Settings: parseObject(t, `{"stream":true}`)}
+	for _, omit := range []bool{false, true} {
+		first := parseObject(t, `{"type":"function_call","name":"f","call_id":"a","arguments":"{}"}`)
+		second := parseObject(t, `{"type":"function_call","name":"f","call_id":"b","arguments":"{}"}`)
+		req, err := Target.Write(header, []ir.Turn{{Kind: ir.AssistantTurn, Items: []*jsonx.Object{first, second}}}, composition.Options{OmitGeminiThoughtSignatureSentinel: omit})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := range 2 {
+			part := ir.ValueAt(req.Payload, ir.Path{"contents", 0, "parts", i}).(*jsonx.Object)
+			if !part.Has("functionCall") || part.Has("thoughtSignature") != (!omit && i == 0) {
+				t.Fatalf("omit %t part %d: %v", omit, i, part)
+			}
 		}
 	}
 }

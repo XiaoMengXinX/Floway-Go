@@ -22,7 +22,7 @@ func TestRegistryCustomRuntime(t *testing.T) {
 		t.Fatal(err)
 	}
 	keys, err := r.run(t.Context(), "inspect", module, `m=>Object.keys(m.upstreamRegistry.get("custom")).sort()`)
-	want := jsonx.NewArray("catalogMode", "defaultOptions", "getModels", "kind", "optionDefaultsForRecord", "pipelines", "projectManualModels", "requiresNetworkForModels", "sameRemoteConnection")
+	want := jsonx.NewArray("catalogMode", "defaultOptions", "getModels", "kind", "modelRefreshPluginRequirements", "optionDefaultsForRecord", "pipelines", "projectManualModels", "requiresNetworkForModels", "sameRemoteConnection")
 	if err != nil || !jsonx.Equal(keys, want) {
 		t.Fatalf("custom fields: %v, err %v", keys, err)
 	}

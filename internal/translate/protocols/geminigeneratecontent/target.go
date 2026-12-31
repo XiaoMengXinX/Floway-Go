@@ -122,7 +122,7 @@ func WriteRequest(request ir.Header, turns []ir.Turn, options composition.Option
 			matches[item] = call
 		}
 	}
-	payload, err := PayloadFromIR(request, turns, matches)
+	payload, err := PayloadFromIR(request, turns, matches, options.OmitGeminiThoughtSignatureSentinel)
 	if err != nil {
 		return nil, ReadContext{}, err
 	}

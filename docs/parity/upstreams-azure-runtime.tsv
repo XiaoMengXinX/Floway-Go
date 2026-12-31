@@ -17,11 +17,11 @@ upstreams/azure/runtime/src/endpoint.ts	azureAnthropicBaseUrl	function	export	72
 upstreams/azure/runtime/src/endpoint.ts	azureOpenAiV1Url	function	export	84	upstreams/azure.OpenAIV1URL	
 upstreams/azure/runtime/src/endpoint.ts	azureDeploymentScopedOpenAIAudioTranscriptionUrl	function	export	100	upstreams/azure.DeploymentScopedOpenAIAudioTranscriptionURL	
 upstreams/azure/runtime/src/models.ts	projectAzureModels	function	export	12	upstreams/azure.ProjectModels	
-upstreams/azure/runtime/src/pipelines/index.ts	AZURE_OPENAI_RESPONSES_RETENTION_SECONDS	const	local	47	upstreams/azure.responsesRetentionSeconds	
-upstreams/azure/runtime/src/pipelines/index.ts	azureNormalizeOpenAIResponsesPayloadStage	const	local	51	upstreams/azure.normalizeResponsesPayload	
-upstreams/azure/runtime/src/pipelines/index.ts	AZURE_IMAGES_QUERY	const	local	64	upstreams/azure.imagesQuery	
-upstreams/azure/runtime/src/pipelines/index.ts	buildAzureHttpRequest	function	local	66	upstreams/azure.buildHTTPRequest	
-upstreams/azure/runtime/src/pipelines/index.ts	azurePipelines	const	export	75	upstreams/azure.Pipelines	
+upstreams/azure/runtime/src/pipelines/index.ts	AZURE_OPENAI_RESPONSES_RETENTION_SECONDS	const	local	46	upstreams/azure.responsesRetentionSeconds	
+upstreams/azure/runtime/src/pipelines/index.ts	azureNormalizeOpenAIResponsesPayloadStage	const	local	50	upstreams/azure.normalizeResponsesPayload	
+upstreams/azure/runtime/src/pipelines/index.ts	AZURE_IMAGES_QUERY	const	local	63	upstreams/azure.imagesQuery	
+upstreams/azure/runtime/src/pipelines/index.ts	buildAzureHttpRequest	function	local	65	upstreams/azure.buildHTTPRequest	
+upstreams/azure/runtime/src/pipelines/index.ts	azurePipelines	const	export	74	upstreams/azure.Pipelines	
 upstreams/azure/runtime/src/pipelines/lib/headers.ts	ANTHROPIC_VERSION	const	local	6	upstreams/azure.anthropicVersion	
 upstreams/azure/runtime/src/pipelines/lib/headers.ts	openAIHeaders	function	export	8	upstreams/azure.OpenAIHeaders	
 upstreams/azure/runtime/src/pipelines/lib/headers.ts	anthropicHeaders	function	export	19	upstreams/azure.AnthropicHeaders	

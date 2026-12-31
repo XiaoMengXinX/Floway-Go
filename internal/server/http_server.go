@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/hosts"
@@ -365,16 +366,26 @@ func parseIncomingURL(href string) *url.URL {
 }
 
 type incomingBody struct {
-	src            *bufio.Reader
-	chunked        io.Reader
-	left           uint64
-	err            error
-	complete, used bool
-	done           func()
-	cancel         context.CancelCauseFunc
+	incomingReader
+	conn        net.Conn
+	mu          sync.Mutex
+	closed      atomic.Bool
+	closeOnce   sync.Once
+	used        bool
+	interrupted bool
+	cancel      context.CancelCauseFunc
 }
 
-func (b *incomingBody) finished() {
+type incomingReader struct {
+	src      *bufio.Reader
+	chunked  io.Reader
+	left     uint64
+	err      error
+	complete bool
+	done     func()
+}
+
+func (b *incomingReader) finished() {
 	if b.complete {
 		return
 	}
@@ -383,6 +394,21 @@ func (b *incomingBody) finished() {
 }
 
 func (b *incomingBody) Read(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.closed.Load() {
+		return 0, http.ErrBodyReadAfterClose
+	}
+	n, err := b.incomingReader.Read(p)
+	if b.err != nil && b.closed.Load() {
+		b.interrupted = true
+	} else if b.err != nil {
+		b.cancel(httpx.StringReason("Error: aborted"))
+	}
+	return n, err
+}
+
+func (b *incomingReader) Read(p []byte) (int, error) {
 	if b.complete {
 		return 0, io.EOF
 	}
@@ -423,12 +449,22 @@ func (b *incomingBody) Read(p []byte) (int, error) {
 	}
 	if err != nil {
 		b.err = err
-		b.cancel(httpx.StringReason("Error: aborted"))
 	}
 	return n, err
 }
 
-func (b *incomingBody) Close() error { return nil }
+func (b *incomingBody) Close() error {
+	b.closeOnce.Do(func() {
+		b.closed.Store(true)
+		// Return exclusive access to the server before it inspects or drains the body.
+		if !b.mu.TryLock() {
+			b.conn.SetReadDeadline(time.Now())
+			b.mu.Lock()
+		}
+		b.mu.Unlock()
+	})
+	return nil
+}
 func (b *incomingBody) text() (string, error) {
 	if b.used {
 		return "", jsonx.TypeErrorf("Body is unusable")
@@ -485,7 +521,7 @@ func (s *HTTPServer) serveRequest(conn net.Conn, r *bufio.Reader) bool {
 	}
 	var watch chan struct{}
 	var malformed bool
-	body := &incomingBody{src: r, left: uint64(req.ContentLength), cancel: cancel}
+	body := &incomingBody{conn: conn, cancel: cancel, incomingReader: incomingReader{src: r, left: uint64(req.ContentLength)}}
 	body.done = func() {
 		conn.SetReadDeadline(time.Time{})
 		if r.Buffered() > 0 {
@@ -540,7 +576,10 @@ func (s *HTTPServer) serveRequest(conn net.Conn, r *bufio.Reader) bool {
 	} else if w.status == 0 {
 		err = callFetch(s.fetch, w, req)
 	}
-	if body.err != nil || malformed {
+	body.Close()
+	if body.interrupted {
+		w.close = true
+	} else if body.err != nil || malformed {
 		if !w.sent {
 			parserError(conn, parserStatus(body.err))
 		}
@@ -577,12 +616,12 @@ func (s *HTTPServer) serveRequest(conn net.Conn, r *bufio.Reader) bool {
 		}
 		return false
 	}
-	if w.close {
+	if w.close || body.interrupted {
 		return false
 	}
 	if !body.complete {
 		conn.SetReadDeadline(time.Now().Add(500 * time.Millisecond))
-		n, e := io.Copy(io.Discard, io.LimitReader(body, 64<<20+1))
+		n, e := io.Copy(io.Discard, io.LimitReader(&body.incomingReader, 64<<20+1))
 		if e != nil || n > 64<<20 {
 			return false
 		}

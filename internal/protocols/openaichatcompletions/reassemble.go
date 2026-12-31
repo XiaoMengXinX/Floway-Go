@@ -19,8 +19,8 @@ var (
 	}
 	knownChoiceKeys = []string{"index", "delta", "finish_reason", "logprobs"}
 	knownDeltaKeys  = []string{
-		"audio", "function_call", "content", "role", "reasoning_text", "reasoning_opaque", "reasoning_items",
-		"reasoning_details", "refusal", "tool_calls",
+		"audio", "function_call", "content", "role", "reasoning_text", "reasoning_content", "reasoning", "reasoning_opaque", "reasoning_items",
+		"reasoning_details", "thinking_blocks", "refusal", "tool_calls",
 	}
 	knownToolCallKeys = []string{"index", "id", "type", "function", "custom"}
 )
@@ -141,10 +141,13 @@ func indexed(value jsonx.Value, label string) (*jsonx.Object, int64, error) {
 type choice struct {
 	content          common.TextAccumulator
 	reasoningText    common.TextAccumulator
+	reasoningContent common.TextAccumulator
+	reasoning        common.TextAccumulator
 	refusal          *common.TextAccumulator
 	reasoningOpaque  *string
 	reasoningItems   *jsonx.Array
 	reasoningDetails jsonx.Value
+	thinkingBlocks   jsonx.Value
 	functionCall     *functionCall
 	toolCalls        map[int64]*toolCall
 	audio            *audio
@@ -175,6 +178,12 @@ func (c *choice) accept(fragment *jsonx.Object) error {
 	if text, ok := delta.String("reasoning_text"); ok {
 		c.reasoningText.Append(text)
 	}
+	if text, ok := delta.String("reasoning_content"); ok {
+		c.reasoningContent.Append(text)
+	}
+	if text, ok := delta.String("reasoning"); ok {
+		c.reasoning.Append(text)
+	}
 	if text, ok := delta.String("reasoning_opaque"); ok {
 		c.reasoningOpaque = &text
 	}
@@ -189,6 +198,9 @@ func (c *choice) accept(fragment *jsonx.Object) error {
 	}
 	if details, _ := delta.Get("reasoning_details"); details != nil && details != jsonx.Undefined {
 		c.reasoningDetails = accumulateReasoningDetails(c.reasoningDetails, details)
+	}
+	if blocks, _ := delta.Get("thinking_blocks"); blocks != nil && blocks != jsonx.Undefined {
+		c.thinkingBlocks = accumulateReasoningBlocks(c.thinkingBlocks, blocks, true)
 	}
 	if value, _ := delta.Get("function_call"); value != nil && value != jsonx.Undefined {
 		if err := c.acceptFunctionCall(value); err != nil {
@@ -269,6 +281,12 @@ func (c *choice) result(index int64) (*jsonx.Object, error) {
 	if text := c.reasoningText.String(); text != "" {
 		message.Set("reasoning_text", text)
 	}
+	if text := c.reasoningContent.String(); text != "" {
+		message.Set("reasoning_content", text)
+	}
+	if text := c.reasoning.String(); text != "" {
+		message.Set("reasoning", text)
+	}
 	if c.reasoningOpaque != nil {
 		message.Set("reasoning_opaque", *c.reasoningOpaque)
 	}
@@ -277,6 +295,9 @@ func (c *choice) result(index int64) (*jsonx.Object, error) {
 	}
 	if c.reasoningDetails != nil {
 		message.Set("reasoning_details", c.reasoningDetails)
+	}
+	if c.thinkingBlocks != nil {
+		message.Set("thinking_blocks", c.thinkingBlocks)
 	}
 	message.Assign(c.messageExtras)
 

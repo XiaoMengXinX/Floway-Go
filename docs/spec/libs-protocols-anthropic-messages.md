@@ -229,12 +229,15 @@ Execute in this order:
 1. If `delta.stop_reason` is present and non-null, replace it.
 2. If `delta` contains the key `stop_details`, replace it even when null.
 3. If `delta` contains the key `stop_sequence`, do the same.
-4. If `message_start` has yet to arrive, throw `Error` with message `Messages message_delta arrived before message_start`. The first three steps remain in effect.
-5. `applyAnthropicMessagesUsageDelta` (local): In `usageDeltaKeys` order, write non-null values from `usage` into accumulated usage. Replace entire objects and deep-copy `iterations`. Skip null or missing usage.
-6. If `usage.cache_creation` is present, set it to null when null. Otherwise call `splitAnthropicMessagesCacheCreationTokens` with the delta's `cache_creation` and the non-null `cache_creation_input_tokens` from accumulated usage. Store the result as `{ephemeral_5m_input_tokens, ephemeral_1h_input_tokens}`. On failure step 5 remains in effect and step 7 is skipped.
-7. Replace `usage.service_tier`, `speed`, `inference_geo` in order when non-null.
+4. Capture extension members from `delta`, then from the outer event, using the same accumulation rules as `message_start`. Exclude the standard message keys in both places and exclude `delta` itself from the outer event.
+5. If `message_start` has yet to arrive, throw `Error` with message `Messages message_delta arrived before message_start`. The preceding updates remain in effect.
+6. `applyAnthropicMessagesUsageDelta` (local): In `usageDeltaKeys` order, write non-null values from `usage` into accumulated usage. Replace entire objects and deep-copy `iterations`. Skip null or missing usage.
+7. If `usage.cache_creation` is present, set it to null when null. Otherwise call `splitAnthropicMessagesCacheCreationTokens` with the delta's `cache_creation` and the non-null `cache_creation_input_tokens` from accumulated usage. Store the result as `{ephemeral_5m_input_tokens, ephemeral_1h_input_tokens}`. On failure step 6 remains in effect and step 8 is skipped.
+8. Replace `usage.service_tier`, `speed`, `inference_geo` in order when non-null.
 
-Counts pass through unchanged, including raw numbers. Only values involved in step 6 undergo validation. Ignore `delta.container`, `context_management`, `input_transformations`, and other unknown fields. Only the corresponding values from `message_start` appear in the result. Ignore usage fields outside `usageDeltaKeys` as well.
+Extension capture preserves fields such as `container`, `context_management`, and `input_transformations` without changing typed stop fields or usage.
+
+Counts pass through unchanged, including raw numbers. Only values involved in step 7 undergo validation. Ignore usage fields outside `usageDeltaKeys`.
 
 ### contentBlock and result
 

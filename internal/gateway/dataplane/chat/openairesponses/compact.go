@@ -315,7 +315,7 @@ var compactStage = p.MustStep(p.StepDef{Name: baseName + ":shim-compact",
 			return nextPayload(s, req, payload)
 		}
 		model := core.RequestModel.Get(req)
-		target, err := TargetPicker.Pick(obj(model, "endpoints"))
+		target, err := TargetPicker.Pick(model)
 		if err != nil {
 			return p.Record{}, err
 		}

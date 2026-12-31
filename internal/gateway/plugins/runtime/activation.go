@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"sync/atomic"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/plugins/shared"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo"
@@ -27,7 +28,7 @@ func buildPersistedEvaluation(manifest *jsonx.Object, status string, ds *jsonx.A
 	value := repo.PluginServerStatus(status)
 	e := repo.PluginEvaluation{ServerStatus: &value, ServerDiagnosticsJSON: serializeDiagnosticsOrNull(ds)}
 	if manifest != nil {
-		fingerprint := shared.ComputeServerCompatFingerprint(obj(manifest, "hostCompat"), table)
+		fingerprint := shared.ComputeServerCompatFingerprint(manifest, table)
 		e.ServerCompatFingerprint = &fingerprint
 	}
 	return e
@@ -42,6 +43,7 @@ func toStandbyReport(meta *repo.Plugin, report *jsonx.Object, partial *bool) *js
 }
 
 type setupSummary struct {
+	gate        *atomic.Bool
 	sessions    []ContributionSetupSession
 	status      string
 	diagnostics *jsonx.Array
@@ -49,13 +51,13 @@ type setupSummary struct {
 	dirty       driverSet
 }
 
-func (m *PluginManager) prepareServerSetupSessions(ctx context.Context, id string, archive *Archive) (setupSummary, error) {
+func (m *PluginManager) prepareServerSetupSessions(ctx context.Context, id string, archive *Archive, db Repository, files FileStore) (setupSummary, error) {
 	s := setupSummary{diagnostics: jsonx.NewArray()}
 	if archive.ServerSource == nil {
 		s.status = "not-provided"
 		return s, nil
 	}
-	s.diagnostics = shared.EvaluateHostCompatSide("server", obj(archive.Manifest, "hostCompat"), m.table)
+	s.diagnostics = shared.EvaluateHostCompatSide("server", archive.Manifest, m.table)
 	if hasSeverity(s.diagnostics, "error") {
 		s.status = "incompatible"
 		return s, nil
@@ -71,6 +73,8 @@ func (m *PluginManager) prepareServerSetupSessions(ctx context.Context, id strin
 		return s, nil
 	}
 	setup := jsonx.NewObject(jsonx.M("pluginId", id))
+	s.gate = new(atomic.Bool)
+	attachStorage(setup, id, db.Native, files, s.gate.Load)
 	for _, d := range m.drivers {
 		session, err := d.CreateSetupSession(id, archive.Manifest)
 		if err != nil {
@@ -118,24 +122,37 @@ func (m *PluginManager) summarizeSessions(s *setupSummary, apply bool) error {
 	return nil
 }
 
+type pendingGates map[string]*atomic.Bool
+
+func (g pendingGates) open(m *PluginManager) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for id, gate := range g {
+		if gate != nil && m.active.Has(id) {
+			gate.Store(true)
+		}
+	}
+}
+
 type activation struct {
+	gate       *atomic.Bool
 	report     *jsonx.Object
 	evaluation repo.PluginEvaluation
 	partial    bool
 	dirty      driverSet
 }
 
-func (m *PluginManager) preflightArchive(ctx context.Context, r *repo.Plugin, a *Archive, usage *jsonx.Array) (activation, error) {
-	return m.evaluateArchive(ctx, r, a, usage, false, false)
+func (m *PluginManager) preflightArchive(ctx context.Context, r *repo.Plugin, a *Archive, db Repository, files FileStore, usage *jsonx.Array) (activation, error) {
+	return m.evaluateArchive(ctx, r, a, db, files, usage, false, false)
 }
 
-func (m *PluginManager) activateArchive(ctx context.Context, r *repo.Plugin, a *Archive, usage *jsonx.Array, deferCommit bool) (activation, error) {
-	return m.evaluateArchive(ctx, r, a, usage, true, deferCommit)
+func (m *PluginManager) activateArchive(ctx context.Context, r *repo.Plugin, a *Archive, db Repository, files FileStore, usage *jsonx.Array, deferCommit bool) (activation, error) {
+	return m.evaluateArchive(ctx, r, a, db, files, usage, true, deferCommit)
 }
 
-func (m *PluginManager) evaluateArchive(ctx context.Context, r *repo.Plugin, a *Archive, usage *jsonx.Array, apply, deferCommit bool) (activation, error) {
+func (m *PluginManager) evaluateArchive(ctx context.Context, r *repo.Plugin, a *Archive, db Repository, files FileStore, usage *jsonx.Array, apply, deferCommit bool) (activation, error) {
 	web, ds := EvaluateWebStatus(true, a.Manifest, m.table)
-	s, err := m.prepareServerSetupSessions(ctx, r.ID, a)
+	s, err := m.prepareServerSetupSessions(ctx, r.ID, a, db, files)
 	if err != nil {
 		return activation{}, err
 	}
@@ -152,7 +169,15 @@ func (m *PluginManager) evaluateArchive(ctx context.Context, r *repo.Plugin, a *
 	}
 	ds.Append(s.diagnostics.Items()...)
 	report := BuildReport(r, ReportFields{a.Manifest, s.status, web, usage, ds, &s.partial})
-	return activation{report, buildPersistedEvaluation(a.Manifest, s.status, s.diagnostics, m.table), s.partial, s.dirty}, nil
+	result := activation{report: report, evaluation: buildPersistedEvaluation(a.Manifest, s.status, s.diagnostics, m.table), partial: s.partial, dirty: s.dirty}
+	if apply && s.status == "active" {
+		if deferCommit {
+			result.gate = s.gate
+		} else {
+			s.gate.Store(true)
+		}
+	}
+	return result, nil
 }
 
 func (m *PluginManager) activateStoredRecord(ctx context.Context, r *repo.Plugin, usage *jsonx.Array, db Repository, files FileStore, deferCommit, preflight bool) (activation, error) {
@@ -161,7 +186,7 @@ func (m *PluginManager) activateStoredRecord(ctx context.Context, r *repo.Plugin
 	if err != nil {
 		return result, err
 	}
-	stored, issues, err := ParseStoredManifest(r.ManifestJSON)
+	stored, issues, err := m.storedManifest(r)
 	if err != nil {
 		return result, err
 	}
@@ -179,6 +204,7 @@ func (m *PluginManager) activateStoredRecord(ctx context.Context, r *repo.Plugin
 			}
 		}
 		if data == nil {
+			issues = issues.ShallowCopy()
 			issues.Append(diagnostic("server", "LOAD_THROW", fmt.Sprintf("Plugin archive \"%s\" is missing from file store.", r.ArchiveKey), r.ArchiveKey))
 			result.report = BuildLoadFailureReport(r, stored, issues, usage)
 			result.evaluation = buildPersistedEvaluation(stored, str(result.report, "serverStatus"), issues, m.table)
@@ -198,13 +224,13 @@ func (m *PluginManager) activateStoredRecord(ctx context.Context, r *repo.Plugin
 			}
 		}
 		if preflight {
-			result, err = m.preflightArchive(ctx, r, a, usage)
+			result, err = m.preflightArchive(ctx, r, a, db, files, usage)
 			if err == nil {
 				result.report = toStandbyReport(r, result.report, &result.partial)
 			}
 			result.dirty = nil
 		} else {
-			result, err = m.activateArchive(ctx, r, a, usage, deferCommit)
+			result, err = m.activateArchive(ctx, r, a, db, files, usage, deferCommit)
 		}
 		if err != nil {
 			return result, err

@@ -7,6 +7,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/contracts"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/controlplane/oidc"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/controlplane/shared"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo"
@@ -76,16 +77,17 @@ func (d Deps) StartOIDC(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	returnTo := contracts.ParseReturnTo(r.URL.Query().Get(contracts.ReturnToParam))
 	location, attempt, err := oidc.BeginAuthorization(r.Context(), *c, schedule)
 	if err == nil {
-		err = d.storeTransaction(w, *c, attempt)
+		err = d.storeTransaction(w, *c, signInAttempt{Attempt: attempt, returnTo: returnTo})
 	}
 	if err != nil {
 		f := reportOIDCFailure(err)
 		if f == nil {
 			return err
 		}
-		location = c.PublicOrigin + "/?sso_error=" + f.Code
+		location = c.PublicOrigin + contracts.SignInPath(returnTo, f.Code)
 	}
 	w.Header().Set("Location", location)
 	w.WriteHeader(http.StatusFound)
@@ -98,45 +100,47 @@ func (d Deps) CompleteOIDC(w http.ResponseWriter, r *http.Request, body *j.Objec
 		return err
 	}
 	callback, _ := body.String("callback")
-	user, err := d.resolveOIDCUser(w, r, *c, callback)
+	user, attempt, err := d.resolveOIDCUser(w, r, *c, callback)
 	if err != nil {
 		f := reportOIDCFailure(err)
 		if f == nil {
 			return err
 		}
 		response := oidcFailures[f.Code]
-		return gwruntime.WriteJSON(w, r, response.status, j.NewObject(j.M("error", response.message), j.M("code", f.Code)))
+		return gwruntime.WriteJSON(w, r, response.status, j.NewObject(j.M("error", response.message), j.M("code", f.Code), j.M("returnTo", attempt.destination())))
 	}
 	expires := time.UnixMilli(d.Now() + c.SessionTTLMS).UTC().Format("2006-01-02T15:04:05.000Z")
 	session, err := d.openSession(r.Context(), user, &expires)
 	if err != nil {
 		return err
 	}
+	session.Set("returnTo", attempt.destination())
 	return gwruntime.WriteJSON(w, r, 200, session)
 }
 
-func (d Deps) resolveOIDCUser(w http.ResponseWriter, r *http.Request, c oidc.Config, callback string) (*repo.User, error) {
+func (d Deps) resolveOIDCUser(w http.ResponseWriter, r *http.Request, c oidc.Config, callback string) (*repo.User, signInAttempt, error) {
 	if origins := r.Header.Values("Origin"); len(origins) != 1 || origins[0] != c.PublicOrigin {
-		return nil, &oidc.Failure{Code: "rejected", Message: "sign-in completion must come from " + c.PublicOrigin}
+		return nil, signInAttempt{}, &oidc.Failure{Code: "rejected", Message: "sign-in completion must come from " + c.PublicOrigin}
 	}
-	var attempt *oidc.Attempt
+	var attempt *signInAttempt
 	if state, ok := oidc.CallbackState(callback); ok {
 		var err error
 		attempt, err = d.takeTransaction(w, r, c, state)
 		if err != nil {
-			return nil, err
+			return nil, signInAttempt{}, err
 		}
 	}
 	if attempt == nil {
-		return nil, &oidc.Failure{Code: "expired", Message: "no sign-in attempt matches this callback"}
+		return nil, signInAttempt{}, &oidc.Failure{Code: "expired", Message: "no sign-in attempt matches this callback"}
 	}
 	schedule, err := d.Resolvers.BackgroundSchedulerFromContext(r)
 	if err != nil {
-		return nil, err
+		return nil, *attempt, err
 	}
-	account, err := oidc.CompleteAuthorization(r.Context(), c, callback, *attempt, schedule)
+	account, err := oidc.CompleteAuthorization(r.Context(), c, callback, attempt.Attempt, schedule)
 	if err != nil {
-		return nil, err
+		return nil, *attempt, err
 	}
-	return d.signInProviderAccount(r.Context(), account, c.DefaultGroupIDs)
+	user, err := d.signInProviderAccount(r.Context(), account, c.DefaultGroupIDs)
+	return user, *attempt, err
 }

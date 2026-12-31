@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/websearch"
 	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/platform"
 )
@@ -28,60 +29,69 @@ func mediaType(value *string) string {
 	typ, _, _ := strings.Cut(*value, ";")
 	return strings.ToLower(j.Trim(typ))
 }
-func (r *toolRunner) thumbnail(ctx context.Context, url string) (string, error) {
+
+type imageThumbnail struct {
+	base64  string
+	blocked bool
+}
+
+func (r *toolRunner) thumbnail(ctx context.Context, url string) (imageThumbnail, error) {
 	result, err := r.fetch()(ctx, url)
 	if ctx.Err() != nil {
-		return "", context.Cause(ctx)
+		return imageThumbnail{}, context.Cause(ctx)
+	}
+	if result.Type == "invalid-redirect" && result.Reason == "blocked-location" {
+		return imageThumbnail{blocked: true}, nil
 	}
 	if err != nil || result.Type != "success" {
-		return "", nil
+		return imageThumbnail{}, nil
 	}
 	var target *platform.ImageSize
 	if size, ok := platform.DetectImageSize(result.Data); ok {
 		target = new(platform.FitWithin(size, platform.SizeLimits{MaxLongEdge: new(imageMaxEdge)}))
 	} else if !supportedMedia[mediaType(result.MediaType)] {
-		return "", nil
+		return imageThumbnail{}, nil
 	}
 	b, err := r.images.CompressToWebP(ctx, result.Data, target)
 	if ctx.Err() != nil {
-		return "", context.Cause(ctx)
+		return imageThumbnail{}, context.Cause(ctx)
 	}
 	if err != nil {
-		return "", nil
+		return imageThumbnail{}, nil
 	}
-	return base64.StdEncoding.EncodeToString(b), nil
+	return imageThumbnail{base64: base64.StdEncoding.EncodeToString(b)}, nil
 }
 
 type imageCandidate struct {
 	query string
 	rank  int
-	image object
+	image websearch.SearchImage
 }
 
-func (r *toolRunner) imageResults(ctx context.Context, queries *j.Array, data []object, chunks *j.Array) (object, *j.Array, error) {
+func (r *toolRunner) imageResults(ctx context.Context, queries *j.Array, data []websearch.SearchOutcome, chunks *j.Array) (object, *j.Array, error) {
 	failures := j.NewArray()
 	depth := 0
 	for i, d := range data {
-		if str(d, "type") == "error" {
-			msg, ok := d.String("message")
-			if !ok {
-				msg = "Image search failed (" + str(d, "errorCode") + ")."
+		if d.Status == websearch.SearchFailed {
+			msg := "Image search failed (" + d.Error.Code + ")."
+			if d.Error.Message != nil {
+				msg = *d.Error.Message
 			}
 			failures.Append(j.NewObject(j.M("query", queries.At(i)), j.M("error", msg)))
 		}
-		depth = max(depth, arr(d, "images").Len())
+		depth = max(depth, len(d.Images))
 	}
 	var candidates []imageCandidate
 	seen := map[string]bool{}
 ranks:
 	for rank := range depth {
 		for i, d := range data {
-			a := arr(d, "images")
-			if rank >= a.Len() {
+			a := d.Images
+			if rank >= len(a) {
 				continue
 			}
-			item := as(a.At(rank))
-			url := str(item, "imageUrl")
+			item := a[rank]
+			url := item.ImageURL
 			if seen[url] {
 				continue
 			}
@@ -92,31 +102,31 @@ ranks:
 			}
 		}
 	}
-	thumbs, err := parallel(ctx, len(candidates), func(ctx context.Context, i int) (string, error) {
-		return r.thumbnail(ctx, str(candidates[i].image, "imageUrl"))
+	thumbs, err := parallel(ctx, len(candidates), func(ctx context.Context, i int) (imageThumbnail, error) {
+		return r.thumbnail(ctx, candidates[i].image.ImageURL)
 	})
 	if err != nil {
 		return nil, nil, err
 	}
 	anyData := false
 	for _, s := range thumbs {
-		if s != "" {
+		if s.base64 != "" {
 			anyData = true
 			break
 		}
 	}
 	retrieved, parts := j.NewArray(), j.NewArray()
 	for i, cand := range candidates {
-		if anyData && thumbs[i] == "" {
+		if thumbs[i].blocked || anyData && thumbs[i].base64 == "" {
 			continue
 		}
-		image := cand.image
+		image := cand.image.Object()
 		chunk := j.NewObject(j.M("imageUri", image.Field("imageUrl")), j.M("sourceUri", image.Field("sourceUrl")), j.M("domain", image.Field("domain")), j.M("title", image.Field("title")))
 		chunks.Append(j.NewObject(j.M("image", chunk)))
 		entry := j.NewObject(j.M("query", cand.query), j.M("rank", j.Int(int64(cand.rank))), j.M("image_url", image.Field("imageUrl")))
-		if thumbs[i] != "" {
+		if thumbs[i].base64 != "" {
 			name := fmt.Sprintf("image_%d.webp", parts.Len())
-			data := j.NewObject(j.M("mimeType", "image/webp"), j.M("data", thumbs[i]), j.M("displayName", name))
+			data := j.NewObject(j.M("mimeType", "image/webp"), j.M("data", thumbs[i].base64), j.M("displayName", name))
 			parts.Append(j.NewObject(j.M("inlineData", data)))
 			entry.Set("filename", name)
 		}

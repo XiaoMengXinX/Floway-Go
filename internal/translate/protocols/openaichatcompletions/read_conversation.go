@@ -180,7 +180,16 @@ func toolResultContent(content any) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		result.Append(typed("text", part.Field("text")))
+		switch part.Field("type") {
+		case "image_url", "input_audio", "file":
+			value, err := userContentPart(part)
+			if err != nil {
+				return nil, err
+			}
+			result.Append(value)
+		default:
+			result.Append(typed("text", part.Field("text")))
+		}
 	}
 	return result, nil
 }

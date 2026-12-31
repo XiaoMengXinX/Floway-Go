@@ -99,8 +99,8 @@ func (p *connectionPacks) remove(ids []string) ([]*inboundOffload, error) {
 func (p *connectionPacks) discardAll(ctx context.Context) {
 	p.mu.Lock()
 	sessions := make([]*inboundOffload, 0, len(p.owners))
-	for _, o := range p.owners {
-		sessions = append(sessions, o)
+	for _, id := range p.order {
+		sessions = append(sessions, p.owners[id])
 	}
 	clear(p.owners)
 	clear(p.retiring)
@@ -117,11 +117,9 @@ func (p *connectionPacks) discard(ctx context.Context, ids []string) error {
 	return nil
 }
 func discardSessions(ctx context.Context, sessions []*inboundOffload) {
-	var wg sync.WaitGroup
-	for _, o := range sessions {
-		wg.Go(func() { o.discard(ctx, nil) })
+	for _, o := range slices.Backward(sessions) {
+		o.discard(ctx, nil)
 	}
-	wg.Wait()
 }
 func (p *connectionPacks) store(key string) platform.FileStore {
 	id, ok := virtualID(key)

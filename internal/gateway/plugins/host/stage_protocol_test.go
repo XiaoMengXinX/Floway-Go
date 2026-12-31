@@ -91,7 +91,7 @@ func TestGatewayStageRewrite(t *testing.T) {
  const edit=defineStep({name:"edit",request:{provides:{upstream:required(),"outbound.http.body":required()}},execute(r,s){
   return s.next({...r,upstream:{...r.upstream,config:{id:"after"}},"outbound.http.body":{kind:"json",value:{edited:true}}})
  }});
- return compile(pipeline([decode,read,build,edit,U.sendHttpStage]))`)
+ return compile(pipeline([decode,build,edit,U.sendHttpStage]))`)
 	stageModes(t, func(t *testing.T, mode p.AssertionMode) {
 		svc := &core.UpstreamServices{Fetcher: func(u *shared.UpstreamSnapshot) httpx.Fetcher {
 			if obj := asObject(u.Config); obj.Field("id") != "after" || u.Version != 3 {
@@ -121,7 +121,7 @@ func TestGatewayStageFetcherOverride(t *testing.T) {
     return new Response('{"data":[]}',{status:200,headers:{"content-type":"application/json"}})
   }}}})
  }});
- return compile(pipeline([decode,read,build,step,U.sendHttpStage]))`)
+ return compile(pipeline([decode,build,step,U.sendHttpStage]))`)
 	stageModes(t, func(t *testing.T, mode p.AssertionMode) {
 		res := core.Response.Get(runNative(t, g, mode, gatewayRequest(object()), &core.UpstreamServices{Capture: func(core.CaptureRequest) core.CaptureRecorder {
 			t.Error("inherited old capture")
@@ -145,8 +145,7 @@ func TestGatewayStageVocabulary(t *testing.T) {
 		core.OutboundHTTPHeaders.Of(p.Headers{}), core.OutboundHTTPBody.Of(common.HTTPRequestBody{Kind: common.BodyNone}),
 		core.OutboundWSConnectionKey.Of("k"), core.RequestModel.Of(object()), core.Payload.Of(object()),
 		core.AnthropicBeta.Of([]string{"beta"}), core.Action.Of(core.ActionGenerate),
-		core.OutboundHTTPRaw.Of(p.Ok(core.RawResponse{Head: core.ResponseHead{Status: 204}})),
-		core.OutboundHTTPFramed.Of(p.Ok(core.FramedResponse{Head: core.ResponseHead{Status: 204}, Body: common.BufferedHTTPBody{Kind: common.BodyBytes, Bytes: []byte{}}})),
+		outboundHTTPResponse.Of(p.Ok(core.RawResponse{Head: core.ResponseHead{Status: 204}})),
 		core.DialStartedAt.Of(realm.origin), core.Response.Of(core.OperationOK(core.ResponseHead{Status: 200}, object())))
 	if len(files) == 0 {
 		t.Fatal("missing core source")
@@ -165,6 +164,10 @@ func TestGatewayStageVocabulary(t *testing.T) {
 					if sel, ok := idx.X.(*ast.SelectorExpr); ok && sel.Sel.Name == "NewKey" {
 						if lit, ok := call.Args[0].(*ast.BasicLit); ok {
 							key, _ := strconv.Unquote(lit.Value)
+							if key == core.OutboundHTTPRaw.Name() || key == core.OutboundHTTPFramed.Name() {
+								// The SDK exposes a single stream before protocol decoding.
+								key = outboundHTTPResponse.Name()
+							}
 							if _, ok := fields.Get(key); !ok {
 								t.Errorf("missing round trip for %s", key)
 							}
@@ -192,7 +195,7 @@ func TestGatewayStageVocabulary(t *testing.T) {
 	}
 	for _, op := range core.ProtocolOps {
 		switch op {
-		case core.OpenAIChatCompletions, core.OpenAIResponses, core.AnthropicMessages, core.AnthropicMessagesCountTokens, core.GeminiGenerateContent, core.GeminiGenerateContentCountTokens, core.OpenAICompletions, core.OpenAIEmbeddings, core.OpenAIImagesGenerations, core.AlphaSearch:
+		case core.OpenAIChatCompletions, core.OpenAIResponses, core.OpenAIResponsesInputTokens, core.OpenAIAudioSpeech, core.AnthropicMessages, core.AnthropicMessagesCountTokens, core.GeminiGenerateContent, core.GeminiGenerateContentCountTokens, core.OpenAICompletions, core.OpenAIEmbeddings, core.OpenAIImagesGenerations, core.AlphaSearch:
 			o := jsonx.NewObject()
 			if typedPayload(op, o) != o {
 				t.Errorf("expected object for %s", op)
@@ -221,7 +224,7 @@ func TestGatewayStageRequestEdits(t *testing.T) {
     const edit=defineStep({name:"edit",request:{provides:{"outbound.http.body":required()}},execute(r,s){
      const body=r["outbound.http.body"]; %s;return s.next(r)
     }});
-    return compile(pipeline([decode,read,b,edit,U.sendHttpStage]))`, tc.body, tc.edit))
+    return compile(pipeline([decode,b,edit,U.sendHttpStage]))`, tc.body, tc.edit))
 			stageModes(t, func(t *testing.T, m p.AssertionMode) {
 				svc := &core.UpstreamServices{Fetcher: func(*shared.UpstreamSnapshot) httpx.Fetcher {
 					return func(ctx context.Context, _ string, init httpx.FetchInit) (*httpx.Response, error) {
@@ -240,7 +243,7 @@ func TestGatewayStageRequestEdits(t *testing.T) {
 
 func TestGatewayStageRunRequestBody(t *testing.T) {
 	graph := pluginGraph(t, testRealm(t), `
- const child = compile(pipeline([decode,read,U.sendHttpStage],{
+ const child = compile(pipeline([decode,U.sendHttpStage],{
    ...req, "outbound.http.url":required,"outbound.http.method":required,
    "outbound.http.headers":required,"outbound.http.body":required
  }));
@@ -263,6 +266,61 @@ func TestGatewayStageRunRequestBody(t *testing.T) {
 		result := core.Response.Get(runNative(t, graph, m, gatewayRequest(object()), svc))
 		if !result.OK() {
 			t.Fatal(result.Err)
+		}
+	})
+}
+
+func TestGatewayStageSpeech(t *testing.T) {
+	g := pluginGraph(t, testRealm(t), `
+ spaces[1]=U.protocolOpSpaces.openaiAudioSpeech;
+ const relay=defineStep({name:"relay",response:{needs:{response:required()},provides:{response:required()}},async execute(r,s){
+  const out=await s.next(r),{head,body}=out.response.value;
+  const copy=P.transformStream(s,body,(item,writer)=>{
+   check(item.kind==="audio"?item.chunk[0]===65:item.kind==="sse"&&item.event.type==="speech.audio.done","speech item");
+   writer.emit(item)
+  });
+  return {...out,response:U.operationOk(head,copy)}
+ }});
+ return compile(pipeline([relay,U.createDecodeProtocolResponseStage("openaiAudioSpeech"),build,U.sendHttpStage]))`)
+	stageModes(t, func(t *testing.T, mode p.AssertionMode) {
+		for _, tc := range []struct{ media, body string }{
+			{"audio/mpeg", "ABC"},
+			{"text/event-stream", "data: {\"type\":\"speech.audio.done\"}\n\n"},
+		} {
+			svc := &core.UpstreamServices{Fetcher: func(*shared.UpstreamSnapshot) httpx.Fetcher {
+				return func(context.Context, string, httpx.FetchInit) (*httpx.Response, error) {
+					res := mockResponse(200, tc.body)
+					res.Headers = httpx.NewHeaders([]httpx.HeaderLine{{Name: "content-type", Value: tc.media}})
+					return res, nil
+				}
+			}}
+			h, out := runNativeHost(t, g, mode, gatewayRequest(object("input", "hello")), svc)
+			result := core.Response.Get(out)
+			stream, ok := p.AsStream[openaiaudio.SpeechItem](result.Value.Body)
+			if !ok {
+				t.Fatal(result)
+			}
+			reader, err := stream.Open(h)
+			if err != nil {
+				t.Fatal(err)
+			}
+			n := 0
+			for item, err := range reader.All() {
+				if err != nil || !item.OK() {
+					t.Fatal(err, item.Err)
+				}
+				n++
+				if tc.media == "audio/mpeg" {
+					if string(item.Value.Bytes) != tc.body {
+						t.Fatal(item)
+					}
+				} else if !openaiaudio.IsSpeechDone(item.Value.Event) || item.Value.Frame.Data != `{"type":"speech.audio.done"}` {
+					t.Fatal(item)
+				}
+			}
+			if n != 1 {
+				t.Fatal(n)
+			}
 		}
 	})
 }

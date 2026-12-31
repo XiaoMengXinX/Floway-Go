@@ -108,13 +108,13 @@ Body types are unchecked. A null body, null bucket or non-string `quota_reset_da
 
 ## 4. copilotCaptureQuotaStage
 
-Step named `copilot:capture-quota` below decode and above `readHttpResponseStage`. The request needs `upstream` and the response needs `outbound.http.framed`. Leave the response unchanged.
+The `copilot:capture-quota` step wraps decode. It reads request `upstream` and the decoded `response`, then returns the response unchanged.
 
-Collect when `framed` is ok and either `kind` is `ok` or `kind` is `error-body` with status 429. Skip 401, 403, 5xx, body read failures and connection failures. Subsequent protocol parsing failures leave collection unaffected.
+Collect headers for decoded 2xx responses and HTTP 429, including 429 body read failures. Skip all other failures, including undecodable 2xx. Later stream errors leave collection unaffected.
 
 `detachCopilotQuotaCapture(upstreamId, headers, scope)`:
 
-1. Parse headers synchronously with `observed_at` set to header arrival time. On exception log warning `Failed to parse Copilot quota snapshot for {id}` and stop.
+1. Parse headers synchronously with `observed_at` set to the time of collection. On exception log warning `Failed to parse Copilot quota snapshot for {id}` and stop.
 2. Stop for a null result.
 3. Use `scope.detach` to run `putCopilotQuota` in the background. Log warning `Failed to persist Copilot quota snapshot for {id}` on failure.
 

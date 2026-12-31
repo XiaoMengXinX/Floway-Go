@@ -102,7 +102,7 @@ type modelsPage struct {
 	next modelsCursor
 }
 
-func parseModelsPage(value jsonx.Value, style string) (modelsPage, bool, error) {
+func parseModelsPage(value jsonx.Value, style string, rawItems map[string]metadataItem) (modelsPage, bool, error) {
 	raw, _ := value.(*jsonx.Object)
 	var page modelsPage
 	rows, gemini := raw.Array("models")
@@ -119,6 +119,12 @@ func parseModelsPage(value jsonx.Value, style string) (modelsPage, bool, error) 
 		row, _ := v.(*jsonx.Object)
 		if m := parse(row); m != nil {
 			page.data = append(page.data, m)
+			if rawItems != nil {
+				id, _ := m.String("id")
+				if _, exists := rawItems[id]; !exists {
+					rawItems[id] = metadataItem{raw: row, parsed: m}
+				}
+			}
 		}
 	}
 	if gemini {
@@ -140,6 +146,10 @@ func parseModelsPage(value jsonx.Value, style string) (modelsPage, bool, error) 
 const maxModelsPages = 100
 
 func FetchModels(ctx context.Context, config *jsonx.Object, fetch httpx.Fetcher) (*jsonx.Object, error) {
+	return fetchModels(ctx, config, fetch, nil)
+}
+
+func fetchModels(ctx context.Context, config *jsonx.Object, fetch httpx.Fetcher, rawItems map[string]metadataItem) (*jsonx.Object, error) {
 	settings, _ := config.Object("modelsFetch")
 	style, _ := settings.String("authStyle")
 	data := jsonx.NewArray()
@@ -150,7 +160,7 @@ func FetchModels(ctx context.Context, config *jsonx.Object, fetch httpx.Fetcher)
 		page, err := core.FetchUpstreamModels(func() (*httpx.Response, error) {
 			return fetchModelsPage(ctx, config, httpx.FetchInit{Method: "GET"}, fetch, cursor)
 		}, func(value jsonx.Value) (modelsPage, bool, error) {
-			return parseModelsPage(value, style)
+			return parseModelsPage(value, style, rawItems)
 		})
 		if err != nil {
 			return nil, err

@@ -56,6 +56,9 @@ func rerankInternalErrorBody(source wire.Protocol, value any) *jsonx.Object {
 
 func RenderRerankHostError(source wire.Protocol) common.HostErrorRenderer {
 	return func(e common.HostError) pipeline.Record {
+		if v := e.Gateway; v != nil {
+			return common.JSONErrorHTTPResponse(v.Head.Status, RerankProtocolErrorBody(source, *v.GatewayError, nil), v.Head.Headers)
+		}
 		if f := e.Failure; f != nil {
 			return common.JSONErrorHTTPResponse(f.Status, RerankProtocolErrorBody(source, f.Message, nil), nil)
 		}

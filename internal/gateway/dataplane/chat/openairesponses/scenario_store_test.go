@@ -23,8 +23,9 @@ import (
 type scenarioDB struct {
 	mu sync.Mutex
 	dump.DumpStore
-	raw   *j.Object
-	usage *j.Array
+	raw               *j.Object
+	usage             *j.Array
+	performanceWrites int
 }
 
 func (s *scenarioDB) open() (*repo.Repo, func() error) {
@@ -60,7 +61,9 @@ func (st *scenarioStatement) Exec(v []driver.Value) (driver.Result, error) {
 		u.Append(j.NewObject(j.M("model", v[1]), j.M("upstream", v[2]), j.M("requests", v[5]), j.M("metrics", j.NewArray())))
 	case strings.Contains(st.q, "INSERT INTO usage("):
 		arr(asObj(u.At(u.Len()-1)), "metrics").Append(j.NewObject(j.M("metric", v[5]), j.M("quantity", v[6]), j.M("unitPrice", v[7])))
-	case strings.Contains(st.q, "performance_"), strings.Contains(st.q, "last_used_at"):
+	case strings.Contains(st.q, "performance_"):
+		st.db.performanceWrites++
+	case strings.Contains(st.q, "last_used_at"):
 	default:
 		return nil, fmt.Errorf("unexpected write %s", st.q)
 	}

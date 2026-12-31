@@ -23,19 +23,37 @@ func resolveActiveBackend(ctx context.Context, s *Session) (*ConfiguredBackend, 
 }
 
 func intersectAllowedDomains(filters, query []string) []string {
-	if query == nil {
-		return slices.Clone(filters)
-	}
 	if filters == nil {
-		return slices.Clone(query)
+		return NormalizeDomainList(query)
 	}
-	out := make([]string, 0, len(query))
-	for _, d := range query {
-		if slices.Contains(filters, d) {
-			out = append(out, d)
+	normalized := func(entries []string) []string {
+		if entries == nil {
+			return nil
+		}
+		result := make([]string, 0, len(entries))
+		for _, domain := range NormalizeDomainList(entries) {
+			if !slices.Contains(result, domain) {
+				result = append(result, domain)
+			}
+		}
+		return result
+	}
+	filters, query = normalized(filters), normalized(query)
+	if query == nil {
+		return filters
+	}
+	result := make([]string, 0, len(query))
+	for _, domain := range query {
+		if matchesAnyDomain(domain, filters) {
+			result = append(result, domain)
 		}
 	}
-	return out
+	for _, domain := range filters {
+		if matchesAnyDomain(domain, query) && !slices.Contains(result, domain) {
+			result = append(result, domain)
+		}
+	}
+	return result
 }
 
 func (op Operation) errorTitle() string {
@@ -53,33 +71,45 @@ func searchError(message string) *j.Array {
 	return j.NewArray(errorSnippet("Search error", searchFailedText(message)))
 }
 
-type queryResult struct{ results, sources *j.Array }
+type queryResult struct {
+	results, sources, images *j.Array
+	imageOutput              string
+}
 
 func searchRequest(op Operation, s *Session) *j.Object {
-	allowed := intersectAllowedDomains(stringsOf(array(s.Filters.Field("allowedDomains"))), op.Domains)
+	scope := readDomainScope(s.Filters, op.Domains)
+	allowed := intersectAllowedDomains(domainHints(scope.allowed, false), op.Domains)
 	if allowed != nil && len(allowed) == 0 {
 		return nil
 	}
 	r := j.NewObject(j.M("query", op.Query))
-	if s.ResponseLength != "" {
+	if limit, ok := j.ReadSafeInteger(s.Filters.Field("maxImageResults")); op.Kind == "image-search" && ok {
+		if limit == 0 {
+			return nil
+		}
+		r.Set("maxResults", j.Int(limit))
+	} else if s.ResponseLength != "" {
 		r.Set("maxResults", j.Int(int64(MaxResultsForResponseLength(s.ResponseLength))))
 	} else {
 		r.Define("maxResults", s.Filters.Field("maxResults"))
 	}
-	if allowed != nil {
-		r.Set("allowedDomains", stringArray(allowed))
-	} else {
-		r.Define("allowedDomains", j.Undefined)
-	}
+	r.Define("allowedDomains", s.Filters.Field("allowedDomains"))
 	r.Define("blockedDomains", s.Filters.Field("blockedDomains"))
+	if op.Domains != nil {
+		r.Set("queryDomains", stringArray(op.Domains))
+	}
 	r.Define("userLocation", s.Filters.Field("userLocation"))
+	r.Set("indexOnly", s.Filters.Field("indexOnly"))
 	if op.RecencyDays != nil {
 		r.Set("recencyDays", j.Float(*op.RecencyDays))
 	}
 	return r
 }
 
-func runOneSearchQuery(ctx context.Context, r *j.Object, s *Session, b *ConfiguredBackend) (queryResult, error) {
+func runOneSearchQuery(ctx context.Context, op Operation, r *j.Object, s *Session, b *ConfiguredBackend) (queryResult, error) {
+	if op.Kind == "image-search" {
+		return runOneImageQuery(ctx, op, r, s, b)
+	}
 	if r == nil {
 		return queryResult{results: j.NewArray()}, nil
 	}
@@ -119,11 +149,17 @@ func runBackendSearch(ctx context.Context, op Operation, s *Session) (*j.Object,
 		return nil, err
 	}
 	if reason != "" {
+		if op.Kind == "image-search" {
+			return renderQueryBatch([]Operation{op}, []queryResult{imageQueryFailure(op.Query, reason)}, nil), nil
+		}
 		return searchIR(op.Query, searchError(reason), nil), nil
 	}
-	r, err := runOneSearchQuery(ctx, searchRequest(op, s), s, b)
+	r, err := runOneSearchQuery(ctx, op, searchRequest(op, s), s, b)
 	if err != nil {
 		return nil, err
+	}
+	if op.Kind == "image-search" {
+		return renderQueryBatch([]Operation{op}, []queryResult{r}, r.sources), nil
 	}
 	return searchIR(op.Query, r.results, r.sources), nil
 }
@@ -138,6 +174,17 @@ func RunBackendSearchMulti(ctx context.Context, ops []Operation, s *Session) (*j
 		queries[i] = op.Query
 	}
 	if reason != "" {
+		if slices.ContainsFunc(ops, func(op Operation) bool { return op.Kind == "image-search" }) {
+			rows := make([]queryResult, len(ops))
+			for i, op := range ops {
+				if op.Kind == "image-search" {
+					rows[i] = imageQueryFailure(op.Query, reason)
+				} else {
+					rows[i].results = searchError(reason)
+				}
+			}
+			return renderQueryBatch(ops, rows, nil), nil
+		}
 		return searchIRFromQueries(queries, searchError(reason), nil), nil
 	}
 	type completion struct {
@@ -156,7 +203,7 @@ func RunBackendSearchMulti(ctx context.Context, ops []Operation, s *Session) (*j
 			default:
 				advanceDispatch(ctx)
 			}
-			row, err := runOneSearchQuery(ctx, request, s, b)
+			row, err := runOneSearchQuery(ctx, op, request, s, b)
 			done <- completion{i, row, err}
 		})
 	}
@@ -168,18 +215,16 @@ func RunBackendSearchMulti(ctx context.Context, ops []Operation, s *Session) (*j
 		}
 		rows[item.index] = item.row
 	}
-	results := j.NewArray()
 	var sources *j.Array
 	if s.IncludeSearchActionSources {
 		sources = j.NewArray()
 	}
 	for _, row := range rows {
-		results.Append(row.results.Items()...)
 		if sources != nil {
 			sources.Append(row.sources.Items()...)
 		}
 	}
-	return searchIRFromQueries(queries, results, sources), nil
+	return renderQueryBatch(ops, rows, sources), nil
 }
 
 func openPageSuccessIR(url string, cached *j.Object) *j.Object {
@@ -219,7 +264,7 @@ func runBackendFind(op Operation, batch *j.Object) *j.Object {
 
 func ExecuteOperationToIR(ctx context.Context, op Operation, s *Session, batch *j.Object) (*j.Object, error) {
 	switch op.Kind {
-	case "search":
+	case "search", "image-search":
 		return runBackendSearch(ctx, op, s)
 	case "open", "find":
 		if op.Error == "" && !batch.Has(op.URL) {

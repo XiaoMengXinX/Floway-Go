@@ -130,15 +130,14 @@ func persistQuotaSnapshot(ctx context.Context, repo *c.RuntimeRepo, id, model st
 }
 
 var captureQuotaDef = p.StepDef{
-	Name: Kind + ":capture-quota", Request: p.Edge{Needs: p.Spec{c.Upstream.Required(), c.RequestModel.Required()}}, Response: p.Edge{Needs: p.Spec{c.OutboundHTTPFramed.Required()}},
+	Name: Kind + ":capture-quota", Request: p.Edge{Needs: p.Spec{c.Upstream.Required(), c.RequestModel.Required()}}, Response: p.Edge{Needs: p.Spec{c.Response.Required()}},
 	Execute: func(_ context.Context, req p.Record, scope *p.StepScope) (p.Record, error) {
 		res, err := scope.Next(req).Wait()
 		if err != nil {
 			return p.Record{}, err
 		}
-		framed := c.OutboundHTTPFramed.Get(res)
-		head := framed.Value.Head
-		if !framed.OK() || framed.Value.Failure != nil || head.Status != 429 && (head.Status < 200 || head.Status >= 300) {
+		head := c.QuotaResponseHead(c.Response.Get(res), 429)
+		if head == nil {
 			return res, nil
 		}
 		snapshot, err := shared.ParseQuotaHeaders(head.Headers)

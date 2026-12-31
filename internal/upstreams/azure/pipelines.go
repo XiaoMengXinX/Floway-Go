@@ -39,7 +39,7 @@ var paths = map[core.ProtocolOp]string{
 	core.OpenAICompletions: "/completions", core.OpenAIChatCompletions: "/chat/completions", core.OpenAIResponses: "/responses",
 	core.AnthropicMessages: "/v1/messages", core.AnthropicMessagesCountTokens: "/v1/messages/count_tokens",
 	core.OpenAIEmbeddings: "/embeddings", core.OpenAIImagesGenerations: "/images/generations", core.OpenAIImagesEdits: "/images/edits",
-	core.OpenAIAudioTranscriptions: "", core.Decision: "",
+	core.OpenAIAudioTranscriptions: "", core.OpenAIAudioSpeech: "/audio/speech", core.Decision: "",
 }
 
 func buildHTTPRequest(op core.ProtocolOp, in core.BuildInput) (core.HTTPRequest, error) {
@@ -177,10 +177,10 @@ var Pipelines = func() map[core.ProtocolOp]*pipeline.Pipeline {
 		}
 		if op == core.OpenAIResponses {
 			def.Request = core.UpstreamOpenAIResponsesRequest
-			def.Stages = append(def.Stages, core.NewDecodeOpenAIResponsesStage(core.DecodeOpenAIResponsesOptions{}), core.ReadHTTPResponseStage, core.SendHTTPStage)
+			def.Stages = append(def.Stages, core.NewDecodeOpenAIResponsesStage(core.DecodeOpenAIResponsesOptions{}), core.ReadHTTPResponseStageFor(op), core.SendHTTPStage)
 			def.Stages = []pipeline.Stage{normalizeResponsesPayload, responsesBranch(def)}
 		} else {
-			def.Stages = append(def.Stages, core.NewDecodeProtocolResponseStage(op, core.DecodeResponseOptions{}), core.ReadHTTPResponseStage, core.SendHTTPStage)
+			def.Stages = append(def.Stages, core.NewDecodeProtocolResponseStage(op, core.DecodeResponseOptions{}), core.ReadHTTPResponseStageFor(op), core.SendHTTPStage)
 		}
 		def.Request = def.Request.With(core.InboundHTTPHeaders.Optional())
 		result[op] = pipeline.MustCompose(def)

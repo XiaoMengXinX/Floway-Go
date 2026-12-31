@@ -2,6 +2,8 @@ package host
 
 import (
 	"context"
+	"fmt"
+	"os"
 	"time"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/common"
@@ -32,11 +34,18 @@ func applyGatewayOverlay(s *common.GatewayServices, o *jsonx.Object) {
 			}
 		}
 	}
-	if o.Has("onRetained") {
+	if o.Has("onClientDisconnectRetained") {
 		s.OnRetained = nil
-		if fn, ok := o.Field("onRetained").(*Function); ok {
+		if fn, ok := o.Field("onClientDisconnectRetained").(*Function); ok {
 			s.OnRetained = func() func() {
-				release := mustValue[*Function](CallSync(context.Background(), fn, jsonx.Undefined))
+				value, err := CallSync(context.Background(), fn, jsonx.Undefined)
+				if err != nil {
+					panic(err)
+				}
+				release, ok := value.(*Function)
+				if !ok {
+					return nil
+				}
 				return func() { callVoid(CallSync(context.Background(), release, jsonx.Undefined)) }
 			}
 		}
@@ -85,7 +94,7 @@ func signalBinding(ctx context.Context) *jsonx.Object {
 	}))
 }
 
-func gatewayBindingsFor(out *jsonx.Object, source upstreamServices) {
+func (r *realm) gatewayBindingsFor(out *jsonx.Object, source upstreamServices) {
 	s, ok := source.(*common.GatewayServices)
 	if !ok {
 		return
@@ -94,14 +103,30 @@ func gatewayBindingsFor(out *jsonx.Object, source upstreamServices) {
 	out.Set("startedAt", s.StartedAt.UnixMilli())
 	out.Define("dump", nil)
 	if auth := s.Auth; auth != nil {
-		v := authVars(gw.WithAuth(context.Background(), gw.AuthVars{User: auth.User, APIKey: auth.APIKey, ClientSettings: auth.ClientSettings}))
-		v.Delete("authMethod")
-		v.Delete("effectiveUpstreamIds")
-		v.Define("upstreamIds", nil)
-		if auth.UpstreamIDs != nil {
-			v.Set("upstreamIds", auth.UpstreamIDs)
+		if ref := retainedRef(auth); ref != nil && ref.realm == r {
+			out.Set("auth", ref)
+		} else {
+			v := authVars(gw.WithAuth(context.Background(), gw.AuthVars{User: auth.User, APIKey: auth.APIKey, ClientSettings: auth.ClientSettings}))
+			v.Delete("authMethod")
+			v.Delete("effectiveUpstreamIds")
+			v.Define("upstreamIds", nil)
+			if auth.UpstreamIDs != nil {
+				v.Set("upstreamIds", auth.UpstreamIDs)
+			}
+			out.Set("auth", v)
+			out.Set("saveAuth", RegistrationCallback(func(value any) { retain(auth, value.(*Reference)) }))
 		}
-		out.Set("auth", v)
+	}
+	if register := s.OnAfterDrain; register != nil {
+		out.Set("onAfterDrain", callback(func(_ context.Context, a []any) (any, error) {
+			fn := a[0]
+			register(func(ctx context.Context) {
+				if _, err := Call(ctx, fn, jsonx.Undefined); err != nil {
+					fmt.Fprintln(os.Stderr, "[gateway] after-drain cleanup failed:", err)
+				}
+			})
+			return jsonx.Undefined, nil
+		}))
 	}
 	if db := s.GatewayRepo; db != nil {
 		out.Set("gatewayRepo", callback(func(_ context.Context, a []any) (any, error) { return nativeRepo(db, a), nil }))
@@ -113,7 +138,12 @@ func gatewayBindingsFor(out *jsonx.Object, source upstreamServices) {
 		out.Set("subRequestServices", callback(func(context.Context, []any) (any, error) { return childServices{sub()}, nil }))
 	}
 	if retained := s.OnRetained; retained != nil {
-		out.Set("onRetained", callback(func(context.Context, []any) (any, error) { return action(retained()), nil }))
+		out.Set("onClientDisconnectRetained", callback(func(context.Context, []any) (any, error) {
+			if release := retained(); release != nil {
+				return action(release), nil
+			}
+			return jsonx.Undefined, nil
+		}))
 	}
 	if with := s.WithUpstreamKind; with != nil {
 		out.Set("withUpstreamKind", asyncCallback(func(ctx context.Context, a []any) (v any, err error) {

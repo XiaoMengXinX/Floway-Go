@@ -2,7 +2,6 @@ package websearch
 
 import (
 	"fmt"
-	"math"
 	"slices"
 
 	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
@@ -36,9 +35,10 @@ func MaxResultsForResponseLength(length string) int {
 	return 20
 }
 
-var supportedKeys = []string{"search_query", "open", "find"}
+var supportedKeys = []string{"search_query", "image_query", "open", "find"}
 var localSupportedCommandFields = map[string][]string{
 	"search_query": {"q", "recency", "domains"},
+	"image_query":  {"q", "recency", "domains"},
 	"open":         {"ref_id"},
 	"find":         {"ref_id", "pattern"},
 }
@@ -81,11 +81,13 @@ func AssertLocalWebSearchSupport(commands *j.Object) error {
 			}
 			continue
 		}
-		allowed, ok := localSupportedCommandFields[key]
-		if !ok {
+		if _, ok := localSupportedCommandFields[key]; !ok {
 			return unsupportedOperationError(key)
 		}
-		for i, item := range array(value).All() {
+	}
+	for _, key := range supportedKeys {
+		allowed := localSupportedCommandFields[key]
+		for i, item := range array(commands.Field(key)).All() {
 			if err := assertObjectHasOnly(item, allowed, fmt.Sprintf("commands.%s[%d]", key, i)); err != nil {
 				return err
 			}
@@ -141,8 +143,11 @@ func refIDError(ref string) string {
 
 func parseCommand(key string, i int, entry *j.Object) Operation {
 	op := Operation{Kind: key, ArrayIndex: i}
-	if key == "search_query" {
+	if key == "search_query" || key == "image_query" {
 		op.Kind = "search"
+		if key == "image_query" {
+			op.Kind = "image-search"
+		}
 		op.Query = stringField(entry, "q")
 		if op.Query == "" {
 			op.Error, op.ErrorKind = missingArgError("q"), "missing-arg"
@@ -151,11 +156,9 @@ func parseCommand(key string, i int, entry *j.Object) Operation {
 		if ds := stringsOf(array(entry.Field("domains"))); len(ds) > 0 {
 			op.Domains = ds
 		}
-		if n, ok := entry.Number("recency"); ok && !n.IsRaw() {
-			d := n.Float64()
-			if d >= 0 && !math.IsInf(d, 0) && math.Trunc(d) == d {
-				op.RecencyDays = &d
-			}
+		if n, ok := j.ReadSafeInteger(entry.Field("recency")); ok && n >= 0 {
+			d := float64(n)
+			op.RecencyDays = &d
 		}
 		return op
 	}
@@ -181,7 +184,7 @@ func ParseWebSearchOperations(commands *j.Object) ParsedOperations {
 	parsed := ParsedOperations{Kind: "ops"}
 	for _, key := range supportedKeys {
 		v := commands.Field(key)
-		if v == j.Undefined {
+		if v == nil || v == j.Undefined {
 			continue
 		}
 		a := array(v)
@@ -194,7 +197,7 @@ func ParseWebSearchOperations(commands *j.Object) ParsedOperations {
 		}
 	}
 	for key, v := range commands.All() {
-		if key == supportedScalarCommand || slices.Contains(supportedKeys, key) {
+		if v == nil || v == j.Undefined || key == supportedScalarCommand || slices.Contains(supportedKeys, key) {
 			continue
 		}
 		count := 1

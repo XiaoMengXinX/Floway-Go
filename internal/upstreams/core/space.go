@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"sync/atomic"
 	"time"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/httpx"
@@ -65,6 +66,8 @@ const (
 type RawResponse struct {
 	Head ResponseHead
 	Body *pipeline.Stream[[]byte] // nil if there is none
+	// stopBody is local transport control, independent of downstream stage completion.
+	stopBody *atomic.Bool
 }
 
 // CarriedResources implements [pipeline.Carrier].
@@ -82,17 +85,21 @@ type FramedResponse struct {
 	// Events is set for a successful event stream. An item that failed is a
 	// [*TransportFailure].
 	Events *pipeline.Stream[common.SSEFrame]
-	Body   common.BufferedHTTPBody // of any other response
+	Bytes  *pipeline.Stream[[]byte] // raw bytes of a successful speech response
+	Body   common.BufferedHTTPBody  // of any other response
 	// Failure is why the body could not be read, regardless of the status.
 	Failure *TransportFailure
 }
 
 // CarriedResources implements [pipeline.Carrier].
 func (r FramedResponse) CarriedResources() []pipeline.Resource {
-	if r.Events == nil {
-		return nil
+	if r.Events != nil {
+		return []pipeline.Resource{*r.Events}
 	}
-	return []pipeline.Resource{*r.Events}
+	if r.Bytes != nil {
+		return []pipeline.Resource{*r.Bytes}
+	}
+	return nil
 }
 
 // UpstreamServices is what the gateway provides to upstream pipelines. Fields are

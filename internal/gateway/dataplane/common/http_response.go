@@ -14,6 +14,7 @@ import (
 )
 
 type HostError struct {
+	Gateway *HTTPResponseValue
 	Error   any
 	Failure *gwruntime.AuthFailure
 }
@@ -21,12 +22,14 @@ type HostError struct {
 type HostErrorRenderer func(HostError) pipeline.Record
 
 type GatewayHTTPRoute struct {
+	WithStages      func(RoutePluginAnchors) *pipeline.Pipeline
 	Pipeline        *pipeline.Pipeline
 	RenderHostError HostErrorRenderer
 	SpillSchema     *jsonx.SpillSchema
 }
 
 type CompiledGatewayHTTPRoute struct {
+	RawBody         bool
 	Entry           *pipeline.Compiled
 	RenderHostError HostErrorRenderer
 	SpillSchema     *jsonx.SpillSchema

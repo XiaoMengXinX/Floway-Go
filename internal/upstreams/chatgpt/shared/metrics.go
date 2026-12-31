@@ -8,9 +8,15 @@ import (
 const windowMetric = "quota.window.used_percent"
 const creditMetric = "credits.balance"
 
-func Metrics(o *j.Object) []s.MetricObservation {
+func Metrics(o *j.Object, metricLimit *string) []s.MetricObservation {
 	var out []s.MetricObservation
-	limit, _ := o.String("active_limit")
+	limit, ok := o.String("active_limit")
+	if !ok {
+		limit = "codex"
+	}
+	if metricLimit != nil {
+		limit = *metricLimit
+	}
 	for _, k := range []string{"primary", "secondary"} {
 		used, ok := j.ReadFinite(o.Field(k + "_used_percent"))
 		minutes, _ := j.ReadFinite(o.Field(k + "_window_minutes"))

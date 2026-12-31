@@ -32,8 +32,9 @@ type ExternalImageFetchResult struct {
 }
 
 type ExternalImageFetcherOptions struct {
-	MaxBytes *int64
-	Timeout  *time.Duration
+	MaxBytes      *int64
+	Timeout       *time.Duration
+	AllowRedirect func(*weburl.URL) bool
 }
 
 type ExternalImageFetcher func(context.Context, string) (ExternalImageFetchResult, error)
@@ -92,7 +93,7 @@ func readBoundedBody(r *httpx.Response, maxBytes int64) (result ExternalImageFet
 	return ExternalImageFetchResult{Type: "success", Data: data}, nil
 }
 
-func fetchExternalImage(ctx context.Context, u *weburl.URL, fetch platform.ExternalResourceFetcher, maxBytes int64, timeout time.Duration) (ExternalImageFetchResult, error) {
+func fetchExternalImage(ctx context.Context, u *weburl.URL, fetch platform.ExternalResourceFetcher, maxBytes int64, timeout time.Duration, allowRedirect func(*weburl.URL) bool) (ExternalImageFetchResult, error) {
 	signal, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	failed := func(err error) (ExternalImageFetchResult, error) {
@@ -152,6 +153,10 @@ func fetchExternalImage(ctx context.Context, u *weburl.URL, fetch platform.Exter
 			invalid.Reason = "invalid-location"
 			return invalid, nil
 		}
+		if allowRedirect != nil && !allowRedirect(u) {
+			invalid.Reason = "blocked-location"
+			return invalid, nil
+		}
 	}
 }
 
@@ -194,7 +199,7 @@ func NewExternalImageFetcher(fetch platform.ExternalResourceFetcher, options Ext
 		req := &request{done: make(chan struct{})}
 		cache[key] = req
 		mu.Unlock()
-		req.result, req.err = fetchExternalImage(ctx, u, active, limit, timeout)
+		req.result, req.err = fetchExternalImage(ctx, u, active, limit, timeout, options.AllowRedirect)
 		if req.err != nil {
 			mu.Lock()
 			delete(cache, key)

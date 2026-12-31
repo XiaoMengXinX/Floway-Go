@@ -49,7 +49,7 @@ func TestVendorShapeErrors(t *testing.T) {
 	if err != nil || object(array(m, "messages").At(0)).Has("x") {
 		t.Fatal(m, err)
 	}
-	usage, err := NormalizeUsageObject(fields("cached_tokens", j.Int(2), "prompt_tokens_details", j.NewArray(j.Int(7))), false, "")
+	usage, err := NormalizeUsageObject(fields("cached_tokens", j.Int(2), "prompt_tokens_details", j.NewArray(j.Int(7))), false, "", "auto")
 	if err != nil || child(usage, "prompt_tokens_details").Field("0") != j.Int(7) {
 		t.Fatal(usage, err)
 	}
@@ -70,7 +70,7 @@ func TestMalformedChatFields(t *testing.T) {
 	if err == nil || err.Error() != "Cannot read properties of null (reading '0')" {
 		t.Fatal(err)
 	}
-	err = normalizeEvents(false, false, "")(fields("usage", fields("prompt_tokens", j.Int(0), "completion_tokens", j.Int(0), "total_tokens", j.Int(0))), nil)
+	err = normalizeEvents(false, "", "auto")(fields("usage", fields("prompt_tokens", j.Int(0), "completion_tokens", j.Int(0), "total_tokens", j.Int(0))), nil)
 	if err == nil || err.Error() != "Cannot read properties of undefined (reading 'length')" {
 		t.Fatal(err)
 	}
@@ -78,7 +78,7 @@ func TestMalformedChatFields(t *testing.T) {
 
 func TestNormalizeDropsNegativeLengthWithZeroUsage(t *testing.T) {
 	event := fields("choices", fields("length", j.Int(-1)), "usage", fields("prompt_tokens", j.Int(0), "completion_tokens", j.Int(0), "total_tokens", j.Int(0)))
-	if err := normalizeEvents(false, false, "")(event, nil); err != nil {
+	if err := normalizeEvents(false, "", "auto")(event, nil); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"testing/synctest"
 
+	cc "github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/chatcommon"
 	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	translation "github.com/XiaoMengXinX/Floway-Go/internal/translate/shared"
 )
@@ -58,7 +59,8 @@ func TestMalformedGeminiInputs(t *testing.T) {
 	checkError(err, "Cannot read properties of null (reading 'role')")
 	_, err = coalesce(fields("candidates", j.NewArray(fields("content", content("model", j.NewArray(fields("text", "a"), nil))))))
 	checkError(err, "Cannot read properties of null (reading 'text')")
-	_, err = countMaxTokens(fields())
+	_, fixture := newFixture(t, fields("settings", fields()))
+	_, err = cc.TranslationOptions(fixture.services(), op, op, fields())
 	checkError(err, "Cannot read properties of undefined (reading 'max_output_tokens')")
 	sum, err := sumUsage(fields("promptTokensDetails", j.NewArray("ab")), fields())
 	check(t, err)

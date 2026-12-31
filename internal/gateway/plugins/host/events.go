@@ -164,6 +164,8 @@ func decodeEvents(ctx context.Context, a []any) (any, error) {
 		seq = comp.DecodeStream(ctx, frames)
 	case "OpenAIImages":
 		return streamResults(img.DecodeStream(ctx, frames), streamItem), nil
+	case "OpenAIAudioSpeech":
+		return streamResults(openaiaudio.DecodeSpeechStream(ctx, frames), speechValue), nil
 	case "OpenAIAudioTranscriptions":
 		return streamResults(openaiaudio.DecodeStream(ctx, frames), streamItem), nil
 	case "OpenAIResponses":

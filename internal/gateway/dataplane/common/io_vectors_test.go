@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"sync/atomic"
+	"testing"
 	"time"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/common"
@@ -216,4 +217,21 @@ func externalVector(c *testvec.Case) {
 		}
 	}
 	c.Check(obj("results", j.NewArray(result), "requests", requests), nil)
+}
+
+func TestExternalImageBlockedRedirectStopsBeforeFetch(t *testing.T) {
+	calls := 0
+	fetch := common.NewExternalImageFetcher(func(_ context.Context, u *weburl.URL) (*httpx.Response, error) {
+		calls++
+		if u.Hostname() != "allowed.test" {
+			t.Fatal("blocked destination contacted", u)
+		}
+		headers := httpx.NewHeaders(nil)
+		headers.Set("location", "https://blocked.test/image.png")
+		return &httpx.Response{Status: 302, Headers: headers}, nil
+	}, common.ExternalImageFetcherOptions{AllowRedirect: func(u *weburl.URL) bool { return u.Hostname() == "allowed.test" }})
+	result, err := fetch(t.Context(), "https://allowed.test/image.png")
+	if err != nil || calls != 1 || result.Type != "invalid-redirect" || result.Reason != "blocked-location" {
+		t.Fatal(result, err, calls)
+	}
 }

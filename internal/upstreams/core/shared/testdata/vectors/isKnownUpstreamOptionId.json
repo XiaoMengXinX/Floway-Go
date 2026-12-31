@@ -1,5 +1,5 @@
 [
-{"name":"[\"vendorDialect\"]","symbol":"isKnownUpstreamOptionId","args":["vendorDialect"],"result":true},
+{"name":"[\"vendorDialect\"]","symbol":"isKnownUpstreamOptionId","args":["vendorDialect"],"result":false},
 {"name":"[\"toString\"]","symbol":"isKnownUpstreamOptionId","args":["toString"],"result":false},
 {"name":"[\"__proto__\"]","symbol":"isKnownUpstreamOptionId","args":["__proto__"],"result":false},
 {"name":"[\"\"]","symbol":"isKnownUpstreamOptionId","args":[""],"result":false},

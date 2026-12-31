@@ -199,7 +199,11 @@ func driverManifest(mode, kind string) *j.Object {
 	}
 	declarations := j.NewArray()
 	for _, k := range kinds {
-		declarations.Append(j.NewObject(j.M("kind", k), j.M("displayName", k)))
+		item := j.NewObject(j.M("kind", k), j.M("displayName", k))
+		if mode == "unknown-builtin" {
+			item.Set("overridesBuiltin", true)
+		}
+		declarations.Append(item)
 	}
 	return j.NewObject(j.M("id", "p"), j.M("contributions", j.NewObject(j.M("upstreams", declarations))))
 }
@@ -462,6 +466,21 @@ func TestUpstreamPluginDriverStaging(t *testing.T) {
 		}
 		if registry.Has("demo") {
 			t.Fatal("failed staging registered kind")
+		}
+	})
+	t.Run("unknown builtin", func(t *testing.T) {
+		_, _, registry, session := driverSession(t, "unknown-builtin", "nope")
+		for _, run := range []func() (plugins.SessionResult, error){session.Preflight, session.Activate} {
+			result, err := run()
+			if err != nil || result.HasActiveContributions || !result.HasErrors || result.Diagnostics.Len() != 1 || registry.Has("nope") || core.Registry.Has("nope") {
+				t.Fatalf("unexpected activation %+v %v", result, err)
+			}
+			for _, d := range result.Diagnostics.All() {
+				diag := d.(*j.Object)
+				if diag.Field("code") != "CONTRIBUTION_ACTIVATION_FAILED" || diag.Field("detail") != "nope" {
+					t.Fatal(diag)
+				}
+			}
 		}
 	})
 	t.Run("duplicate declarations", func(t *testing.T) {

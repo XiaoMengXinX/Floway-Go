@@ -4,6 +4,7 @@ import (
 	"errors"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -13,6 +14,23 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/shared"
 )
+
+func TestNamespacedUpstreamKind(t *testing.T) {
+	for _, tc := range []struct {
+		kind  string
+		valid bool
+	}{
+		{"acme.demo_v2:my-up", true},
+		{strings.Repeat("a", 64) + ":" + strings.Repeat("0", 65), true},
+		{strings.Repeat("a", 65) + ":x", false},
+		{"acme.demo", false}, {"acme:", false}, {":x", false}, {"a:b:c", false},
+		{"a:b.c", false}, {"a:b_c", false}, {"A:b", false}, {"a:-b", false},
+	} {
+		if shared.IsValidUpstreamKind(tc.kind) != tc.valid {
+			t.Errorf("kind %q, want valid=%v", tc.kind, tc.valid)
+		}
+	}
+}
 
 func TestSnapshotConfigReaderConcurrent(t *testing.T) {
 	t.Parallel()

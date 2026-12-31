@@ -18,7 +18,7 @@ type testRecords struct {
 func testRecord(id, version string) *repo.Plugin {
 	return &repo.Plugin{
 		ID: id, Version: version, Enabled: true, SHA256: "s", ArchiveKey: "key",
-		ManifestJSON: fmt.Sprintf(`{"schemaVersion":1,"id":%q,"name":"P","version":%q,"contributions":{},"hostCompat":{"hostContractEpoch":1},"server":{"entry":"index.mjs"}}`, id, version),
+		ManifestJSON: fmt.Sprintf(`{"schemaVersion":2,"id":%q,"name":"P","version":%q,"contributions":{},"hostCompat":{"hostContractEpoch":2},"server":{"entry":"index.mjs"}}`, id, version),
 	}
 }
 

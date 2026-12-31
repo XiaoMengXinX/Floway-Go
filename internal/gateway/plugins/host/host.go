@@ -187,3 +187,5 @@ func CallSync(ctx context.Context, fn, receiver any, args ...any) (any, error) {
 	}
 	return f.realm.run(ctx, "sync", f, receiver, args)
 }
+
+type SetupCallback func(args []any)

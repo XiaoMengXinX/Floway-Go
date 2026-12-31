@@ -416,7 +416,11 @@ func kindField(value jsonx.Value, endpoints Endpoints, label string) (ModelKind,
 	}
 	kind, ok := oneOf(value, ModelKinds)
 	if !ok {
-		return "", malformed(label, "must be one of generation, embedding, rerank, transcription, decision")
+		kinds := make([]string, len(ModelKinds))
+		for i, candidate := range ModelKinds {
+			kinds[i] = string(candidate)
+		}
+		return "", malformed(label, "must be one of %s", strings.Join(kinds, ", "))
 	}
 	return kind, nil
 }

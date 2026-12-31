@@ -179,7 +179,7 @@ func TestMissingBatchOutcome(t *testing.T) {
 
 func TestHostlessURLFilters(t *testing.T) {
 	const url = "mailto:a@example.org"
-	if !IsURLAllowed(url, j.NewObject()) || IsURLAllowed(url, j.NewObject(j.M("allowedDomains", j.NewArray("example.org")))) {
+	if IsURLAllowed(url, j.NewObject()) || IsURLAllowed(url, j.NewObject(j.M("allowedDomains", j.NewArray("example.org")))) || !IsURLAllowed("https://example.org", j.NewObject()) {
 		t.Error("unexpected mailto filtering")
 	}
 }

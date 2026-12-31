@@ -13,6 +13,7 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/catalog"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/contracts"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/common"
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/models"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/runtime"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
@@ -22,11 +23,16 @@ import (
 
 type WithUpstreamKind func(context.Context, string, *gwruntime.Bindings, func(context.Context) error) error
 
+type WithPipelineStages func(context.Context, string, *gwruntime.Bindings, func() error) error
+
 type Options struct {
-	Assertions       pipeline.AssertionMode
-	Now              func() time.Time
-	Resolvers        gwruntime.Resolvers
-	WithUpstreamKind WithUpstreamKind
+	ModelsCatalog      *models.Registry
+	WithModelsCatalog  func(*http.Request, func() error) error
+	WithPipelineStages WithPipelineStages
+	Assertions         pipeline.AssertionMode
+	Now                func() time.Time
+	Resolvers          gwruntime.Resolvers
+	WithUpstreamKind   WithUpstreamKind
 }
 
 func (o Options) bind(b *gwruntime.Bindings) catalog.WithUpstreamKind {
@@ -141,7 +147,7 @@ func bufferedResponse(status int, lines [][2]string, data []byte) (*gwruntime.Bu
 
 func RenderBufferedInboundHTTPResponse(response pipeline.Record) (*gwruntime.BufferedResponse, error) {
 	v := common.InboundHTTPResponseKey.Get(response)
-	if v.Stream != nil {
+	if v.Stream != nil || v.Bytes != nil {
 		return nil, errBuffered
 	}
 	lines, err := v.Head.Headers.PlainEntries()

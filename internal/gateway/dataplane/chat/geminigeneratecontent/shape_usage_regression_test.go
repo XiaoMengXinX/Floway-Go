@@ -1,8 +1,9 @@
 package geminigeneratecontent
 
 import (
-	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"testing"
+
+	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 )
 
 func TestGeminiMalformedFields(t *testing.T) {
@@ -71,5 +72,32 @@ func TestGeminiStringToolConfig(t *testing.T) {
 	cfg := field(normalizeTools(payload, j.NewObject(j.M("emptyToolsToolChoiceNone", true))), "toolConfig")
 	if str(cfg, "0") != "x" || str(field(cfg, "functionCallingConfig"), "mode") != "NONE" {
 		t.Fatal(cfg)
+	}
+}
+
+func TestMissingThoughtSignatures(t *testing.T) {
+	call := fields("functionCall", fields("name", "f"))
+	signed := with(call, "thoughtSignature", "real")
+	input := fields("contents", j.NewArray(
+		content("model", j.NewArray(fields("text", "a"), call, call)),
+		content("model", j.NewArray(call, signed)),
+		content("user", j.NewArray(call)),
+		content("model", j.NewArray(with(call, "thoughtSignature", ""))),
+		content("model", j.NewArray(fields("functionCall", nil))),
+	))
+	if got := fillMissingThoughtSignatures(input, fields("geminiGenerateContentMissingThoughtSignature", "omit")); got != input {
+		t.Fatal("omit changed contents")
+	}
+	out := fillMissingThoughtSignatures(input, fields())
+	if call.Has("thoughtSignature") {
+		t.Fatal("mutated input")
+	}
+	for i, want := range [][]string{{"", "skip_thought_signature_validator", ""}, {"", "real"}, {""}, {"skip_thought_signature_validator"}, {"skip_thought_signature_validator"}} {
+		parts := arr(as(arr(out, "contents").At(i)), "parts")
+		for k, sig := range want {
+			if got := str(as(parts.At(k)), "thoughtSignature"); got != sig {
+				t.Errorf("content %d part %d: signature %q, want %q", i, k, got, sig)
+			}
+		}
 	}
 }

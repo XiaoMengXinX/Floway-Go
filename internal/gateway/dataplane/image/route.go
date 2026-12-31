@@ -37,7 +37,7 @@ func newRoute(op core.ProtocolOp, preference []core.ProtocolOp, self, gemini *pi
 	endpoint := "/images/" + strings.TrimPrefix(op.Slug(), "openai-images-")
 	picker := imagecommon.ImageTargetPicker(op, preference)
 	spaces := []*pipeline.Space{common.GatewaySpace, op.Space(), core.GeminiGenerateContent.Space()}
-	sub := pipeline.MustCompose(pipeline.PipelineDef{
+	coreDef := pipeline.PipelineDef{
 		Name: name + ":core", Spaces: spaces, Request: common.GatewayCoreRequest, Response: common.GatewayCoreResponse,
 		Stages: []pipeline.Stage{
 			collectStreamStage(op),
@@ -54,9 +54,18 @@ func newRoute(op core.ProtocolOp, preference []core.ProtocolOp, self, gemini *pi
 			common.ApplyTranslationDumpStage, common.RunFailoverStage,
 			routeTargetStage(op, picker, self, gemini),
 		},
-	})
-	p := pipeline.MustCompose(pipeline.PipelineDef{Name: name, Spaces: spaces, Request: common.InboundHTTPRequest, Response: common.InboundHTTPResponse, Stages: []pipeline.Stage{parseHTTPStage(op), common.EncodeHTTPStage, encodeStage(op), sub}})
-	return common.DefineHTTPRoute(p, common.RenderOpenAIHostError), sub
+	}
+	sub := pipeline.MustCompose(coreDef)
+	build := func(anchors common.RoutePluginAnchors, tail *pipeline.Pipeline) *pipeline.Pipeline {
+		return anchors.ComposeHTTP(pipeline.PipelineDef{Name: name, Spaces: spaces, Request: common.InboundHTTPRequest, Response: common.InboundHTTPResponse, Stages: anchors.HTTP([]pipeline.Stage{parseHTTPStage(op), common.EncodeHTTPStage, encodeStage(op), tail})})
+	}
+	route := common.DefineHTTPRoute(build(common.RoutePluginAnchors{}, sub), common.RenderOpenAIHostError)
+	route.WithStages = func(a common.RoutePluginAnchors) *pipeline.Pipeline {
+		next := coreDef
+		next.Stages = a.Routing(coreDef.Stages)
+		return build(a, pipeline.MustCompose(next))
+	}
+	return route, sub
 }
 
 func renderInputError(e *shared.InputError) pipeline.Record {

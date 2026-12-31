@@ -514,3 +514,57 @@ func TestRequestHeadLargeLatin1Header(t *testing.T) {
 		t.Fatalf("body: %q, %v", body, err)
 	}
 }
+
+func TestUploadHandoff(t *testing.T) {
+	for _, blocked := range []bool{false, true} {
+		t.Run(fmt.Sprintf("pending=%t", blocked), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				conn, client := net.Pipe()
+				defer conn.Close()
+				defer client.Close()
+				r := bufio.NewReader(conn)
+				s := NewHTTPServer(func(w http.ResponseWriter, req *http.Request) error {
+					if _, err := io.ReadFull(req.Body, make([]byte, 65)); err != nil {
+						return err
+					}
+					if blocked {
+						go func() {
+							if _, err := req.Body.Read(make([]byte, 1)); err == nil {
+								t.Error("expected read interruption")
+							}
+						}()
+						synctest.Wait()
+					}
+					req.Body.Close()
+					w.WriteHeader(413)
+					return nil
+				}, "localhost")
+				s.connections[conn] = false
+				done := make(chan bool, 1)
+				go func() { done <- s.serveRequest(conn, r) }()
+				io.WriteString(client, "POST / HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n41\r\n"+strings.Repeat("x", 65)+"\r\n")
+				res, err := http.ReadResponse(bufio.NewReader(client), nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if res.StatusCode != 413 {
+					t.Fatalf("status %d", res.StatusCode)
+				}
+				io.Copy(io.Discard, res.Body)
+				res.Body.Close()
+				if !blocked {
+					io.WriteString(client, "1\r\nx\r\n0\r\n\r\nGET /next HTTP/1.1\r\nHost: x\r\n\r\n")
+				}
+				if reuse := <-done; reuse == blocked {
+					t.Fatalf("reuse=%v", reuse)
+				}
+				if !blocked {
+					next, err := readRequestHead(r)
+					if err != nil || next.RequestURI != "/next" {
+						t.Fatalf("next=%v err=%v", next, err)
+					}
+				}
+			})
+		})
+	}
+}

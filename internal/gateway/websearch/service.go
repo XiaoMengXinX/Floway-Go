@@ -94,25 +94,92 @@ func (s *Service) recordUsage(ctx context.Context, b *ConfiguredBackend, keyID, 
 }
 
 func (s *Service) Search(ctx context.Context, b *ConfiguredBackend, keyID string, request *j.Object) (*j.Object, error) {
-	return s.runSearch(ctx, b, keyID, request, Backend.Search)
+	return s.runSearch(ctx, b, keyID, request, "results", Backend.Search)
 }
 
 func (s *Service) SearchImages(ctx context.Context, b *ConfiguredBackend, keyID string, request *j.Object) (*j.Object, error) {
-	return s.runSearch(ctx, b, keyID, request, Backend.SearchImages)
+	return s.runSearch(ctx, b, keyID, request, "images", Backend.SearchImages)
 }
 
-func (s *Service) runSearch(ctx context.Context, b *ConfiguredBackend, keyID string, request *j.Object, execute func(Backend, context.Context, *j.Object) (*j.Object, error)) (*j.Object, error) {
+func (s *Service) runSearch(ctx context.Context, b *ConfiguredBackend, keyID string, request *j.Object, resultField string, execute func(Backend, context.Context, *j.Object) (*j.Object, error)) (*j.Object, error) {
 	if _, invalid := validateWebSearchQuery(stringField(request, "query")); invalid != nil {
 		return invalid, nil
 	}
+	scope := readDomainScope(request, stringsOf(array(request.Field("queryDomains"))))
+	allowed := intersectAllowedDomains(domainHints(scope.allowed, false), scope.query)
+	if allowed != nil && len(allowed) == 0 {
+		return success(resultField, j.NewArray()), nil
+	}
+	backendRequest := request.ShallowCopy()
+	backendRequest.Delete("queryDomains")
+	if allowed != nil {
+		backendRequest.Set("allowedDomains", stringArray(allowed))
+	}
+	if blocked := domainHints(scope.blocked, true); len(blocked) > 0 {
+		backendRequest.Set("blockedDomains", stringArray(blocked))
+	} else if scope.blocked != nil {
+		backendRequest.Delete("blockedDomains")
+	}
 	defer s.recordUsage(ctx, b, keyID, "search", nil)
-	return execute(b.Impl, ctx, request)
+	result, err := execute(b.Impl, ctx, backendRequest)
+	if err != nil || result.Field("type") != "ok" {
+		return result, err
+	}
+	rows := j.NewArray()
+	changed := false
+	for _, value := range array(result.Field(resultField)).All() {
+		row := object(value)
+		url := stringField(row, "source")
+		if resultField == "images" {
+			url = stringField(row, "imageUrl")
+		}
+		if scope.restricted() {
+			if !scope.allows(url, row.Field("destinationHost")) {
+				changed = true
+				continue
+			}
+			if resultField == "images" {
+				if source, ok := row.String("sourceUrl"); ok && !scope.allows(source, j.Undefined) {
+					changed = true
+					continue
+				}
+			}
+		}
+		if row.Has("destinationHost") {
+			changed = true
+			row = row.ShallowCopy()
+			row.Delete("destinationHost")
+		}
+		rows.Append(row)
+	}
+	if !changed {
+		return result, nil
+	}
+	out := result.ShallowCopy()
+	out.Set(resultField, rows)
+	return out, nil
+}
+
+type indexedPageBackend interface {
+	FetchIndexedPage(context.Context, *j.Object) (*j.Object, error)
 }
 
 func (s *Service) FetchPage(ctx context.Context, b *ConfiguredBackend, keyID string, request *j.Object) (*j.Object, error) {
+	return s.fetchPages(ctx, b, keyID, request, b.Impl.FetchPage)
+}
+
+func (s *Service) fetchIndexedPages(ctx context.Context, b *ConfiguredBackend, keyID string, request *j.Object) (*j.Object, error) {
+	indexed, ok := b.Impl.(indexedPageBackend)
+	if !ok {
+		return unavailable("The configured search backend cannot retrieve pages without live access."), nil
+	}
+	return s.fetchPages(ctx, b, keyID, request, indexed.FetchIndexedPage)
+}
+
+func (s *Service) fetchPages(ctx context.Context, b *ConfiguredBackend, keyID string, request *j.Object, fetch func(context.Context, *j.Object) (*j.Object, error)) (*j.Object, error) {
 	count := int64(array(request.Field("urls")).Len())
 	defer s.recordUsage(ctx, b, keyID, "fetch_page", &count)
-	return b.Impl.FetchPage(ctx, request)
+	return fetch(ctx, request)
 }
 
 type SessionOptions struct {
@@ -124,11 +191,12 @@ type SessionOptions struct {
 
 type Session struct {
 	SessionOptions
-	GetBackend func(context.Context) (*ConfiguredBackend, error)
-	PageCache  *j.Object
-	service    *Service
+	GetBackend     func(context.Context) (*ConfiguredBackend, error)
+	PageCache      *j.Object
+	service        *Service
+	executionCache *executionPageCache
 }
 
 func (s *Service) CreateSession(options SessionOptions) *Session {
-	return &Session{SessionOptions: options, GetBackend: s.ResolveBackend, PageCache: j.NewInsertionOrderedObject(), service: s}
+	return &Session{SessionOptions: options, GetBackend: s.ResolveBackend, PageCache: j.NewInsertionOrderedObject(), service: s, executionCache: &executionPageCache{pages: make(map[executionCacheKey]SearchPage)}}
 }

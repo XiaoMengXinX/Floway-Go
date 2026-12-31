@@ -9,6 +9,7 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
 	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/common"
+	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/openaiaudio"
 	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/openairesponses"
 )
 
@@ -19,9 +20,28 @@ const (
 
 // DecodeResponseOptions customizes [NewDecodeProtocolResponseStage].
 type DecodeResponseOptions struct {
-	Name    string         // the default names the operation
-	NameSet bool           // Keep an explicitly empty name.
-	Stream  *StreamDecoder // replaces that of the operation
+	Name      string         // the default names the operation
+	NameSet   bool           // Keep an explicitly empty name.
+	Stream    *StreamDecoder // replaces that of the operation
+	RawStream func(scope *pipeline.StageScope, req DecodeRequest, head ResponseHead, body *pipeline.Stream[[]byte]) (OperationResult, error)
+}
+
+// ReadStage preserves the byte stream when a custom raw decoder needs it.
+func (options DecodeResponseOptions) ReadStage(op ProtocolOp) *pipeline.Step {
+	if options.RawStream != nil {
+		return readRawHTTPResponseStage
+	}
+	return ReadHTTPResponseStageFor(op)
+}
+
+// NewScopedStreamDecoder lets a decoder create its own output stream and take
+// custody of the input frames.
+func NewScopedStreamDecoder(decode func(*pipeline.StageScope, DecodeRequest, ResponseHead, pipeline.Stream[common.SSEFrame]) (any, error)) *StreamDecoder {
+	return &StreamDecoder{start: func(req DecodeRequest, head ResponseHead) func(*pipeline.StageScope, pipeline.Stream[common.SSEFrame]) (any, error) {
+		return func(scope *pipeline.StageScope, frames pipeline.Stream[common.SSEFrame]) (any, error) {
+			return decode(scope, req, head, frames)
+		}
+	}}
 }
 
 // NewDecodeProtocolResponseStage returns a stage that interprets the response to
@@ -37,23 +57,62 @@ func decodeProtocolDef(op ProtocolOp, options DecodeResponseOptions) pipeline.St
 		spec.stream = options.Stream
 	}
 	return decodeStageDef(op, options.Name, options.NameSet, nil, func(_ context.Context, scope *pipeline.StepScope, req pipeline.Record, framed FramedResponse) (OperationResult, error) {
-		request := DecodeRequest{RequestModel.Get(req), Payload.Get(req)}
+		request := DecodeRequest{Model: RequestModel.Get(req), Payload: Payload.Get(req)}
+		if options.Stream != nil || options.RawStream != nil {
+			request.Record = req
+		}
+		sse, err := isEventResponse(framed)
+		if err != nil {
+			return OperationResult{}, err
+		}
 		switch {
-		case framed.Events != nil && spec.stream == nil:
-			return rejectEventStream(scope, framed, `for scalar operation "`+string(op)+`"`)
-		case framed.Events != nil || spec.scalar == nil:
+		case sse && spec.stream == nil:
+			return rejectEventStream(scope, framed, `for non-SSE operation "`+string(op)+`"`)
+		case sse:
+			return decodeStreamOnly(op, spec.stream, scope, request, framed)
+		case options.RawStream != nil:
+			return options.RawStream(&scope.StageScope, request, framed.Head, framed.Bytes)
+		case op == OpenAIAudioSpeech:
+			body, err := speechBytes(&scope.StageScope, framed.Bytes)
+			return OperationOK(framed.Head, body), err
+		case spec.scalar == nil:
 			return decodeStreamOnly(op, spec.stream, scope, request, framed)
 		}
-		if framed.Body.Kind == common.BodyNone && spec.stream != nil {
-			ct, err := framed.Head.contentType()
+		return spec.scalar(request, framed.Head, framed.Body)
+	})
+}
+
+func speechBytes(scope *pipeline.StageScope, raw *pipeline.Stream[[]byte]) (pipeline.Stream[openaiaudio.SpeechItem], error) {
+	var opts pipeline.StreamOptions
+	if raw != nil {
+		opts.MoveResources = []pipeline.Resource{*raw}
+	}
+	return pipeline.NewStream(scope, opts, func(ctx context.Context, scope *pipeline.StageScope, yield pipeline.Yield[openaiaudio.SpeechItem]) (err error) {
+		if raw == nil {
+			return nil
+		}
+		reader, err := raw.Open(scope)
+		if err != nil {
+			return err
+		}
+		defer discardReader(reader, &err)
+		for item, err := range reader.All() {
 			if err != nil {
-				return OperationResult{}, err
+				return err
 			}
-			if ct != nil && common.IsEventStreamMediaType(*ct) {
-				return emptyStreamFailure(framed.Head, ct), nil
+			if item.Err != nil {
+				if ctx.Err() != nil {
+					yield.Err(common.AbortedStreamError(ctx))
+				} else {
+					yield.Err(common.TransportStreamError(item.Err))
+				}
+				return nil
+			}
+			if len(item.Value) > 0 {
+				yield.Ok(openaiaudio.SpeechItem{Bytes: item.Value})
 			}
 		}
-		return spec.scalar(request, framed.Head, framed.Body)
+		return nil
 	})
 }
 
@@ -75,13 +134,18 @@ func NewDecodeOpenAIResponsesStage(options DecodeOpenAIResponsesOptions) *pipeli
 func decodeResponsesDef(options DecodeOpenAIResponsesOptions) pipeline.StepDef {
 	return decodeStageDef(OpenAIResponses, options.Name, options.NameSet, pipeline.Spec{Action.Required()},
 		func(ctx context.Context, scope *pipeline.StepScope, req pipeline.Record, framed FramedResponse) (OperationResult, error) {
-			request := DecodeRequest{RequestModel.Get(req), Payload.Get(req)}
+			request := DecodeRequest{Model: RequestModel.Get(req), Payload: Payload.Get(req)}
 			if Action.Get(req) != ActionCompact {
 				return decodeStreamOnly(OpenAIResponses, protocolOps[OpenAIResponses].stream, scope, request, framed)
 			}
-			if framed.Events != nil {
+			sse, err := isEventResponse(framed)
+			if err != nil {
+				return OperationResult{}, err
+			}
+			if sse {
 				return rejectEventStream(scope, framed, "for OpenAI Responses compaction")
 			}
+			request.Record = req
 			compaction, err := decodeCompaction(ctx, scope, options, request, framed)
 			var failure *OperationError
 			if errors.As(err, &failure) {
@@ -123,7 +187,8 @@ func decodeCompaction(ctx context.Context, scope *pipeline.StepScope, options De
 	if err != nil {
 		return nil, err
 	}
-	return options.Compact(framed.Body, DecodeRequest{req.Model, payload}, framed.Head)
+	req.Payload = payload
+	return options.Compact(framed.Body, req, framed.Head)
 }
 
 // decodeStageDef returns a stage that handles failures itself and leaves
@@ -198,10 +263,24 @@ func emptyStreamFailure(head ResponseHead, contentType *string) OperationResult 
 	return invalidResponse(head, contentType, "Upstream returned "+strconv.Itoa(head.Status)+" "+eventStreamType+" with empty body", emptySnippet, nil)
 }
 
+// A null body has no frames but retains its declared media type.
+func isEventResponse(framed FramedResponse) (bool, error) {
+	if framed.Events != nil {
+		return true, nil
+	}
+	if framed.Bytes != nil || framed.Body.Kind != common.BodyNone {
+		return false, nil
+	}
+	ct, _, err := framed.Head.Headers.Get("content-type")
+	return common.IsEventStreamMediaType(ct), err
+}
+
 // rejectEventStream reports an event stream where none is possible.
 func rejectEventStream(scope *pipeline.StepScope, framed FramedResponse, where string) (OperationResult, error) {
-	if err := scope.Discard(*framed.Events); err != nil {
-		return OperationResult{}, err
+	if framed.Events != nil {
+		if err := scope.Discard(*framed.Events); err != nil {
+			return OperationResult{}, err
+		}
 	}
 	return contractFailure(framed.Head, "Upstream returned "+strconv.Itoa(framed.Head.Status)+" "+eventStreamType+" "+where, eventStreamSnippet, nil)
 }

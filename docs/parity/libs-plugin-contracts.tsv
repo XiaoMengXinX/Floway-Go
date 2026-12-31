@@ -1,0 +1,19 @@
+ts_file	ts_symbol	kind	visibility	line	go_symbol	note
+libs/plugin-contracts/src/localized-text.ts	PLUGIN_LOCALE_KEY_PATTERN	const	local	1	gateway/plugins/shared.localePattern	
+libs/plugin-contracts/src/localized-text.ts	isPlainObject	function	local	20	gateway/plugins/shared.trimLocalizedText	
+libs/plugin-contracts/src/localized-text.ts	parsePluginLocalizedText	function	export	23	gateway/plugins/shared.ParsePluginLocalizedText	
+libs/plugin-contracts/src/localized-text.ts	lookupOwnLocale	function	local	97	gateway/plugins/shared.ResolvePluginLocalizedText	
+libs/plugin-contracts/src/localized-text.ts	resolvePluginLocalizedText	function	export	106	gateway/plugins/shared.ResolvePluginLocalizedText	
+libs/plugin-contracts/src/namespace.ts	PLUGIN_ID_SOURCE	const	local	1	gateway/plugins/shared.PluginIDPattern	
+libs/plugin-contracts/src/namespace.ts	PLUGIN_CONTRIBUTION_SLUG_SOURCE	const	local	2	gateway/plugins/shared.PluginContributionSlugPattern	
+libs/plugin-contracts/src/namespace.ts	PLUGIN_ID_PATTERN	const	export	4	gateway/plugins/shared.PluginIDPattern	
+libs/plugin-contracts/src/namespace.ts	PLUGIN_CONTRIBUTION_SLUG_PATTERN	const	export	5	gateway/plugins/shared.PluginContributionSlugPattern	
+libs/plugin-contracts/src/namespace.ts	PLUGIN_NAMESPACED_CONTRIBUTION_ID_PATTERN	const	local	6	gateway/plugins/shared.PluginNamespacedContributionIDPattern	
+libs/plugin-contracts/src/namespace.ts	PLUGIN_CONTRIBUTION_ID_PATTERN	const	export	9	gateway/plugins/shared.PluginContributionIDPattern	
+libs/plugin-contracts/src/namespace.ts	formatNamespacedContributionId	function	export	13	gateway/plugins/shared.FormatNamespacedContributionID	
+libs/plugin-contracts/src/namespace.ts	parseOwnedContributionSlug	function	export	16	gateway/plugins/shared.ParseOwnedContributionSlug	
+libs/plugin-contracts/src/namespace.ts	isNamespacedContributionId	function	export	23	gateway/plugins/shared.IsNamespacedContributionID	
+libs/plugin-contracts/src/storage.ts	PLUGIN_STORAGE_MAX_KEY_LENGTH	const	export	2	gateway/plugins/shared.PluginStorageMaxKeyLength	
+libs/plugin-contracts/src/storage.ts	PLUGIN_STORAGE_DEFAULT_LIST_LIMIT	const	export	4	gateway/plugins/shared.PluginStorageDefaultListLimit	
+libs/plugin-contracts/src/storage.ts	PLUGIN_STORAGE_MAX_LIST_LIMIT	const	export	6	gateway/plugins/shared.PluginStorageMaxListLimit	
+libs/plugin-contracts/src/storage.ts	PLUGIN_KV_MAX_VALUE_BYTES	const	export	9	gateway/plugins/shared.PluginKVMaxValueBytes	

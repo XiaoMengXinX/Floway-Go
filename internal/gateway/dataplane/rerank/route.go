@@ -30,7 +30,7 @@ var (
 func prefix(source wire.Protocol) string { return "gateway:rerank:" + string(source) }
 
 func createRerankRoute(source wire.Protocol) common.GatewayHTTPRoute {
-	return common.DefineHTTPRoute(pipeline.MustCompose(pipeline.PipelineDef{
+	return common.DefineRoutedHTTP(pipeline.PipelineDef{
 		Name:    prefix(source),
 		Spaces:  []*pipeline.Space{common.GatewaySpace, core.UpstreamSpace, rerankRenderedSpace},
 		Request: common.InboundHTTPRequest, Response: common.InboundHTTPResponse,
@@ -55,7 +55,7 @@ func createRerankRoute(source wire.Protocol) common.GatewayHTTPRoute {
 			CreateFilterRerankCandidatesStage(source), common.RunFailoverStage,
 			CreateTranslateRerankStage(source, createRerankTarget(source)),
 		},
-	}), RenderRerankHostError(source))
+	}, RenderRerankHostError(source))
 }
 
 func createRerankTarget(source wire.Protocol) *pipeline.Pipeline {

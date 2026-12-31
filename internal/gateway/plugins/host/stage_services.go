@@ -106,7 +106,7 @@ func socketBindings(ws core.UpstreamWebSocketService) *jsonx.Object {
 			return object("connection", socketClient(w.Connection), "reused", w.Reused, "discard", asyncCallback(func(_ context.Context, a []any) (any, error) { w.Discard(reason(a)); return jsonx.Undefined, nil })), nil
 		}))
 }
-func serviceBindingsFor(source upstreamServices) *jsonx.Object {
+func (r *realm) serviceBindingsFor(source upstreamServices) *jsonx.Object {
 	s := source.Upstreams()
 	factory := s.Fetcher
 	http := object("fetcher", callback(func(_ context.Context, a []any) (any, error) {
@@ -152,7 +152,7 @@ func serviceBindingsFor(source upstreamServices) *jsonx.Object {
 			return x.CompressToWebP(ctx, a[0].([]byte), size)
 		})))
 	}
-	gatewayBindingsFor(out, source)
+	r.gatewayBindingsFor(out, source)
 	return out
 }
 
@@ -245,6 +245,7 @@ function stageCapture(begin){
  }
 }
 function gatewayServices(s,save){
+ if(s.saveAuth){s.saveAuth(s.auth);delete s.saveAuth}
  const factory=s.http.fetcher;
  s.http.fetcher=upstream=>{
   const fetch=factory(upstream);
@@ -275,7 +276,7 @@ function gatewayServices(s,save){
   const create=s.subRequestServices;
   s.subRequestServices=()=>{
    const sub=create();
-   for(const key of ["auth","clientSignal","fileStore","imageProcessor","externalResourceFetcher","localWebSearch"])if(key in s)sub[key]=s[key];
+   for(const key of ["auth","onAfterDrain","clientSignal","fileStore","imageProcessor","externalResourceFetcher","localWebSearch"])if(key in s)sub[key]=s[key];
    return sub
   }
  }

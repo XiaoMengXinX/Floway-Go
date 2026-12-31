@@ -25,7 +25,7 @@ const (
 
 // SensitiveHeaders lists the headers whose values are not shown.
 var SensitiveHeaders = []string{
-	"api-key", "authorization", "cookie", "proxy-authorization", "set-cookie", "x-api-key", "x-goog-api-key",
+	"api-key", "authorization", "cookie", "proxy-authorization", "set-cookie", "x-api-key", "x-floway-admin-key", "x-floway-session", "x-goog-api-key",
 }
 
 // RedactedHeaderValue replaces the value of a sensitive header.

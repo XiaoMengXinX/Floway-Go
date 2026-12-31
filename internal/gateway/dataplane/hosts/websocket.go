@@ -171,10 +171,6 @@ func (d *turnDumps) finishTurn(host *pipeline.Host, acc *dump.DumpAccumulator, s
 	d.mu.Unlock()
 	d.pending.Go(func() {
 		host.DrainBackground()
-		d.mu.Lock()
-		delete(d.draining, done)
-		close(done)
-		d.mu.Unlock()
 		if acc != nil {
 			if status == nil {
 				discardTurnDump(d.ctx, acc)
@@ -184,6 +180,10 @@ func (d *turnDumps) finishTurn(host *pipeline.Host, acc *dump.DumpAccumulator, s
 				fmt.Fprintln(os.Stderr, "[dump] archive write failed:", err)
 			}
 		}
+		d.mu.Lock()
+		delete(d.draining, done)
+		close(done)
+		d.mu.Unlock()
 		if len(ids) > 0 {
 			for _, ch := range earlier {
 				<-ch
@@ -232,7 +232,7 @@ func (c *connection) services(r *http.Request, b *gwruntime.Bindings, options Op
 			}
 			o := &inboundOffload{schema: turn.Schema, bindings: b, auth: turn.Auth, now: options.Now, lifetime: 4 * time.Hour}
 			result, err := o.parseMessage(c.ctx, turn.Message, d, writes.packs)
-			if err != nil || result.ParseError != nil {
+			if result.ParseError != nil {
 				return result, err
 			}
 			host := turn.Host
@@ -265,7 +265,7 @@ func (c *connection) services(r *http.Request, b *gwruntime.Bindings, options Op
 				c.mu.Unlock()
 				writes.finishTurn(host, d, status, referenced)
 			}
-			return result, nil
+			return result, err
 		},
 	}
 }

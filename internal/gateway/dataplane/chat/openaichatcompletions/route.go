@@ -83,6 +83,7 @@ var ParseHTTPStage = p.MustStep(p.StepDef{
 var TargetPicker = chat.ChatTargetPicker([]core.ProtocolOp{op, core.AnthropicMessages, core.OpenAIResponses, core.GeminiGenerateContent})
 
 var translators = map[core.ProtocolOp]composition.Translator{
+	op:                         protocols.RouteOpenAIChatCompletionsViaOpenAIChatCompletions,
 	core.AnthropicMessages:     protocols.RouteOpenAIChatCompletionsViaAnthropicMessages,
 	core.OpenAIResponses:       protocols.RouteOpenAIChatCompletionsViaOpenAIResponses,
 	core.GeminiGenerateContent: protocols.RouteOpenAIChatCompletionsViaGeminiGenerateContent,
@@ -91,18 +92,20 @@ var translators = map[core.ProtocolOp]composition.Translator{
 var RouteTargetStage = p.MustBranch(p.BranchDef{
 	Name: prefix + ":route-target", Request: p.Spec{core.RequestModel.Required(), core.Payload.Required()}, ShortCircuit: common.GatewayCoreResponse,
 	Edges: []p.BranchEdge{
-		{Name: "self"},
+		{Name: "self", Request: p.Edge{Provides: p.Spec{core.Payload.Required()}}, Response: common.TranslatedResponseEdge()},
 		{Name: string(core.AnthropicMessages), Request: p.Edge{Provides: p.Spec{core.Payload.Required(), core.AnthropicBeta.Required()}}, Response: common.TranslatedResponseEdge()},
 		{Name: string(core.OpenAIResponses), Request: p.Edge{Provides: p.Spec{core.Payload.Required(), core.Action.Required()}}, Response: common.TranslatedResponseEdge()},
 		{Name: string(core.GeminiGenerateContent), Request: p.Edge{Provides: p.Spec{core.Payload.Required()}}, Response: common.TranslatedResponseEdge()},
 	},
 	Execute: func(_ context.Context, req p.Record, scope *p.BranchScope) (p.Record, error) {
 		model := core.RequestModel.Get(req)
-		target, err := TargetPicker.Pick(child(model, "endpoints"))
+		target, err := TargetPicker.Pick(model)
 		if err != nil {
 			return p.Record{}, err
 		}
-		if target == op {
+		auth := p.ServicesOf[*common.GatewayServices](scope).Auth
+		normalize := auth != nil && auth.ClientSettings != nil && auth.ClientSettings.OpenAIChatCompletionsNormalizeSameProtocolReasoning.Value
+		if target == op && !normalize {
 			return scope.To("self", req).Wait()
 		}
 		payload := core.ObjectPayload.Get(req).ShallowCopy()
@@ -118,6 +121,9 @@ var RouteTargetStage = p.MustBranch(p.BranchDef{
 				case core.OpenAIResponses:
 					next = next.With(core.Action.Of(core.ActionGenerate))
 				}
+				if target == op {
+					return scope.To("self", next).Wait()
+				}
 				return scope.To(string(target), next).Wait()
 			},
 		})
@@ -125,13 +131,8 @@ var RouteTargetStage = p.MustBranch(p.BranchDef{
 })
 
 func NewRoute(targets map[core.ProtocolOp]*p.Pipeline) common.GatewayHTTPRoute {
-	branch := RouteTargetStage.MustBind(p.Targets{
-		{Key: "self", Pipeline: targets[op]},
-		{Key: string(core.AnthropicMessages), Pipeline: targets[core.AnthropicMessages]},
-		{Key: string(core.OpenAIResponses), Pipeline: targets[core.OpenAIResponses]},
-		{Key: string(core.GeminiGenerateContent), Pipeline: targets[core.GeminiGenerateContent]},
-	})
-	return common.DefineHTTPRoute(p.MustCompose(p.PipelineDef{
+	branch := bindChatTarget(targets)
+	return common.DefineRoutedHTTP(p.PipelineDef{
 		Name: prefix, Spaces: []*p.Space{common.GatewaySpace, core.UpstreamSpace, op.Space(), openaiStreamUsageSpace},
 		Request: common.InboundHTTPRequest, Response: common.InboundHTTPResponse,
 		Stages: []p.Stage{
@@ -153,13 +154,7 @@ func NewRoute(targets map[core.ProtocolOp]*p.Pipeline) common.GatewayHTTPRoute {
 					return out
 				},
 			}),
-			common.NewResolveCandidatesStage(common.ResolveCandidatesOptions{
-				Kind: shared.Generation,
-				Supports: func(c catalog.ModelCandidate) bool {
-					return shared.SupportsTextOutput(c.Model) && TargetPicker.CanServe(child(c.Model, "endpoints"))
-				},
-				MissingModelError: MissingModelError, UnsupportedModelError: UnsupportedModelError,
-			}),
+			resolveChatCandidates(),
 			chat.NewUnwrapAffinityStage(op, chat.UnwrapAffinityOptions{
 				Unwrap: func(payload *j.Object, scope *p.StageScope) (chat.AffinityUnwrapResult, error) {
 					codec, err := chat.AffinityCodecFor(p.ServicesOf[*common.GatewayServices](scope).Auth)
@@ -173,5 +168,32 @@ func NewRoute(targets map[core.ProtocolOp]*p.Pipeline) common.GatewayHTTPRoute {
 			chat.NewProjectAffinityIngressStage(op, chat.ProjectAffinityIngressOptions{Project: ProjectAffinityIngress}),
 			StampAffinityEgressStage, branch,
 		},
-	}), common.RenderOpenAIHostError)
+	}, common.RenderOpenAIHostError)
+}
+
+func bindChatTarget(targets map[core.ProtocolOp]*p.Pipeline) *p.BoundBranch {
+	return RouteTargetStage.MustBind(p.Targets{
+		{Key: "self", Pipeline: targets[op]},
+		{Key: string(core.AnthropicMessages), Pipeline: targets[core.AnthropicMessages]},
+		{Key: string(core.OpenAIResponses), Pipeline: targets[core.OpenAIResponses]},
+		{Key: string(core.GeminiGenerateContent), Pipeline: targets[core.GeminiGenerateContent]},
+	})
+}
+
+func resolveChatCandidates() *p.Step {
+	return common.NewResolveCandidatesStage(common.ResolveCandidatesOptions{
+		Kind: shared.Generation,
+		Supports: func(c catalog.ModelCandidate) bool {
+			return shared.SupportsTextOutput(c.Model) && TargetPicker.CanServe(c.Model)
+		},
+		MissingModelError: MissingModelError, UnsupportedModelError: UnsupportedModelError,
+	})
+}
+
+func NewSubRequest(targets map[core.ProtocolOp]*p.Pipeline) *p.Pipeline {
+	return p.MustCompose(p.PipelineDef{
+		Name: prefix + ":sub-request", Spaces: []*p.Space{common.GatewaySpace, core.UpstreamSpace, op.Space()},
+		Request: common.GatewayCoreRequest, Response: common.GatewayCoreResponse,
+		Stages: []p.Stage{resolveChatCandidates(), common.ApplyTranslationDumpStage, common.RunFailoverStage, bindChatTarget(targets)},
+	})
 }

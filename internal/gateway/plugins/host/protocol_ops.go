@@ -60,7 +60,7 @@ function protocolOps(ops){
  async function* decodeFrames(name,frames,signal,expectedChoices){
   if(signal?.aborted){yield aborted(signal);return}
   const source=fromIterator(frames);
-  const withFrame=name==="OpenAIImages"||name==="OpenAIAudioTranscriptions";
+  const withFrame=name==="OpenAIImages"||name==="OpenAIAudioTranscriptions"||name==="OpenAIAudioSpeech";
   let frame,failure,thrown;
   const input={close:source.close,async next(){
    let step;
@@ -91,11 +91,34 @@ function protocolOps(ops){
  function stream(name,expectedChoices){
   return (frames,signal)=>decodeFrames(name,frames,signal,expectedChoices)
  }
+ async function* decodeOpenAIAudioSpeechBytesStream(chunks,{signal}={}){
+  if(signal?.aborted){yield aborted(signal);return}
+  for await(const item of chunks){
+   if(signal?.aborted){yield aborted(signal);return}
+   if(!item.ok){yield err({kind:"transport",error:item.error});return}
+   if(item.value.length)yield ok({kind:"audio",chunk:item.value})
+  }
+ }
+ Object.assign(modules["@floway-dev/protocols/openai-audio"],{
+  decodeOpenAIAudioSpeechBytesStream,
+  async *decodeOpenAIAudioSpeechStream(frames,options={}){yield* decodeFrames("OpenAIAudioSpeech",frames,options.signal)},
+  isOpenAIAudioSpeechDeltaEvent:event=>event.type==="speech.audio.delta"&&typeof event.audio==="string",
+  isOpenAIAudioSpeechDoneEvent:event=>event.type==="speech.audio.done"
+ });
+ function decodeSpeechRawStream({scope,body}){
+  return ok(createStream(scope,async function*(producer){
+   if(!body)return;
+   const reader=producer.open(body);
+   try{yield* decodeOpenAIAudioSpeechBytesStream(reader,{signal:producer.signal})}
+   finally{reader.discard()}
+  },{moveResources:body?[body]:[]}))
+ }
  const openai=errorDecoder("openaiChatCompletions"),anthropic=errorDecoder("anthropicMessages"),gemini=errorDecoder("geminiGenerateContent");
  Object.assign(ops.openaiChatCompletions,{
   decodeStream:({req})=>stream("OpenAIChatCompletions",J.readSafeJsonInteger(req.payload.n)??1),decodeError:openai
  });
  Object.assign(ops.openaiResponses,{decodeStream:()=>stream("OpenAIResponses"),decodeError:errorDecoder("openaiResponses")});
+ Object.assign(ops.openaiResponsesInputTokens,{decodeScalar:decodeJsonObject,decodeError:errorDecoder("openaiResponsesInputTokens")});
  Object.assign(ops.anthropicMessages,{decodeStream:()=>stream("AnthropicMessages"),decodeError:anthropic});
  Object.assign(ops.anthropicMessagesCountTokens,{decodeScalar:decodeJsonObject,decodeError:anthropic});
  Object.assign(ops.geminiGenerateContent,{decodeStream:()=>stream("GeminiGenerateContent"),decodeError:gemini});
@@ -105,6 +128,7 @@ function protocolOps(ops){
  for(const op of [ops.openaiImagesGenerations,ops.openaiImagesEdits]){
   Object.assign(op,{decodeStream:()=>stream("OpenAIImages"),decodeScalar:decodeJsonObject,decodeError:openai})
  }
+ Object.assign(ops.openaiAudioSpeech,{decodeStream:()=>stream("OpenAIAudioSpeech"),decodeRawStream:decodeSpeechRawStream,decodeError:openai});
  Object.assign(ops.openaiAudioTranscriptions,{decodeStream:()=>stream("OpenAIAudioTranscriptions"),decodeScalar:passthroughBufferedBody,decodeError:openai});
  ops.rerank.decodeScalar=decodeRerankScalar;
  ops.decision.decodeScalar=decodeDecisionScalar;

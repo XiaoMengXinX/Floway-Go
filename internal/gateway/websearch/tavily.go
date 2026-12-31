@@ -57,7 +57,13 @@ func (t *tavily) search(ctx context.Context, r *j.Object, images bool) (*j.Objec
 		return invalid, nil
 	}
 	limit := resultLimit(r)
+	if images {
+		limit = min(limit, 20)
+	}
 	body := j.NewObject(j.M("query", query), j.M("max_results", j.Float(limit)))
+	if r.Field("indexOnly") == true {
+		body.Set("max_age_hours", j.Int(-1))
+	}
 	setText(body, "country", country(r))
 	setText(body, "language", toTavilyLanguage(languageTag(r)))
 	tavilyDomainList(body, "include_domains", domains(r, "allowedDomains"))

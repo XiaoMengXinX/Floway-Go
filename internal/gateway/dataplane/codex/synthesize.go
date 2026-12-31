@@ -55,8 +55,8 @@ func deriveServiceTiers(m catalog.InternalModel, tiers *jsonx.Array, all map[str
 	return result
 }
 
-func supportsCodexAudioRoute(endpoints *jsonx.Object) bool {
-	target, _ := openairesponses.TargetPicker.Pick(endpoints)
+func supportsCodexAudioRoute(model *jsonx.Object) bool {
+	target, _ := openairesponses.TargetPicker.Pick(model)
 	switch target {
 	case core.OpenAIResponses, core.OpenAIChatCompletions, core.GeminiGenerateContent:
 		return true
@@ -71,12 +71,12 @@ func inputsAndDetail(m catalog.InternalModel, source CatalogModel, audio bool, s
 	detail := generation.Field("image_detail_original") == true
 	direct := !m.Has("aliasedFrom")
 	if len(sources) == 0 {
-		audio = audio && supportsCodexAudioRoute(object(m, "endpoints"))
+		audio = audio && supportsCodexAudioRoute(m)
 	} else if direct {
 		detail = true
 	}
 	for _, s := range sources {
-		audio = audio && supportsCodexAudioRoute(s.Endpoints)
+		audio = audio && supportsCodexAudioRoute(jsonx.NewObject(jsonx.M("endpoints", s.Endpoints), jsonx.M("options", s.Options)))
 		if direct {
 			detail = detail && s.Generation.Field("image_detail_original") == true
 			audio = audio && slices.Contains(array(object(s.Generation, "modalities"), "input").Items(), "audio")

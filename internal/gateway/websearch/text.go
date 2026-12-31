@@ -183,6 +183,9 @@ func NormalizeDomainEntry(raw string) (string, bool) {
 }
 
 func NormalizeDomainList(raw []string) []string {
+	if raw == nil {
+		return nil
+	}
 	out := make([]string, 0, len(raw))
 	for _, s := range raw {
 		if d, ok := NormalizeDomainEntry(s); ok {
@@ -228,16 +231,7 @@ func domains(o *j.Object, key string) []string {
 }
 
 func IsURLAllowed(raw string, filters *j.Object) bool {
-	u, err := weburl.Parse(raw)
-	if err != nil {
-		return false
-	}
-	host := u.Hostname()
-	if matchesAnyDomain(host, domains(filters, "blockedDomains")) {
-		return false
-	}
-	allowed := domains(filters, "allowedDomains")
-	return len(allowed) == 0 || matchesAnyDomain(host, allowed)
+	return readDomainScope(filters, nil).allows(raw, j.Undefined)
 }
 
 func FindMatches(text, pattern string, maxMatches, contextChars int) *j.Array {

@@ -283,7 +283,7 @@ func Registration(raw *jsonx.Object) (*cp.Registration, error) {
 		if !ok {
 			return nil, jsonx.TypeErrorf("registration.getModels is not a function")
 		}
-		v, err := f.realm.run(ctx, "getModels", f, rt, record(u), object("fetcher", modelsFetcher(req), "repo", runtimeRepo(req.Repo), "manualModels", req.ManualModels))
+		v, err := f.realm.run(ctx, "getModels", f, rt, record(u), object("fetcher", modelsFetcher(req), "repo", runtimeRepo(req.Repo), "manualModels", req.ManualModels, "signal", signalBinding(ctx)))
 		if e, ok := err.(*Exception); ok && e.Name == "UpstreamModelsUnavailableError" {
 			ref := retainedRef(e)
 			if ref == nil {
@@ -313,6 +313,19 @@ func Registration(raw *jsonx.Object) (*cp.Registration, error) {
 	if f := rt.Field("requiresNetworkForModels"); jsvalue.Truthy(f) {
 		runtime.RequiresNetworkForModels = func(u *shared.UpstreamRecord) bool {
 			return jsvalue.Truthy(hookResult(syncMethod(rt, "requiresNetworkForModels", record(u))))
+		}
+	}
+	if hasHook(rt, "modelRefreshPluginRequirements") {
+		runtime.ModelRefreshPluginRequirements = func(u *shared.UpstreamRecord) (map[string][]string, error) {
+			v, err := syncMethod(rt, "modelRefreshPluginRequirements", object("kind", u.Kind, "config", u.Config))
+			if err != nil || v == jsonx.Undefined {
+				return nil, err
+			}
+			requirements := map[string][]string{}
+			for key, values := range asObject(v).All() {
+				requirements[key] = stringsOf(asArray(values))
+			}
+			return requirements, nil
 		}
 	}
 	if hasHook(rt, "sameRemoteConnection") {

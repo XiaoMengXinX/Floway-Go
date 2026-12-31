@@ -168,6 +168,8 @@ func (r *realm) encode(v any) any {
 			return tag("ns", x.name)
 		}
 		return tag("freeze", r.encode(x.exports))
+	case plugins.PluginStorage:
+		return tag("pluginStorage", x.Kind, r.encode(pluginStorageBindings(x)))
 	case plugins.HostImport:
 		if r.imports == nil {
 			r.imports = make(map[reflect.Value]int)
@@ -188,6 +190,8 @@ func (r *realm) encode(v any) any {
 		return tag("import", num(id))
 	case func(any):
 		return r.bind(func(_ context.Context, a []any) (any, error) { x(a[0]); return jsonx.Undefined, nil }, false)
+	case SetupCallback:
+		return r.bind(func(_ context.Context, a []any) (any, error) { x(a); return jsonx.Undefined, nil }, false)
 	case RegistrationCallback:
 		return r.bindRef(func(_ context.Context, a []any) (any, error) { x(a[0]); return jsonx.Undefined, nil })
 	case func(any) error:
@@ -199,13 +203,13 @@ func (r *realm) encode(v any) any {
 			return jsonx.Undefined, nil
 		}, false)
 	case childServices:
-		return tag("services", r.encode(serviceBindingsFor(x.source)), r.encode(goHandle{x.source}))
+		return tag("services", r.encode(r.serviceBindingsFor(x.source)), r.encode(goHandle{x.source}))
 	case nativeServices:
 		native := x.source.Upstreams()
 		if ref := retainedRef(native); ref != nil && ref.realm == r {
 			return r.encode(ref)
 		}
-		return tag("services", r.encode(serviceBindingsFor(x.source)), r.encode(RegistrationCallback(func(value any) { retain(native, value.(*Reference)) })))
+		return tag("services", r.encode(r.serviceBindingsFor(x.source)), r.encode(RegistrationCallback(func(value any) { retain(native, value.(*Reference)) })))
 	case fetchCallback:
 		return tag("fetch", r.bind(callback(x), true))
 	case callback:
@@ -214,6 +218,11 @@ func (r *realm) encode(v any) any {
 		return r.bind(callback(x), true)
 	case *pipeline.Thrown:
 		return r.encode(x.Value)
+	case *core.UpstreamPluginDependencyUnavailableError:
+		if ref := retainedRef(x); ref != nil && ref.realm == r {
+			return r.encode(ref)
+		}
+		return tag("upstreamDependency", x.ContributionType, x.ContributionID, x.Error())
 	case error:
 		if e, ok := x.(*Exception); ok {
 			if ref := retainedRef(e); ref != nil && ref.realm == r {
@@ -335,6 +344,10 @@ func (r *realm) decode(v any) any {
 		return &Function{r.ref(integer(a.At(1)))}
 	case "recordError":
 		return &recordError{message: str(a.At(1)), cause: str(a.At(2))}
+	case "upstreamDependency":
+		e := &core.UpstreamPluginDependencyUnavailableError{ContributionType: str(a.At(1)), ContributionID: str(a.At(2)), Message: str(a.At(3))}
+		retain(e, r.ref(integer(a.At(4))))
+		return e
 	case "err", "transportError":
 		e := &Exception{transport: a.At(0) == "transportError", Name: str(a.At(2)), Message: str(a.At(3)), Stack: str(a.At(4))}
 		retain(e, r.ref(integer(a.At(1))))

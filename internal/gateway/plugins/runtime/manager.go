@@ -50,6 +50,13 @@ func notFound(id string) error {
 
 type driverInstance struct{ PluginContributionDriver }
 
+func originalDriver(driver PluginContributionDriver) PluginContributionDriver {
+	if wrapped, ok := driver.(*driverInstance); ok {
+		return wrapped.PluginContributionDriver
+	}
+	return driver
+}
+
 type PluginManager struct {
 	drivers    []PluginContributionDriver
 	hostImport HostImport
@@ -64,6 +71,7 @@ type PluginManager struct {
 	tail            chan struct{}
 	reports, active *jsonx.Object
 	leases          map[string]int
+	manifests       map[string]parsedManifest
 }
 
 func NewPluginManager(drivers []PluginContributionDriver, options PluginManagerOptions) *PluginManager {
@@ -71,7 +79,7 @@ func NewPluginManager(drivers []PluginContributionDriver, options PluginManagerO
 		drivers: slices.Clone(drivers), hostImport: options.HostImport, table: options.HostCompatTable,
 		lazy: options.ActivationMode == "lazy", limit: math.Inf(1), now: options.Now, logError: options.LogError,
 		web:     NewPluginWebAssetCache(options.MaxCachedWebAssetPlugins),
-		reports: jsonx.NewInsertionOrderedObject(), active: jsonx.NewInsertionOrderedObject(), leases: map[string]int{},
+		reports: jsonx.NewInsertionOrderedObject(), active: jsonx.NewInsertionOrderedObject(), leases: map[string]int{}, manifests: map[string]parsedManifest{},
 	}
 	// Pointer drivers already carry identity. Each value registration needs
 	// its own identity for the dirty set and the boot rollback map.
@@ -116,6 +124,7 @@ func (m *PluginManager) cacheReport(id string, report *jsonx.Object) {
 	defer m.mu.Unlock()
 	if report == nil {
 		m.reports.Delete(id)
+		delete(m.manifests, id)
 	} else {
 		m.reports.Set(id, report)
 	}
@@ -200,6 +209,7 @@ func (m *PluginManager) ResetForTesting() error {
 	m.reports = jsonx.NewInsertionOrderedObject()
 	m.active = jsonx.NewInsertionOrderedObject()
 	clear(m.leases)
+	clear(m.manifests)
 	m.web.Clear()
 	m.mu.Unlock()
 	var dirty driverSet
@@ -218,6 +228,11 @@ func (m *PluginManager) reconcileReportsAgainstRecords(records []*repo.Plugin) m
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	for id, entry := range m.manifests {
+		if r := byID[id]; r == nil || r.SHA256 != entry.sha {
+			delete(m.manifests, id)
+		}
+	}
 	for _, id := range m.reports.Keys() {
 		r, report := byID[id], obj(m.reports, id)
 		if r == nil || report.Field("sha256") != r.SHA256 || report.Field("enabled") != r.Enabled {
@@ -313,7 +328,7 @@ func (m *PluginManager) inspectUsageSingle(ctx context.Context, manifest *jsonx.
 }
 
 func (m *PluginManager) assertUpdateAllowed(ctx context.Context, existing *repo.Plugin, next *jsonx.Object, db Repository) (*jsonx.Array, error) {
-	old, _, err := ParseStoredManifest(existing.ManifestJSON)
+	old, _, err := m.storedManifest(existing)
 	if err != nil || old == nil {
 		return nil, err
 	}

@@ -129,6 +129,19 @@ func stageValue(record p.Record) any {
 	return recordObject(record)
 }
 
+func stagePluginValue(record p.Record, mode recordMode) (any, error) {
+	value := stageValue(record)
+	if mode != gatewayRecord {
+		return value, nil
+	}
+	if obj, ok := value.(*jsonx.Object); ok {
+		if err := pipelineStageFields(obj); err != nil {
+			return nil, err
+		}
+	}
+	return value, nil
+}
+
 type stageField struct {
 	key    string
 	source *p.Record
@@ -188,12 +201,25 @@ func gatewayField(k string, x any, op core.ProtocolOp, origin time.Time) any {
 	switch k {
 	case "upstream":
 		x = readSnapshot(asObject(x))
+	case "inbound.http.raw":
+		if x == nil {
+			return (*p.Stream[[]byte])(nil)
+		}
+		x = stageStream[[]byte](x)
+	case "inbound.http.body":
+		x = inboundBody(asObject(x))
+	case "inbound.http.response":
+		x = inboundResponse(asObject(x))
+	case "upstreamTranslation":
+		x = stageTranslationMeta(asObject(x))
+	case "candidate":
+		x = stageCandidate(asObject(x))
+	case "candidates":
+		x = stageCandidates(asArray(x))
 	case "outbound.http.body":
 		x = requestBody(asObject(x))
-	case "outbound.http.raw":
-		x = rawResult(asObject(x))
-	case "outbound.http.framed":
-		x = framedResult(asObject(x))
+	case "outbound.http.response":
+		x = httpResponseResult(asObject(x))
 	case "payload":
 		x = typedPayload(op, x)
 	case "inbound.http.headers", "outbound.http.headers":
@@ -202,7 +228,7 @@ func gatewayField(k string, x any, op core.ProtocolOp, origin time.Time) any {
 		x = stringsOf(asArray(x))
 	case "action":
 		x = core.ResponsesAction(str(x))
-	case "response":
+	case "response", "inbound.response":
 		if o := asObject(x); o.Has("ok") {
 			x = operationResult(o, op)
 		}
@@ -234,20 +260,27 @@ func (f stageFunc) execute(ctx context.Context, req p.Record, scope *p.StageScop
 		}
 		s.Set("to", targets)
 	}
-	result, err := Call(context.WithoutCancel(ctx), f.fn, jsonx.Undefined, stageValue(req), s)
+	input, err := stagePluginValue(req, mode)
+	if err != nil {
+		return p.Record{}, err
+	}
+	result, err := Call(context.WithoutCancel(ctx), f.fn, jsonx.Undefined, input, s)
 	if err != nil {
 		return p.Record{}, err
 	}
 	return mode.record(result, op, f.fn.(*Function).realm.origin), nil
 }
 
-func callObject(c *p.Call, preserve bool) *jsonx.Object {
+func callObject(c *p.Call, preserve bool, mode recordMode) *jsonx.Object {
 	return object("call", c, "wait", asyncCallback(func(_ context.Context, _ []any) (any, error) {
 		out, err := c.Wait()
 		if err != nil {
 			return nil, err
 		}
-		value := stageValue(out)
+		value, err := stagePluginValue(out, mode)
+		if err != nil {
+			return nil, err
+		}
 		if !preserve {
 			return value, nil
 		}
@@ -283,7 +316,7 @@ func (s *callSignal) AfterFunc(f func()) func() bool {
 	}
 }
 
-func launchCall(ctx context.Context, raw any, preserve bool, launch func(p.CallOptions) *p.Call) (any, error) {
+func launchCall(ctx context.Context, raw any, preserve bool, mode recordMode, launch func(p.CallOptions) *p.Call) (any, error) {
 	o := asObject(raw)
 	options := p.CallOptions{ParentAbortPending: o.Field("parentAbortPending") == true}
 	var notify RegistrationCallback
@@ -318,7 +351,7 @@ func launchCall(ctx context.Context, raw any, preserve bool, launch func(p.CallO
 	if err := c.StartErr(); err != nil {
 		return nil, err
 	}
-	out := callObject(c, preserve)
+	out := callObject(c, preserve, mode)
 	if notify != nil {
 		out.Set("abort", notify)
 	}
@@ -327,16 +360,20 @@ func launchCall(ctx context.Context, raw any, preserve bool, launch func(p.CallO
 
 func startCall(start func(p.Record, p.CallOptions) *p.Call, orig p.Record, mode recordMode, services any, op core.ProtocolOp) callback {
 	return func(ctx context.Context, a []any) (any, error) {
+		input := a[0]
 		for _, key := range stringsOf(asArray(a[1])) {
-			fields := asObject(a[0])
+			fields := asObject(input)
 			if items := array(fields, key); items != nil {
 				value, _ := orig.Get(key)
 				carryField(value, items.Items())
 			}
 			fields.Define(key, goHandle{stageField{key, &orig}})
 		}
-		in := mode.record(a[0], op, ctx.(*callbackContext).realm.origin)
-		return launchCall(ctx, a[2], true, func(options p.CallOptions) *p.Call {
+		in := mode.record(input, op, ctx.(*callbackContext).realm.origin)
+		if ref, ok := a[3].(*Reference); ok {
+			in = in.WithOrigin(ref)
+		}
+		return launchCall(ctx, a[2], true, mode, func(options p.CallOptions) *p.Call {
 			if mode == gatewayRecord {
 				if o := obj(asObject(a[2]), "overlay"); o != nil {
 					options.ServiceSnapshot = overrideServices(services.(upstreamServices), o)
@@ -357,6 +394,7 @@ func custodyFunctions(s p.Holder) *jsonx.Object {
 			return jsonx.Undefined, p.DiscardContext(ctx, s, res)
 		}),
 		"open", callback(func(_ context.Context, a []any) (any, error) {
+			_, inboundRaw := a[0].(*p.Stream[[]byte])
 			stream, _ := p.AsStream[any](a[0])
 			reader, err := stream.Open(s)
 			if err != nil {
@@ -379,6 +417,8 @@ func custodyFunctions(s p.Holder) *jsonx.Object {
 					result := object("ok", item.OK())
 					if item.OK() {
 						result.Set("value", item.Value)
+					} else if inboundRaw {
+						result.Set("error", object("kind", "read_error", "error", item.Err))
 					} else {
 						result.Set("error", item.Err)
 					}
@@ -423,7 +463,8 @@ func scopeFunctions(s *p.Scope, stage *p.StageScope) *jsonx.Object {
 		if svc == jsonx.Undefined {
 			svc = jsonx.NewObject()
 		}
-		return launchCall(ctx, a[3], false, func(options p.CallOptions) *p.Call {
+		input := a[1]
+		return launchCall(ctx, a[3], false, mode, func(options p.CallOptions) *p.Call {
 			var op core.ProtocolOp
 			if mode == gatewayRecord && graph != nil {
 				op = protocolOp(graph, p.Record{})
@@ -431,7 +472,7 @@ func scopeFunctions(s *p.Scope, stage *p.StageScope) *jsonx.Object {
 					op = core.ProtocolOp(textField(out, "op"))
 				}
 			}
-			return s.RunWithOptions(graph, mode.record(a[1], op, ctx.(*callbackContext).realm.origin), svc, p.RunCallOptions{
+			return s.RunWithOptions(graph, mode.record(input, op, ctx.(*callbackContext).realm.origin), svc, p.RunCallOptions{
 				Signal: options.Signal, ParentAbortPending: options.ParentAbortPending,
 			})
 		})
@@ -548,8 +589,8 @@ func streamFunctions[S p.ProducerScope[S]](out *jsonx.Object, s S, wrap func(S) 
 					}
 				} else if r.Field("media") == true {
 					yield.Ok(mediaItem(obj(r, "value")))
-				} else if r.Field("sse") == true {
-					yield.Ok(stageItem(obj(r, "value")))
+				} else if r.Field("speech") == true {
+					yield.Ok(speechItem(obj(r, "value")))
 				} else if r.Field("wire") == true {
 					yield.Err(readFailure(r.Field("error")))
 				} else if r.Field("ok") == true {
@@ -574,8 +615,8 @@ func streamFunctions[S p.ProducerScope[S]](out *jsonx.Object, s S, wrap func(S) 
 					out.Emit(pipelineValue(asArray(event.At(1))))
 				case "failure":
 					out.Fail(asError(pipelineValue(asArray(event.At(1)))))
-				case "sse":
-					out.Emit(stageItem(asObject(event.At(1))))
+				case "speech":
+					out.Emit(speechItem(asObject(event.At(1))))
 				case "wire":
 					out.Fail(readFailure(event.At(1)))
 				case "media":
@@ -599,6 +640,8 @@ func streamError(v any) error {
 	}
 	e := &common.StreamError{Kind: common.StreamErrorKind(str(o.Field("kind"))), Message: str(o.Field("message")), Raw: str(o.Field("raw"))}
 	switch e.Kind {
+	case "read_error":
+		return asError(o.Field("error"))
 	case common.StreamTransport:
 		failure := asObject(o.Field("error"))
 		kind := core.FailureTransport
@@ -625,15 +668,14 @@ func streamError(v any) error {
 
 const scopeSource = stageServiceSource + `
 class CarriedField{constructor(value,items){this.value=value;this.items=items}}
-const frameStreams=new WeakSet(),wireStreams=new WeakSet(),mediaStreams=new WeakSet();
+const speechStreams=new WeakSet(),wireStreams=new WeakSet(),mediaStreams=new WeakSet();
 function gatewayValue(k,v,op){
  const item=v?.ok&&v.value;
- if(k==="outbound.http.raw"&&item?.body)wireStreams.add(item.body);
- if(k==="outbound.http.framed"&&item?.body?.kind==="sse"){
-  frameStreams.add(item.body.stream);wireStreams.add(item.body.stream)
- }
+ if(k==="inbound.http.response"&&streams.has(v?.body)){wireStreams.add(v.body);return v}
+ if(k==="outbound.http.response"&&item?.body)wireStreams.add(item.body);
  if(k==="response"&&streams.has(item?.body)){
   responseBodies.add(item.body);
+  if(op==="openaiAudioSpeech")speechStreams.add(item.body);
   if(op==="openaiImagesGenerations"||op==="openaiImagesEdits"||op==="openaiAudioTranscriptions")mediaStreams.add(item.body)
  }
  if(k==="outbound.http.body"&&v?.kind==="json"&&packData(v)===undefined)return {kind:"json",value:new StageRef(v)};
@@ -723,7 +765,7 @@ function serviceOverlay(base,merged,run=false){
  }
  if(merged.repo!==base.repo)out.repo=merged.repo&&registryRepo(merged.repo);
  if("startedAt" in base){
-  for(const key of ["startedAt","runtimeLocation","onRetained","evictMismatchedOutboundWebSocket","withUpstreamKind"]){
+  for(const key of ["startedAt","runtimeLocation","onClientDisconnectRetained","evictMismatchedOutboundWebSocket","withUpstreamKind"]){
    if(merged[key]!==base[key])out[key]=merged[key]
   }
   if(merged.externalResourceFetcher!==base.externalResourceFetcher){
@@ -875,7 +917,7 @@ function createStream(scope,producer,options){
     }
    }
    if(mediaStreams.has(stream)&&value.ok)return {value:{...value,media:true}};
-   if(frameStreams.has(stream)&&value.ok)return {value:{...value,sse:true}};
+   if(speechStreams.has(stream)&&value.ok)return {value:{...value,speech:true}};
    if(wireStreams.has(stream)&&!value.ok)return {value:{...value,wire:true}};
    return owner.local?{value:{ok:value.ok,item:pipelineBox(owner,value)}}:r
   }}
@@ -898,7 +940,7 @@ function transformStream(scope,source,transform){
    ended=op!=="emit";
    if(s.local&&op==="emit")events.push(["item",pipelineBox(s,item&&Object.is(v,x)?item:ok(x))]);
    else if(s.local&&op==="fail")events.push(["failure",pipelineBox(s,err(x))]);
-   else if(op==="emit"&&frameStreams.has(stream))events.push(["sse",x]);
+   else if(op==="emit"&&speechStreams.has(stream))events.push(["speech",x]);
    else if(op==="emit"&&mediaStreams.has(stream))events.push(["media",x]);
    else if(op==="fail"&&wireStreams.has(stream))events.push(["wire",x]);
    else events.push([op,x])
@@ -922,4 +964,4 @@ function carryResources(v,items){
  return v
 }
 Object.assign(P,{createStream,transformStream,carryResources,isStream:v=>streams.has(v),isResource:v=>streams.has(v)});
-`
+` + pipelineStagesSource

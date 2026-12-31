@@ -24,6 +24,9 @@ func optionSpecs() *jsonx.Object {
 		set(o, "maxLength", s.MaxLength)
 		set(o, "min", s.Min)
 		set(o, "max", s.Max)
+		if s.IntegerRange != nil {
+			o.Set("integerRange", object("min", s.IntegerRange.Min, "max", s.IntegerRange.Max))
+		}
 		o.Set("group", s.Group)
 		specs.Set(s.ID, o)
 	}
@@ -44,6 +47,13 @@ func optionSpec(o *jsonx.Object) shared.OptionSpec {
 	if n, ok := jsonx.ReadSafeInteger(o.Field("maxLength")); ok {
 		v := int(n)
 		spec.MaxLength = &v
+	}
+	if bounds, ok := o.Object("integerRange"); ok {
+		min, minOK := jsonx.ReadSafeInteger(bounds.Field("min"))
+		max, maxOK := jsonx.ReadSafeInteger(bounds.Field("max"))
+		if minOK && maxOK {
+			spec.IntegerRange = &shared.OptionIntegerRange{Min: int(min), Max: int(max)}
+		}
 	}
 	return spec
 }

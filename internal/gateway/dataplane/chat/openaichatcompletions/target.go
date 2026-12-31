@@ -26,24 +26,29 @@ var ShapeRequestStage = p.MustStep(p.StepDef{
 	Request: p.Edge{Needs: p.Spec{common.Candidate.Required(), core.RequestModel.Required(), core.Payload.Required()}, Provides: p.Spec{core.Payload.Required()}},
 	Execute: func(_ context.Context, req p.Record, scope *p.StepScope) (p.Record, error) {
 		options := child(core.RequestModel.Get(req), "options")
-		payload, err := ApplyRoleCompatibility(ShapeRequestPayload(core.ObjectPayload.Get(req), options), options)
+		payload, err := applyJSONSchemaFallback(ShapeRequestPayload(core.ObjectPayload.Get(req), options), options)
 		if err != nil {
 			return p.Record{}, err
 		}
+		payload = chat.PrefixCacheBreak(payload, options, op)
+		payload, err = ApplyRoleCompatibility(payload, options)
+		if err != nil {
+			return p.Record{}, err
+		}
+		if options.Field("openaiChatCompletionsToolResultMedia") != "inline" {
+			payload = hoistToolResultMedia(payload)
+		}
+		payload = chat.MergeConsecutiveMessages(payload, options, op)
 		if rules := common.Candidate.Get(req).Rules; rules != nil {
 			payload, err = chat.ApplyRulesToOpenAIChatCompletions(payload, rules)
 			if err != nil {
 				return p.Record{}, err
 			}
 		}
-		switch options.Field("vendorDialect") {
-		case "deepseek":
-			payload, err = NormalizeVendorDeepSeekOutbound(payload)
-		case "qwen":
-			payload = NormalizeVendorQwenOutbound(payload)
-		case "mistral":
-			payload, err = NormalizeVendorMistralOutbound(payload)
-		}
+		payload = chat.ApplyMinMaxTokens(payload, options, op)
+		payload = applyDisableThinkingStyle(payload, options)
+		payload = applyMaxTokensParam(payload, options)
+		payload, err = applyStrictFieldWhitelist(payload, options)
 		if err != nil {
 			return p.Record{}, err
 		}
@@ -98,18 +103,11 @@ var ShimCustomToolStage = p.MustStep(p.StepDef{
 	},
 })
 
-func normalizeEvents(deepseek, exclusive bool, identity string) func(*j.Object, *p.Emitter[*j.Object]) error {
+func normalizeEvents(exclusive bool, identity, reasoningAccounting string) func(*j.Object, *p.Emitter[*j.Object]) error {
 	return func(event *j.Object, out *p.Emitter[*j.Object]) error {
 		if wire.IsErrorEvent(event) {
 			out.Emit(event)
 			return nil
-		}
-		if deepseek {
-			var err error
-			event, err = RewriteDeepSeekInboundDeltas(event)
-			if err != nil {
-				return err
-			}
 		}
 		rawUsage := event.Field("usage")
 		usage, isObject := rawUsage.(*j.Object)
@@ -134,7 +132,7 @@ func normalizeEvents(deepseek, exclusive bool, identity string) func(*j.Object, 
 		changed := false
 		if !zero && isObject {
 			var err error
-			normalized, err = NormalizeUsageObject(usage, exclusive, identity)
+			normalized, err = NormalizeUsageObject(usage, exclusive, identity, reasoningAccounting)
 			if err != nil {
 				return err
 			}
@@ -165,7 +163,7 @@ var NormalizeStreamStage = p.MustStep(p.StepDef{
 	Execute: func(_ context.Context, req p.Record, scope *p.StepScope) (p.Record, error) {
 		model := core.RequestModel.Get(req)
 		options := child(model, "options")
-		normalize := normalizeEvents(options.Field("vendorDialect") == "deepseek", options.Field("usageCachedTokensAccounting") == "exclusive", core.Upstream.Get(req).ID+"/"+text(model, "id"))
+		normalize := normalizeEvents(options.Field("usageCachedTokensAccounting") == "exclusive", core.Upstream.Get(req).ID+"/"+text(model, "id"), text(options, "usageReasoningTokensAccounting"))
 		return wrapResponse(scope.Next(req), func(source chat.EventStream) (chat.EventStream, error) {
 			return p.TransformStream(&scope.StageScope, source, normalize)
 		})

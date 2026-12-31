@@ -157,7 +157,7 @@ func (d Deps) restoreUpstreams(r *http.Request, ordered []Upstream) error {
 	if err != nil {
 		return err
 	}
-	writer := upstreams.Deps{Repo: d.Repo, Registry: d.Registry, Resolvers: d.Resolvers, Now: d.Now, WithUpstreamKind: d.WithUpstreamKind, Log: d.Log}
+	writer := upstreams.Deps{Repo: d.Repo, Registry: d.Registry, Resolvers: d.Resolvers, Now: d.Now, WithUpstreamKind: d.WithUpstreamKind, WithModelPlugins: d.WithModelPlugins, Log: d.Log}
 	return byKind(ctx, len(ordered), func(i int) string { return ordered[i].Record.Kind }, d.WithUpstreamKind, func(ctx context.Context, i int) error {
 		u := &ordered[i]
 		prev, err := d.Repo.Upstreams.GetByID(ctx, u.Record.ID)

@@ -12,17 +12,19 @@ import (
 
 const (
 	PluginArchiveExtension      = ".flwplg"
-	PluginManifestSchemaVersion = 1
-	HostContractEpoch           = 1
+	PluginManifestSchemaVersion = 2
+	HostContractEpoch           = 2
 )
 
 var (
-	controlCharPattern        = regexp.MustCompile("[\x00-\x1f\x7f]")
-	unsafeVersionChars        = regexp.MustCompile("[^a-zA-Z0-9._-]+")
-	PluginIDPattern           = regexp.MustCompile("^[a-z0-9][a-z0-9._-]{0,63}$")
-	contributionIDPattern     = regexp.MustCompile("^[a-z0-9][a-z0-9-]*$")
-	sdkTarballFilenamePattern = regexp.MustCompile("^floway-plugin-sdk-[a-z0-9-]+-[0-9a-f]{8}\\.tgz$")
-	unsafeSDKAssetPathChars   = regexp.MustCompile("[%?#]")
+	controlCharPattern                    = regexp.MustCompile("[\x00-\x1f\x7f]")
+	unsafeVersionChars                    = regexp.MustCompile("[^a-zA-Z0-9._-]+")
+	PluginIDPattern                       = regexp.MustCompile("^[a-z0-9][a-z0-9._-]{0,63}$")
+	PluginContributionSlugPattern         = regexp.MustCompile("^[a-z0-9][a-z0-9-]*$")
+	PluginNamespacedContributionIDPattern = regexp.MustCompile("^[a-z0-9][a-z0-9._-]{0,63}:[a-z0-9][a-z0-9-]*$")
+	PluginContributionIDPattern           = regexp.MustCompile("^(?:[a-z0-9][a-z0-9._-]{0,63}:)?[a-z0-9][a-z0-9-]*$")
+	sdkTarballFilenamePattern             = regexp.MustCompile("^floway-plugin-sdk-[a-z0-9-]+-[0-9a-f]{8}\\.tgz$")
+	unsafeSDKAssetPathChars               = regexp.MustCompile("[%?#]")
 )
 
 func IsValidPluginArchivePath(path string) bool {
@@ -64,30 +66,28 @@ func hasUniqueKeys(items *jsonx.Array, keyOf func(*jsonx.Object) string) bool {
 var (
 	PluginArchivePathSchema = zodx.String().Min(1, "Archive path must be non-empty").Refine(func(v any) bool { return IsValidPluginArchivePath(v.(string)) },
 		"Archive path must be a relative POSIX path without \"..\", leading \"/\", backslashes, or control characters")
-	nonEmpty                         = zodx.String().Min(1)
-	positiveInt                      = zodx.Number().Int().Positive()
-	PluginUpstreamContributionSchema = zodx.StrictObject(
-		zodx.F("kind", zodx.String().Regex(contributionIDPattern, "Upstream kind must be a lowercase slug")),
-		zodx.F("displayName", nonEmpty))
-	contributionsSchema = zodx.StrictObject(zodx.F("upstreams", zodx.Array(PluginUpstreamContributionSchema).ExactOptional())).Refine(func(v any) bool {
-		a, _ := v.(*jsonx.Object).Array("upstreams")
-		return hasUniqueKeys(a, func(item *jsonx.Object) string { return item.Field("kind").(string) })
-	}, "contributions.upstreams contains duplicate upstream kinds")
+	nonEmpty                  = zodx.String().Min(1)
+	positiveInt               = zodx.Number().Int().Positive()
 	packageSymbolHashesSchema = zodx.Record(nonEmpty, zodx.Record(nonEmpty, nonEmpty))
 	hostCompatSchema          = zodx.StrictObject(zodx.F("hostContractEpoch", positiveInt), zodx.F("server", packageSymbolHashesSchema.ExactOptional()), zodx.F("web", packageSymbolHashesSchema.ExactOptional()))
 	serverEntrySchema         = zodx.StrictObject(zodx.F("entry", PluginArchivePathSchema))
 	webEntrySchema            = zodx.StrictObject(zodx.F("entry", PluginArchivePathSchema), zodx.F("styles", zodx.Array(PluginArchivePathSchema).ExactOptional()), zodx.F("locales", zodx.Record(nonEmpty, PluginArchivePathSchema).ExactOptional()))
 	PluginMetadataFields      = []zodx.Field{
 		zodx.F("id", zodx.String().Regex(PluginIDPattern, "Plugin id must match /"+PluginIDPattern.String()+"/")),
-		zodx.F("name", nonEmpty), zodx.F("version", nonEmpty),
-		zodx.F("description", zodx.String().ExactOptional()), zodx.F("author", zodx.String().ExactOptional()),
+		zodx.F("name", localizedTextSchema), zodx.F("version", nonEmpty),
+		zodx.F("description", localizedTextSchema.ExactOptional()), zodx.F("author", zodx.String().ExactOptional()),
 		zodx.F("homepage", zodx.WebURL().ExactOptional()), zodx.F("contributions", contributionsSchema),
+		zodx.F("internalHostModules", internalHostModulesSchema.ExactOptional()),
 	}
 	PluginManifestSchema = zodx.StrictObject(slices.Concat(
 		[]zodx.Field{zodx.F("schemaVersion", zodx.Literal(jsonx.Int(PluginManifestSchemaVersion)))},
 		PluginMetadataFields,
 		[]zodx.Field{zodx.F("hostCompat", hostCompatSchema), zodx.F("server", serverEntrySchema.ExactOptional()), zodx.F("web", webEntrySchema.ExactOptional())},
-	)...).Refine(func(v any) bool {
+	)...).SuperRefine(func(v any, r *zodx.Refinement) {
+		m := v.(*jsonx.Object)
+		c, _ := m.Object("contributions")
+		ValidatePluginContributions(m.Field("id").(string), c, m.Has("server"), m.Has("web"), r)
+	}).Refine(func(v any) bool {
 		m := v.(*jsonx.Object)
 		return m.Has("server") || m.Has("web")
 	}, "Plugin manifest must declare at least one of server or web entry").Refine(func(v any) bool {

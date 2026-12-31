@@ -1,5 +1,7 @@
 # upstreams/core: pipeline stage
 
+The epoch 2 SDK exposes `outbound.http.response` between `sendHttpStage` and the response decoder. It carries `Result<{head, body: Stream<bytes> | null}, HttpTransportFailure>`. Go expands this boundary into internal raw and framed stages during composition. The field names in sections 1, 7 and 8 describe those internal records.
+
 Space, error model, op table and HTTP stages in `upstreams/core/runtime/src/pipeline/`. See `upstreams-core-responses-session.md` for OpenAI Responses session and WebSocket stages, `upstreams-core-http.md` for HTTP transmission and body codecs, and `upstreams-core-scenarios.md` for scenario format.
 
 Dependencies:
@@ -96,6 +98,7 @@ Shared key specs:
 |---|---|---|---|---|
 | `openaiChatCompletions` | `openai-chat-completions` | `decodeOpenAIChatCompletionsStream` | None | `decodeOpenAIError` |
 | `openaiResponses` | `openai-responses` | `decodeOpenAIResponsesStream` | None (compact handled separately) | `decodeOpenAIResponsesError` |
+| `openaiResponsesInputTokens` | `openai-responses-input-tokens` | None | JSON object | `decodeOpenAIResponsesError` |
 | `anthropicMessages` | `anthropic-messages` | `decodeAnthropicMessagesStream` | None | `decodeAnthropicError` |
 | `anthropicMessagesCountTokens` | `anthropic-messages-count-tokens` | None | JSON object | `decodeAnthropicError` |
 | `geminiGenerateContent` | `gemini-generate-content` | `decodeGeminiGenerateContentStream` | None | `decodeGeminiGenerateContentError` |
@@ -104,12 +107,13 @@ Shared key specs:
 | `openaiEmbeddings` | `openai-embeddings` | None | JSON object | `decodeOpenAIError` |
 | `openaiImagesGenerations` | `openai-images-generations` | `decodeOpenAIImagesStream` | JSON object | `decodeOpenAIError` |
 | `openaiImagesEdits` | `openai-images-edits` | Same | JSON object | `decodeOpenAIError` |
+| `openaiAudioSpeech` | `openai-audio-speech` | `decodeSpeechStream` | Binary audio stream | `decodeOpenAIError` |
 | `openaiAudioTranscriptions` | `openai-audio-transcriptions` | `decodeOpenAIAudioTranscriptionsStream` | Original body | `decodeOpenAIError` |
 | `rerank` | `rerank` | None | `decodeRerankScalar` | None |
 | `decision` | `decision` | None | `decodeDecisionScalar` | None |
 | `alphaSearch` | `alpha-search` | None | Original body | `decodeOpenAIError` |
 
-The table is frozen. Invoke stream decoders in two steps. Pass `{req: {model, payload}, head}` to obtain a function, then pass `(frames, signal)`. Perform step one before Stream creation. Subsequent closures must release payload. Chat completions reads `readSafeJsonInteger(payload.n) ?? 1` as `expectedChoices` in step one. Other decoders use only `signal`.
+The table is frozen. Invoke stream decoders in two steps. Pass `{req, head}` with the complete request record, including `model` and `payload`, to obtain a function, then pass `(frames, signal)`. Perform step one before Stream creation. Subsequent closures must release payload. Chat completions reads `readSafeJsonInteger(payload.n) ?? 1` as `expectedChoices` in step one. Other decoders use only `signal`.
 
 | Internal function | Behavior |
 |---|---|
@@ -202,11 +206,13 @@ Check in order, with `is2xx` equal to `200 <= status < 300` and content type fro
 | `raw` is err | `err(same failure)` |
 | Null body | `ok` or `error-body` with body `{kind: "none"}` |
 | 2xx and `isEventStreamMediaType(contentType)` | `ok({kind: "ok", head, body: {kind: "sse", stream}})` |
-| Otherwise | Read entire body then use `parseBufferedHttpBody(bytes, contentType)`. For 2xx return `ok`, otherwise `error-body` |
+| Other 2xx with a raw decoder | Transfer the byte stream to the decoder unopened |
+| Other 2xx for an SSE-only operation | Read a bounded diagnostic prefix |
+| Otherwise | Read the entire body and use `parseBufferedHttpBody(bytes, contentType)`. For 2xx return `ok`, otherwise `error-body` |
 
 - Always buffer non-2xx SSE, yielding `text`.
 - On an err item stop reading immediately and return `ok({kind: "body-error", head, error})` regardless of status.
-- Buffer within the stage without size limit. Ignore empty chunks. Use a single chunk directly.
+- Read up to 3,076 bytes for a streaming operation’s unexpected media type. Buffer scalar, compact and HTTP error responses in full. Ignore empty chunks.
 - The SSE stream takes custody of the body via `moveResources` and produces frames through `decodeSSEFrames`. Forward any upstream body err item as the final item. Return from the stage immediately upon receipt of headers, before waiting for frames.
 
 ## 9. createDecodeProtocolResponseStage(op, options?)
@@ -227,18 +233,21 @@ Then check body in priority order:
 | Body | Condition | `response` |
 |---|---|---|
 | sse | Stream decoder present | `operationOk(head, Stream)` |
-| sse | Absent | First `scope.discard(stream)` then return contract error A |
+| sse or null with SSE content type | No stream decoder | Discard the stream if present and return contract error A |
 | none | SSE content type with stream decoder | Contract error B |
+| Non-sse | Raw decoder present | Await `rawStream({scope, req, head, body})` and use its result |
 | Non-sse | No scalar decoder | Contract error C |
 | Non-sse | Scalar decoder present | Decoder result, `operationOk(head, value)` on success |
 
-Select solely by actual response, ignoring payload `stream`.
+Select the decoder by response media type regardless of payload `stream`. A `rawStream` override receives the complete request and either an unopened byte stream or null. It owns the stream and must consume, discard or transfer it. Its successful result supplies the operation body under the original head. HTTP errors bypass both callbacks.
+
+Speech has independent defaults for `stream` and `rawStream`. The raw decoder emits one audio item per nonempty chunk. A null body produces an empty stream. An upstream failure becomes a transport stream error carrying the original HTTP failure, unless the producer signal is already aborted.
 
 All contract errors are `transport` with head and error `UpstreamContractError`. Take `status`, `contentType` (null if absent) and `headers` from head:
 
 | | message | `bodySnippet` |
 |---|---|---|
-| A | `Upstream returned {status} text/event-stream for scalar operation "{op}"` | `<event-stream>` |
+| A | `Upstream returned {status} text/event-stream for non-SSE operation "{op}"` | `<event-stream>` |
 | B (`emptyEventStreamContractError`) | `Upstream returned {status} text/event-stream with empty body` | `<empty>` |
 | C (`unexpectedNonSseStreamContractError`) | `Upstream returned {status} with content-type "{contentType or unknown}" instead of text/event-stream for streaming operation "{op}". Body: {snippet}` | snippet |
 
@@ -256,7 +265,7 @@ When `action` is `generate`, execute `decodeStreamOnlyResponse` with op name `op
 
 When `action` is `compact`:
 
-1. For sse body, discard then return contract error with message `Upstream returned {status} text/event-stream for OpenAI Responses compaction` and `bodySnippet` set to `<event-stream>`.
+1. For SSE content type, discard any stream and return the contract error with message `Upstream returned {status} text/event-stream for OpenAI Responses compaction` and `bodySnippet` set to `<event-stream>`.
 2. With `options.compact`, invoke with `(body, {req: {model, payload}, head})` after expanding payload via `unspillAllLazyText(payload, fileStore)`.
 3. Otherwise `decodeDefaultCompactionResult`: `decodeJsonObjectFromBufferedBody`, with failures yielding `transport` with head. This path never reads LazyText.
 4. On success expand compaction result via `openaiResponsesCompactionToEvents` and yield `ok(event)` individually as a Stream. If already aborted, end directly without yielding err.

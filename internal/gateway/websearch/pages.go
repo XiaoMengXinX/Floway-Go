@@ -58,7 +58,9 @@ func fetchPages(ctx context.Context, r *j.Object, microsoft bool, read func(cont
 	}
 	for i, o := range outcomes {
 		if o.page != nil {
-			pages.Append(pageResult(stringField(o.page, "url"), o.page.Field("title"), stringField(o.page, "content"), size))
+			page := pageResult(stringField(o.page, "url"), o.page.Field("title"), stringField(o.page, "content"), size)
+			page.Set("requestedUrl", urls[i])
+			pages.Append(page)
 		} else {
 			code := HTTPStatusToErrorCode(o.status)
 			if microsoft && o.status == 430 {

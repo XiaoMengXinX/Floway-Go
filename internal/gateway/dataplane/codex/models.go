@@ -44,7 +44,7 @@ func chatSources(items []catalog.ModelContribution) ([]ModelSource, error) {
 		}
 		sources = append(sources, ModelSource{
 			UpstreamModelID: text(m, "upstreamModelId"), Endpoints: object(m, "endpoints"),
-			Generation: object(m, "generation"), SupportsDisabledReasoning: flag,
+			Options: object(m, "options"), Generation: object(m, "generation"), SupportsDisabledReasoning: flag,
 			PersistentEffort: object(object(m, "options"), "openaiResponsesPersistentEffort"),
 		})
 	}

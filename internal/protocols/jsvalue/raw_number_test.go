@@ -98,8 +98,12 @@ func TestRawNumbersInStreams(t *testing.T) {
 				`{` + nothing + `,"tool_calls":[{"id":"i","type":"function","function":{"name":1.0,"arguments":"{}"}}]}`,
 			},
 			{chat(`{"content":1.0,"refusal":1.0}`), `{` + nothing + `}`},
-			{chat(`{"reasoning_content":1.0}`), `{` + nothing + `,"reasoning_content":1.0}`},
-			{chat(`{"reasoning_content":1.0}`, `{"reasoning_content":1.0}`), `{` + nothing + `,"reasoning_content":1.0}`},
+			// reasoning_content became a known string-only field in upstream #1043.
+			{chat(`{"reasoning_content":1.0}`), `{` + nothing + `}`},
+			{chat(`{"reasoning_content":1.0}`, `{"reasoning_content":1.0}`), `{` + nothing + `}`},
+			// Unknown extension fields must still preserve exact raw numbers.
+			{chat(`{"future_reasoning_extension":1.0}`), `{` + nothing + `,"future_reasoning_extension":1.0}`},
+			{chat(`{"future_reasoning_extension":1.0}`, `{"future_reasoning_extension":1.0}`), `{` + nothing + `,"future_reasoning_extension":1.0}`},
 		}},
 		{"completions", openaicompletions.Reassemble, nil, []struct {
 			events []string

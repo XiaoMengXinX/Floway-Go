@@ -75,6 +75,7 @@ func translators() *jsonx.Object {
 		"routeGeminiGenerateContentViaAnthropicMessages", translator(protocols.RouteGeminiGenerateContentViaAnthropicMessages),
 		"routeGeminiGenerateContentViaOpenAIChatCompletions", translator(protocols.RouteGeminiGenerateContentViaOpenAIChatCompletions),
 		"routeGeminiGenerateContentViaOpenAIResponses", translator(protocols.RouteGeminiGenerateContentViaOpenAIResponses),
+		"routeOpenAIChatCompletionsViaOpenAIChatCompletions", translator(protocols.RouteOpenAIChatCompletionsViaOpenAIChatCompletions),
 		"routeOpenAIChatCompletionsViaAnthropicMessages", translator(protocols.RouteOpenAIChatCompletionsViaAnthropicMessages),
 		"routeOpenAIChatCompletionsViaGeminiGenerateContent", translator(protocols.RouteOpenAIChatCompletionsViaGeminiGenerateContent),
 		"routeOpenAIChatCompletionsViaOpenAIResponses", translator(protocols.RouteOpenAIChatCompletionsViaOpenAIResponses),

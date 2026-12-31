@@ -382,7 +382,7 @@ Prices are USD per million tokens with columns `input_tokens`, `input_cache_read
 
 `ollamaPipelines` registers eight operations. Each pipeline is named `ollama:{slug}` with build stage `ollama:{slug}:build-http-request` (created by `buildOllamaHttpRequest`, reading config from the snapshot first). Request and response keys follow shared core specifications.
 
-Stages from outermost inward are build, `attachAnthropicBetaHeaderStage` (both Anthropic operations only), decode, `ollamaArmProbesStage`, `readHttpResponseStage` and `sendHttpStage`. `anthropicMessagesCountTokens` omits `ollamaArmProbesStage`. Decode uses `createDecodeProtocolResponseStage(op)` and `openaiResponses` is `createDecodeOpenAIResponsesStage()`.
+Stages from outermost inward are build, `attachAnthropicBetaHeaderStage` (both Anthropic operations only), `ollamaArmProbesStage`, decode, `readHttpResponseStage` and `sendHttpStage`. `anthropicMessagesCountTokens` omits `ollamaArmProbesStage`. Decode uses `createDecodeProtocolResponseStage(op)` and `openaiResponses` is `createDecodeOpenAIResponsesStage()`.
 
 All requests use `POST` with URL `joinBaseAndPath(baseUrl, path)`.
 
@@ -396,6 +396,7 @@ All requests use `POST` with URL `joinBaseAndPath(baseUrl, path)`.
 | `openaiCompletions` | `/v1/completions` | `{...payload, model}`, retaining the client value of `stream` |
 | `openaiEmbeddings` | `/v1/embeddings` | `{...payload, model}` |
 | `openaiAudioTranscriptions` | `/v1/audio/transcriptions` | multipart: `serializeModelFieldOpenAIAudioTranscriptionRequest(payload, model)` |
+| `openaiAudioSpeech` | `/v1/audio/speech` | JSON with the upstream model ID |
 | `decision` | `target.path`, default `DEFAULT_DECISION_PATHS[target.protocol]` (`/v1/systemone`) | `serializeDecisionRequest(target.protocol, model, payload)`. Throw without a target |
 
 `model` is `model.upstreamModelId`.
@@ -406,14 +407,12 @@ All requests use `POST` with URL `joinBaseAndPath(baseUrl, path)`.
 
 ## 12. runtime/pipelines/stages/arm-probes.ts
 
-`ollamaArmProbesStage` is a step named `ollama:arm-probes` reading only request `upstream` and response `outbound.http.framed` without modifying either. Parse config, call `next` and then use `shouldArmOllamaProbes(framed)` to decide whether to schedule a probe.
+`ollamaArmProbesStage` is a step named `ollama:arm-probes` reading only request `upstream` and response `response` without modifying either. Parse config, call `next` and then use `shouldArmOllamaProbes(response)` to decide whether to schedule a probe.
 
-| `framed` | Result |
+| Operation result | Result |
 |---|---|
-| err (connection failure, abort) | No |
-| `ok` (2xx) | Yes, even if subsequent protocol decoding fails |
-| `error-body` with status 429 | Yes |
-| Other `error-body`, `body-error` | No |
+| Decoded 2xx or HTTP 429, including 429 body read failures | Schedule |
+| Other failures, including undecodable 2xx | Skip scheduling |
 
 `armOllamaProbes(upstream, config, scope)` returns if `isOllamaUsageEnabled(config)` is false or `upstream.id` is empty. Otherwise use `scope.detach` to start a worker without delaying the response.
 

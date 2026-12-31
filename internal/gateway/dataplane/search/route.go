@@ -59,15 +59,15 @@ var PrepareAlphaSearchPassthroughStage = pipeline.MustStep(pipeline.StepDef{
 	},
 })
 
-var alphaSearchPassthroughBranch = pipeline.MustCompose(pipeline.PipelineDef{
+var passthroughDef = pipeline.PipelineDef{
 	Name:    "gateway:alpha-search:passthrough",
 	Spaces:  []*pipeline.Space{common.GatewaySpace, core.UpstreamSpace, core.AlphaSearch.Space()},
 	Request: gatewayAlphaSearchCoreRequest, Response: alphaSearchPassthroughResponse,
 	Stages: []pipeline.Stage{PrepareAlphaSearchPassthroughStage, common.RunFailoverStage,
 		common.NewRetainAttemptStage(core.AlphaSearch), common.NewDispatchUpstreamStage(core.AlphaSearch, common.DispatchUpstreamOptions{UnsupportedUpstreamError: common.OpenAIUnsupportedUpstreamError(core.AlphaSearch)})},
-})
+}
 
-var AlphaSearchSubRequestPipeline = alphaSearchPassthroughBranch
+var AlphaSearchSubRequestPipeline = pipeline.MustCompose(passthroughDef)
 
 func alphaSearchLocalBranch(execute *pipeline.Terminal) *pipeline.Pipeline {
 	return pipeline.MustCompose(pipeline.PipelineDef{
@@ -97,17 +97,24 @@ var RouteAlphaSearchStage = pipeline.MustBranch(pipeline.BranchDef{
 })
 
 func newRoute(execute *pipeline.Terminal) common.GatewayHTTPRoute {
-	return common.DefineHTTPRoute(pipeline.MustCompose(pipeline.PipelineDef{
-		Name: "gateway:alpha-search", Spaces: []*pipeline.Space{common.GatewaySpace, core.UpstreamSpace, core.AlphaSearch.Space()},
-		Request: common.InboundHTTPRequest, Response: common.InboundHTTPResponse,
-		Stages: []pipeline.Stage{ParseAlphaSearchHTTPStage, common.EncodeHTTPStage,
-			common.NewEncodeProtocolResponseStage(common.EncodeProtocolResponseOptions[any]{
-				Name: "gateway:alpha-search:encode-protocol-response", WrapNonJSON: common.WrapNonJSONAPIError,
-				EncodeScalar: func(v any) (protocol.BufferedHTTPBody, error) { return v.(protocol.BufferedHTTPBody), nil },
+	build := func(a common.RoutePluginAnchors) *pipeline.Pipeline {
+		next := passthroughDef
+		next.Stages = a.Routing(next.Stages)
+		return a.ComposeHTTP(pipeline.PipelineDef{
+			Name: "gateway:alpha-search", Spaces: []*pipeline.Space{common.GatewaySpace, core.UpstreamSpace, core.AlphaSearch.Space()},
+			Request: common.InboundHTTPRequest, Response: common.InboundHTTPResponse,
+			Stages: a.HTTP([]pipeline.Stage{ParseAlphaSearchHTTPStage, common.EncodeHTTPStage,
+				common.NewEncodeProtocolResponseStage(common.EncodeProtocolResponseOptions[any]{
+					Name: "gateway:alpha-search:encode-protocol-response", WrapNonJSON: common.WrapNonJSONAPIError,
+					EncodeScalar: func(v any) (protocol.BufferedHTTPBody, error) { return v.(protocol.BufferedHTTPBody), nil },
+				}),
+				RouteAlphaSearchStage.MustBind(pipeline.Targets{{Key: "passthrough", Pipeline: pipeline.MustCompose(next)}, {Key: "local", Pipeline: alphaSearchLocalBranch(execute)}}),
 			}),
-			RouteAlphaSearchStage.MustBind(pipeline.Targets{{Key: "passthrough", Pipeline: alphaSearchPassthroughBranch}, {Key: "local", Pipeline: alphaSearchLocalBranch(execute)}}),
-		},
-	}), common.RenderOpenAIHostError)
+		})
+	}
+	route := common.DefineHTTPRoute(build(common.RoutePluginAnchors{}), common.RenderOpenAIHostError)
+	route.WithStages = build
+	return route
 }
 
 var AlphaSearchRoute = newRoute(ExecuteLocalAlphaSearchStage)

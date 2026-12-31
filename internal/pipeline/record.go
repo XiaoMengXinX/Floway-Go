@@ -86,7 +86,18 @@ type Record struct {
 	// Unchanged fields retain identity even when Go passes their values by copy.
 	fields []*Field
 	shape  recordShape
+	origin any
 }
+
+// WithOrigin associates the caller's object with this exact record. With,
+// Without and Project construct new objects and drop the association.
+func (r Record) WithOrigin(value any) Record {
+	r.origin = value
+	return r
+}
+
+// Origin returns the caller's object, if the record crossed a runtime boundary.
+func (r Record) Origin() any { return r.origin }
 
 // NullishRecord preserves a JS handoff of null or undefined. Neither has
 // enumerable fields, and both fail the plain-object check in assertion mode.

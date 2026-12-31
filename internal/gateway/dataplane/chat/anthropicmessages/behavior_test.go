@@ -2,6 +2,7 @@ package anthropicmessages
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"sync"
 	"testing"
@@ -92,7 +93,7 @@ func TestSearchBackpressureAndCancellation(t *testing.T) {
 		backend := &blockedSearch{f, make(chan context.Context, 1), make(chan struct{})}
 		stage := searchStage(generate, generatePicker, func(*common.GatewayServices) searchService { return backend })
 		items := j.NewArray(blockStart(0, fields("type", "tool_use", "id", "toolu_1", "name", "web_search")),
-			fields("type", "content_block_delta", "index", j.Int(0), "delta", fields("type", "input_json_delta", "partial_json", "{\"query\":\"cats\"}")), blockStop(0))
+			fields("type", "content_block_delta", "index", j.Int(0), "delta", fields("type", "input_json_delta", "partial_json", "{\"query\":\"cats\"}")), blockStop(0), fields("type", "ping"))
 		tail := p.MustTerminal(p.TerminalDef{Name: "tools", Response: common.GatewayCoreResponse, Execute: func(_ context.Context, _ p.Record, s *p.StageScope) (p.Record, error) {
 			return f.reply(s, fields("items", items), 0)
 		}})
@@ -121,14 +122,16 @@ func TestSearchBackpressureAndCancellation(t *testing.T) {
 		backendCtx := <-backend.entered
 		f.cancel(context.Canceled)
 		synctest.Wait()
-		if backendCtx.Err() != nil {
-			t.Error("client abort interrupted search")
+		if backendCtx.Err() == nil {
+			t.Error("client abort did not cancel search")
 		}
 		close(backend.release)
 		item, ok, err := read.Wait()
-		check(t, err)
-		if !ok || child(item.Value, "content_block").Field("type") != "web_search_tool_result" {
-			t.Error("lost completed search result")
+		if ok {
+			t.Errorf("emitted an event after cancellation: %v", item.Value)
+		}
+		if err != nil && !errors.Is(err, context.Canceled) {
+			t.Fatal(err)
 		}
 		check(t, reader.Discard())
 		check(t, h.Cancel(call))
@@ -140,9 +143,9 @@ func TestSearchBackpressureAndCancellation(t *testing.T) {
 func TestNestedDeferredSearches(t *testing.T) {
 	state := searchStream{searchState: searchState{mode: "active"}, blocks: map[int64]*searchBlock{}}
 	var seen []string
-	state.search = func(_ context.Context, req *j.Object) (*j.Object, error) {
+	state.search = func(_ context.Context, req *j.Object) (websearch.SearchOutcome, error) {
 		seen = append(seen, str(req, "query"))
-		return fields("type", "ok", "results", j.NewArray()), nil
+		return websearch.SearchOutcome{Status: websearch.SearchOK, Kind: "search"}, nil
 	}
 	var indices []int
 	send := func(e *j.Object) {
@@ -170,11 +173,11 @@ func TestSearchReplayNullItems(t *testing.T) {
 		in   *j.Object
 		want string
 	}{
-		{fields(), "Cannot read properties of undefined (reading 'some')"},
-		{fields("tools", j.NewArray(fields("type", "web_search_20250305"))), "Cannot read properties of undefined (reading 'some')"},
-		{fields("messages", nil), "Cannot read properties of null (reading 'some')"},
+		{fields(), "messages is not iterable"},
+		{fields("tools", j.NewArray(fields("type", "web_search_20250305"))), "messages is not iterable"},
+		{fields("messages", nil), "messages is not iterable"},
 		{fields("messages", "x"), "messages.some is not a function"},
-		{fields("messages", fields()), "messages.some is not a function"},
+		{fields("messages", fields()), "messages is not iterable"},
 		{payload("assistant", fields("type", "text", "citations", j.NewArray(nil))), "Cannot read properties of null (reading 'type')"},
 		{payload("user", fields("type", "tool_result", "content", j.NewArray(nil))), "Cannot read properties of null (reading 'type')"},
 	} {
@@ -200,5 +203,67 @@ func TestSignatureEventOrder(t *testing.T) {
 		if !slices.Equal(got.Keys(), tc.outer) || !slices.Equal(child(got, "delta").Keys(), tc.inner) {
 			t.Fatal(got.Keys(), child(got, "delta").Keys())
 		}
+	}
+}
+
+func TestSearch20260318Tool(t *testing.T) {
+	const version = "web_search_20260318"
+	payload := fields("tools", j.NewArray(fields("type", version)), "messages", j.NewArray())
+	out, state, msg, err := prepareSearch(payload)
+	check(t, err)
+	if msg != "" || state.mode != "active" || state.version != version || array(out.Field("tools")).At(0) != searchTool {
+		t.Fatalf("unexpected search preparation: state=%+v, msg=%q, payload=%s", state, msg, protocol.JSONText(out))
+	}
+}
+
+func TestSearchStartInputAndDeltaPrecedence(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		deltas []string
+		want   string
+	}{
+		{"start only", nil, "initial"},
+		{"split delta", []string{`{"query":`, `"replacement"}`}, "replacement"},
+		{"invalid delta", []string{`not JSON`}, ""},
+		{"empty delta", []string{""}, ""},
+		{"delta missing query", []string{`{}`}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			state := searchStream{searchState: searchState{mode: "active"}, blocks: map[int64]*searchBlock{}}
+			var queries []string
+			state.search = func(_ context.Context, req *j.Object) (websearch.SearchOutcome, error) {
+				queries = append(queries, str(req, "query"))
+				return websearch.SearchOutcome{Status: websearch.SearchOK, Kind: "search"}, nil
+			}
+			var result *j.Object
+			send := func(e *j.Object) {
+				check(t, state.accept(t.Context(), e, func(item p.Result[*j.Object]) {
+					if block := child(item.Value, "content_block"); block.Field("type") == "web_search_tool_result" {
+						result = block
+					}
+				}))
+			}
+			send(blockStart(0, fields("type", "tool_use", "name", "web_search", "id", "toolu_1", "input", fields("query", " initial "))))
+			for _, delta := range tc.deltas {
+				send(fields("type", "content_block_delta", "index", j.Int(0), "delta", fields("type", "input_json_delta", "partial_json", delta)))
+			}
+			send(blockStop(0))
+			if tc.want != "" {
+				if !slices.Equal(queries, []string{tc.want}) || result == nil {
+					t.Fatalf("got queries %q; result=%s", queries, protocol.JSONText(result))
+				}
+			} else if len(queries) != 0 || child(result, "content").Field("error_code") != "invalid_tool_input" {
+				t.Fatalf("invalid delta must not dispatch: got queries %q, result=%s", queries, protocol.JSONText(result))
+			}
+		})
+	}
+}
+
+func TestCanceledSearchDoesNotFlushDeferredEvents(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	state := searchStream{deferred: []*j.Object{fields("type", "ping")}}
+	if err := state.accept(ctx, fields("type", "ping"), func(item p.Result[*j.Object]) { t.Fatalf("event after cancel: %v", item.Value) }); err != nil {
+		t.Fatal(err)
 	}
 }

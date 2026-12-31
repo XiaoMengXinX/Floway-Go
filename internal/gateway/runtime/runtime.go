@@ -20,6 +20,18 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/platform"
 )
 
+// ClientSignal forwards disconnects until stop is called. Stop before the
+// handler returns, since net/http also cancels successful requests on return.
+func ClientSignal(ctx context.Context) (context.Context, context.CancelCauseFunc, func() bool) {
+	client, cancel := context.WithCancelCause(context.WithoutCancel(ctx))
+	forward := func() { cancel(context.Cause(ctx)) }
+	stop := context.AfterFunc(ctx, forward)
+	if ctx.Err() != nil {
+		forward()
+	}
+	return client, cancel, stop
+}
+
 type bindingsKey struct{}
 
 // WithBindings attaches per-request gateway dependencies to a context.

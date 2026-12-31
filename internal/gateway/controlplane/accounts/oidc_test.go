@@ -260,7 +260,7 @@ func TestOIDCRoutes(t *testing.T) {
 		t.Fatal("attempts share a cookie")
 	}
 	w := f.complete(t, first, f.origin, "?state="+state+"&error=access_denied", true)
-	if w.Code != 400 || w.Body.String() != `{"error":"Sign-in was cancelled or refused by the identity provider.","code":"cancelled"}` {
+	if w.Code != 400 || w.Body.String() != `{"error":"Sign-in was cancelled or refused by the identity provider.","code":"cancelled","returnTo":null}` {
 		t.Fatal(w.Body)
 	}
 }
@@ -337,7 +337,7 @@ func TestOIDCFailures(t *testing.T) {
 			if tc.mode == "invalid_client" && (!strings.Contains(log, "invalid_client") || !strings.Contains(log, "Unknown client")) {
 				t.Error(log)
 			}
-			if w.Code != tc.status || w.Body.String() != fmt.Sprintf(`{"error":%q,"code":%q}`, oidcFailures[tc.code].message, tc.code) {
+			if w.Code != tc.status || w.Body.String() != fmt.Sprintf(`{"error":%q,"code":%q,"returnTo":null}`, oidcFailures[tc.code].message, tc.code) {
 				t.Fatalf("%d %s", w.Code, w.Body)
 			}
 		})
@@ -407,7 +407,7 @@ func TestOIDCSession(t *testing.T) {
 	if ok, err := store.Users.SoftDelete(ctx, id); err != nil || !ok {
 		t.Fatal(err)
 	}
-	if w := login(); w.Code != 403 || w.Body.String() != `{"error":"This account was removed.","code":"account_removed"}` {
+	if w := login(); w.Code != 403 || w.Body.String() != `{"error":"This account was removed.","code":"account_removed","returnTo":null}` {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 	if ok, err := store.ExternalIdentities.ReleaseRemoved(ctx, id); err != nil || !ok {
@@ -494,5 +494,53 @@ func TestOIDCUsernameExhaustion(t *testing.T) {
 	_, err := f.d.signInProviderAccount(ctx, oidc.ProviderAccount{Issuer: f.settings.Issuer, Subject: "new", PreferredUsername: &name, IDTokenClaims: j.NewObject()}, nil)
 	if err == nil || err.Error() != "no free username within 100 attempts for a new external user" || attempts != 100 {
 		t.Fatalf("attempts=%d error=%v", attempts, err)
+	}
+}
+
+func TestOIDCReturnTo(t *testing.T) {
+	f := newOIDCFixture(t)
+	f.save(t)
+	target := "/dashboard/settings?tab=preferences#section"
+	start := func(raw string) *httptest.ResponseRecorder {
+		q := url.Values{"return_to": {raw}}
+		w := httptest.NewRecorder()
+		f.mux.ServeHTTP(w, httptest.NewRequest("GET", "/auth/oidc/start?"+q.Encode(), nil))
+		return w
+	}
+	first := start(target)
+	if first.Code != http.StatusFound || len(first.Result().Cookies()) != 1 {
+		t.Fatalf("%d %v", first.Code, first.Header())
+	}
+	firstLocation, err := url.Parse(first.Header().Get("Location"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if firstLocation.Query().Has("return_to") {
+		t.Fatal("internal dashboard path was leaked to the provider")
+	}
+	second := start("//elsewhere.invalid/dashboard")
+	if second.Code != http.StatusFound || len(second.Result().Cookies()) != 1 {
+		t.Fatalf("%d %v", second.Code, second.Header())
+	}
+	secondLocation, err := url.Parse(second.Header().Get("Location"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		location *url.URL
+		response *httptest.ResponseRecorder
+		want     *string
+	}{{firstLocation, first, &target}, {secondLocation, second, nil}} {
+		w := f.complete(t, c.response.Result().Cookies()[0], f.origin,
+			"state="+c.location.Query().Get("state")+"&error=access_denied", true)
+		var body struct {
+			Code     string
+			ReturnTo *string
+		}
+		if err = json.Unmarshal(w.Body.Bytes(), &body); err != nil || body.Code != "cancelled" ||
+			(c.want == nil) != (body.ReturnTo == nil) ||
+			c.want != nil && *body.ReturnTo != *c.want {
+			t.Fatalf("%d %s %v", w.Code, w.Body, err)
+		}
 	}
 }

@@ -29,7 +29,7 @@ func fixedPatterns(routes *j.Array) map[string]bool {
 	for _, item := range routes.All() {
 		pair := item.(*j.Array)
 		method, path := pair.At(0).(string), pair.At(1).(string)
-		if method == "ALL" || strings.HasPrefix(path, "/api/setup/:token") {
+		if (method == "ALL" && !strings.HasPrefix(path, "/api/plugins/:id/ext")) || strings.HasPrefix(path, "/api/setup/:token") {
 			continue
 		}
 		patterns[method+" "+path] = true
@@ -113,10 +113,18 @@ func TestCreateApp(t *testing.T) {
 		c.Diff("epoch", want.Field("epoch"), table.Field("hostContractEpoch"))
 		c.Diff("host", want.Field("host"), m.FieldByName("hostImport").Pointer() == reflect.ValueOf(host.ServerImport).Pointer())
 		drivers := m.FieldByName("drivers")
-		if drivers.Len() != 1 || drivers.Index(0).Elem().Type() != reflect.TypeFor[*UpstreamPluginDriver]() {
-			c.Fatal("unexpected plugin drivers")
+		expected := []plugins.PluginContributionDriver{&UpstreamPluginDriver{}, &customMetadataDriver{}, &ModelsCatalogPluginDriver{}, &PipelineStagesDriver{}, &ScheduledJobsDriver{}, &ControlRoutesDriver{}}
+		if drivers.Len() != len(expected) {
+			c.Fatalf("unexpected plugin driver count: %d", drivers.Len())
 		}
-		c.Diff("drivers", want.Field("drivers"), j.NewArray((&UpstreamPluginDriver{}).Type()))
+		kinds := j.NewArray()
+		for i, driver := range expected {
+			if got := drivers.Index(i).Elem().Type(); got != reflect.TypeOf(driver) {
+				c.Fatalf("unexpected plugin driver %d: %s", i, got)
+			}
+			kinds.Append(driver.Type())
+		}
+		c.Diff("drivers", want.Field("drivers"), kinds)
 		c.Diff("active", want.Field("active"), a.PluginManager.GetActiveServerPluginIDsForTesting())
 		c.Diff("kinds", want.Field("kinds"), builtinKinds())
 	})

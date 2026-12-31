@@ -57,6 +57,15 @@ func buildTargetCandidates(matches []*repo.ResolvedModel, in CandidateInput, sna
 			continue
 		}
 		u := match.Upstream
+		// Revision 50 caches may predate the safeguards option.
+		if u.Kind == "claude-code" && u.ModelsCache.Revision != nil && *u.ModelsCache.Revision == 50 {
+			if opts, ok := model.Object("options"); ok && !opts.Has("anthropicMessagesSafeguards") {
+				model = model.ShallowCopy()
+				opts = opts.ShallowCopy()
+				opts.Set("anthropicMessagesSafeguards", "native")
+				model.Set("options", opts)
+			}
+		}
 		if snapshots[u.ID] == nil {
 			snapshots[u.ID] = shared.ToUpstreamSnapshot(&u.UpstreamRecord, u.Version)
 		}

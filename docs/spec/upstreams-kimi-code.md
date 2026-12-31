@@ -246,9 +246,9 @@ Stage order from outermost inward
 
 | op | stage |
 |---|---|
-| `openaiChatCompletions` | select-openai-model, chat map-stream, build, decode, arm-probes, read, send |
-| `openaiResponses` | reject-compact, select-openai-model, responses map-stream, build, decode, arm-probes, read, send |
-| `anthropicMessages` | select-anthropic-model, messages map-stream, build, `attachAnthropicBetaHeaderStage`, decode, arm-probes, read, send |
+| `openaiChatCompletions` | select-openai-model, chat map-stream, build, arm-probes, decode, read, send |
+| `openaiResponses` | reject-compact, select-openai-model, responses map-stream, build, arm-probes, decode, read, send |
+| `anthropicMessages` | select-anthropic-model, messages map-stream, build, `attachAnthropicBetaHeaderStage`, arm-probes, decode, read, send |
 | `anthropicMessagesCountTokens` | select-anthropic-model, build, `attachAnthropicBetaHeaderStage`, decode, read, send |
 
 Decode uses `createDecodeProtocolResponseStage(op)` and `openaiResponses` is `createDecodeOpenAIResponsesStage()`. Read and send use core's `readHttpResponseStage` and `sendHttpStage`.
@@ -290,14 +290,13 @@ Three map-stream stages conditionally rewrite successful response streams and pa
 
 ### arm-probes.ts
 
-`kimiCodeArmProbesStage` is a step named `kimi-code:arm-probes` reading request `upstream` and response `outbound.http.framed`. Parse config before calling `next`. Apply `armKimiCodeProbesForFramedResponse` as follows.
+`kimiCodeArmProbesStage` is a step named `kimi-code:arm-probes` reading request `upstream` and response `response`. Parse config before calling `next`. Apply `armKimiCodeProbesForResponse` as follows.
 
-| `framed` | Result |
+| Operation result | Result |
 |---|---|
-| err | Skip scheduling |
-| `ok` (2xx) | Schedule with `forceUsage` false |
-| `error-body` with status 403 or 429 | Schedule with `forceUsage` true |
-| Other `error-body`, `body-error` | Skip scheduling |
+| Decoded 2xx | Schedule with `forceUsage` false |
+| HTTP 403 or 429, including body read failures | Schedule with `forceUsage` true |
+| Other failures, including undecodable 2xx | Skip scheduling |
 
 `detachKimiCodeProbes(upstream, config, scope, forceUsage)` returns for empty IDs. Otherwise detach a worker.
 

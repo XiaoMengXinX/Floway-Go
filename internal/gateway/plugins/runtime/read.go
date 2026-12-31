@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/plugins/shared"
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 )
 
@@ -28,7 +29,7 @@ func (m *PluginManager) ListReports(ctx context.Context, db Repository) (*jsonx.
 			report.Set("updatedAt", r.UpdatedAt)
 			report.Set("inUse", usage[r.ID])
 		} else {
-			report, err = BuildStoredReport(r, m.table, usage[r.ID])
+			report, err = m.buildStoredReport(r, usage[r.ID])
 			if err != nil {
 				return nil, err
 			}
@@ -79,7 +80,7 @@ func (m *PluginManager) GetWebRuntimeResponse(ctx context.Context, db Repository
 		}
 		report := m.cachedReport(r)
 		if report == nil {
-			report, err = BuildStoredReport(r, m.table, jsonx.NewArray())
+			report, err = m.buildStoredReport(r, jsonx.NewArray())
 			if err != nil {
 				return nil, err
 			}
@@ -114,7 +115,7 @@ func (m *PluginManager) ReadWebAsset(ctx context.Context, id, sha, path string, 
 	if err != nil || r == nil || !r.Enabled || r.SHA256 != sha || r.ArchiveIncompatible {
 		return nil, err
 	}
-	manifest, _, err := ParseStoredManifest(r.ManifestJSON)
+	manifest, _, err := m.storedManifest(r)
 	if err != nil || manifest == nil {
 		return nil, err
 	}
@@ -138,4 +139,78 @@ func (m *PluginManager) ReadWebAsset(ctx context.Context, id, sha, path string, 
 		return nil, err
 	}
 	return assets.Field(path).([]byte), nil
+}
+
+type parsedManifest struct {
+	sha      string
+	manifest *jsonx.Object
+	issues   *jsonx.Array
+}
+
+func (m *PluginManager) storedManifest(r *repo.Plugin) (*jsonx.Object, *jsonx.Array, error) {
+	m.mu.Lock()
+	cached, ok := m.manifests[r.ID]
+	m.mu.Unlock()
+	if ok && cached.sha == r.SHA256 {
+		return cached.manifest, cached.issues, nil
+	}
+	manifest, issues, err := ParseStoredManifest(r.ManifestJSON)
+	if err != nil {
+		return nil, nil, err
+	}
+	m.mu.Lock()
+	m.manifests[r.ID] = parsedManifest{r.SHA256, manifest, issues}
+	m.mu.Unlock()
+	return manifest, issues, nil
+}
+
+func (m *PluginManager) buildStoredReport(r *repo.Plugin, usage *jsonx.Array) (*jsonx.Object, error) {
+	manifest, issues, err := m.storedManifest(r)
+	if err != nil {
+		return nil, err
+	}
+	return storedReport(r, m.table, usage, manifest, issues)
+}
+
+func (m *PluginManager) GetEnabledManifest(ctx context.Context, id string, db Repository) (*jsonx.Object, error) {
+	r, err := db.Plugins.GetByID(ctx, id)
+	if err != nil || r == nil || !r.Enabled || r.ArchiveIncompatible {
+		return nil, err
+	}
+	manifest, _, err := m.storedManifest(r)
+	return manifest, err
+}
+
+func (m *PluginManager) ListPluginsWithContribution(ctx context.Context, contribution string, db Repository) (*jsonx.Array, error) {
+	records, err := db.Plugins.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	m.reconcileReportsAgainstRecords(records)
+	out := jsonx.NewArray()
+	for _, r := range records {
+		if !r.Enabled || r.ArchiveIncompatible {
+			continue
+		}
+		manifest, _, err := m.storedManifest(r)
+		if err != nil {
+			return nil, err
+		}
+		if !manifest.Has("server") || !shared.HasDeclaredContribution(obj(manifest, "contributions"), contribution) {
+			continue
+		}
+		report := m.cachedReport(r)
+		if report == nil {
+			report, err = m.buildStoredReport(r, jsonx.NewArray())
+			if err != nil {
+				return nil, err
+			}
+		}
+		switch str(report, "serverStatus") {
+		case "incompatible", "failed":
+			continue
+		}
+		out.Append(jsonx.NewObject(jsonx.M("id", r.ID), jsonx.M("name", manifest.Field("name"))))
+	}
+	return out, nil
 }

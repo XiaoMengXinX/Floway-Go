@@ -21,8 +21,8 @@ func TestUsage(t *testing.T) {
 }
 
 func TestRoute(t *testing.T) {
-	scenario := mediatest.Scenario(mediatest.Routes{"openaiAudioTranscriptions": OpenAIAudioTranscriptionsRoute})
-	for _, file := range []string{"scenario-openaiAudioTranscriptions", "scenario-shared"} {
+	scenario := mediatest.Scenario(mediatest.Routes{"openaiAudioSpeech": OpenAIAudioSpeechRoute, "openaiAudioTranscriptions": OpenAIAudioTranscriptionsRoute})
+	for _, file := range []string{"scenario-openaiAudioSpeech", "scenario-openaiAudioTranscriptions", "scenario-shared"} {
 		testvec.RunFile(t, "testdata/vectors/"+file+".json", mediatest.Options, scenario)
 	}
 }

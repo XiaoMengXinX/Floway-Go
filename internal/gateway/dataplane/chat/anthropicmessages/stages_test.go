@@ -65,8 +65,8 @@ func (f *fixture) ResolveBackend(context.Context) (*websearch.ConfiguredBackend,
 }
 
 func (f *fixture) Search(ctx context.Context, b *websearch.ConfiguredBackend, id string, q *j.Object) (*j.Object, error) {
-	if ctx.Done() != nil {
-		f.t.Error("search inherited cancellation")
+	if ctx.Done() == nil {
+		f.t.Error("search lost request cancellation")
 	}
 	f.search.Append(j.NewArray("search", string(b.Backend), id, q))
 	r := child(child(child(f.raw, "search"), "results"), str(q, "query"))

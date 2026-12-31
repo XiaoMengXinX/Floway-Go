@@ -16,15 +16,15 @@ JavaScript behavior includes object spread and rest key order, object identity, 
 
 `copilotPipelines` has eight operations named `copilot:{slug}`. It omits `openaiCompletions`, `openaiAudioTranscriptions`, `geminiGenerateContent`, `geminiGenerateContentCountTokens`, `rerank` and `alphaSearch`. All requests use HTTP without WebSocket or session resumption. Pass `store` and `previous_response_id` through unchanged.
 
-Stages appear outermost first. The common tail T consists of `copilotCaptureQuotaStage`, `readHttpResponseStage` and `sendHttpStage`.
+Stages appear outermost first. The common tail T consists of `copilotCaptureQuotaStage`, decode, `readHttpResponseStage` and `sendHttpStage`.
 
 | op | stage |
 |---|---|
-| Four standard operations | select-variant, authenticate, build, decode, T |
-| `openaiChatCompletions` | select-variant, compress-images, authenticate, build, guard-whitespace, decode, T |
-| `openaiResponses` | select-variant, compress-images, apply-item-id-membrane, authenticate, build, guard-whitespace, decode, T |
-| `anthropicMessages` | handle-speed, select-variant, compress-images, normalize-thinking, normalize-beta, authenticate, build, attach-beta, apply-identity, rewrite-context-error, decode, T |
-| `anthropicMessagesCountTokens` | select-variant, compress-images, normalize-beta, authenticate, build, attach-beta, decode, T |
+| Four standard operations | select-variant, authenticate, build, T |
+| `openaiChatCompletions` | select-variant, compress-images, authenticate, build, guard-whitespace, T |
+| `openaiResponses` | select-variant, compress-images, apply-item-id-membrane, authenticate, build, guard-whitespace, T |
+| `anthropicMessages` | handle-speed, select-variant, compress-images, normalize-thinking, normalize-beta, authenticate, build, attach-beta, apply-identity, rewrite-context-error, T |
+| `anthropicMessagesCountTokens` | select-variant, compress-images, normalize-beta, authenticate, build, attach-beta, T |
 
 Local checks and transformations precede authentication, so their failures send no requests.
 

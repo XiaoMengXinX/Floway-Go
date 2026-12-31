@@ -28,5 +28,9 @@
 {"name":"[\"a embed\"]","symbol":"inferEndpointsFromModelId","args":["a embed"],"result":null},
 {"name":"[\"e5\"]","symbol":"inferEndpointsFromModelId","args":["e5"],"result":{"openaiEmbeddings":{}}},
 {"name":"[\"dall-e-3\"]","symbol":"inferEndpointsFromModelId","args":["dall-e-3"],"result":null},
-{"name":"[\"WHİSPER\"]","symbol":"inferEndpointsFromModelId","args":["WHİSPER"],"result":null}
+{"name":"[\"WHİSPER\"]","symbol":"inferEndpointsFromModelId","args":["WHİSPER"],"result":null},
+{"name":"[\"gpt-4o-mini-tts\"]","symbol":"inferEndpointsFromModelId","args":["gpt-4o-mini-tts"],"result":{"openaiAudioSpeech":{}}},
+{"name":"[\"tts-1-hd\"]","symbol":"inferEndpointsFromModelId","args":["tts-1-hd"],"result":{"openaiAudioSpeech":{}}},
+{"name":"[\"whisper-tts\"]","symbol":"inferEndpointsFromModelId","args":["whisper-tts"],"result":{"openaiAudioTranscriptions":{}}},
+{"name":"[\"tts-embedding\"]","symbol":"inferEndpointsFromModelId","args":["tts-embedding"],"result":{"openaiEmbeddings":{}}}
 ]

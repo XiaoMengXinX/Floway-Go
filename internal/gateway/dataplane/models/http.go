@@ -11,6 +11,7 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/catalog"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/codex"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/shared"
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/plugins/host"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/runtime"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/weburl"
@@ -104,27 +105,34 @@ func gatewayURL(r *http.Request) (string, error) {
 // ReaderProvider resolves the catalog reader when a handler needs model data.
 type ReaderProvider func() (catalog.Reader, error)
 
-func loadModels(r *http.Request, loadReader ReaderProvider, ua, endpoint, provider string) (*jsonx.Object, error) {
-	reader, err := loadReader()
-	if err != nil {
-		return nil, err
-	}
-	ctx := r.Context()
-	subject, ids, err := caller(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if codex.IsCodexUserAgent(ua) {
-		settings, err := gwruntime.ClientSettingsFromContext(ctx)
+func loadModels(r *http.Request, loadReader ReaderProvider, hooks []Hook) (*jsonx.Array, http.Handler, error) {
+	load := func() (*jsonx.Array, error) {
+		reader, err := loadReader()
 		if err != nil {
 			return nil, err
 		}
-		return codex.LoadCodexCatalog(ctx, subject, ua, ids, reader, settings.CodexAutoApprovalModels.Value)
+		subject, ids, err := caller(r.Context())
+		if err != nil {
+			return nil, err
+		}
+		listing, err := reader.LoadModelListingCatalog(r.Context(), subject, ids)
+		if err != nil {
+			return nil, err
+		}
+		return catalogEntries(listing)
 	}
-	list, err := reader.LoadModels(ctx, subject, ids)
-	if err != nil {
-		return nil, err
+	if len(hooks) > 0 {
+		entries, response, err := host.RunModelsCatalog(r, hooks, load)
+		if err != nil || entries != nil || response != nil {
+			return entries, response, err
+		}
 	}
+	entries, err := load()
+	return entries, nil, err
+}
+
+func formatModels(r *http.Request, list *jsonx.Object, ua, endpoint, provider string) (*jsonx.Object, error) {
+	var err error
 	switch {
 	case IsPiUserAgent(ua), IsOmpUserAgent(ua):
 		if endpoint == "" {
@@ -163,30 +171,44 @@ func ServeModels(w http.ResponseWriter, r *http.Request, reader catalog.Reader) 
 }
 
 // ServeModelsWithProvider resolves the catalog reader only when model data is needed.
-func ServeModelsWithProvider(w http.ResponseWriter, r *http.Request, loadReader ReaderProvider) error {
-	if IsGeminiClient(r.Header) {
-		return ServeGeminiModelsWithProvider(w, r, loadReader)
-	}
+func ServeModelsWithProvider(w http.ResponseWriter, r *http.Request, loadReader ReaderProvider, registry ...*Registry) error {
 	ua := r.UserAgent()
+	gemini := IsGeminiClient(r.Header)
 	configurable := IsPiUserAgent(ua) || IsOmpUserAgent(ua)
-	endpoint, provider := "", "floway"
-	if configurable {
-		query := zodx.QueryValues(r.URL.RawQuery)
-		if query.Has("endpoint") {
-			value, err := setup.NormalizeAgentSetupEndpoint(queryValue(query, "endpoint"))
-			if err != nil {
-				return writeError(w, r, 400, jsonx.NewObject(jsonx.M("message", err.Error()), jsonx.M("type", "invalid_request_error")))
-			}
-			endpoint = value
-		}
-		if query.Has("provider") {
-			provider = queryValue(query, "provider")
-			if _, err := zodx.Parse(r.Context(), setup.AgentSetupProviderSchema, provider); err != nil {
-				return writeError(w, r, 400, jsonx.NewObject(jsonx.M("type", "invalid_request_error"), jsonx.M("message", "Invalid provider identifier")))
-			}
-		}
+	entries, custom, err := loadModels(r, loadReader, registeredHooks(registry))
+	if custom != nil {
+		custom.ServeHTTP(w, r)
+		return nil
 	}
-	list, err := loadModels(r, loadReader, ua, endpoint, provider)
+	if gemini {
+		if err != nil {
+			return geminiModelLoadError(w, r, err)
+		}
+		return writeGemini(w, r, jsonx.NewObject(jsonx.M("models", loadGeminiModels(entries))))
+	}
+	var list *jsonx.Object
+	if err == nil && codex.IsCodexUserAgent(ua) {
+		list, err = codexModels(r.Context(), ua, entries)
+	} else if err == nil {
+		endpoint, provider := "", "floway"
+		if configurable {
+			query := zodx.QueryValues(r.URL.RawQuery)
+			if query.Has("endpoint") {
+				value, err := setup.NormalizeAgentSetupEndpoint(queryValue(query, "endpoint"))
+				if err != nil {
+					return writeError(w, r, 400, jsonx.NewObject(jsonx.M("message", err.Error()), jsonx.M("type", "invalid_request_error")))
+				}
+				endpoint = value
+			}
+			if query.Has("provider") {
+				provider = queryValue(query, "provider")
+				if _, err := zodx.Parse(r.Context(), setup.AgentSetupProviderSchema, provider); err != nil {
+					return writeError(w, r, 400, jsonx.NewObject(jsonx.M("message", "Invalid provider identifier"), jsonx.M("type", "invalid_request_error")))
+				}
+			}
+		}
+		list, err = formatModels(r, publicList(entries), ua, endpoint, provider)
+	}
 	if err == nil {
 		response, encodeErr := gwruntime.EncodedJSONResponse(r.Header, list, gwruntime.ResponseInit{})
 		if encodeErr == nil {

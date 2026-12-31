@@ -14,7 +14,7 @@ import (
 var armProbesDef = p.StepDef{
 	Name:     Kind + ":arm-probes",
 	Request:  p.Edge{Needs: p.Spec{c.Upstream.Required()}},
-	Response: p.Edge{Needs: p.Spec{c.OutboundHTTPFramed.Required()}},
+	Response: p.Edge{Needs: p.Spec{c.Response.Required()}},
 	Execute: func(_ context.Context, req p.Record, scope *p.StepScope) (p.Record, error) {
 		u := c.Upstream.Get(req)
 		config, err := ConfigFromSnapshot(u)
@@ -25,8 +25,7 @@ var armProbesDef = p.StepDef{
 		if err != nil {
 			return p.Record{}, err
 		}
-		framed := c.OutboundHTTPFramed.Get(res)
-		if shouldArmProbes(framed) {
+		if shouldArmProbes(c.Response.Get(res)) {
 			err = armProbes(u, config, &scope.StageScope)
 		}
 		return res, err
@@ -35,9 +34,8 @@ var armProbesDef = p.StepDef{
 
 var ArmProbesStage = p.MustStep(armProbesDef)
 
-func shouldArmProbes(framed p.Result[c.FramedResponse]) bool {
-	status := framed.Value.Head.Status
-	return framed.OK() && framed.Value.Failure == nil && (status >= 200 && status < 300 || status == 429)
+func shouldArmProbes(result c.OperationResult) bool {
+	return c.QuotaResponseHead(result, 429) != nil
 }
 
 func armProbes(u *s.UpstreamSnapshot, config *j.Object, scope *p.StageScope) error {

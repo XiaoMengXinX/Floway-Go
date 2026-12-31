@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo"
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo/migrations"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/testvec"
 )
@@ -44,6 +45,33 @@ func newFixture(c *testvec.Case, archives map[string][]byte) *fixture {
 	if err != nil {
 		c.Fatal(err)
 	}
+	// Load the actual production spill and plugin storage schema in this
+	// intentionally minimal legacy fixture before inserting its records.
+	spill, err := migrations.Files.ReadFile("0065_responses_state.sql")
+	if err != nil {
+		c.Fatal(err)
+	}
+	text := string(spill)
+	start := strings.Index(text, "CREATE TABLE spilled_files")
+	if start < 0 {
+		c.Fatal("missing spill schema")
+	}
+	end := strings.Index(text[start:], "CREATE TABLE responses_items")
+	if end < 0 {
+		c.Fatal("missing spill schema")
+	}
+	if _, err = db.Exec(text[start : start+end]); err != nil {
+		c.Fatal(err)
+	}
+	for _, name := range []string{"0129_plugin_storage.sql", "0130_plugin_scheduled_jobs.sql"} {
+		data, err := migrations.Files.ReadFile(name)
+		if err != nil {
+			c.Fatal(err)
+		}
+		if _, err = db.Exec(string(data)); err != nil {
+			c.Fatal(err)
+		}
+	}
 	for _, value := range arr(c.Raw, "rows").All() {
 		row := value.(*jsonx.Object)
 		var args []any
@@ -63,7 +91,7 @@ func newFixture(c *testvec.Case, archives map[string][]byte) *fixture {
 		pair := v.(*jsonx.Array)
 		f.files[pair.At(0).(string)] = archives[pair.At(1).(string)]
 	}
-	table, err := jsonx.Parse(`{"hostContractEpoch":1,"packages":{"up":{"a":"h1","b":"h2"},"ui":{"c":"h3"}}}`)
+	table, err := jsonx.Parse(`{"hostContractEpoch":2,"packages":{"up":{"a":"h1","b":"h2"},"ui":{"c":"h3"}}}`)
 	if err != nil {
 		c.Fatal(err)
 	}

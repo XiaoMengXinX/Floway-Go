@@ -38,6 +38,9 @@ func InferEndpointsFromModelID(id string) shared.Endpoints {
 	if audio {
 		return endpointsFor("openaiAudioTranscriptions")
 	}
+	if slices.Contains(tokens, "tts") {
+		return endpointsFor("openaiAudioSpeech")
+	}
 	return nil
 }
 
@@ -48,10 +51,12 @@ func modelScope(raw *jsonx.Object) *jsonx.Object {
 	return jsonx.NewObject(jsonx.M("bindToUpstream", true))
 }
 
-func rawToModel(raw *jsonx.Object) shared.Model {
-	id := raw.Field("id")
-	limits, _ := raw.Object("limits")
-	model := jsonx.NewObject(jsonx.M("id", id), jsonx.M("upstreamModelId", id), jsonx.M("limits", limits.ShallowCopy()), jsonx.M("opaqueBlobCompatibilityScope", modelScope(raw)))
+func setAutoModelMetadata(model shared.Model, raw *jsonx.Object) {
+	name := raw.Field("display_name")
+	if name == nil || name == jsonx.Undefined {
+		name = raw.Field("name")
+	}
+	model.Set("display_name", name)
 	model.Set("owned_by", raw.Field("owned_by"))
 	if created, ok := raw.Number("created"); ok {
 		model.Set("created", created)
@@ -60,13 +65,7 @@ func rawToModel(raw *jsonx.Object) shared.Model {
 			model.Set("created", jsonx.Int(seconds))
 		}
 	}
-	name := raw.Field("display_name")
-	if name == nil || name == jsonx.Undefined {
-		name = raw.Field("name")
-	}
-	model.Set("display_name", name)
 	model.Set("pricing", raw.Field("pricing"))
-	return model
 }
 
 func withoutImageEndpoints(configured shared.Endpoints) shared.Endpoints {
@@ -93,6 +92,8 @@ func autoModelEndpoints(raw *jsonx.Object, configured shared.Endpoints, output [
 		return endpointsFor("openaiEmbeddings")
 	case "transcription":
 		return endpointsFor("openaiAudioTranscriptions")
+	case "speech":
+		return endpointsFor("openaiAudioSpeech")
 	case "generation":
 		hasImage := shared.HasImageEndpoint(configured)
 		if slices.Contains(output, "image") {
@@ -141,12 +142,18 @@ func finalizeModels(models []shared.Model, response *jsonx.Object, configured sh
 		gen, _ := raw.Object("generation")
 		output := declaredOutput(gen)
 		endpoints := autoModelEndpoints(raw, configured, output)
+		if endpoints.Len() == 0 {
+			continue
+		}
 		kind := shared.KindForEndpoints(endpoints)
-		model := rawToModel(raw)
+		limits, _ := raw.Object("limits")
+		model := jsonx.NewObject(jsonx.M("id", id), jsonx.M("upstreamModelId", id), jsonx.M("limits", limits.ShallowCopy()))
 		model.Set("kind", string(kind))
 		model.Set("endpoints", endpoints)
 		model.Set("upstreamData", id)
 		model.Set("options", options)
+		model.Set("opaqueBlobCompatibilityScope", modelScope(raw))
+		setAutoModelMetadata(model, raw)
 		if g := autoModelGeneration(kind, gen, endpoints, output); g != nil {
 			model.Set("generation", g)
 		}

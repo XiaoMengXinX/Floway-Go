@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	models "github.com/XiaoMengXinX/Floway-Go/internal/gateway/catalog"
@@ -175,4 +176,35 @@ func TestExplicitNullHooks(t *testing.T) {
 	_, err = reg.ValidateManualModels(nil)
 	check("registration.validateManualModels", err)
 	check("runScheduledTask", reg.Runtime.RunScheduledTask(t.Context(), nil, core.ScheduledTask{}))
+}
+
+func TestGetModelsSignal(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := testRealm(t)
+		rt, err := r.run(t.Context(), "inspect", nil, `_=>({async getModels(u,{signal}){
+   signal.throwIfAborted();
+   await new Promise(resolve=>signal.addEventListener("abort",resolve));
+   try{signal.throwIfAborted()}catch(e){globalThis.modelAbort=e===signal.reason&&e.message}
+   return []
+  }})`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		reg, err := Registration(object("kind", "signal-test", "runtime", rt))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancelCause(t.Context())
+		reason := errors.New("refresh canceled")
+		time.AfterFunc(time.Second, func() { cancel(reason) })
+		_, err = reg.Runtime.GetModels(ctx, &shared.UpstreamRecord{}, core.ModelsRequest{})
+		if err != nil && err != reason {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		got, err := r.run(t.Context(), "inspect", nil, "_=>globalThis.modelAbort")
+		if err != nil || got != reason.Error() {
+			t.Fatalf("abort reason %v, err %v", got, err)
+		}
+	})
 }

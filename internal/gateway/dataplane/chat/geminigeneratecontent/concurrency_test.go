@@ -50,7 +50,7 @@ func TestLocalSearchBatchValidation(t *testing.T) {
 				runner := toolRunner{search: localService{service}}
 				long := strings.Repeat("x", 1001)
 				queries := j.NewArray("first", long, "last")
-				out, err := runner.runSearch(t.Context(), &backend{Type: "configured", Impl: b}, kind, queries, 1, b.started)
+				out, err := runner.runSearch(t.Context(), &backend{Type: "enabled", Impl: b}, kind, queries, 1, b.started)
 				check(t, err)
 				if got := b.usage.Load(); got != 2 {
 					t.Fatalf("recorded %d searches, want 2", got)

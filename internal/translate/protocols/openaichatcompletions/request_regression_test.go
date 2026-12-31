@@ -342,3 +342,12 @@ func TestCustomToolFormatValues(t *testing.T) {
 		t.Fatalf("missing format should be omitted")
 	}
 }
+
+func TestHeaderContinuousUsageNotForced(t *testing.T) {
+	t.Parallel()
+	header, err := HeaderFromIR(tt.Header(parseValue(t, `{"settings":{"stream":true}}`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkValue(t, header.Field("stream_options"), `{"include_usage":true}`)
+}

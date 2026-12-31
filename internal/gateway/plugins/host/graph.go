@@ -101,6 +101,10 @@ func buildGraph(ctx context.Context, args []any) (result any, err error) {
 			def.Spaces = append(def.Spaces, space)
 		}
 		for _, v := range asArray(o.Field("stages")).All() {
+			if http, ok := v.(*httpStage); ok {
+				def.Stages = append(def.Stages, http.stages...)
+				continue
+			}
 			stage, _ := v.(p.Stage)
 			def.Stages = append(def.Stages, stage)
 		}
@@ -143,9 +147,10 @@ func buildGraph(ctx context.Context, args []any) (result any, err error) {
 		}
 		return b.Bind(branchTargets(args[2]))
 	case "decode":
-		return core.NewDecodeProtocolResponseStage(core.ProtocolOp(str(o.Field("op"))), core.DecodeResponseOptions{Name: name}), nil
+		protocol := core.ProtocolOp(str(o.Field("op")))
+		return protocolDecoder(protocol, o), nil
 	case "responses":
-		return core.NewDecodeOpenAIResponsesStage(core.DecodeOpenAIResponsesOptions{Name: name}), nil
+		return responsesDecoder(o), nil
 	case "build":
 		e := edge(o)
 		return core.NewBuildHTTPRequestStage(core.ProtocolOp(str(o.Field("op"))), core.BuildHTTPRequestOptions{Name: name, Needs: e.Needs, Consumes: e.Consumes, Build: func(input core.BuildInput) (core.HTTPRequest, error) {
@@ -232,7 +237,7 @@ func graphBindings() *jsonx.Object {
 		spaces.Set(string(op), op.Space())
 	}
 	return object("ops", ops, "isProtocolError", callback(isProtocolError), "spaces", spaces, "space", core.UpstreamSpace,
-		"send", core.SendHTTPStage, "read", core.ReadHTTPResponseStage, "beta", core.AttachAnthropicBetaHeaderStage, "create", callback(buildGraph))
+		"send", sendHTTP, "beta", core.AttachAnthropicBetaHeaderStage, "create", callback(buildGraph))
 }
 
 const graphSource = protocolOpsSource + `
@@ -347,7 +352,7 @@ async function runStage(execute,req,s){
    }
    else Object.defineProperty(forward,k,{value:f?.handle??(s.gateway?gatewayValue(k,r[k],s.op):pipelineField(s,r[k])),enumerable:true})
   }
-  const call=fn(r==null?r:forward,saved,options);
+  const call=fn(r==null?r:forward,saved,options,s.gateway&&r!=null?new StageRef(r):undefined);
   const wait=call.wait;
   call.wait=async()=>{
    const [record,handles]=await wait();
@@ -412,15 +417,42 @@ Object.assign(P,{required,optional,service,dynamic:e=>({[dynamicEdge]:e}),define
  setHeader,deleteHeader:(h,k)=>h.filter(([n])=>!same(n,k)),filterHeaders:(h,f)=>h.filter(([k,v])=>f(k,v)),
  headersFromWebHeaders:h=>[...[...h].filter(([k])=>k!=="set-cookie"),...h.getSetCookie().map(v=>["set-cookie",v])],headersToPlainEntries:h=>h.map(p=>[p[0],plain(p)])});
 const U=modules["@floway-dev/upstream"],US=modules["@floway-dev/upstream-shared"];
+function decodeProtocolStage(op,{name,stream,rawStream}={}){
+ function responseBody(body){
+  gatewayValue("response",ok({body}),op);
+  return body
+ }
+ return graph("decode",{op,name,
+  rawStream:rawStream&&(async(context,s,body)=>{
+   const result=await rawStream({...context,scope:makeScope(s),body});
+   if(result.ok)responseBody(result.value);
+   return result
+  }),
+  stream:stream&&((context,s,frames)=>{
+   const decode=stream(context);
+   const body=createStream(makeScope(s),async function*(producer){
+    const reader=producer.open(frames);
+    try{yield* decode(reader,producer.signal)}finally{reader.discard()}
+   },{moveResources:[frames]});
+   return responseBody(body)
+  })
+ })
+}
 const UPSTREAM_REQUEST={upstream:required,model:required,payload:required};
 Object.assign(U,{UPSTREAM_REQUEST,UPSTREAM_ANTHROPIC_REQUEST:{...UPSTREAM_REQUEST,anthropicBeta:required},
  UPSTREAM_OPENAI_RESPONSES_REQUEST:{...UPSTREAM_REQUEST,action:required},OPERATION_RESPONSE:{response:required,"outbound.dialStartedAt":optional},
  PROTOCOL_OPS:protocolOps(go.graph.ops),upstreamSpace:go.graph.space,protocolOpSpaces:go.graph.spaces,
- sendHttpStage:go.graph.send,readHttpResponseStage:go.graph.read,attachAnthropicBetaHeaderStage:go.graph.beta,
+ sendHttpStage:go.graph.send,attachAnthropicBetaHeaderStage:go.graph.beta,
  createBuildHttpRequestStage:function createBuildHttpRequestStage(op,d){return graph("build",{op,...d,needs:slots(d.needs)})},
- createDecodeProtocolResponseStage:(op,d)=>graph("decode",{op,...d}),
- createDecodeOpenAIResponsesStage:d=>graph("responses",d??{}),
+ createDecodeProtocolResponseStage:(op,d)=>decodeProtocolStage(op,d),
+ createDecodeOpenAIResponsesStage:options=>{
+  const {name,compact}=options??{};
+  return graph("responses",{name,
+   compact:compact&&((body,source,payload,head)=>compact(body,{req:{model:source.model,payload},head}))
+  })
+ },
  createFilterInboundHeadersStage:d=>graph("filter",{name:d.name,match:k=>d.allow.some(x=>typeof x==="string"?same(k,x):x.test(k))}),
+ operationResponseHead:r=>(r.ok?r.value:r.error).head??null,
  operationOk:(head,body)=>carryResources(ok({head,body}),streams.has(body)?body:undefined),
  protocolError:(status,error,headers=[])=>err({kind:"protocol",head:{status,headers},error}),
  rawError:(head,body)=>err({kind:"raw",head,body}),transportError:(error,head)=>err({kind:"transport",error,...head?{head}:{}}),

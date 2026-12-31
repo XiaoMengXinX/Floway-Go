@@ -9,6 +9,9 @@ import (
 	gw "github.com/XiaoMengXinX/Floway-Go/internal/gateway/runtime"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/platform"
+	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/anthropicmessages"
+	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/openairesponses"
+	gem "github.com/XiaoMengXinX/Floway-Go/internal/translate/protocols/geminigeneratecontent"
 	cp "github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/controlplane"
 	"github.com/XiaoMengXinX/Floway-Go/internal/zodx"
 )
@@ -57,12 +60,16 @@ func bindings(origin time.Time) *jsonx.Object {
 		"auth", asyncCallback(authenticate),
 		"translate", translations(),
 		"protocols", protocolBindings(),
+		"responseCountKeys", openairesponses.InputTokenFields(),
+		"messageCountKeys", anthropicmessages.CountTokenFields(),
+		"skipThoughtSignature", gem.SkipThoughtSignatureValidator,
 		"json", jsonBindings(),
 		"pricing", pricingBindings(),
 		"platform", platformBindings(),
 		"console", callback(consoleLog),
 		"hostScope", callback(newHostScope),
-		"up", upstreamBindings(),
+		"metadataRegistry", metadataRegistryBindings(),
+		"contracts", pluginContractBindings(), "up", upstreamBindings(),
 		"services", serviceBindings(),
 		"shared", sharedBindings(), "models", modelBindings(),
 		"graph", graphBindings(),
@@ -122,11 +129,11 @@ Object.assign(cp,{defineUpstreamControlPlaneRegistration:()=>x=>x,
  upstreamErrorMessage:e=>e instanceof Error?e.message:String(e)
 });
 Object.assign(modules.zod,z,{z,default:z});
-` + honoSource + graphSource + scopeSource + hostScopeSource + upstreamSource + sharedSource + serviceSource + librarySource + protocolSource + eventSource + translationSource + gatewaySource + authSource + dependencySource + httpSource + cryptoSource + profileSource + responseSource + repoSource + `
+` + honoSource + controlRoutesSource + pluginStorageSource + pluginContractsSource + graphSource + scopeSource + hostScopeSource + upstreamSource + sharedSource + serviceSource + librarySource + protocolSource + eventSource + translationSource + gatewaySource + authSource + dependencySource + httpSource + cryptoSource + profileSource + responseSource + repoSource + `
 // JS callbacks bound through the variadic Go bridge inherit their export name.
 const signatures={
   0:["getExternalResourceFetcher","getFetch","getFileStore","getHttpContentDecoders","getHttpContentEncoders","getImageCacheStore","getSocketDial","getWebSocketFetch","createGunzipTransform","createGzipTransform","webSocketUpgradeResolver","generateServerSecret","createGeminiGenerateContentCandidateCompletion","getRuntimeKind","getRepo","doneFrame","createOpenAIChatCompletionsEventAccumulator","buildPromptTooLongBody"],
-  2:["describeOptionValueError","endpointsField","generationField","nonEmptyStringField","normalizeUpstreamMetricIdentity","opaqueBlobCompatibilityScopeField","pricingField","reconcileGenerationForEndpoints","resolveUpstreamOptionsWithSource","validateOutputModalitiesForEndpoints","compareOpenAIResponsesItemsByFreshness","deriveServerSecretSubkey","overviewBucketId","overviewBucketKey","scopedOpenAIResponsesKey","openaiResponsesStateCutoff","routeOpenAIImagesGenerationsViaGeminiGenerateContent","openAIImagesResultToProtocolFrames","serializeOpenAIImagesEditsJsonPayload","serializeOpenAIImagesEditsRequest","createAnthropicMessagesUsage","mergeAnthropicMessagesUsageSnapshot","mergeGeminiGenerateContentLogprobsResult","priceRequest","getEnvOptional","fitWithin","timingSafeEqual","addDecimalStrings","divideDecimalString","multiplyDecimalStrings",
+  2:["canonicalizeOpenAIResponsesPayload","describeOptionValueError","endpointsField","generationField","nonEmptyStringField","normalizeUpstreamMetricIdentity","opaqueBlobCompatibilityScopeField","pricingField","reconcileGenerationForEndpoints","resolveUpstreamOptionsWithSource","validateOutputModalitiesForEndpoints","compareOpenAIResponsesItemsByFreshness","deriveServerSecretSubkey","overviewBucketId","overviewBucketKey","scopedOpenAIResponsesKey","openaiResponsesStateCutoff","routeOpenAIImagesGenerationsViaGeminiGenerateContent","openAIImagesResultToProtocolFrames","serializeOpenAIImagesEditsJsonPayload","serializeOpenAIImagesEditsRequest","createAnthropicMessagesUsage","mergeAnthropicMessagesUsageSnapshot","mergeGeminiGenerateContentLogprobsResult","priceRequest","getEnvOptional","fitWithin","timingSafeEqual","addDecimalStrings","divideDecimalString","multiplyDecimalStrings",
      "requireFiniteJsonNumber","requireNonNegativeSafeJsonInteger","requireSafeJsonInteger","parseJsonNumber",
      "parseDecisionRequest","decisionRequestIncompatibility","parseDecisionResponse","renderDecisionResponse",
      "parseRerankRequest","rerankRequestIncompatibility","parseRerankResponse","resolveEffectiveOptions",

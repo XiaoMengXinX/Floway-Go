@@ -70,7 +70,7 @@ func scenarioPipeline(name string, options *jsonx.Object) (*pipeline.Pipeline, e
 		body.Set("model", in.Model.Field("upstreamModelId"))
 		return core.HTTPRequest{URL: url, Method: "POST", Headers: in.Headers, Body: common.HTTPRequestBody{Kind: common.BodyJSON, Value: body}}, nil
 	}})
-	def.Stages = append(def.Stages, build, decode, core.ReadHTTPResponseStage, core.SendHTTPStage)
+	def.Stages = append(def.Stages, build, decode, core.ReadHTTPResponseStageFor(op), core.SendHTTPStage)
 	if mode == "session" {
 		def.Name = "http"
 		httpTail := pipeline.MustCompose(def)

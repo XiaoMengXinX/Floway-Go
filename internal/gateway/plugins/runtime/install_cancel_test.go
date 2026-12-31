@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
-	"github.com/XiaoMengXinX/Floway-Go/internal/testvec"
 )
 
 type cancelDuringSetup struct {
@@ -26,15 +25,10 @@ func (l *cancelDuringSetup) Setup(ctx context.Context, setup *jsonx.Object) erro
 }
 
 func TestInstallOrUpdateCanceledDuringSetup(t *testing.T) {
-	archives := map[string][]byte{}
-	testvec.RunFile(t, "testdata/vectors/managerArchives.json", testvec.Options{}, func(c *testvec.Case) {
-		archives[str(c.Raw, "name")] = testvec.Field[[]byte](c, "bytes")
-	})
+	archives := map[string][]byte{"v1": lifecycleArchive(t, 2, "1"), "v2": lifecycleArchive(t, 2, "2")}
 	for _, version := range []string{"v1", "v2"} {
 		t.Run(version, func(t *testing.T) {
-			f := newFixture(&testvec.Case{TB: t, Raw: jsonx.NewObject()}, archives)
-			f.trace, f.logs = jsonx.NewArray(), jsonx.NewArray()
-			db := Repository{Plugins: f}
+			f, db := lifecycleFixture(t)
 			if version == "v2" {
 				first, err := f.manager.InstallOrUpdate(t.Context(), archives["v1"], db, f)
 				if err != nil || str(obj(first, "report"), "serverStatus") != "active" {

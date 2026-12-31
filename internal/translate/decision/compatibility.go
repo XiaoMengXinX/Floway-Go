@@ -93,7 +93,7 @@ func (q Question) geminiIncompatibility() string {
 
 // Incompatibility returns an empty reason if the target can carry the request.
 func Incompatibility(target Protocol, req *Request) (string, error) {
-	if target == req.SourceProtocol {
+	if req.SourceProtocol != "" && target == req.SourceProtocol {
 		return "", nil
 	}
 	if len(req.UncarriedAssetReferences) > 0 {

@@ -17,6 +17,7 @@ import (
 	p "github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
 	g "github.com/XiaoMengXinX/Floway-Go/internal/protocols/geminigeneratecontent"
 	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/jsvalue"
+	gemini "github.com/XiaoMengXinX/Floway-Go/internal/translate/protocols/geminigeneratecontent"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core"
 	u "github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/shared"
 	"github.com/XiaoMengXinX/Floway-Go/internal/weburl"
@@ -120,7 +121,6 @@ func parseStage(count bool) *p.Step {
 
 var (
 	chatPicker       = cc.ChatTargetPicker([]core.ProtocolOp{op, core.OpenAIChatCompletions, core.AnthropicMessages, core.OpenAIResponses})
-	countPicker      = cc.ChatTargetPicker([]core.ProtocolOp{op, core.AnthropicMessages})
 	generationPicker = im.ImageTargetPicker(op, im.ImageGenerationTargetPreference)
 	editPicker       = im.ImageTargetPicker(op, im.ImageEditTargetPreference)
 )
@@ -143,8 +143,8 @@ func findTarget(model, payload object) (core.ProtocolOp, error) {
 		if picker.CanServe(model) {
 			return picker.Pick(model)
 		}
-	} else if endpoints := field(model, "endpoints"); u.SupportsTextOutput(model) && chatPicker.CanServe(endpoints) {
-		return chatPicker.Pick(endpoints)
+	} else if u.SupportsTextOutput(model) && chatPicker.CanServe(model) {
+		return chatPicker.Pick(model)
 	}
 	return "", nil
 }
@@ -264,19 +264,64 @@ func applyRoles(payload, options object) (object, error) {
 	return payload, nil
 }
 
+func fillMissingThoughtSignatures(payload, opts object) object {
+	if opts.Field("geminiGenerateContentMissingThoughtSignature") == "omit" {
+		return payload
+	}
+	contents := arr(payload, "contents")
+	var out *j.Array
+	for i, v := range contents.All() {
+		entry := as(v)
+		if str(entry, "role") != "model" {
+			continue
+		}
+		parts := arr(entry, "parts")
+		first := -1
+		for k, v := range parts.All() {
+			part := as(v)
+			if !has(part, "functionCall") {
+				continue
+			}
+			if str(part, "thoughtSignature") != "" {
+				first = -1
+				break
+			}
+			if first < 0 {
+				first = k
+			}
+		}
+		if first < 0 {
+			continue
+		}
+		if out == nil {
+			out = contents.ShallowCopy()
+		}
+		updated := parts.ShallowCopy()
+		updated.Set(first, with(as(parts.At(first)), "thoughtSignature", gemini.SkipThoughtSignatureValidator))
+		out.Set(i, with(entry, "parts", updated))
+	}
+	if out == nil {
+		return payload
+	}
+	return with(payload, "contents", out)
+}
+
 var shapeStage = p.MustStep(p.StepDef{Name: prefix + "shape-request", Request: p.Edge{Needs: p.Spec{c.Candidate.Required(), core.RequestModel.Required(), core.Payload.Required()}, Provides: p.Spec{core.Payload.Required()}},
 	Execute: func(_ context.Context, r p.Record, s *p.StepScope) (p.Record, error) {
 		opts := field(core.RequestModel.Get(r), "options")
-		payload, err := applyRoles(normalizeTools(core.ObjectPayload.Get(r), opts), opts)
+		payload, err := applyRoles(cc.PrefixCacheBreak(normalizeTools(core.ObjectPayload.Get(r), opts), opts, op), opts)
 		if err != nil {
 			return p.Record{}, err
 		}
+		payload = cc.MergeConsecutiveMessages(payload, opts, op)
+		payload = fillMissingThoughtSignatures(payload, opts)
 		if rules := c.Candidate.Get(r).Rules; rules != nil {
 			payload, err = cc.ApplyRulesToGeminiGenerateContent(payload, rules)
 			if err != nil {
 				return p.Record{}, err
 			}
 		}
+		payload = cc.ApplyMinMaxTokens(payload, opts, op)
 		if payload != core.ObjectPayload.Get(r) {
 			r = r.With(core.Payload.Of(payload))
 		}

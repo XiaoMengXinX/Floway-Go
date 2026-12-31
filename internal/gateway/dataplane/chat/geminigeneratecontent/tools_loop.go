@@ -8,11 +8,13 @@ import (
 
 	cc "github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/chatcommon"
 	c "github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/common"
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/websearch"
 	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	p "github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
 	wire "github.com/XiaoMengXinX/Floway-Go/internal/protocols/common"
 	g "github.com/XiaoMengXinX/Floway-Go/internal/protocols/geminigeneratecontent"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core"
+	"github.com/XiaoMengXinX/Floway-Go/internal/weburl"
 )
 
 const iterationCap = 30
@@ -410,7 +412,7 @@ func hostedStage(provider searchProvider) *p.Step {
 				ctx, cancel := context.WithCancel(ctx)
 				runner := &toolRunner{search: provider(services), keyID: services.Auth.APIKey.ID, images: services.ImageProcessor, options: req.options}
 				runner.fetch = sync.OnceValue(func() c.ExternalImageFetcher {
-					return c.NewExternalImageFetcher(services.ExternalResourceFetcher, c.ExternalImageFetcherOptions{MaxBytes: new(imageMaxBytes), Timeout: new(imageTimeout)})
+					return c.NewExternalImageFetcher(services.ExternalResourceFetcher, c.ExternalImageFetcherOptions{MaxBytes: new(imageMaxBytes), Timeout: new(imageTimeout), AllowRedirect: func(url *weburl.URL) bool { return websearch.IsURLAllowed(url.String(), req.options) }})
 				})
 				l := &loop{prepared: req, toolRunner: runner, ctx: ctx, yield: y, scope: producer}
 				defer l.wg.Wait()

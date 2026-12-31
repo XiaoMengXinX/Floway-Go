@@ -99,7 +99,7 @@ var Pipelines = func() map[core.ProtocolOp]*pipeline.Pipeline {
 			request = core.UpstreamAnthropicRequest
 			stages = append(stages, core.AttachAnthropicBetaHeaderStage)
 		}
-		stages = append(stages, AuthenticateRequestStage, core.NewDecodeProtocolResponseStage(op, core.DecodeResponseOptions{}), core.ReadHTTPResponseStage, core.SendHTTPStage)
+		stages = append(stages, AuthenticateRequestStage, core.NewDecodeProtocolResponseStage(op, core.DecodeResponseOptions{}), core.ReadHTTPResponseStageFor(op), core.SendHTTPStage)
 		pipelines[op] = pipeline.MustCompose(pipeline.PipelineDef{
 			Name: name, Spaces: []*pipeline.Space{core.UpstreamSpace, op.Space()},
 			Request: request.With(core.InboundHTTPHeaders.Optional()), Response: core.OperationResponseSpec, Stages: stages,

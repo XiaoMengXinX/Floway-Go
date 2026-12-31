@@ -14,21 +14,25 @@ func reportMetadata(report *jsonx.Object) *repo.Plugin {
 }
 
 func (m *PluginManager) storedUsageBatch(ctx context.Context, records []*repo.Plugin, db Repository) (map[string]*jsonx.Array, error) {
-	entries := make([]ManifestEntry, 0, len(records))
+	unique := make([]*repo.Plugin, 0, len(records))
 	positions := make(map[string]int, len(records))
 	for _, r := range records {
-		manifest, _, err := ParseStoredManifest(r.ManifestJSON)
+		if i, ok := positions[r.ID]; ok {
+			unique[i] = r
+		} else {
+			positions[r.ID] = len(unique)
+			unique = append(unique, r)
+		}
+	}
+	entries := make([]ManifestEntry, 0, len(unique))
+	for _, r := range unique {
+		manifest, _, err := m.storedManifest(r)
 		if err != nil {
 			return nil, err
 		}
 		if manifest == nil {
 			continue
 		}
-		if i, ok := positions[r.ID]; ok {
-			entries[i].Manifest = manifest
-			continue
-		}
-		positions[r.ID] = len(entries)
 		entries = append(entries, ManifestEntry{r.ID, manifest})
 	}
 	usage, err := m.inspectUsageBatch(ctx, entries, db)
@@ -45,6 +49,7 @@ func (m *PluginManager) storedUsageBatch(ctx context.Context, records []*repo.Pl
 
 func (m *PluginManager) LoadAllEnabled(ctx context.Context, db Repository, files FileStore) (*jsonx.Array, error) {
 	defer m.enqueueSync()()
+	ctx = context.WithoutCancel(ctx)
 	records, err := db.Plugins.List(ctx)
 	if err != nil {
 		return nil, err
@@ -57,6 +62,7 @@ func (m *PluginManager) LoadAllEnabled(ctx context.Context, db Repository, files
 	if err != nil {
 		return nil, err
 	}
+	gates := pendingGates{}
 	activated := map[PluginContributionDriver][]string{}
 	results := jsonx.NewArray()
 	for _, r := range records {
@@ -68,7 +74,7 @@ func (m *PluginManager) LoadAllEnabled(ctx context.Context, db Repository, files
 				}
 				m.web.EvictPlugin(r.ID)
 			}
-			report, err = BuildStoredReport(r, m.table, usage[r.ID])
+			report, err = m.buildStoredReport(r, usage[r.ID])
 			if err != nil {
 				return nil, err
 			}
@@ -78,6 +84,7 @@ func (m *PluginManager) LoadAllEnabled(ctx context.Context, db Repository, files
 				return nil, err
 			}
 			report = a.report
+			gates[r.ID] = a.gate
 			dirty.add(a.dirty...)
 			for _, d := range a.dirty {
 				activated[d] = append(activated[d], r.ID)
@@ -94,6 +101,7 @@ func (m *PluginManager) LoadAllEnabled(ctx context.Context, db Repository, files
 	if err = m.commitBatchedDrivers(ctx, dirty, activated, results, db); err != nil {
 		return nil, err
 	}
+	gates.open(m)
 	return results, nil
 }
 

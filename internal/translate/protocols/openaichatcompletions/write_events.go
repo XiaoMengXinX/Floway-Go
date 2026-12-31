@@ -19,6 +19,8 @@ type WriteOptions struct {
 	Created              *int64
 	AudioMetadata        func(choice int) *jsonx.Object
 	ContinuousUsageStats bool
+	ReasoningField       string
+	SidecarCarrier       string
 	RandomUUID           func() string
 	Now                  func() time.Time
 }
@@ -214,6 +216,14 @@ func (c *writeChoice) text(key, text string, ids []int) error {
 	return c.delta(key, text)
 }
 
+func (w *eventWriter) reasoningField() string {
+	switch w.options.ReasoningField {
+	case "reasoning_content", "reasoning":
+		return w.options.ReasoningField
+	default:
+		return "reasoning_text"
+	}
+}
 func (c *writeChoice) end(reason string) error {
 	choice := object(c.writer.collector.Value(ir.ChoicePath(c.index)))
 	annotations, err := writeAnnotations(choice)
@@ -230,7 +240,11 @@ func (c *writeChoice) end(reason string) error {
 			return err
 		}
 	}
-	if field, ok := c.state.Field("reasoning_text").(*roundtrip.EmittedField); ok && field.Text() != "" {
+	carrier := c.writer.options.SidecarCarrier
+	if carrier == "off" {
+		return c.emit(jsonx.NewObject(), nil, reason)
+	}
+	if field, ok := c.state.Field(c.writer.reasoningField()).(*roundtrip.EmittedField); ok && field.Text() != "" && (carrier == "" || carrier == "reasoning_details") {
 		summary := jsonx.NewObject(
 			jsonx.M("type", "reasoning.summary"),
 			jsonx.M("summary", field.Text()),
@@ -254,8 +268,17 @@ func (c *writeChoice) end(reason string) error {
 	if err != nil {
 		return err
 	}
-	if err := c.delta("reasoning_details", CreateSidecarDetails(data)); err != nil {
-		return err
+	var emitErr error
+	switch carrier {
+	case "reasoning_opaque":
+		emitErr = c.delta("reasoning_opaque", data)
+	case "thinking_blocks":
+		emitErr = c.delta("thinking_blocks", jsonx.NewArray(jsonx.NewObject(jsonx.M("type", "redacted_thinking"), jsonx.M("data", data))))
+	default:
+		emitErr = c.delta("reasoning_details", CreateSidecarDetails(data))
+	}
+	if emitErr != nil {
+		return emitErr
 	}
 	return c.emit(jsonx.NewObject(), nil, reason)
 }

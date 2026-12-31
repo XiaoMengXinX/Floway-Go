@@ -70,7 +70,7 @@ func functionVector(c *testvec.Case) {
 	case "isZeroTotalOpenAIChatUsage":
 		got = IsZeroTotalUsage(a)
 	case "normalizeOpenAIChatUsageObject":
-		got, err = NormalizeUsageObject(a, b.Field("declaredExclusive") == true, text(b, "identity"))
+		got, err = NormalizeUsageObject(a, b.Field("declaredExclusive") == true, text(b, "identity"), text(b, "reasoningAccounting"))
 	case "openaiChatCompletionsUsageOptions.createStreamAccumulator":
 		got, err = usageVector(c, a)
 	default:

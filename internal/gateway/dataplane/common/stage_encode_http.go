@@ -43,6 +43,7 @@ var EncodeHTTPStage = pipeline.MustStep(pipeline.StepDef{
 			head.Headers = FilterResponseHeaders(head.Headers, false)
 		}
 		value := InboundHTTPResponseValue(head, framed.Body, stream)
+		value.Bytes = framed.Bytes
 		return res.Without(InboundHTTPFramed, InboundHTTPEarlyStreamCommitted).With(InboundHTTPResponseKey.Of(value)), nil
 	},
 })

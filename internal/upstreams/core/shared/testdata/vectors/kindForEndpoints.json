@@ -68,5 +68,7 @@
 {"name":"[{\"decision\":{},\"rerank\":{}}]","symbol":"kindForEndpoints","args":[{"decision":{},"rerank":{}}],"result":"rerank"},
 {"name":"[{\"openaiCompletions\":{},\"openaiChatCompletions\":{},\"openaiResponses\":{},\"anthropicMessages\":{},\"...","symbol":"kindForEndpoints","args":[{"openaiCompletions":{},"openaiChatCompletions":{},"openaiResponses":{},"anthropicMessages":{},"geminiGenerateContent":{},"openaiEmbeddings":{},"openaiImagesGenerations":{},"openaiImagesEdits":{},"openaiAudioTranscriptions":{},"rerank":{},"decision":{}}],"result":"embedding"},
 {"name":"[{\"openaiChatCompletions\":{\"$undefined\":true}}]","symbol":"kindForEndpoints","args":[{"openaiChatCompletions":{"$undefined":true}}],"result":"generation"},
-{"name":"[{\"openaiEmbeddings\":{\"$undefined\":true},\"rerank\":{}}]","symbol":"kindForEndpoints","args":[{"openaiEmbeddings":{"$undefined":true},"rerank":{}}],"result":"rerank"}
+{"name":"[{\"openaiEmbeddings\":{\"$undefined\":true},\"rerank\":{}}]","symbol":"kindForEndpoints","args":[{"openaiEmbeddings":{"$undefined":true},"rerank":{}}],"result":"rerank"},
+{"name":"[{\"openaiAudioSpeech\":{}}]","symbol":"kindForEndpoints","args":[{"openaiAudioSpeech":{}}],"result":"speech"},
+{"name":"[{\"openaiAudioTranscriptions\":{},\"openaiAudioSpeech\":{}}]","symbol":"kindForEndpoints","args":[{"openaiAudioTranscriptions":{},"openaiAudioSpeech":{}}],"result":"transcription"}
 ]

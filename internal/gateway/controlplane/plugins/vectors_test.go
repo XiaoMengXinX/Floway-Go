@@ -114,3 +114,12 @@ func (m manager) Uninstall(_ context.Context, id string, _ plugins.Repository, _
 	_, err := m.call("uninstall", id)
 	return err
 }
+
+func (m manager) GetEnabledManifest(_ context.Context, id string, _ plugins.Repository) (*j.Object, error) {
+	return m.object("getEnabledManifest", id)
+}
+
+func (m manager) WithPluginLease(_ context.Context, requirements plugins.Requirements, _ func() (plugins.Repository, plugins.FileStore), work func() (any, error)) (any, error) {
+	m.s.Trace("withPluginLease", requirements)
+	return work()
+}

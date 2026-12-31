@@ -9,8 +9,8 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 )
 
-// UpstreamKindPattern matches the name of a kind of upstream, such as "azure".
-var UpstreamKindPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+// UpstreamKindPattern accepts a bare slug or a plugin contribution ID.
+var UpstreamKindPattern = regexp.MustCompile(`^(?:[a-z0-9][a-z0-9._-]{0,63}:)?[a-z0-9][a-z0-9-]*$`)
 
 // IsValidUpstreamKind reports whether kind can name a kind of upstream.
 func IsValidUpstreamKind(kind string) bool { return UpstreamKindPattern.MatchString(kind) }

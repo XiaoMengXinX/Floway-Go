@@ -36,10 +36,11 @@ type Change struct {
 }
 
 type RouteDeps struct {
-	Background              func(*http.Request) platform.BackgroundScheduler
-	SaveStoredUpstream      func(context.Context, Change) (*repo.StoredUpstream, error)
-	FullUpstreamActionError func(user *jsonx.Object, upstreamID string) (status int, message string)
-	SaveUpstream            func(context.Context, Change) (*shared.UpstreamRecord, error)
+	ListPluginsWithContribution func(context.Context, string) (*jsonx.Array, error)
+	Background                  func(*http.Request) platform.BackgroundScheduler
+	SaveStoredUpstream          func(context.Context, Change) (*repo.StoredUpstream, error)
+	FullUpstreamActionError     func(user *jsonx.Object, upstreamID string) (status int, message string)
+	SaveUpstream                func(context.Context, Change) (*shared.UpstreamRecord, error)
 }
 
 // RecordSerializer returns the provider value before Dashboard projection.

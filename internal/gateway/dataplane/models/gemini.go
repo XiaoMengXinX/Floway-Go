@@ -1,17 +1,14 @@
 package models
 
 import (
-	"context"
-	"maps"
 	"net/http"
-	"slices"
 	"strings"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/catalog"
-	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/contracts"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/runtime"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/common"
+	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/jsvalue"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/shared"
 )
 
@@ -30,12 +27,15 @@ func toGeminiModel(m catalog.InternalModel) *jsonx.Object {
 	if !ok || input == nil {
 		input = limits.Field("max_context_window_tokens")
 	}
-	return jsonx.NewObject(
+	result := jsonx.NewObject(
 		jsonx.M("name", "models/"+id), jsonx.M("baseModelId", id), jsonx.M("displayName", name),
 		jsonx.M("supportedGenerationMethods", methods), jsonx.M("inputTokenLimit", input),
 		jsonx.M("outputTokenLimit", limits.Field("max_output_tokens")),
-		jsonx.M("temperature", jsonx.Int(1)), jsonx.M("topP", jsonx.Float(0.95)), jsonx.M("topK", jsonx.Int(40)),
-		jsonx.M("pricing", m.Field("pricing")))
+		jsonx.M("temperature", jsonx.Int(1)), jsonx.M("topP", jsonx.Float(0.95)), jsonx.M("topK", jsonx.Int(40)))
+	if pricing := m.Field("pricing"); jsvalue.Truthy(pricing) {
+		result.Set("pricing", pricing)
+	}
+	return result
 }
 
 func geminiError(w http.ResponseWriter, r *http.Request, status int, message string) error {
@@ -55,30 +55,15 @@ func isGeminiListedModel(m catalog.InternalModel) bool {
 	return m.Field("kind") == "generation" && (shared.HasChatEndpoint(endpoints) || shared.HasImageEndpoint(endpoints))
 }
 
-func loadGeminiModels(ctx context.Context, loadReader ReaderProvider) (*jsonx.Array, error) {
-	subject, ids, err := caller(ctx)
-	if err != nil {
-		return nil, err
-	}
-	reader, err := loadReader()
-	if err != nil {
-		return nil, err
-	}
-	listing, err := reader.LoadModelListingCatalog(ctx, subject, ids)
-	if err != nil {
-		return nil, err
-	}
-	input := listing.AliasInput(true)
-	input.RealModels = slices.DeleteFunc(slices.Clone(input.RealModels), func(m catalog.InternalModel) bool { return !isGeminiListedModel(m) })
-	for _, index := range []map[string]catalog.InternalModel{input.GatewayAddressableModelIDs, input.CallerAddressableModelIDs} {
-		maps.DeleteFunc(index, func(_ string, m catalog.InternalModel) bool { return !isGeminiListedModel(m) })
-	}
-	input.Aliases = slices.DeleteFunc(slices.Clone(input.Aliases), func(a *contracts.ModelAlias) bool { return a.Kind != shared.Generation })
+func loadGeminiModels(entries *jsonx.Array) *jsonx.Array {
 	out := jsonx.NewArray()
-	for _, m := range catalog.MergeAliasesIntoModels(input) {
-		out.Append(toGeminiModel(m))
+	for _, entry := range entries.All() {
+		m := object(entry.(*jsonx.Object), "model")
+		if isGeminiListedModel(m) {
+			out.Append(toGeminiModel(m))
+		}
 	}
-	return out, nil
+	return out
 }
 
 func writeGemini(w http.ResponseWriter, r *http.Request, value *jsonx.Object) error {
@@ -94,31 +79,37 @@ func ServeGeminiModels(w http.ResponseWriter, r *http.Request, reader catalog.Re
 }
 
 func ServeGeminiModelsWithProvider(w http.ResponseWriter, r *http.Request, loadReader ReaderProvider) error {
-	models, err := loadGeminiModels(r.Context(), loadReader)
+	entries, _, err := loadModels(r, loadReader, nil)
 	if err != nil {
 		return geminiModelLoadError(w, r, err)
 	}
-	return writeGemini(w, r, jsonx.NewObject(jsonx.M("models", models)))
+	return writeGemini(w, r, jsonx.NewObject(jsonx.M("models", loadGeminiModels(entries))))
 }
 
 func ServeGeminiModelInfo(w http.ResponseWriter, r *http.Request, reader catalog.Reader) error {
 	return ServeGeminiModelInfoWithProvider(w, r, func() (catalog.Reader, error) { return reader, nil })
 }
 
-func ServeGeminiModelInfoWithProvider(w http.ResponseWriter, r *http.Request, loadReader ReaderProvider) error {
+func ServeGeminiModelInfoWithProvider(w http.ResponseWriter, r *http.Request, loadReader ReaderProvider, registry ...*Registry) error {
 	_, raw, _ := strings.Cut(r.URL.Path, "/models/")
-	if raw == "" {
+	id := strings.TrimPrefix(raw, "models/")
+	if id == "" {
 		return geminiError(w, r, 404, "Model not found: ")
 	}
-	id := strings.TrimPrefix(raw, "models/")
-	models, err := loadGeminiModels(r.Context(), loadReader)
+	var transforms []Hook
+	for _, h := range registeredHooks(registry) {
+		if h.Transform != nil {
+			transforms = append(transforms, h)
+		}
+	}
+	entries, _, err := loadModels(r, loadReader, transforms)
 	if err != nil {
 		return geminiModelLoadError(w, r, err)
 	}
-	for _, v := range models.All() {
-		m := v.(*jsonx.Object)
-		if m.Field("baseModelId") == id {
-			return writeGemini(w, r, m)
+	for _, v := range entries.All() {
+		m := object(v.(*jsonx.Object), "model")
+		if m.Field("id") == id && isGeminiListedModel(m) {
+			return writeGemini(w, r, toGeminiModel(m))
 		}
 	}
 	return geminiError(w, r, 404, "Model not found: "+id)

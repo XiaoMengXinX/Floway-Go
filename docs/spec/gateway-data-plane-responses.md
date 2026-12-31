@@ -56,6 +56,24 @@ Each failover attempt runs the stages after step 4 once. The compact shim and ho
 
 Other chat protocols also use `openaiResponsesTarget` in route-target.
 
+### 1.4 Input token counts
+
+`POST /v1/responses/input_tokens` and `POST /responses/input_tokens` accept a Responses
+request with a required model. Omitted or null input is normalized to an empty input
+array. Stored response history and item references are resolved read-only; count
+requests do not stage, refresh, or persist Responses state.
+
+The gateway selects a usable native count operation when available, otherwise an
+Anthropic or Gemini count target. It preserves affinity, eligible failover and
+request preparation, and does not execute hosted tools to count tokens. Native
+requests strip `stream` and `store` and exclude the alias service-tier override,
+while preserving explicitly supplied canonical fields and extensions. Cross-protocol
+translations project to count-appropriate target fields. Translated replies conform
+to `{"object":"response.input_tokens","input_tokens":N}`. The route records request
+performance but does not bill the reported token count. Anthropic and Gemini
+count routes can likewise translate to this Responses count operation when their
+native count operation is unavailable on a candidate.
+
 ## 2. Request parsing and errors
 
 ### 2.1 `lib/parse-http.ts`

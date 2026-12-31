@@ -60,9 +60,15 @@ func TestVectors(tb *testing.T) {
 			a, b := sh.Account(raw), sh.Account(got)
 			c.Check(j.NewObject(j.M("sameState", raw == got), j.M("sameAccount", a == b), j.M("sameToken", a.Field("accessToken") == b.Field("accessToken"))), nil)
 		},
-		"findChatGPTAccountIndex":       func(c *t.Case) { c.Check(sh.FindAccountIndex(arg(c, 0), c.Arg(1)), nil) },
-		"replaceChatGPTAccount":         func(c *t.Case) { c.Check(sh.ReplaceAccount(arg(c, 0), t.IntArg(c, 1), arg(c, 2)), nil) },
-		"chatgptMetrics":                v.Metrics(func(raw any) ([]s.MetricObservation, error) { return sh.Metrics(raw.(*j.Object)), nil }),
+		"findChatGPTAccountIndex": func(c *t.Case) { c.Check(sh.FindAccountIndex(arg(c, 0), c.Arg(1)), nil) },
+		"replaceChatGPTAccount":   func(c *t.Case) { c.Check(sh.ReplaceAccount(arg(c, 0), t.IntArg(c, 1), arg(c, 2)), nil) },
+		"chatgptMetrics": func(c *t.Case) {
+			var metricLimit *string
+			if limit, ok := c.Arg(1).(string); ok {
+				metricLimit = &limit
+			}
+			v.Metrics(func(raw any) ([]s.MetricObservation, error) { return sh.Metrics(raw.(*j.Object), metricLimit), nil })(c)
+		},
 		"resolveUpstreamMetricDisplays": displays,
 		"assertChatGPTUpstreamConfig":   func(c *t.Case) { _, err := g.ParseConfig(c.JSArg(0)); c.Check(j.Undefined, err) },
 		"assertChatGPTUpstreamRecord":   func(c *t.Case) { c.Check(j.Undefined, g.AssertRecord(v.Record(arg(c, 0)))) },

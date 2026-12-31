@@ -57,7 +57,7 @@ func TestResolveOptionsExplicitUndefined(t *testing.T) {
 		defaults.Set(id, "default-"+id)
 	}
 	defaults.Set("inlineSystem", "keep")
-	layer := jsonx.NewObject(jsonx.M("vendorDialect", "deepseek"))
+	layer := jsonx.NewObject(jsonx.M("openaiChatCompletionsDisableThinkingStyle", "deepseek-thinking-disabled"))
 	layer.Define("inlineSystem", jsonx.Undefined)
 
 	effective := shared.ResolveEffectiveOptions(defaults, layer)
@@ -67,25 +67,25 @@ func TestResolveOptionsExplicitUndefined(t *testing.T) {
 	if got := effective.Field("inlineSystem"); got != "keep" {
 		t.Fatalf("inlineSystem = %v, want keep", got)
 	}
-	if got := effective.Field("vendorDialect"); got != "deepseek" {
-		t.Fatalf("vendorDialect = %v, want deepseek", got)
+	if got := effective.Field("openaiChatCompletionsDisableThinkingStyle"); got != "deepseek-thinking-disabled" {
+		t.Fatalf("openaiChatCompletionsDisableThinkingStyle = %v, want deepseek-thinking-disabled", got)
 	}
 
 	sourced := shared.ResolveUpstreamOptionsWithSource(defaults, shared.OptionLayer{Scope: "upstream", Overrides: layer})
-	var inline, vendor *shared.SourcedOption
+	var inline, thinking *shared.SourcedOption
 	for i := range sourced {
 		if sourced[i].ID == "inlineSystem" {
 			inline = &sourced[i]
 		}
-		if sourced[i].ID == "vendorDialect" {
-			vendor = &sourced[i]
+		if sourced[i].ID == "openaiChatCompletionsDisableThinkingStyle" {
+			thinking = &sourced[i]
 		}
 	}
 	if inline == nil || inline.Value != "keep" || inline.Source != "default" {
 		t.Fatalf("inlineSystem = %#v, want keep from default", inline)
 	}
-	if vendor == nil || vendor.Value != "deepseek" || vendor.Source != "upstream" {
-		t.Fatalf("vendorDialect = %#v, want deepseek from upstream", vendor)
+	if thinking == nil || thinking.Value != "deepseek-thinking-disabled" || thinking.Source != "upstream" {
+		t.Fatalf("openaiChatCompletionsDisableThinkingStyle = %#v, want deepseek-thinking-disabled from upstream", thinking)
 	}
 }
 
@@ -285,5 +285,51 @@ func TestEndpointValuesAndGenerationDefaults(t *testing.T) {
 	generation := definedObject(jsonx.M("modalities", modalities), jsonx.M("image_detail_original", jsonx.Undefined))
 	if got := shared.ReconcileGeneration(generation, e); got != nil {
 		t.Fatalf("generation = %v", got)
+	}
+}
+
+func TestProtocolOptionValidationAndInheritance(t *testing.T) {
+	input := jsonx.NewObject(
+		jsonx.M("anthropicMessagesSafeguards", "native"), jsonx.M("geminiGenerateContentMissingThoughtSignature", "skip-sentinel"),
+		jsonx.M("budgetToEffortThresholds", jsonx.NewObject(jsonx.M("highMax", jsonx.Int(5)), jsonx.M("mediumMax", jsonx.Int(4)), jsonx.M("lowMax", jsonx.Int(3)))),
+		jsonx.M("anthropicMessagesFallbackMaxTokens", jsonx.NewObject(jsonx.M("value", " 100 "))),
+		jsonx.M("openaiChatCompletionsTargetProtocol", "anthropicMessages"),
+		jsonx.M("openaiChatCompletionsContinuousUsageStats", true),
+	)
+	got, err := shared.NormalizeOptionOverrides(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	budget, _ := got.Object("budgetToEffortThresholds")
+	if !slices.Equal(budget.Keys(), []string{"lowMax", "mediumMax", "highMax"}) {
+		t.Fatal("budget key order")
+	}
+	fallback, _ := got.Object("anthropicMessagesFallbackMaxTokens")
+	if fallback.Field("value") != "100" {
+		t.Fatal("fallback not trimmed")
+	}
+	resolved := shared.ResolveEffectiveOptions(jsonx.NewObject(), got, jsonx.NewObject(jsonx.M("openaiChatCompletionsTargetProtocol", "auto"), jsonx.M("openaiChatCompletionsContinuousUsageStats", false)))
+	if resolved.Field("openaiChatCompletionsTargetProtocol") != "auto" || resolved.Field("openaiChatCompletionsContinuousUsageStats") != false {
+		t.Fatal("explicit default did not override inherited values")
+	}
+	for _, raw := range []string{
+		`{"vendorDialect":"standard"}`,
+		`{"budgetToEffortThresholds":{"lowMax":1,"mediumMax":1,"highMax":2}}`,
+		`{"budgetToEffortThresholds":{"lowMax":1,"mediumMax":2,"highMax":10000001}}`,
+		`{"budgetToEffortThresholds":{"lowMax":1,"mediumMax":2,"highMax":3,"extra":0}}`,
+		`{"anthropicMessagesFallbackMaxTokens":{"value":"01"}}`,
+		`{"anthropicMessagesFallbackMaxTokens":{"value":"1e3"}}`,
+		`{"anthropicMessagesFallbackMaxTokens":{"value":"0"}}`,
+		`{"minMaxTokens":0.5}`,
+		`{"geminiGenerateContentMissingThoughtSignature":"native"}`,
+		`{"anthropicMessagesSafeguards":"omit"}`,
+	} {
+		v, err := jsonx.Parse(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = shared.NormalizeOptionOverrides(v); err == nil {
+			t.Errorf("accepted invalid options: %s", raw)
+		}
 	}
 }

@@ -323,13 +323,20 @@ func assistantMessage(items []*jsonx.Object) (*jsonx.Object, error) {
 	return result, nil
 }
 
-func clientMessages(messages *jsonx.Array, items []*jsonx.Object, legacy map[*jsonx.Object]string) error {
+func clientMessages(messages *jsonx.Array, items []*jsonx.Object, legacy map[*jsonx.Object]string, inline bool) error {
 	lifted := jsonx.NewArray()
 	var other []any
 	for _, item := range items {
 		if item.Field("type") == "tool_result" {
 			id := item.Field("call_id")
-			content, err := writeToolResult(id, item.Field("output"), lifted)
+			var content any
+			var err error
+			_, isLegacy := legacy[item]
+			if inline && !isLegacy && !jsonx.IsText(item.Field("output")) {
+				content, err = userContent(array(item.Field("output")))
+			} else {
+				content, err = writeToolResult(id, item.Field("output"), lifted)
+			}
 			if err != nil {
 				return err
 			}
@@ -375,6 +382,9 @@ func clientMessages(messages *jsonx.Array, items []*jsonx.Object, legacy map[*js
 
 // ConversationFromIR writes consecutive IR turns. Legacy result names are keyed by item identity.
 func ConversationFromIR(turns []ir.Turn, legacy map[*jsonx.Object]string) (*jsonx.Array, error) {
+	return conversationFromIR(turns, legacy, false)
+}
+func conversationFromIR(turns []ir.Turn, legacy map[*jsonx.Object]string, inline bool) (*jsonx.Array, error) {
 	messages := jsonx.NewArray()
 	for _, turn := range turns {
 		if turn.Kind == ir.AssistantTurn {
@@ -385,7 +395,7 @@ func ConversationFromIR(turns []ir.Turn, legacy map[*jsonx.Object]string) (*json
 			if msg != nil {
 				messages.Append(msg)
 			}
-		} else if err := clientMessages(messages, turn.Items, legacy); err != nil {
+		} else if err := clientMessages(messages, turn.Items, legacy, inline); err != nil {
 			return nil, err
 		}
 	}

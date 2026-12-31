@@ -3,7 +3,6 @@ package search
 import (
 	"context"
 	"errors"
-	"strings"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/common"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/websearch"
@@ -18,6 +17,13 @@ func filtersFromSettings(settings *jsonx.Object) *jsonx.Object {
 	filters, _ := settings.Object("filters")
 	result := jsonx.NewObject(jsonx.M("maxResults", jsonx.Int(int64(websearch.MaxResultsForContextSize(size)))),
 		jsonx.M("allowedDomains", filters.Field("allowed_domains")), jsonx.M("blockedDomains", filters.Field("blocked_domains")))
+	switch settings.Field("external_web_access") {
+	case false, "cached", "indexed":
+		result.Set("indexOnly", true)
+	}
+	image, _ := settings.Object("image_settings")
+	result.Set("maxImageResults", image.Field("max_results"))
+	result.Set("imageCaption", image.Field("caption"))
 	location, _ := settings.Object("user_location")
 	user := jsonx.NewObject()
 	for _, key := range []string{"city", "region", "country", "timezone"} {
@@ -55,7 +61,7 @@ func localStage(createSession func(context.Context, *websearch.Service, websearc
 			}
 			parsed := websearch.ParseWebSearchOperations(commands)
 			if len(parsed.Ops) == 0 {
-				return jsonOKResponse("No web search commands were provided. Populate at least one of `search_query`, `open`, or `find`."), nil
+				return jsonOKResponse("No web search commands were provided. Populate at least one of `search_query`, `image_query`, `open`, or `find`."), nil
 			}
 			services := pipeline.ServicesOf[*common.GatewayServices](scope)
 			settings, _ := payload.Object("settings")
@@ -64,44 +70,14 @@ func localStage(createSession func(context.Context, *websearch.Service, websearc
 				options.ResponseLength = length
 			}
 			session := createSession(ctx, services.LocalWebSearch, options)
-			batch, err := websearch.StartBatchFetch(ctx, parsed, session)
-			if err != nil {
-				return pipeline.Record{}, err
+			output, err := session.ExecuteAlphaCommands(ctx, parsed.Ops)
+			if ctx.Err() != nil {
+				return pipeline.NewRecord(core.Response.Of(core.AbortedErrorResult(ctx, err))), nil
 			}
-			output, err := executeOperations(ctx, parsed.Ops, session, batch)
 			if err != nil {
 				return pipeline.Record{}, err
 			}
 			return jsonOKResponse(output), nil
 		},
 	})
-}
-
-func executeOperations(ctx context.Context, ops []websearch.Operation, session *websearch.Session, batch *jsonx.Object) (string, error) {
-	type completion struct {
-		index int
-		text  string
-		err   error
-	}
-	// Each operation can finish and record usage after another one has failed.
-	done := make(chan completion, len(ops))
-	// Start operations in command order without waiting for their results.
-	started := make(chan struct{})
-	for i, op := range ops {
-		go func() {
-			started <- struct{}{}
-			text, err := websearch.ExecuteOperationToText(ctx, op, session, batch)
-			done <- completion{i, text, err}
-		}()
-		<-started
-	}
-	parts := make([]string, len(ops))
-	for range ops {
-		value := <-done
-		if value.err != nil {
-			return "", value.err
-		}
-		parts[value.index] = value.text
-	}
-	return strings.Join(parts, "\n\n"), nil
 }

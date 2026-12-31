@@ -23,18 +23,17 @@ type PairwiseTranslationOptions struct {
 	CallTarget           func(*j.Object) (p.Record, error)
 }
 
-func ExecutePairwiseTranslation(o PairwiseTranslationOptions) (p.Record, error) {
-	services := p.ServicesOf[*common.GatewayServices](o.Scope)
+func TranslationOptions(services *common.GatewayServices, source, target core.ProtocolOp, model shared.Model) (composition.Options, error) {
 	factory, err := SidecarCodecFactoryFor(services.Auth)
 	if err != nil {
-		return p.Record{}, err
+		return composition.Options{}, err
 	}
-	limitsValue := o.Model.Field("limits")
+	limitsValue := model.Field("limits")
 	if limitsValue == nil {
-		return p.Record{}, j.TypeErrorf("Cannot read properties of null (reading 'max_output_tokens')")
+		return composition.Options{}, j.TypeErrorf("Cannot read properties of null (reading 'max_output_tokens')")
 	}
 	if limitsValue == j.Undefined {
-		return p.Record{}, j.TypeErrorf("Cannot read properties of undefined (reading 'max_output_tokens')")
+		return composition.Options{}, j.TypeErrorf("Cannot read properties of undefined (reading 'max_output_tokens')")
 	}
 	limits, _ := limitsValue.(*j.Object)
 	limitValue := limits.Field("max_output_tokens")
@@ -42,10 +41,41 @@ func ExecutePairwiseTranslation(o PairwiseTranslationOptions) (p.Record, error) 
 	if number, ok := limitValue.(j.Number); ok {
 		maxTokens = j.Float(number.Float64())
 	}
-	trip, err := o.Translate(o.Scope.Context(), o.Payload, composition.Options{
+	modelOptions, _ := model.Field("options").(*j.Object)
+	thresholds, _ := modelOptions.Object("budgetToEffortThresholds")
+	opts := composition.Options{
 		SidecarCodec: factory.CodecFor(TranslatedAssistantTurn), FileStore: services.FileStore,
-		FallbackModel: text(o.Model, "id"), FallbackMaxOutputTokens: maxTokens, FallbackMaxOutputTokensSet: limitValue != j.Undefined,
-	})
+		FallbackModel: text(model, "id"), FallbackMaxOutputTokens: maxTokens, FallbackMaxOutputTokensSet: limitValue != j.Undefined,
+		OmitGeminiThoughtSignatureSentinel: modelOptions.Field("geminiGenerateContentMissingThoughtSignature") == "omit",
+		BudgetToEffort:                     thresholds,
+		InlineChatToolMedia:                modelOptions.Field("openaiChatCompletionsToolResultMedia") == "inline",
+	}
+	if target == core.AnthropicMessages {
+		fallback, _ := modelOptions.Object("anthropicMessagesFallbackMaxTokens")
+		if raw, ok := fallback.String("value"); ok {
+			if number, err := j.Parse(raw); err == nil {
+				if n, valid := j.ReadSafeInteger(number); valid && n > 0 {
+					opts.FallbackMaxOutputTokens = number
+					opts.FallbackMaxOutputTokensSet = true
+				}
+			}
+		}
+	}
+	if source == core.OpenAIChatCompletions && services.Auth != nil && services.Auth.ClientSettings != nil {
+		settings := services.Auth.ClientSettings
+		opts.ChatReasoningTextField = settings.OpenAIChatCompletionsReasoningTextField.Value
+		opts.ChatSidecarCarrier = settings.OpenAIChatCompletionsRoundTripSidecar.Value
+	}
+	return opts, nil
+}
+
+func ExecutePairwiseTranslation(o PairwiseTranslationOptions) (p.Record, error) {
+	services := p.ServicesOf[*common.GatewayServices](o.Scope)
+	opts, err := TranslationOptions(services, o.SourceAPI, o.TargetAPI, o.Model)
+	if err != nil {
+		return p.Record{}, err
+	}
+	trip, err := o.Translate(o.Scope.Context(), o.Payload, opts)
 	if input, ok := errors.AsType[*translation.InputError](err); ok {
 		return p.NewRecord(core.Response.Of(o.RenderInputError(input))), nil
 	}
@@ -59,6 +89,9 @@ func ExecutePairwiseTranslation(o PairwiseTranslationOptions) (p.Record, error) 
 	r := core.Response.Get(target)
 	api := string(o.TargetAPI)
 	if !r.OK() {
+		if o.SourceAPI == o.TargetAPI {
+			return target, nil
+		}
 		translated, err := common.TranslateUpstreamError(core.OperationErrorOf(r), common.TranslateErrorOptions{TargetAPI: api, TranslateError: trip.Error})
 		if err != nil {
 			return p.Record{}, err
@@ -88,6 +121,9 @@ type TranslatedCountTokensOptions struct {
 func extractTargetTokenCount(api core.ProtocolOp, body *j.Object) (int64, bool) {
 	if api == core.GeminiGenerateContent {
 		return j.ReadSafeInteger(body.Field("totalTokens"))
+	}
+	if api == core.OpenAIResponses {
+		return j.ReadSafeInteger(body.Field("input_tokens"))
 	}
 	if n, ok := j.ReadSafeInteger(body.Field("input_tokens")); ok {
 		return n, true

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/chat/geminigeneratecontent"
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/chat/openairesponses"
 	chat "github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/chatcommon"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/common"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/common/testbody"
@@ -20,7 +21,7 @@ import (
 )
 
 func TestCountTokensRoute(t *testing.T) {
-	runScenarios(t, map[core.ProtocolOp]*p.Pipeline{count: CountTokensTarget, core.GeminiGenerateContentCountTokens: geminigeneratecontent.CountTokensTarget}, "count-tokens")
+	runScenarios(t, map[core.ProtocolOp]*p.Pipeline{count: CountTokensTarget, core.OpenAIResponsesInputTokens: openairesponses.InputTokensTarget, core.GeminiGenerateContentCountTokens: geminigeneratecontent.CountTokensTarget}, "count-tokens")
 }
 
 func runScenarios(t *testing.T, targets map[core.ProtocolOp]*p.Pipeline, files ...string) {
@@ -80,6 +81,16 @@ func runRoute(t *testing.T, raw *j.Object, targets map[core.ProtocolOp]*p.Pipeli
 	services.GatewayRepo, closeDB = db.open()
 	defer closeDB()
 	services.Fetcher = x.fetcher
+	services.SubRequestServices = func() *common.GatewayServices {
+		child := f.services()
+		child.Auth = services.Auth
+		child.GatewayRepo = services.GatewayRepo
+		child.Fetcher = x.fetcher
+		return child
+	}
+	if ids, ok := raw.Array("upstreamIds"); ok {
+		services.Auth.UpstreamIDs = stringsOf(ids)
+	}
 	if raw.Field("dump") == true {
 		d, err := dump.NewDumpAccumulator(t.Context(), keyID, dump.RequestSnapshot{Method: "POST", Path: path}, nil, time.Now().UnixMilli(), dump.AccumulatorOptions{Store: db, Broker: db, Upstreams: db})
 		check(t, err)

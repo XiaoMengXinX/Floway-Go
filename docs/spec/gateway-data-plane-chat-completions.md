@@ -114,7 +114,7 @@ Preserve unannotated foreign values unchanged when all projections are compatibl
 
 ### 4.3 stampOpenAIChatCompletionsAffinityEgressStage
 
-`gateway:openai-chat-completions:stamp-affinity-egress` uses services `GatewayServices`. The request needs `candidate`, `upstream`, and `model`. The response needs and provides `response`. Return failures unchanged and wrap successes with `wrapOpenAIChatCompletionsAffinityEgress`.
+`gateway:openai-chat-completions:stamp-affinity-egress` uses services `GatewayServices`. The request needs `candidate`, `upstream`, and `model`. The response needs and provides `response`. Return failures unchanged. When `openaiChatCompletionsRoundTripSidecar` is `off`, pass the original stream through unchanged, including provider-supplied opaque, encrypted and redacted reasoning. Otherwise wrap successes with `wrapOpenAIChatCompletionsAffinityEgress`.
 
 Each choice gets exactly one `reasoning_opaque` before finishing. Use the last upstream value or an empty carrier if none arrived.
 
@@ -154,8 +154,11 @@ Wrap multiple choices within one event concurrently, preserving output order.
 
 1. `shapeOpenAIChatCompletionsRequestPayload`
 2. `applyOpenAIChatRoleCompatibility`
-3. If `candidate.rules` exists, run `applyRulesToOpenAIChatCompletions`
-4. If `vendorDialect` is `deepseek`, `qwen`, or `mistral`, run the corresponding normalizer
+3. Unless `openaiChatCompletionsToolResultMedia` is `inline`, move attachments as described below. Then apply consecutive-message merging.
+4. If `candidate.rules` exists, run `applyRulesToOpenAIChatCompletions`
+5. If `vendorDialect` is `deepseek`, `qwen`, or `mistral`, run the corresponding normalizer
+
+For each contiguous run of `tool` and `function` messages, append one user message if any tool results contain attachments. Only rewrite `tool` messages whose content is an array of objects with at least one non-text part and a string for every text part’s `text`. Concatenate text in order. For each rewritten result, append a text label `<noun> from tool call <tool_call_id>:` followed by its non-text parts to the user message. If the concatenated text is empty, set the tool content to `<noun> is attached in the following user message.` Use `Image output`, `File output` or `Audio output` for uniform `image_url`, `file` or `input_audio` parts respectively, and `Attachments` otherwise.
 
 **shapeOpenAIChatCompletionsRequestPayload(payload, options)** always returns a new object.
 

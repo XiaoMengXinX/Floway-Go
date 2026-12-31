@@ -51,7 +51,11 @@ func normalizeImageSearchResult(o *j.Object) *j.Object {
 }
 
 func normalizeSearchResult(o *j.Object) *j.Object {
-	return normalizeResult(o, stringOr(o, "content", stringField(o, "description")), "publishedTime")
+	content := stringField(o, "content")
+	if j.Trim(content) == "" {
+		content = stringField(o, "description")
+	}
+	return normalizeResult(o, content, "publishedTime")
 }
 
 func parseEnvelope(payload *j.Object) *j.Object {
@@ -123,6 +127,9 @@ func (b *jina) runSearch(ctx context.Context, r *j.Object, images bool) *j.Objec
 		target += "&hl=" + hl
 	}
 	headers := append(b.headers(), httpx.HeaderLine{Name: "x-max-tokens", Value: strconv.Itoa(jinaSearchMaxTokensPerResult)})
+	if r.Field("indexOnly") == true {
+		headers = append(headers, httpx.HeaderLine{Name: "x-respond-with", Value: "no-content"})
+	}
 	if site := buildSiteHeader(r); site != "" {
 		headers = append(headers, httpx.HeaderLine{Name: "x-site", Value: site})
 	}

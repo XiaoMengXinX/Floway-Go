@@ -137,7 +137,7 @@ func TestGatewayStageFetchAbort(t *testing.T) {
 
 func TestGatewayStageChildServices(t *testing.T) {
 	graph := pluginGraph(t, testRealm(t), `
- const child=compile(pipeline([decode,read,build,U.sendHttpStage]));
+ const child=compile(pipeline([decode,build,U.sendHttpStage]));
  return compile(pipeline([defineTerminal({name:"parent",request:{...Object.fromEntries(Object.keys(req).map(k=>[k,required()]))},response:{response:required()},async execute(r,s){
   const call=s.run(child,r,s.services.subRequestServices());
   try{return {response:(await call).response}}finally{s.cancel(call)}
@@ -168,7 +168,7 @@ func TestGatewayStageOverlayTransport(t *testing.T) {
    return s.services.http.fetcher(u)(url,init)
   }}}})
  }});
- return compile(pipeline([decode,read,build,step,U.sendHttpStage]))`)
+ return compile(pipeline([decode,build,step,U.sendHttpStage]))`)
 	stageModes(t, func(t *testing.T, m p.AssertionMode) {
 		svc := &core.UpstreamServices{Fetcher: func(*shared.UpstreamSnapshot) httpx.Fetcher {
 			return func(context.Context, string, httpx.FetchInit) (*httpx.Response, error) {
@@ -303,6 +303,12 @@ func TestGatewayStageBodyReader(t *testing.T) {
   const capture=s.services.http.capture({upstreamId:"a",url:"https://mock.test",method:"POST",headers:[],body:init.body.open()});
   capture.finish();
   check((await new Response(await s.services.fileStore.getStream("k",{offset:1,length:2})).text())==="il","range");
+  for(const length of [0,1]){
+   const reader=(await s.services.fileStore.getStream("k",{offset:1,length})).getReader();
+   if(length)check((await reader.read()).value[0]===105,"range byte");
+   check(await Promise.race([reader.closed.then(()=>true),Promise.resolve().then(()=>false)]),"range closed");
+   check((await reader.read()).done,"range end")
+  }
   return {response:ok({head:{status:200,headers:[]},body:{}})}
  }});
  return compile(pipeline([end]))`)
@@ -401,7 +407,7 @@ func TestGatewayStageNativeGatewayOverlay(t *testing.T) {
 	g := pluginGraph(t, testRealm(t), `
  const edit=defineStep({name:"edit",services:{provides:service()},execute(r,s){
   const c=new AbortController(); c.abort(new Error("client gone"));
-  return s.next(r,{services:{dump:null,startedAt:42,runtimeLocation:"test",onRetained:undefined,clientSignal:c.signal,
+  return s.next(r,{services:{dump:null,startedAt:42,runtimeLocation:"test",onClientDisconnectRetained:undefined,clientSignal:c.signal,
    externalResourceFetcher:async url=>new Response(url.hostname),
    http:{fetcher:()=>{let status=201;return async()=>new Response(null,{status:status++})}}
   }})

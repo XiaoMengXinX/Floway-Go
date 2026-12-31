@@ -72,14 +72,32 @@ type execution struct {
 	metadata          *j.Array
 }
 type toolRunner struct {
-	search     searchService
-	keyID      string
-	images     platform.ImageProcessor
-	fetch      func() c.ExternalImageFetcher
-	options    object
-	usedURLs   int
-	dispatchMu sync.Mutex
-	previous   *slot
+	search            searchService
+	keyID             string
+	images            platform.ImageProcessor
+	fetch             func() c.ExternalImageFetcher
+	options           object
+	usedURLs          int
+	dispatchMu        sync.Mutex
+	previous          *slot
+	searchSessionOnce sync.Once
+	searchSession     *websearch.Session
+}
+
+func (r *toolRunner) localSession(b *backend) *websearch.Session {
+	r.searchSessionOnce.Do(func() {
+		if service, ok := r.search.(localService); ok {
+			r.searchSession = service.CreateSession(websearch.SessionOptions{APIKeyID: r.keyID})
+			r.searchSession.GetBackend = func(context.Context) (*backend, error) { return b, nil }
+		}
+	})
+	return r.searchSession
+}
+func dispatchNotice(started chan<- struct{}) func() {
+	if started == nil {
+		return nil
+	}
+	return func() { close(started) }
 }
 
 func httpURL(s string) bool {
@@ -223,24 +241,19 @@ func dispatchBatch[T any](parent context.Context, n int, started chan<- struct{}
 	}
 	return results, nil
 }
-func renderWebGroup(query string, data object, turn, pos int, chunks *j.Array) object {
+func renderWebGroup(query string, data websearch.SearchOutcome, turn, pos int, chunks *j.Array) object {
 	rows := j.NewArray()
 	prefix := fmt.Sprintf("%d.%d.", turn, pos)
-	if str(data, "type") == "error" {
-		msg, ok := data.String("message")
-		if !ok {
-			msg = str(data, "errorCode")
-		}
-		rows.Append(resultRow(prefix+"1", "Search failed: "+msg, "", ""))
+	if data.Status == websearch.SearchFailed {
+		rows.Append(resultRow(prefix+"1", "Search failed: "+data.Error.Detail(), "", ""))
 	} else {
-		for i, v := range arr(data, "results").All() {
-			entry := as(v)
+		for i, hit := range data.Hits {
 			var lines []string
-			for _, block := range arr(entry, "content").All() {
-				lines = append(lines, str(as(block), "text"))
+			for _, block := range hit.Content {
+				lines = append(lines, block.Text)
 			}
 			snippet := websearch.TruncatePreservingCodePoints(j.Trim(strings.Join(lines, "\n")), maxSnippet)
-			url, title := str(entry, "source"), str(entry, "title")
+			url, title := hit.URL, hit.Title
 			chunks.Append(webChunk(url, title))
 			if title == "" {
 				title, _ = websearch.ExtractURLHostname(url)
@@ -249,12 +262,15 @@ func renderWebGroup(query string, data object, turn, pos int, chunks *j.Array) o
 				}
 			}
 			row := resultRow(fmt.Sprintf("%s%d", prefix, i+1), snippet, title, url)
-			row.Set("publicationTime", entry.Field("pageAge"))
+			if hit.PageAge != nil {
+				row.Set("publicationTime", *hit.PageAge)
+			}
 			rows.Append(row)
 		}
 	}
 	return j.NewObject(j.M("query", query), j.M("results", rows))
 }
+
 func (r *toolRunner) runSearch(ctx context.Context, b *backend, kind string, queries *j.Array, turn int, started chan<- struct{}) (execution, error) {
 	args := j.NewObject(j.M("queries", queries))
 	key := "webSearchQueries"
@@ -267,14 +283,34 @@ func (r *toolRunner) runSearch(ctx context.Context, b *backend, kind string, que
 		res.grounding = grounding
 		return res, nil
 	}
-	data, err := dispatchBatch(ctx, queries.Len(), started, func(ctx context.Context, i int, sent chan<- struct{}) (object, error) {
-		request := j.NewObject(j.M("query", queries.At(i)))
-		request.Assign(r.options)
-		return r.search.execute(ctx, b, r.keyID, kind, request, sent)
-	})
+	var ops []websearch.SearchOperation
+	opKind := "search"
+	if kind == imageType {
+		opKind = "image-search"
+	}
+	for i, q := range queries.All() {
+		ops = append(ops, websearch.SearchOperation{ID: i, Kind: opKind, Query: q.(string)})
+	}
+	var data []websearch.SearchOutcome
+	var err error
+	if session := r.localSession(b); session != nil {
+		result, executionErr := session.Execute(ctx, websearch.SearchRequestIR{Operations: ops, Filters: r.options, OnDispatched: dispatchNotice(started)})
+		data, err = result.Outcomes, executionErr
+	} else {
+		data, err = dispatchBatch(ctx, queries.Len(), started, func(ctx context.Context, i int, sent chan<- struct{}) (websearch.SearchOutcome, error) {
+			request := j.NewObject(j.M("query", queries.At(i)))
+			request.Assign(r.options)
+			raw, err := r.search.execute(ctx, b, r.keyID, kind, request, sent)
+			if err != nil {
+				return websearch.SearchOutcome{}, err
+			}
+			return websearch.QueryOutcomeFromBackend(ops[i], raw), nil
+		})
+	}
 	if err != nil {
 		return execution{}, err
 	}
+
 	chunks := j.NewArray()
 	grounding.Set("groundingChunks", chunks)
 	var response object
@@ -300,69 +336,80 @@ func (r *toolRunner) runURLs(ctx context.Context, b *backend, urls *j.Array, tur
 		metadata.Append(j.NewObject(j.M("retrievedUrl", url), j.M("urlRetrievalStatus", status)))
 	}
 	msg := backendMessage(b, true)
-	var batch object
+	batchFailed := msg != ""
+	var requests []string
+	var ops []websearch.SearchOperation
+	for i, v := range urls.All() {
+		u := v.(string)
+		requests = append(requests, u)
+		ops = append(ops, websearch.SearchOperation{ID: i, Kind: "open", URL: u})
+	}
+	var outcomes []websearch.SearchOutcome
 	if msg == "" {
 		var err error
-		batch, err = r.search.execute(ctx, b, r.keyID, urlType, with(args, "maxBytes", j.Int(maxPageBytes)), started)
+		if session := r.localSession(b); session != nil {
+			result, executionErr := session.Execute(ctx, websearch.SearchRequestIR{Operations: ops, Limits: websearch.SearchLimits{MaxPageBytes: j.Int(maxPageBytes)}, OnDispatched: dispatchNotice(started)})
+			outcomes, err = result.Outcomes, executionErr
+		} else {
+			raw, fetchErr := r.search.execute(ctx, b, r.keyID, urlType, with(args, "maxBytes", j.Int(maxPageBytes)), started)
+			err = fetchErr
+			if err == nil {
+				outcomes = websearch.ResolvePageOutcomes(ops, raw)
+			}
+		}
 		if err != nil {
 			return execution{}, err
 		}
-		if str(batch, "type") == "error" {
-			msg = str(batch, "message")
-			if !has(batch, "message") || batch.Field("message") == nil {
-				msg = "URL retrieval failed (" + str(batch, "errorCode") + ")."
+		if len(outcomes) > 0 {
+			allBatch := true
+			for _, out := range outcomes {
+				if out.Status != websearch.SearchFailed || out.Error.Scope != websearch.BatchFailure {
+					allBatch = false
+					break
+				}
+			}
+			if allBatch {
+				batchFailed = true
+				e := outcomes[0].Error
+				msg = "URL retrieval failed (" + e.Code + ")."
+				if e.Message != nil {
+					msg = *e.Message
+				}
 			}
 		}
 	}
-	if msg != "" || str(batch, "type") == "error" {
-		for _, v := range urls.All() {
-			add(v.(string), urlFailed)
+	if batchFailed {
+		for _, v := range requests {
+			add(v, urlFailed)
 		}
 		res := failureResult(urlType, args, msg)
 		res.metadata = metadata
 		return res, nil
 	}
-	exact, normalized, failures := map[string]object{}, map[string]object{}, map[string]object{}
-	pages := arr(batch, "pages")
-	for _, v := range pages.All() {
-		page := as(v)
-		url := str(page, "url")
-		exact[url] = page
-		normalized[canonical(url)] = page
-	}
-	for _, v := range arr(batch, "failures").All() {
-		failures[str(as(v), "url")] = as(v)
-	}
+
 	rows := j.NewArray()
-	for i, v := range urls.All() {
-		url := v.(string)
-		page := exact[url]
-		if page == nil {
-			page = normalized[canonical(url)]
-		}
-		if page == nil && urls.Len() == 1 && pages.Len() == 1 {
-			page = as(pages.At(0))
-		}
+	for i, url := range requests {
+		outcome := outcomes[i]
+		page := outcome.Page
 		index := fmt.Sprintf("%d.%d", turn, i+1)
 		if page == nil {
-			f := failures[url]
-			reason, ok := f.String("message")
-			if !ok {
-				reason, ok = f.String("errorCode")
-			}
-			if !ok {
-				reason = "unavailable"
+			reason := "unavailable"
+			if outcome.Status == websearch.SearchFailed && outcome.Error.Code != "missing_page" {
+				reason = outcome.Error.Detail()
 			}
 			rows.Append(resultRow(index, "I'm sorry. I'm not able to access the website(s) you've provided ("+reason+").", url, url))
 			add(url, urlFailed)
 		} else {
-			title, source := str(page, "title"), str(page, "url")
+			title, source := "", page.ReturnedURL
+			if page.Title != nil {
+				title = *page.Title
+			}
 			chunks.Append(webChunk(source, title))
 			if title == "" {
 				title = source
 			}
-			snippet := str(page, "content")
-			if page.Field("truncated") == true {
+			snippet := page.Content
+			if page.Truncated {
 				snippet += "\n\n[Content truncated at 65536 bytes.]"
 			}
 			rows.Append(resultRow(index, snippet, title, source))

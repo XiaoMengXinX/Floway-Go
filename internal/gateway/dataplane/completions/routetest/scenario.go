@@ -122,6 +122,12 @@ var defaults = func() *j.Object {
 			options.Set(spec.ID, false)
 		case shared.EnumOption:
 			options.Set(spec.ID, spec.Values[0])
+		case shared.NumberOption:
+			if spec.Min != nil {
+				options.Set(spec.ID, j.Float(*spec.Min))
+			}
+		case shared.BudgetThresholdsOption:
+			options.Set(spec.ID, shared.DefaultBudgetToEffortThresholds())
 		case shared.PresetOrStringOption:
 			options.Set(spec.ID, fields("preset", spec.Presets[0]))
 		}

@@ -174,3 +174,15 @@ func TestListingEndpoints(t *testing.T) {
 		c.Check(jsonx.NewObject(jsonx.M("status", w.Code), jsonx.M("headers", headers), jsonx.M("json", foldListing(body))), nil)
 	})
 }
+
+func TestCatalogLoadErrorPrecedesInvalidQuery(t *testing.T) {
+	for _, ua := range []string{"pi/1", "omp/1"} {
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "https://gw.test/v1/models?provider=&endpoint=nope", nil)
+		r.Header.Set("User-Agent", ua)
+		w := httptest.NewRecorder()
+		check(t, ServeModelsWithProvider(w, r, func() (catalog.Reader, error) { return catalog.Reader{}, errors.New("catalog unavailable") }))
+		if w.Code != 502 || !strings.Contains(w.Body.String(), "catalog unavailable") {
+			t.Fatalf("%s: %d %s", ua, w.Code, w.Body)
+		}
+	}
+}

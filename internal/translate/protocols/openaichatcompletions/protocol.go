@@ -24,8 +24,10 @@ func (source) WriteError(payload *jsonx.Object, _ int) composition.SourceError {
 	return composition.SourceError{Body: jsonx.NewObject(jsonx.M("error", ErrorFromIR(payload)))}
 }
 
-func (s source) WriteEvents(payload *jsonx.Object, records composition.Records, turns roundtrip.TurnWriter, _ composition.Options) composition.Frames {
+func (s source) WriteEvents(payload *jsonx.Object, records composition.Records, turns roundtrip.TurnWriter, opts composition.Options) composition.Frames {
 	stream, _ := payload.Object("stream_options")
+	s.options.ReasoningField = opts.ChatReasoningTextField
+	s.options.SidecarCarrier = opts.ChatSidecarCarrier
 	s.options.ContinuousUsageStats = stream.Field("include_usage") == true && stream.Field("continuous_usage_stats") == true
 	return WriteEvents(records, turns, s.options)
 }
@@ -87,13 +89,16 @@ func callsOf(piece *ir.Restored) ([]composition.RestoredCall[bool], error) {
 
 // PayloadFromSegments preserves restored messages at their original turn boundaries.
 func PayloadFromSegments(request ir.Header, turns []ir.Turn, legacy map[*jsonx.Object]string) (*jsonx.Object, error) {
+	return payloadFromSegments(request, turns, legacy, false)
+}
+func payloadFromSegments(request ir.Header, turns []ir.Turn, legacy map[*jsonx.Object]string, inline bool) (*jsonx.Object, error) {
 	messages := jsonx.NewArray()
 	for _, segment := range composition.SegmentTurns(turns) {
 		if segment.Restored != nil {
 			messages.Append(segment.Restored.Turn)
 			continue
 		}
-		converted, err := ConversationFromIR(segment.Turns, legacy)
+		converted, err := conversationFromIR(segment.Turns, legacy, inline)
 		if err != nil {
 			return nil, err
 		}
@@ -109,6 +114,9 @@ func PayloadFromSegments(request ir.Header, turns []ir.Turn, legacy map[*jsonx.O
 
 // WriteRequest returns the upstream payload and the tool identities needed by ReadEvents.
 func WriteRequest(request ir.Header, turns []ir.Turn) (*jsonx.Object, ReadOptions, error) {
+	return writeRequest(request, turns, false)
+}
+func writeRequest(request ir.Header, turns []ir.Turn, inline bool) (*jsonx.Object, ReadOptions, error) {
 	legacy := map[*jsonx.Object]string{}
 	turns, err := composition.AssignCallIDs(turns, composition.CallIDOptions[bool]{
 		RestoredCalls: callsOf,
@@ -129,12 +137,13 @@ func WriteRequest(request ir.Header, turns []ir.Turn) (*jsonx.Object, ReadOption
 	if err != nil {
 		return nil, ReadOptions{}, err
 	}
-	payload, err := PayloadFromSegments(request, turns, legacy)
+	payload, err := payloadFromSegments(request, turns, legacy, inline)
 	return payload, ReadOptions{OriginalToolNames: names.Original, EnvelopedFunctionToolNames: enveloped}, err
 }
 
 func (target) Write(request ir.Header, turns []ir.Turn, options composition.Options) (composition.TargetRequest, error) {
-	payload, ctx, err := WriteRequest(request, turns)
+	request = composition.WithBudgetEffort(request, options.BudgetToEffort)
+	payload, ctx, err := writeRequest(request, turns, options.InlineChatToolMedia)
 	if err != nil {
 		return composition.TargetRequest{}, err
 	}

@@ -37,12 +37,21 @@ func sortedKeys(o *jsonx.Object) []string {
 	return keys
 }
 
-func ComputeServerCompatFingerprint(compat, table *jsonx.Object) string {
+func ComputeServerCompatFingerprint(manifest, table *jsonx.Object) string {
+	compat, _ := manifest.Object("hostCompat")
 	var b strings.Builder
 	fmt.Fprintf(&b, "epoch:%s", table.Field("hostContractEpoch"))
 	server, _ := compat.Object("server")
 	packages, _ := table.Object("packages")
 	for _, name := range sortedKeys(server) {
+		level := "standard"
+		if IsInternalHostModule("server", name) {
+			level = "internal:undeclared"
+			if IsInternalHostModuleDeclared(manifest, "server", name) {
+				level = "internal:declared"
+			}
+		}
+		fmt.Fprintf(&b, "\nlevel:%d:%s\x00%s", jsonx.UTF16Len(name), name, level)
 		wanted, _ := server.Object(name)
 		host, exists := packages.Object(name)
 		symbols := sortedKeys(wanted)
@@ -66,7 +75,8 @@ func ComputeServerCompatFingerprint(compat, table *jsonx.Object) string {
 	return fnv1a32Hex(input, 0x811c9dc5) + fnv1a32Hex(input+"\x00v2", 0x050c5d1f)
 }
 
-func EvaluateHostCompatSide(side string, compat, table *jsonx.Object) *jsonx.Array {
+func EvaluateHostCompatSide(side string, manifest, table *jsonx.Object) *jsonx.Array {
+	compat, _ := manifest.Object("hostCompat")
 	out := jsonx.NewArray()
 	diagnostic := func(severity, code string) *jsonx.Object {
 		d := jsonx.NewObject(jsonx.M("side", side), jsonx.M("severity", severity), jsonx.M("code", code))
@@ -85,6 +95,11 @@ func EvaluateHostCompatSide(side string, compat, table *jsonx.Object) *jsonx.Arr
 			d.Set("packageName", name)
 			d.Set("message", fmt.Sprintf("Host does not expose required %s package \"%s\".", side, name))
 			continue
+		}
+		if IsInternalHostModule(side, name) && !IsInternalHostModuleDeclared(manifest, side, name) {
+			d := diagnostic("error", "UNDECLARED_INTERNAL_HOST_MODULE")
+			d.Set("packageName", name)
+			d.Set("message", fmt.Sprintf(`Plugin imports internal %s host module "%s" without declaring it in internalHostModules.%s.`, side, name, side))
 		}
 		for symbol, expected := range v.(*jsonx.Object).All() {
 			actual, exists := host.Get(symbol)

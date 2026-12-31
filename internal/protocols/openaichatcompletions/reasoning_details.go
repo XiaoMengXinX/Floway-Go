@@ -8,6 +8,10 @@ import (
 // when it is a list. A detail that continues the last one is merged with it.
 // Values that are not lists replace what was there.
 func accumulateReasoningDetails(current, incoming jsonx.Value) jsonx.Value {
+	return accumulateReasoningBlocks(current, incoming, false)
+}
+
+func accumulateReasoningBlocks(current, incoming jsonx.Value, thinking bool) jsonx.Value {
 	fragments, ok := incoming.(*jsonx.Array)
 	if !ok {
 		return incoming
@@ -18,7 +22,7 @@ func accumulateReasoningDetails(current, incoming jsonx.Value) jsonx.Value {
 	}
 	for _, fragment := range fragments.All() {
 		if last := details.Len() - 1; last >= 0 {
-			if merged, ok := mergeReasoningDetail(details.At(last), fragment); ok {
+			if merged, ok := mergeReasoningBlock(details.At(last), fragment, thinking); ok {
 				details.Set(last, merged)
 				continue
 			}
@@ -31,23 +35,32 @@ func accumulateReasoningDetails(current, incoming jsonx.Value) jsonx.Value {
 // reasoningDetailKeys identify a detail. Fragments may leave them out.
 var reasoningDetailKeys = []string{"id", "index", "format"}
 
-func mergeReasoningDetail(previous, next jsonx.Value) (*jsonx.Object, bool) {
+func mergeReasoningBlock(previous, next jsonx.Value, thinking bool) (*jsonx.Object, bool) {
 	left, ok := previous.(*jsonx.Object)
 	right, okRight := next.(*jsonx.Object)
 	kind, _ := left.String("type")
 	if nextKind, _ := right.String("type"); !ok || !okRight || kind != nextKind {
 		return nil, false
 	}
+	keys := reasoningDetailKeys
 	var textKey string
-	switch kind {
-	case "reasoning.text":
-		textKey = "text"
-	case "reasoning.summary":
-		textKey = "summary"
-	default:
-		return nil, false
+	if thinking {
+		if kind != "thinking" {
+			return nil, false
+		}
+		textKey = "thinking"
+		keys = []string{"index"}
+	} else {
+		switch kind {
+		case "reasoning.text":
+			textKey = "text"
+		case "reasoning.summary":
+			textKey = "summary"
+		default:
+			return nil, false
+		}
 	}
-	for _, key := range reasoningDetailKeys {
+	for _, key := range keys {
 		a, _ := left.Get(key)
 		b, _ := right.Get(key)
 		if hasDetailValue(a) && hasDetailValue(b) && !sameReasoningDetailKey(key, a, b) {
@@ -69,12 +82,12 @@ func mergeReasoningDetail(previous, next jsonx.Value) (*jsonx.Object, bool) {
 		}
 		merged.Set(textKey, text)
 	}
-	for _, key := range reasoningDetailKeys {
+	for _, key := range keys {
 		if value, _ := left.Get(key); hasDetailValue(value) && !hasDetailValue(merged.Field(key)) {
 			merged.Set(key, value)
 		}
 	}
-	if signature, _ := left.String("signature"); kind == "reasoning.text" && signature != "" {
+	if signature, _ := left.String("signature"); (kind == "reasoning.text" || thinking) && signature != "" {
 		merged.Set("signature", signature)
 	}
 	return merged, true

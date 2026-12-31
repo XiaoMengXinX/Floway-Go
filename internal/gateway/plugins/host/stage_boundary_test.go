@@ -10,6 +10,7 @@ import (
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/httpx"
 	p "github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
+	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/common"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/shared"
 )
@@ -25,7 +26,7 @@ func pluginGraph(t *testing.T, r *realm, src string, native ...any) *p.Compiled 
  const pipeline=(stages,request=req,response=res)=>compose({name:"bridge",spaces,request,response,stages});
  const check=(v,msg)=>{if(!v)throw Error(msg)};
  const pass= (name,execute=(r,s)=>s.next(r))=>defineStep({name,execute});
- const decode=U.createDecodeProtocolResponseStage("openaiEmbeddings",{}),read=U.readHttpResponseStage;
+ const decode=U.createDecodeProtocolResponseStage("openaiEmbeddings",{});
  const build=U.createBuildHttpRequestStage("openaiEmbeddings",{build:({payload})=>({url:"https://mock.test/",method:"POST",headers:[],body:{kind:"json",value:payload}})});
  `+src+`})`)
 	if err != nil {
@@ -82,15 +83,16 @@ func TestGatewayStageHTTP(t *testing.T) {
 	g := pluginGraph(t, r, `
  let first;
  const before=pass("before",(r,s)=>{first=s.services;check(!("ws" in first)&&!("capture" in first.http),"unexpected optional keys");return s.next(r)});
- const raw=pass("raw",async(r,s)=>{
+ const inspect=pass("inspect",async(r,s)=>{
   check(first===s.services,"services changed");check(r["outbound.http.body"].value.id===7,"request body");
   const t=performance.now(),out=await s.next(r),dial=out["outbound.dialStartedAt"];
+  check(Object.keys(out).join() === "outbound.http.response,outbound.dialStartedAt","response keys "+Object.keys(out));
   check(dial>=t&&dial<=performance.now(),"wrong clock "+[t,dial,performance.now()]);
-  const b=out["outbound.http.raw"];if(b.ok)check(P.isStream(b.value.body),"raw stream");else check(b.error.kind==="transport"&&H.isFailoverTransportError(b.error.error),"raw failure");return out
+  check(!("outbound.http.raw" in out)&&!("outbound.http.framed" in out),"unexpected fields");
+  const b=out["outbound.http.response"];if(b.ok)check(P.isStream(b.value.body)&&[200,403].includes(b.value.head.status),"response stream");else check(b.error.kind==="transport"&&H.isFailoverTransportError(b.error.error),"raw failure");return out
  });
- const framed=pass("framed",async(r,s)=>{const out=await s.next(r),b=out["outbound.http.framed"];
-  if(b.ok)check(b.value.kind===(b.value.head.status===200?"ok":"error-body")&&b.value.body.kind==="json","framed body");return out});
- return compile(pipeline([before,decode,framed,read,build,raw,U.sendHttpStage]))`)
+ check(!("readHttpResponseStage" in U),"unexpected reader");
+ return compile(pipeline([before,decode,build,inspect,U.sendHttpStage]))`)
 	stageModes(t, func(t *testing.T, m p.AssertionMode) {
 		for _, code := range []int{200, 403, 0} {
 			svc := &core.UpstreamServices{Fetcher: func(*shared.UpstreamSnapshot) httpx.Fetcher {
@@ -106,6 +108,15 @@ func TestGatewayStageHTTP(t *testing.T) {
 			if res.OK() != (code == 200) {
 				t.Fatal(code, res.Err)
 			}
+			if code == 200 && asArray(asObject(res.Value.Body).Field("data")) == nil {
+				t.Fatal(res)
+			}
+			if code == 403 {
+				failure := core.OperationErrorOf(res)
+				if failure.Kind != core.FailureRaw || failure.Head.Status != code || failure.Body.Kind != common.BodyJSON {
+					t.Fatal(failure)
+				}
+			}
 			if code == 0 && core.OperationErrorOf(res).Kind != core.FailureTransport {
 				t.Fatal(res.Err)
 			}
@@ -117,7 +128,7 @@ func TestGatewayStageTerminal(t *testing.T) {
 	g := pluginGraph(t, r, `
  let parent;
  const step=defineStep({name:"override",services:{provides:service()},execute(r,s){parent=s.services;return s.next(r,{services:{extra:42}})}});
- const terminal=defineTerminal({name:"end",services:service(),request:{upstream:required(),payload:required()},response:{"outbound.http.raw":required()},async execute(r,s){
+ const terminal=defineTerminal({name:"end",services:service(),request:{upstream:required(),payload:required()},response:{"outbound.http.response":required()},async execute(r,s){
   const svc=s.services;check(svc.extra===42&&!("extra" in parent)&&svc.http===parent.http,"overlay");
   s.detach(async services=>check(services===svc,"worker services"));
   const f=svc.http.fetcher(r.upstream),controller=new AbortController();
@@ -125,12 +136,12 @@ func TestGatewayStageTerminal(t *testing.T) {
   try{
    const res=await f("https://mock.test/",{signal:controller.signal});check(res instanceof Response,"fetch response");
    const body=createStream(s,async function*(producer){check(producer.services===svc,"producer services");for await(const chunk of res.body)yield ok(chunk)});
-   return {"outbound.http.raw":carryResources(ok({head:{status:res.status,headers:[...res.headers]},body}),body)}
-  }catch(e){if(e==="stop")return {"outbound.http.raw":err({kind:"aborted",reason:e})};check(H.isFailoverTransportError(e),"bad error "+e);return {"outbound.http.raw":err({kind:"transport",error:e})}}
+   return {"outbound.http.response":carryResources(ok({head:{status:res.status,headers:[...res.headers]},body}),body)}
+  }catch(e){if(e==="stop")return {"outbound.http.response":err({kind:"aborted",reason:e})};check(H.isFailoverTransportError(e),"bad error "+e);return {"outbound.http.response":err({kind:"transport",error:e})}}
  }});
- const target=pipeline([terminal],req,{"outbound.http.raw":required});
+ const target=pipeline([terminal],req,{"outbound.http.response":required});
  const branch=defineBranch({name:"branch",request:{},to:{end:{}},execute(r,s){check(s.services.extra===42,"branch");return s.to.end(r)}}).to({end:target});
- return compile(pipeline([decode,read,step,branch]))`)
+ return compile(pipeline([decode,step,branch]))`)
 	stageModes(t, func(t *testing.T, m p.AssertionMode) {
 		for _, code := range []int{200, 401, 0, -1} {
 			svc := &core.UpstreamServices{Fetcher: func(*shared.UpstreamSnapshot) httpx.Fetcher {
@@ -161,19 +172,18 @@ func TestGatewayStageTerminal(t *testing.T) {
 
 func TestGatewayStageFramed(t *testing.T) {
 	g := pluginGraph(t, testRealm(t), `
- const end=defineTerminal({name:"framed",request:{payload:required()},response:{"outbound.http.framed":required()},execute(r,s){
-   const code=r.payload.code,head={status:code||200,headers:[]};
+ const field="outbound.http.response";
+ const end=defineTerminal({name:"http",request:{payload:required()},response:{[field]:required()},execute(r,s){
+   const code=r.payload.code,head={status:code||200,headers:[["content-type",code===200?"text/event-stream":"text/plain"]]};
    const failure={kind:"transport",error:new H.HttpTransportError(new Error("offline"))};
-   const field="outbound.http.framed";
    if(code===-1)return {[field]:err({kind:"aborted",reason:"stop"})};
    if(code===0)return {[field]:err(failure)};
-   if(code===201)return {[field]:ok({kind:"body-error",head,error:failure})};
-   if(code===409)return {[field]:ok({kind:"error-body",head,body:{kind:"text",text:"bad"}})};
-   const src=createStream(s,async function*(){yield ok("hello");yield ok("fail")});
-   const stream=P.transformStream(s,src,(data,out)=>data==="fail"?out.fail(failure):out.emit({type:"data",data}));
-   return {[field]:carryResources(ok({kind:"ok",head,body:{kind:"sse",stream}}),stream)}
+   const src=createStream(s,async function*(){if(code===200)yield ok("data: hello\n\n");yield ok(code===409?"bad":"fail")});
+   const body=P.transformStream(s,src,(data,out)=>data==="fail"?out.fail(failure):out.emit(new TextEncoder().encode(data)));
+   return {[field]:carryResources(ok({head,body}),body)}
  }});
- return compile(pipeline([pass("through"),end],req,{"outbound.http.framed":required}))`)
+ return compile(pipeline([native.read,native.convert,pass("through"),end],req,{[native.field]:required}))`,
+		object("read", core.ReadHTTPResponseStage, "convert", responseKey(outboundHTTPResponse, core.OutboundHTTPRaw), "field", core.OutboundHTTPFramed.Name()))
 	stageModes(t, func(t *testing.T, m p.AssertionMode) {
 		for _, code := range []int{200, 409, 201, 0, -1} {
 			h, out := runNativeHost(t, g, m, gatewayRequest(object("code", code)), &core.UpstreamServices{})
@@ -297,12 +307,12 @@ func TestGatewayStageTransportReferenceLifetime(t *testing.T) {
   const entries=[],set=Map.prototype.set;
   Map.prototype.set=function(k,v){if(v instanceof Error)entries.push([this,k,v]);return set.call(this,k,v)};
   try{
-   const out=await s.next(r),failure=out["outbound.http.raw"].error.error;
+   const out=await s.next(r),failure=out["outbound.http.response"].error.error;
    check(!entries.some(([map,key,v])=>v===failure&&map.has(key)),"transport error retained by stage");
    return out
   }finally{Map.prototype.set=set}
  });
- return compile(pipeline([decode,read,build,observe,U.sendHttpStage]))`)
+ return compile(pipeline([decode,build,observe,U.sendHttpStage]))`)
 	stageModes(t, func(t *testing.T, m p.AssertionMode) {
 		svc := &core.UpstreamServices{Fetcher: func(*shared.UpstreamSnapshot) httpx.Fetcher {
 			return func(context.Context, string, httpx.FetchInit) (*httpx.Response, error) {

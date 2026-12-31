@@ -105,7 +105,7 @@ func readFailure(v any) *core.TransportFailure {
 	}
 	return &core.TransportFailure{Kind: core.FailureTransport, Cause: asError(o.Field("error"))}
 }
-func rawValue(r p.Result[core.RawResponse]) *jsonx.Object {
+func httpResponseValue(r p.Result[core.RawResponse]) *jsonx.Object {
 	if !r.OK() {
 		return object("ok", false, "error", r.Err)
 	}
@@ -115,29 +115,6 @@ func rawValue(r p.Result[core.RawResponse]) *jsonx.Object {
 	}
 	return object("ok", true, "value", object("head", headObject(r.Value.Head), "body", body))
 }
-func framedValue(r p.Result[core.FramedResponse]) *jsonx.Object {
-	if !r.OK() {
-		return object("ok", false, "error", r.Err)
-	}
-	v := r.Value
-	frame := object("head", headObject(v.Head))
-	if v.Failure != nil {
-		frame.Set("kind", "body-error")
-		frame.Set("error", v.Failure)
-	} else {
-		kind := "ok"
-		if v.Head.Status < 200 || v.Head.Status >= 300 {
-			kind = "error-body"
-		}
-		frame.Set("kind", kind)
-		if v.Events != nil {
-			frame.Set("body", object("kind", "sse", "stream", *v.Events))
-		} else {
-			frame.Set("body", bodyValue(v.Body))
-		}
-	}
-	return object("ok", true, "value", frame)
-}
 func stageStream[T any](v any) *p.Stream[T] {
 	s, ok := p.AsStream[T](v)
 	if !ok {
@@ -145,7 +122,7 @@ func stageStream[T any](v any) *p.Stream[T] {
 	}
 	return &s
 }
-func rawResult(o *jsonx.Object) p.Result[core.RawResponse] {
+func httpResponseResult(o *jsonx.Object) p.Result[core.RawResponse] {
 	if o.Field("ok") != true {
 		return p.Err[core.RawResponse](readFailure(o.Field("error")))
 	}
@@ -153,21 +130,6 @@ func rawResult(o *jsonx.Object) p.Result[core.RawResponse] {
 	r := core.RawResponse{Head: readHead(obj(v, "head"))}
 	if body := v.Field("body"); body != nil && body != jsonx.Undefined {
 		r.Body = stageStream[[]byte](body)
-	}
-	return p.OkCarrying(r)
-}
-func framedResult(o *jsonx.Object) p.Result[core.FramedResponse] {
-	if o.Field("ok") != true {
-		return p.Err[core.FramedResponse](readFailure(o.Field("error")))
-	}
-	v := obj(o, "value")
-	r := core.FramedResponse{Head: readHead(obj(v, "head"))}
-	if v.Field("kind") == "body-error" {
-		r.Failure = readFailure(v.Field("error"))
-	} else if b := obj(v, "body"); b.Field("kind") == "sse" {
-		r.Events = stageStream[common.SSEFrame](b.Field("stream"))
-	} else {
-		r.Body = bufferedBody(b)
 	}
 	return p.OkCarrying(r)
 }
@@ -225,6 +187,18 @@ func typedResponse(op core.ProtocolOp, v any) any {
 	}
 	return v
 }
+func speechValue(x openaiaudio.SpeechItem) any {
+	if x.Event == nil {
+		return object("kind", "audio", "chunk", x.Bytes)
+	}
+	return object("kind", "sse", "frame", sseValue(x.Frame), "event", x.Event)
+}
+func speechItem(item *jsonx.Object) openaiaudio.SpeechItem {
+	if item.Field("kind") == "audio" {
+		return openaiaudio.SpeechItem{Bytes: item.Field("chunk").([]byte)}
+	}
+	return openaiaudio.SpeechItem{Frame: stageItem(obj(item, "frame")), Event: obj(item, "event")}
+}
 func mediaItem(item *jsonx.Object) openaicommon.StreamItem {
 	return openaicommon.StreamItem{Frame: stageItem(obj(item, "frame")), Event: obj(item, "event")}
 }
@@ -237,11 +211,11 @@ func stageWireValue(v any) (any, bool) {
 	case common.BufferedHTTPBody:
 		return bodyValue(x), true
 	case p.Result[core.RawResponse]:
-		return rawValue(x), true
-	case p.Result[core.FramedResponse]:
-		return framedValue(x), true
+		return httpResponseValue(x), true
 	case common.SSEFrame:
 		return sseValue(x), true
+	case openaiaudio.SpeechItem:
+		return speechValue(x), true
 	case openaicommon.StreamItem:
 		return object("frame", sseValue(x.Frame), "event", x.Event), true
 	case *openaiaudio.TranscriptionRequest:
@@ -271,9 +245,6 @@ func carryField(value any, resources []any) any {
 	var err error
 	switch v := value.(type) {
 	case p.Result[core.RawResponse]:
-		err = p.CarryResources(&v, resources)
-		value = v
-	case p.Result[core.FramedResponse]:
 		err = p.CarryResources(&v, resources)
 		value = v
 	case core.OperationResult:

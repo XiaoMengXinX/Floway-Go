@@ -22,7 +22,7 @@ func StartBatchFetch(ctx context.Context, parsed ParsedOperations, s *Session) (
 			continue
 		}
 		seen[op.URL] = true
-		if IsURLAllowed(op.URL, s.Filters) {
+		if isURL(op.URL) && IsURLAllowed(op.URL, s.Filters) {
 			allowed = append(allowed, op.URL)
 		} else {
 			blocked = append(blocked, op.URL)
@@ -42,8 +42,12 @@ func fetchAndCacheManyPages(ctx context.Context, urls []string, s *Session) (*j.
 	batch := j.NewInsertionOrderedObject()
 	var need []string
 	for _, url := range urls {
-		if cached, ok := s.PageCache.Object(url); ok {
-			batch.Set(url, fetchSuccess(cached))
+		if cached, ok := s.PageCache.Object(s.PageCacheKey(url)); ok {
+			if target, ok := cached.String("destination"); ok && !IsURLAllowed(target, s.Filters) {
+				batch.Set(url, fetchFailure(url, "Blocked by tool filters"))
+			} else {
+				batch.Set(url, fetchSuccess(cached))
+			}
 		} else {
 			need = append(need, url)
 		}
@@ -56,7 +60,7 @@ func fetchAndCacheManyPages(ctx context.Context, urls []string, s *Session) (*j.
 	return batch, nil
 }
 
-// A page or failure may satisfy only one request, even for equivalent URLs.
+// Prefer exact request identity and consume distinct responses before sharing fragment aliases.
 type fetchOutcome struct {
 	row        *j.Object
 	failed     bool
@@ -68,60 +72,133 @@ func outcomes(rows *j.Array, failed bool) []fetchOutcome {
 	items := make([]fetchOutcome, rows.Len())
 	for i, v := range rows.All() {
 		row := object(v)
-		items[i] = fetchOutcome{row: row, failed: failed, comparable: comparablePageURL(stringField(row, "url"))}
+		items[i] = fetchOutcome{row: row, failed: failed, comparable: comparablePageURL(stringOr(row, "requestedUrl", stringField(row, "url")))}
 	}
 	return items
 }
 
-func claimFetchOutcome(items []fetchOutcome, url, comparable string) *fetchOutcome {
-	var match *fetchOutcome
+func claimFetchOutcome(items []fetchOutcome, url string, canonical bool) *fetchOutcome {
+	key := url
+	if canonical {
+		key = comparablePageURL(url)
+	}
 	for i := range items {
 		item := &items[i]
 		if item.claimed {
 			continue
 		}
-		if item.row.Field("url") == url {
-			match = item
-			break
+		candidate := stringOr(item.row, "requestedUrl", stringField(item.row, "url"))
+		if canonical {
+			candidate = item.comparable
 		}
-		if match == nil && item.comparable == comparable {
-			match = item
+		if candidate == key {
+			item.claimed = true
+			return item
 		}
 	}
-	if match != nil {
-		match.claimed = true
-	}
-	return match
+	return nil
 }
 
 func matchPages(urls []string, result *j.Object) []*fetchOutcome {
 	failures := outcomes(array(result.Field("failures")), true)
 	pages := outcomes(array(result.Field("pages")), false)
 	matches := make([]*fetchOutcome, len(urls))
-	missing, index := 0, 0
-	for i, url := range urls {
-		comparable := comparablePageURL(url)
-		matches[i] = claimFetchOutcome(failures, url, comparable)
-		if matches[i] == nil {
-			matches[i] = claimFetchOutcome(pages, url, comparable)
+
+	aliases := make(map[string]*fetchOutcome)
+	assign := func(i int, match *fetchOutcome) {
+		matches[i] = match
+		// Keep the latest match in each pass, with failures taking precedence.
+		if prior := aliases[match.comparable]; prior == nil || !prior.failed || match.failed {
+			aliases[match.comparable] = match
 		}
+	}
+
+	// Provider-supplied original identities take precedence over returned
+	// URLs, so a redirect to another requested URL cannot claim its result.
+	for i, url := range urls {
+		for n := range pages {
+			page := &pages[n]
+			if !page.claimed && page.row.Field("requestedUrl") == url {
+				page.claimed = true
+				assign(i, page)
+				break
+			}
+		}
+	}
+	for _, canonical := range []bool{false, true} {
+		for i, url := range urls {
+			if matches[i] != nil {
+				continue
+			}
+			match := claimFetchOutcome(failures, url, canonical)
+			if match == nil {
+				match = claimFetchOutcome(pages, url, canonical)
+			}
+			if match != nil {
+				assign(i, match)
+			}
+		}
+	}
+	for i, url := range urls {
 		if matches[i] == nil {
+			matches[i] = aliases[comparablePageURL(url)]
+		}
+	}
+	// One unpaired result is unambiguous only when one request remains.
+	missing, index := 0, 0
+	for i, match := range matches {
+		if match == nil {
 			missing++
 			index = i
 		}
 	}
-	// A single unpaired response identifies a redirect unambiguously.
-	if missing == 1 && len(pages)+len(failures) == len(urls) {
+	if missing == 1 {
+		var leftover *fetchOutcome
+		count := 0
 		for _, group := range [][]fetchOutcome{failures, pages} {
 			for i := range group {
 				if !group[i].claimed {
-					matches[index] = &group[i]
-					return matches
+					count++
+					leftover = &group[i]
 				}
 			}
 		}
+		if count == 1 {
+			matches[index] = leftover
+		}
 	}
 	return matches
+}
+
+// PageMatch associates a provider page or operation failure with its original
+// request position. A missing outcome has neither Page nor Failure.
+type PageMatch struct {
+	Page    *j.Object
+	Failure *j.Object
+}
+
+func MatchPageResults(urls []string, result *j.Object) []PageMatch {
+	matches := matchPages(urls, result)
+	out := make([]PageMatch, len(matches))
+	for i, matched := range matches {
+		if matched == nil {
+			continue
+		}
+		if matched.failed {
+			out[i].Failure = matched.row
+		} else {
+			out[i].Page = matched.row
+		}
+	}
+	return out
+}
+
+// PageCacheKey separates live and indexed-only results within a tool session.
+func (s *Session) PageCacheKey(url string) string {
+	if s.Filters.Field("indexOnly") == true {
+		return "indexed:" + url
+	}
+	return url
 }
 
 func runBatchFetch(ctx context.Context, urls []string, s *Session, batch *j.Object) error {
@@ -138,7 +215,11 @@ func runBatchFetch(ctx context.Context, urls []string, s *Session, batch *j.Obje
 		fail(reason)
 		return nil
 	}
-	result, err := s.service.FetchPage(ctx, b, s.APIKeyID, j.NewObject(j.M("urls", stringArray(urls))))
+	fetch := s.service.FetchPage
+	if s.Filters.Field("indexOnly") == true {
+		fetch = s.service.fetchIndexedPages
+	}
+	result, err := fetch(ctx, b, s.APIKeyID, j.NewObject(j.M("urls", stringArray(urls))))
 	if err != nil {
 		if ctx.Err() != nil {
 			return err
@@ -154,19 +235,24 @@ func runBatchFetch(ctx context.Context, urls []string, s *Session, batch *j.Obje
 		fail(backendMessage(result))
 		return nil
 	}
-	for i, match := range matchPages(urls, result) {
+	for i, match := range MatchPageResults(urls, result) {
 		url := urls[i]
 		switch {
-		case match == nil:
+		case match.Page == nil && match.Failure == nil:
 			batch.Set(url, fetchFailure(url, "No page returned"))
-		case match.failed:
-			batch.Set(url, fetchFailure(url, backendMessage(match.row)))
+		case match.Failure != nil:
+			batch.Set(url, fetchFailure(url, backendMessage(match.Failure)))
+		case !IsURLAllowed(stringField(match.Page, "url"), s.Filters):
+			batch.Set(url, fetchFailure(url, "Blocked by tool filters"))
 		default:
 			cached := j.NewObject()
 			for _, key := range []string{"content", "truncated", "fullContentBytes", "title"} {
-				cached.Set(key, match.row.Field(key))
+				cached.Set(key, match.Page.Field(key))
 			}
-			s.PageCache.Set(url, cached)
+			if destination := stringField(match.Page, "url"); comparablePageURL(destination) != comparablePageURL(url) {
+				cached.Set("destination", destination)
+			}
+			s.PageCache.Set(s.PageCacheKey(url), cached)
 			batch.Set(url, fetchSuccess(cached))
 		}
 	}

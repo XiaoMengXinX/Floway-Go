@@ -82,3 +82,17 @@ func TestVectors(t *testing.T) {
 	}
 	testvec.RunWith(t, testvec.Options{Markers: cptest.Markers, Parallel: true}, handlers)
 }
+
+func TestSafeguardSettingsSchema(t *testing.T) {
+	const key = "anthropicMessagesSafeguardsModels"
+	for _, pattern := range []string{"judge.*", "["} {
+		input := j.NewObject(j.M(key, j.NewArray(pattern)))
+		result, err := schemas.ClientSettingsOverridesBody.Run(t.Context(), input)
+		if err != nil || (len(result.Issues) == 0) != (pattern == "judge.*") {
+			t.Fatal(pattern, result.Issues, err)
+		}
+		if len(result.Issues) == 0 && !result.Value.(*j.Object).Has(key) {
+			t.Fatal("missing model patterns")
+		}
+	}
+}

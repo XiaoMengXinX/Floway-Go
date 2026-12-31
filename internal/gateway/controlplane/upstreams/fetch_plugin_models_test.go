@@ -1,6 +1,7 @@
 package upstreams
 
 import (
+	"context"
 	"net/http/httptest"
 	"slices"
 	"testing"
@@ -15,6 +16,7 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/platform"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core"
 	cp "github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/controlplane"
+	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/shared"
 )
 
 func fetchModelsDeps(t *testing.T, mode string) Deps {
@@ -170,5 +172,34 @@ func TestFetchSavedPluginModels(t *testing.T) {
 				})
 			}
 		})
+	}
+}
+
+func TestCompletedModelRefreshSignal(t *testing.T) {
+	platform.InitEnv(func(string) (string, bool) { return "", false })
+	d := fetchModelsDeps(t, "remote")
+	u := seedPluginModels(t, d, "complete", true)
+	auth := gw.WithAuth(t.Context(), gw.AuthVars{User: &repo.User{ID: 1, IsAdmin: true}})
+	reg, err := core.Registry.Get(u.Kind)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var signal context.Context
+	getModels := reg.GetModels
+	reg.GetModels = func(ctx context.Context, record *shared.UpstreamRecord, req core.ModelsRequest) ([]shared.Model, error) {
+		signal = ctx
+		return getModels(ctx, record, req)
+	}
+	ctx, finish := context.WithCancel(auth)
+	r := httptest.NewRequestWithContext(ctx, "POST", "/api/upstreams/"+u.ID+"/list-models", nil)
+	r.SetPathValue("id", u.ID)
+	w := httptest.NewRecorder()
+	err = d.FetchSavedModels(w, r)
+	finish()
+	if err != nil || w.Code != 200 {
+		t.Fatalf("refresh: %v, status %d", err, w.Code)
+	}
+	if signal == nil || signal.Err() != nil {
+		t.Fatal("completed request canceled the plugin signal")
 	}
 }

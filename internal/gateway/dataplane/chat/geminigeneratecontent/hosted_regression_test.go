@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	c "github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/common"
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/websearch"
 	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 )
 
@@ -101,5 +103,59 @@ func TestSearchOptionOrder(t *testing.T) {
 	_, options, msg := searchConfig(j.NewArray(fields("googleSearch", config)), fields())
 	if msg != "" || strings.Join(options.Keys(), ",") != "blockedDomains,publishedAfter" {
 		t.Fatal(msg, quoted(options))
+	}
+}
+
+func TestGoogleSearchTypeSelectors(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		config     object
+		web, image bool
+		badField   string
+	}{
+		{"missing defaults to text", fields(), true, false, ""},
+		{"null selector container", fields("searchTypes", nil), true, false, ""},
+		{"both fields null", fields("searchTypes", fields("webSearch", nil, "imageSearch", nil)), true, false, ""},
+		{"only image", fields("searchTypes", fields("webSearch", nil, "imageSearch", fields())), false, true, ""},
+		{"only web", fields("searchTypes", fields("webSearch", fields(), "imageSearch", nil)), true, false, ""},
+		{"explicit both", fields("searchTypes", fields("webSearch", fields(), "imageSearch", fields())), true, true, ""},
+		{"boolean web", fields("searchTypes", fields("webSearch", false)), false, false, ".webSearch"},
+		{"array image", fields("searchTypes", fields("imageSearch", j.NewArray())), false, false, ".imageSearch"},
+		{"string container", fields("searchTypes", "web"), false, false, "container"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			enabled, _, msg := searchConfig(j.NewArray(fields("googleSearch", tc.config)), nil)
+			if tc.badField != "" {
+				path := "tools[0].googleSearch.searchTypes"
+				if tc.badField != "container" {
+					path += tc.badField
+				}
+				if msg != path+" must be an object." {
+					t.Fatalf("unexpected validation: %q", msg)
+				}
+			} else if msg != "" || enabled[webType] != tc.web || enabled[imageType] != tc.image {
+				t.Fatalf("enabled=%v, msg=%q", enabled, msg)
+			}
+		})
+	}
+}
+
+func TestBlockedImageRedirectNeverEntersGroundingFallback(t *testing.T) {
+	r := toolRunner{fetch: func() c.ExternalImageFetcher {
+		return func(_ context.Context, url string) (c.ExternalImageFetchResult, error) {
+			if strings.Contains(url, "blocked") {
+				return c.ExternalImageFetchResult{Type: "invalid-redirect", Reason: "blocked-location"}, nil
+			}
+			return c.ExternalImageFetchResult{Type: "http-error", Status: 404}, nil
+		}
+	}}
+	data := []websearch.SearchOutcome{{OperationID: 0, Kind: "image-search", Status: websearch.SearchOK, Images: []websearch.SearchImage{{ImageURL: "https://allowed.test/blocked"}, {ImageURL: "https://allowed.test/fallback"}}}}
+	chunks := j.NewArray()
+	response, parts, err := r.imageResults(t.Context(), j.NewArray("q"), data, chunks)
+	if err != nil || parts.Len() != 0 || chunks.Len() != 1 || arr(response, "retrieved_images").Len() != 1 {
+		t.Fatal(response, parts, chunks, err)
+	}
+	if strings.Contains(quoted(response), "blocked") || !strings.Contains(quoted(response), "fallback") {
+		t.Fatal(quoted(response))
 	}
 }

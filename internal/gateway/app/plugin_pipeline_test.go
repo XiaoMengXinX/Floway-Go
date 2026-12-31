@@ -91,15 +91,27 @@ func TestDevinArchive(t *testing.T) {
 	}
 	initPluginTestPlatform()
 	platform.InitFetch(newPluginExchanges(j.NewObject()).Fetch, platform.FetchOptions{})
+	c := archiveClient{newPluginFixture(t, j.NewArray()), filepath.Dir(path)}
+	c.legacy(t, strings.TrimSuffix(filepath.Base(path), ".flwplg"), "xiaomengxin.devin", "devin")
+}
+
+func TestEpochDevinArchive(t *testing.T) {
+	path := os.Getenv("FLOWAY_TEST_EPOCH2_DEVIN_ARCHIVE")
+	if path == "" {
+		t.Skip("set FLOWAY_TEST_EPOCH2_DEVIN_ARCHIVE to the SDK epoch 2 Devin archive")
+	}
+	const kind = "xiaomengxin.devin:devin"
+	initPluginTestPlatform()
+	platform.InitFetch(newPluginExchanges(j.NewObject()).Fetch, platform.FetchOptions{})
 	model, err := j.Parse(`{"id":"gpt-test","upstreamModelId":"gpt-test","upstreamData":{"family":{"uid":"gpt-test","label":"Test","aliases":[],"models":[{"id":"gpt-test","name":"Test","context":10000,"output":1000}]}}}`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	seed := j.NewObject(j.M("kind", "devin"), j.M("id", "up_devin"), j.M("config", j.NewObject(j.M("apiKey", "cog_fixture"))),
+	seed := j.NewObject(j.M("kind", kind), j.M("id", "up_devin"), j.M("config", j.NewObject(j.M("apiKey", "cog_fixture"))),
 		j.M("models", j.NewArray(j.NewArray("gpt-test", j.NewObject(j.M("openaiChatCompletions", j.NewObject())), model))))
 	c := archiveClient{newPluginFixture(t, j.NewArray(seed)), filepath.Dir(path)}
-	c.install(t, strings.TrimSuffix(filepath.Base(path), ".flwplg"), "devin", "xiaomengxin.devin", 201, "up_devin")
-	reg, err := core.Registry.Get("devin")
+	c.install(t, strings.TrimSuffix(filepath.Base(path), ".flwplg"), kind, "xiaomengxin.devin", 201, "up_devin")
+	reg, err := core.Registry.Get(kind)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +124,7 @@ func TestDevinArchive(t *testing.T) {
 		defer cancel()
 		host := p.NewHost(ctx, p.HostOptions{Assertions: mode})
 		payload := j.NewObject(j.M("stream", true), j.M("messages", j.NewArray(j.NewObject(j.M("role", "user"), j.M("content", "ping")))))
-		req := p.NewRecord(core.Upstream.Of(&shared.UpstreamSnapshot{ID: "up_devin", Kind: "devin", Version: 1, Config: j.NewObject(j.M("apiKey", "cog_fixture"))}), core.RequestModel.Of(model.(*j.Object)), core.Payload.Of(payload), core.InboundHTTPHeaders.Of(p.Headers{}))
+		req := p.NewRecord(core.Upstream.Of(&shared.UpstreamSnapshot{ID: "up_devin", Kind: kind, Version: 1, Config: j.NewObject(j.M("apiKey", "cog_fixture"))}), core.RequestModel.Of(model.(*j.Object)), core.Payload.Of(payload), core.InboundHTTPHeaders.Of(p.Headers{}))
 		calls := 0
 		call := host.Run(graph, req, &core.UpstreamServices{Fetcher: func(*shared.UpstreamSnapshot) httpx.Fetcher {
 			return func(ctx context.Context, url string, init httpx.FetchInit) (*httpx.Response, error) {

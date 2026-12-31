@@ -150,3 +150,63 @@ func TestRepeatedTerminalChoices(t *testing.T) {
 		}
 	}
 }
+
+func TestThinkingBlockAffinityRoundTrip(t *testing.T) {
+	codec, err := chat.NewAffinityCodec(serverSecret)
+	check(t, err)
+	m := model(fields("id", "m"))
+	source := chat.NewAffinityIdentity(&shared.UpstreamSnapshot{ID: "a"}, m, nil)
+	other := chat.TargetCompatibilityIdentity(&shared.UpstreamSnapshot{ID: "b"}, m)
+	raw := "native redacted payload"
+	redacted := fields("type", "redacted_thinking", "data", raw)
+	thinking := fields("type", "thinking", "thinking", "visible")
+	stream := egressStream{options: chat.AffinityEgressOptions{Codec: codec, Affinity: source}, mode: "thinking_blocks", choices: make(map[int64]*choiceState)}
+	var frames []*j.Object
+	event := fields("choices", j.NewArray(fields("index", j.Int(0), "delta", fields("thinking_blocks", j.NewArray(redacted, thinking)), "finish_reason", "stop")))
+	check(t, stream.emit(event, func(item p.Result[*j.Object]) { frames = append(frames, item.Value) }))
+	if len(frames) != 1 {
+		t.Fatalf("thinking blocks must not synthesize opaque: %d", len(frames))
+	}
+	choice := object(array(frames[0], "choices").At(0))
+	delta := child(choice, "delta")
+	wrapped := object(array(delta, "thinking_blocks").At(0)).Field("data")
+	if wrapped == raw || choice.Field("finish_reason") != "stop" || delta.Has("reasoning_opaque") || redacted.Field("data") != raw {
+		t.Fatal("incorrect wrapped projection")
+	}
+	// A valid token cannot confer owned affinity in another carrier or
+	// under another API key's derived secret.
+	wrappedText, ok := wrapped.(string)
+	if !ok {
+		t.Fatal("missing wrapped text")
+	}
+	wrongDomain, err := codec.Unwrap(wrappedText, detailDomain)
+	check(t, err)
+	otherCodec, err := chat.NewAffinityCodec("cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd")
+	check(t, err)
+	wrongKey, err := otherCodec.Unwrap(wrappedText, thinkingDomain)
+	check(t, err)
+	for _, foreign := range []chat.DecodedAffinityBlob{wrongDomain, wrongKey} {
+		if foreign.Kind != "foreign" || foreign.Value == nil || *foreign.Value != wrappedText {
+			t.Fatal("carrier or key scope accepted foreign affinity")
+		}
+	}
+	assistant := fields("role", "assistant", "thinking_blocks", delta.Field("thinking_blocks"), "reasoning_content", "visible")
+	payload := fields("messages", j.NewArray(assistant))
+	unwrapped, err := UnwrapAffinity(payload, codec)
+	check(t, err)
+	same, err := ProjectAffinityIngress(unwrapped.Payload, source.Compatibility)
+	check(t, err)
+	result := object(array(same, "messages").At(0))
+	if object(array(result, "thinking_blocks").At(0)).Field("data") != raw || array(result, "thinking_blocks").At(1) != thinking {
+		t.Fatal("owned thinking block did not round trip")
+	}
+	degraded, err := ProjectAffinityIngress(unwrapped.Payload, other)
+	check(t, err)
+	result = object(array(degraded, "messages").At(0))
+	if result.Has("thinking_blocks") || result.Has("reasoning_content") {
+		t.Fatal("incompatible provider reasoning leaked")
+	}
+	if object(array(assistant, "thinking_blocks").At(0)).Field("data") != wrapped {
+		t.Fatal("input modified")
+	}
+}

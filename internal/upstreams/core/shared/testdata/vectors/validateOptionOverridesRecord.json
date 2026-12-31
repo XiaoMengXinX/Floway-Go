@@ -11,10 +11,10 @@
 {"name":"{}","symbol":"validateOptionOverridesRecord","args":[{}],"result":{}},
 {"name":"[1]","symbol":"validateOptionOverridesRecord","args":[[1]],"error":{"name":"Error","message":"NOT-OBJECT"}},
 {"name":"{\"a\":1}","symbol":"validateOptionOverridesRecord","args":[{"a":1}],"error":{"name":"Error","message":"UNKNOWN<a>"}},
-{"name":"{\"vendorDialect\":\"mistral\",\"stripPromptCacheKey\":true}","symbol":"validateOptionOverridesRecord","args":[{"vendorDialect":"mistral","stripPromptCacheKey":true}],"result":{"stripPromptCacheKey":true,"vendorDialect":"mistral"}},
+{"name":"{\"vendorDialect\":\"mistral\",\"stripPromptCacheKey\":true}","symbol":"validateOptionOverridesRecord","args":[{"vendorDialect":"mistral","stripPromptCacheKey":true}],"error":{"name":"Error","message":"UNKNOWN<vendorDialect>"}},
 {"name":"{\"unknownOption\":true}","symbol":"validateOptionOverridesRecord","args":[{"unknownOption":true}],"error":{"name":"Error","message":"UNKNOWN<unknownOption>"}},
-{"name":"{\"b\":1,\"vendorDialect\":\"bad\",\"a\":2}","symbol":"validateOptionOverridesRecord","args":[{"b":1,"vendorDialect":"bad","a":2}],"error":{"name":"Error","message":"INVALID<vendorDialect|must be one of standard, deepseek, qwen, mistral>"}},
-{"name":"{\"$json\":\"{\\\"1\\\":2,\\\"b\\\":1,\\\"vendorDialect\\\":\\\"qwen\\\"}\"}","symbol":"validateOptionOverridesRecord","args":[{"$json":"{\"1\":2,\"b\":1,\"vendorDialect\":\"qwen\"}"}],"error":{"name":"Error","message":"UNKNOWN<1|b>"}},
+{"name":"{\"b\":1,\"vendorDialect\":\"bad\",\"a\":2}","symbol":"validateOptionOverridesRecord","args":[{"b":1,"vendorDialect":"bad","a":2}],"error":{"name":"Error","message":"UNKNOWN<b|vendorDialect|a>"}},
+{"name":"{\"$json\":\"{\\\"1\\\":2,\\\"b\\\":1,\\\"vendorDialect\\\":\\\"qwen\\\"}\"}","symbol":"validateOptionOverridesRecord","args":[{"$json":"{\"1\":2,\"b\":1,\"vendorDialect\":\"qwen\"}"}],"error":{"name":"Error","message":"UNKNOWN<1|b|vendorDialect>"}},
 {"name":"{\"stripPromptCacheKey\":\"yes\"}","symbol":"validateOptionOverridesRecord","args":[{"stripPromptCacheKey":"yes"}],"error":{"name":"Error","message":"INVALID<stripPromptCacheKey|must be a boolean>"}},
 {"name":"{\"stripPromptCacheKey\":{\"$undefined\":true}}","symbol":"validateOptionOverridesRecord","args":[{"stripPromptCacheKey":{"$undefined":true}}],"error":{"name":"Error","message":"INVALID<stripPromptCacheKey|must be a boolean>"}},
 {"name":"{\"openaiResponsesPersistentEffort\":{\"preset\":\"highest\"}}","symbol":"validateOptionOverridesRecord","args":[{"openaiResponsesPersistentEffort":{"preset":"highest"}}],"result":{"openaiResponsesPersistentEffort":{"preset":"highest"}}},
@@ -23,6 +23,6 @@
 {"name":"{\"openaiResponsesPersistentEffort\":{\"value\":\"   \"}}","symbol":"validateOptionOverridesRecord","args":[{"openaiResponsesPersistentEffort":{"value":"   "}}],"error":{"name":"Error","message":"INVALID<openaiResponsesPersistentEffort|value must be at least 1 characters>"}},
 {"name":"{\"openaiResponsesPersistentEffort\":{\"preset\":\"x\"}}","symbol":"validateOptionOverridesRecord","args":[{"openaiResponsesPersistentEffort":{"preset":"x"}}],"error":{"name":"Error","message":"INVALID<openaiResponsesPersistentEffort|preset must be one of off, default, highest>"}},
 {"name":"{\"openaiResponsesPersistentEffort\":null}","symbol":"validateOptionOverridesRecord","args":[{"openaiResponsesPersistentEffort":null}],"error":{"name":"Error","message":"INVALID<openaiResponsesPersistentEffort|must be { preset: off | default | highest } or { value: string }>"}},
-{"name":"{\"vendorDialect\":\"bogus\"}","symbol":"validateOptionOverridesRecord","args":[{"vendorDialect":"bogus"}],"error":{"name":"Error","message":"INVALID<vendorDialect|must be one of standard, deepseek, qwen, mistral>"}},
+{"name":"{\"vendorDialect\":\"bogus\"}","symbol":"validateOptionOverridesRecord","args":[{"vendorDialect":"bogus"}],"error":{"name":"Error","message":"UNKNOWN<vendorDialect>"}},
 {"name":"{\"usageCachedTokensAccounting\":\"bogus\"}","symbol":"validateOptionOverridesRecord","args":[{"usageCachedTokensAccounting":"bogus"}],"error":{"name":"Error","message":"INVALID<usageCachedTokensAccounting|must be one of auto, exclusive>"}}
 ]

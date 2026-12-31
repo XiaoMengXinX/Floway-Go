@@ -31,7 +31,12 @@ type searchState struct {
 }
 
 func nativeTool(t *j.Object) bool {
-	return t.Field("type") == "web_search_20250305" || t.Field("type") == "web_search_20260209"
+	switch t.Field("type") {
+	case "web_search_20250305", "web_search_20260209", "web_search_20260318":
+		return true
+	default:
+		return false
+	}
 }
 
 func validateTools(tools *j.Array) (searchState, string) {
@@ -74,9 +79,10 @@ func validateTools(tools *j.Array) (searchState, string) {
 		if !ok {
 			return searchState{}, path + "." + pair[0] + ": Expected a list of domains with optional paths."
 		}
-		if list.Len() > 0 {
-			state.filters.Set(pair[1], list)
+		if list.Len() == 0 {
+			return searchState{}, path + "." + pair[0] + ": Empty list of domains is ambiguous. Provide at least one domain or null."
 		}
+		state.filters.Set(pair[1], list)
 	}
 	if value := native.Field("max_uses"); present(value) {
 		n, ok := j.ReadSafeInteger(value)
@@ -154,19 +160,16 @@ func prepareSearch(o *j.Object) (*j.Object, searchState, string, error) {
 		return nil, searchState{}, msg, nil
 	}
 	messages, ok := o.Array("messages")
+	if !ok {
+		if _, iterable := o.Field("messages").(string); iterable {
+			return nil, searchState{}, "", j.TypeErrorf("messages.some is not a function")
+		}
+		return nil, searchState{}, "", j.TypeErrorf("messages is not iterable")
+	}
 	if err := validateReplay(messages); err != nil {
 		return nil, searchState{}, "", err
 	}
 	state = newSearchState(state, child(o, "tool_choice"), messages)
-	if !ok {
-		switch o.Field("messages") {
-		case nil:
-			return nil, searchState{}, "", j.TypeErrorf("Cannot read properties of null (reading 'some')")
-		case j.Undefined:
-			return nil, searchState{}, "", j.TypeErrorf("Cannot read properties of undefined (reading 'some')")
-		}
-		return nil, searchState{}, "", j.TypeErrorf("messages.some is not a function")
-	}
 	if state.mode == "inactive" {
 		return o, state, "", nil
 	}
@@ -201,7 +204,7 @@ type searchProvider func(*common.GatewayServices) searchService
 
 func localSearch(s *common.GatewayServices) searchService { return s.LocalWebSearch }
 
-type searchFunc func(context.Context, *j.Object) (*j.Object, error)
+type searchFunc func(context.Context, *j.Object) (websearch.SearchOutcome, error)
 
 func searchStage(op core.ProtocolOp, picker chat.TargetPicker, provider searchProvider) *p.Step {
 	def := p.StepDef{
@@ -210,13 +213,20 @@ func searchStage(op core.ProtocolOp, picker chat.TargetPicker, provider searchPr
 		ShortCircuit: common.GatewayCoreResponse, Response: responseEdge}
 	if op == count {
 		def.Name = "gateway:anthropic-messages-count-tokens:prepare-web-search"
+		def.Request.Needs = def.Request.Needs.With(core.Upstream.Required())
 		def.Response = p.Edge{}
 	}
 	def.Execute = func(ctx context.Context, req p.Record, s *p.StepScope) (p.Record, error) {
 		model := core.RequestModel.Get(req)
-		api, err := picker.Pick(child(model, "endpoints"))
-		if err != nil {
-			return p.Record{}, err
+		var api core.ProtocolOp
+		if op == count {
+			api = chat.PickTokenCountTarget(core.Upstream.Get(req).Kind, model, generate)
+		} else {
+			var err error
+			api, err = picker.Pick(model)
+			if err != nil {
+				return p.Record{}, err
+			}
 		}
 		if !shouldShim(api, child(model, "options")) {
 			return s.Next(req).Wait()
@@ -250,8 +260,28 @@ func searchStage(op core.ProtocolOp, picker chat.TargetPicker, provider searchPr
 				}
 				return p.NewRecord(core.Response.Of(common.ProtocolError(500, internalPayload(shared.ToInternalDebugError(errors.New(msg))), nil))), nil
 			}
-			search = func(ctx context.Context, q *j.Object) (*j.Object, error) {
-				return service.Search(context.WithoutCancel(ctx), backend, services.Auth.APIKey.ID, q)
+			var session *websearch.Session
+			if real, ok := service.(*websearch.Service); ok {
+				session = real.CreateSession(websearch.SessionOptions{APIKeyID: services.Auth.APIKey.ID})
+			}
+			search = func(ctx context.Context, q *j.Object) (websearch.SearchOutcome, error) {
+				op := websearch.SearchOperation{ID: 0, Kind: "search", Query: str(q, "query")}
+				request := websearch.SearchRequestIR{Operations: []websearch.SearchOperation{op}, Filters: state.filters}
+				if session != nil {
+					result, err := session.Execute(ctx, request)
+					if err != nil {
+						return websearch.SearchOutcome{}, err
+					}
+					return result.Require(0, 0)
+				}
+				if websearch.SearchQuerySkipped(op, request) {
+					return websearch.SearchOutcome{OperationID: 0, Kind: "search", Status: websearch.SearchSkipped}, nil
+				}
+				raw, err := service.Search(ctx, backend, services.Auth.APIKey.ID, q)
+				if err != nil {
+					return websearch.SearchOutcome{}, err
+				}
+				return websearch.QueryOutcomeFromBackend(op, raw), nil
 			}
 		}
 		return wrapResponse(s.Next(req), func(stream chat.EventStream) (chat.EventStream, error) {

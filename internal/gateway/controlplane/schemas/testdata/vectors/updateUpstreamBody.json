@@ -1,6 +1,6 @@
 [
 {"name":"{}","symbol":"updateUpstreamBody","args":[{}],"result":{"success":true,"data":{}}},
-{"name":"{\"kind\":\"a_b\"}","symbol":"updateUpstreamBody","args":[{"kind":"a_b"}],"result":{"success":false,"issues":[{"origin":"string","code":"invalid_format","format":"regex","pattern":"/^[a-z0-9][a-z0-9-]*$/","path":["kind"],"message":"Invalid upstream kind"}]}},
+{"name":"{\"kind\":\"a_b\"}","symbol":"updateUpstreamBody","args":[{"kind":"a_b"}],"result":{"success":false,"issues":[{"origin":"string","code":"invalid_format","format":"regex","pattern":"/^(?:[a-z0-9][a-z0-9._-]{0,63}:)?[a-z0-9][a-z0-9-]*$/","path":["kind"],"message":"Invalid upstream kind"}]}},
 {"name":"{\"kind\":\"kimi-code\"}","symbol":"updateUpstreamBody","args":[{"kind":"kimi-code"}],"result":{"success":true,"data":{"kind":"kimi-code"}}},
 {"name":"{\"name\":\"\"}","symbol":"updateUpstreamBody","args":[{"name":""}],"result":{"success":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["name"],"message":"Too small: expected string to have >=1 characters"}]}},
 {"name":"{\"usage_refresh_interval_minutes\":1.5}","symbol":"updateUpstreamBody","args":[{"usage_refresh_interval_minutes":1.5}],"result":{"success":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["usage_refresh_interval_minutes"],"message":"Invalid input: expected int, received number"}]}},

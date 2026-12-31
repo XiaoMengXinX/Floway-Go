@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	plugins "github.com/XiaoMengXinX/Floway-Go/internal/gateway/plugins/shared"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/shared"
 	rules "github.com/XiaoMengXinX/Floway-Go/internal/upstreams/custom/shared"
@@ -47,6 +48,7 @@ var defaultPaths = map[string]string{
 	"/images/generations":   "/v1/images/generations",
 	"/images/edits":         "/v1/images/edits",
 	"/audio/transcriptions": "/v1/audio/transcriptions",
+	"/audio/speech":         "/v1/audio/speech",
 }
 
 func pathOverridesField(value jsonx.Value) (*jsonx.Object, error) {
@@ -149,6 +151,46 @@ func modelsFetchField(value jsonx.Value) (*jsonx.Object, error) {
 	return out, nil
 }
 
+// MetadataProviderIDs selects dependencies before the full config is validated.
+func MetadataProviderIDs(value any) []string {
+	config, _ := value.(*jsonx.Object)
+	fetch, _ := config.Object("modelsFetch")
+	if fetch.Field("enabled") == false {
+		return nil
+	}
+	providers, _ := config.Array("metadataProviders")
+	var ids []string
+	for _, v := range providers.All() {
+		id, _ := v.(string)
+		if plugins.PluginIDPattern.MatchString(id) {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
+func metadataProvidersField(value jsonx.Value) (*jsonx.Array, error) {
+	if value == nil || value == jsonx.Undefined {
+		return nil, nil
+	}
+	items, ok := value.(*jsonx.Array)
+	if !ok {
+		return nil, malformed("metadataProviders must be an array")
+	}
+	seen := make(map[string]bool, items.Len())
+	for i, v := range items.All() {
+		id, _ := v.(string)
+		if !plugins.PluginIDPattern.MatchString(id) {
+			return nil, malformed("metadataProviders[%d] must be a valid plugin id", i)
+		}
+		if seen[id] {
+			return nil, malformed("metadataProviders contains duplicate entry %s", id)
+		}
+		seen[id] = true
+	}
+	return items, nil
+}
+
 func retentionSecondsField(value jsonx.Value) (jsonx.Number, error) {
 	if value == jsonx.Undefined {
 		return jsonx.Int(0), nil
@@ -164,6 +206,10 @@ func ParseUpstreamConfig(value jsonx.Value) (*jsonx.Object, error) {
 	raw, ok := value.(*jsonx.Object)
 	if !ok {
 		return nil, malformed("config must be an object")
+	}
+	providers, err := metadataProvidersField(raw.Field("metadataProviders"))
+	if err != nil {
+		return nil, err
 	}
 	key, err := apiKeyField(raw.Field("apiKey"))
 	if err != nil {
@@ -208,6 +254,9 @@ func ParseUpstreamConfig(value jsonx.Value) (*jsonx.Object, error) {
 	}
 	config.Set("ingressHeadersRules", headers)
 	config.Set("modelsFetch", fetch)
+	if providers.Len() > 0 {
+		config.Set("metadataProviders", providers.ShallowCopy())
+	}
 	config.Set("openaiResponsesRetentionSeconds", seconds)
 	config.Set("openaiResponsesWebSocket", ws)
 	return config, nil

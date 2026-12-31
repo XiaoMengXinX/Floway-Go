@@ -33,18 +33,19 @@ Both discovery checks validate metadata alone. A `SignInFailure` yields 400 `The
 
 Both public handlers set `Cache-Control: no-store` and load SSO and site settings concurrently before handling known failures. The site owns `publicOrigin`, which the strict SSO schema rejects. Enabled SSO with a null site origin raises `single_sign_on_settings is enabled while site_settings.public_origin is null` (500). Disabled SSO yields 404 `{"error":"Single sign-on is not enabled."}`. `loadOidcConfig` parses the issuer as a URL, appends `/login/callback` directly to stored `publicOrigin` for `redirectUri` and multiplies hours by 3600000 for `sessionTtlMs`. Use the configured client credentials, scopes and default groups. Both authorization operations receive the request's background scheduler.
 
-- GET `/auth/oidc/start` ignores caller parameters and Origin. Begin authorization, store the attempt cookie and redirect with 302 to the authorization URL. On known failure report it and redirect with 302 to `<publicOrigin>/?sso_error=<code>`.
+- GET `/auth/oidc/start` accepts optional `return_to` and ignores Origin. Begin authorization, store the attempt cookie and redirect with 302 to the authorization URL. Never forward the destination to the provider. On known failure report it and redirect with 302 to `<publicOrigin>/?sso_error=<code>`, appending the encoded validated destination if present.
+  Validate the normalized browser URL, admitting only relative same-origin `/dashboard` or `/dashboard/…` paths with optional query and fragment and a serialized size of at most 2048 bytes.
 - POST `/auth/oidc/complete` first validates `oidcCompleteBody` before handler entry. Require an object with a string `callback` of at most 8192 Unicode code points. Keep empty strings and whitespace. Strip extra fields. Return 400 with only `error` containing the first issue or `Invalid input` on schema failure.
 
 Completion proceeds in order.
 
 1. Require exact Origin equality with `publicOrigin` before cookie access. Missing or different gives `rejected` with `sign-in completion must come from <publicOrigin>`.
 2. Parse the body's callback query using URLSearchParams, ignoring the POST URL query. Accept a leading question mark, decode percent escapes and plus as space, retain order and duplicates. Take the attempt for the first `state` (even empty). Absent state skips lookup. Missing or invalid attempt gives `expired` with `no sign-in attempt matches this callback`, even on provider refusal.
-3. Complete authorization with all parameters and resolve the provider account using current default groups. Then add `sessionTtlMs` to current time and pass the UTC ISO expiry with millisecond precision to `openSession`. Return 200 `{token, user}` with the session ID in JSON.
+3. Complete authorization with all parameters and resolve the provider account using current default groups. Then add `sessionTtlMs` to current time and pass the UTC ISO expiry with millisecond precision to `openSession`. Return 200 `{token, user, returnTo}` with the session ID in JSON. The destination is null if the attempt has no valid dashboard path.
 
 ### Known failures
 
-Completion returns `{error, code}` in that order. Unexpected exceptions propagate.
+Completion returns `{error, code, returnTo}` in that order. Return a destination only from a successfully authenticated attempt cookie. Unexpected exceptions propagate.
 
 | Code | HTTP | Error |
 |---|---:|---|
@@ -61,9 +62,9 @@ Keep `cancelled` and `expired` silent. For each other known browser failure log 
 
 Name each attempt `floway_sign_in_` followed by the first eight bytes of SHA-256 of UTF-8 state as 16 lowercase hex digits. Set `Path=/`, `HttpOnly`, `SameSite=Strict`, `Max-Age=600` and omit Domain. For public origins starting with `https:`, add `Secure` and prefix the name with `__Host-`.
 
-Encode compact UTF-8 JSON in order `state, nonce, codeVerifier, expiresAt`. The first three fields are strings. Expiry is Unix milliseconds at storage plus 600000. Derive the AES-256-GCM key with HKDF-SHA-256 using UTF-8 client secret, empty salt and UTF-8 info `floway/oidc-sign-in-transaction/1`. Use no additional authenticated data. Encode a fresh random 12-byte IV, ciphertext and 16-byte tag together as canonical unpadded base64url.
+Encode compact UTF-8 JSON in order `state, nonce, codeVerifier, returnTo, expiresAt`. The first three fields are strings; the destination is a validated string or null. Expiry is Unix milliseconds at storage plus 600000. Derive the AES-256-GCM key with HKDF-SHA-256 using UTF-8 client secret, empty salt and UTF-8 info `floway/oidc-sign-in-transaction/2`. Use no additional authenticated data. Encode a fresh random 12-byte IV, ciphertext and 16-byte tag together as canonical unpadded base64url.
 
-Look up the current scheme's name. Absence returns null without deletion. On presence immediately issue a matching empty cookie with `Max-Age=0`, even on failure. Return null for noncanonical encoding, fewer than 28 bytes, GCM OperationError, decrypted state mismatch or `now >= expiresAt`. Propagate other crypto errors and decrypted JSON parse errors. Return the authenticated transaction without expiry or further shape checks. Attempts use no server-side registry.
+Look up the current scheme's name. Absence returns null without deletion. On presence immediately issue a matching empty cookie with `Max-Age=0`, even on failure. Return null for noncanonical encoding, fewer than 28 bytes, GCM OperationError, decrypted state mismatch or `now >= expiresAt`. Propagate other crypto errors and decrypted JSON parse errors. Return the authenticated transaction without expiry or further shape checks. Attempts use no server-side registry. Cookies from the previous format are intentionally rejected; affected sign-ins need to restart.
 
 ## Discovery and transport
 

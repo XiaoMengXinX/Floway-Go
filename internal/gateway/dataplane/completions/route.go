@@ -58,7 +58,7 @@ var ParseOpenAICompletionsHTTPStage = pipeline.MustStep(pipeline.StepDef{
 	},
 })
 
-var OpenAICompletionsRoute = common.DefineHTTPRoute(pipeline.MustCompose(pipeline.PipelineDef{
+var OpenAICompletionsRoute = common.DefineRoutedHTTP(pipeline.PipelineDef{
 	Name:    "gateway:openai-completions",
 	Spaces:  []*pipeline.Space{common.GatewaySpace, core.UpstreamSpace, core.OpenAICompletions.Space(), openaiStreamUsageSpace},
 	Request: common.InboundHTTPRequest, Response: common.InboundHTTPResponse,
@@ -95,7 +95,7 @@ var OpenAICompletionsRoute = common.DefineHTTPRoute(pipeline.MustCompose(pipelin
 		forceOpenAICompletionsStreamUsageStage,
 		common.NewDispatchUpstreamStage(core.OpenAICompletions, common.DispatchUpstreamOptions{UnsupportedUpstreamError: common.OpenAIUnsupportedUpstreamError(core.OpenAICompletions)}),
 	},
-}), common.RenderOpenAIHostError)
+}, common.RenderOpenAIHostError)
 
 func stamp(v *jsonx.Object, id string) *jsonx.Object {
 	out := v.ShallowCopy()

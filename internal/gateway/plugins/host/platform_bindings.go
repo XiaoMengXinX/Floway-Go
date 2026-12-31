@@ -14,6 +14,10 @@ import (
 )
 
 func streamReader(ctx context.Context, body io.ReadCloser) *jsonx.Object {
+	return sizedStreamReader(ctx, body, 32*1024)
+}
+
+func sizedStreamReader(ctx context.Context, body io.ReadCloser, chunkSize int) *jsonx.Object {
 	if body == nil {
 		return nil
 	}
@@ -22,7 +26,7 @@ func streamReader(ctx context.Context, body io.ReadCloser) *jsonx.Object {
 	var terminal error
 	return object("read", asyncCallback(func(_ context.Context, _ []any) (any, error) {
 		if terminal == nil {
-			buf := make([]byte, 32*1024)
+			buf := make([]byte, chunkSize)
 			n, err := body.Read(buf)
 			terminal = err
 			if n > 0 {
@@ -104,7 +108,7 @@ func blobBindings(files jsonx.BlobStore) *jsonx.Object {
 		if err != nil || r == nil {
 			return nil, err
 		}
-		return streamReader(ctx, r), nil
+		return sizedStreamReader(ctx, r, 64*1024), nil
 	}))
 }
 func storage(s bytesStore) *jsonx.Object {
@@ -214,7 +218,7 @@ function iterateReadableStream(stream){
   }
  }
 }
-function readBody(reader,signal,cancel){
+function readBody(reader,signal,cancel,remaining){
  if(!reader)return null;
  let abort;
  function finish(){
@@ -230,9 +234,16 @@ function readBody(reader,signal,cancel){
   },
   async pull(c){
    let b;
-   try{b=await reader.read()}catch(e){if(reader)finish();throw e}
+   try{
+    b=await reader.read();
+    if(reader&&remaining!==undefined&&b!==null){
+     remaining-=b.byteLength;
+     if(remaining===0)await reader.cancel()
+    }
+   }catch(e){if(reader)finish();throw e}
    if(!reader)return;
-   if(b===null){finish();c.close()}else c.enqueue(b)
+   if(b!==null)c.enqueue(b);
+   if(b===null||remaining===0){finish();c.close()}
   },
   cancel(reason){const current=reader;finish();return current.cancel(reason)}
  },{highWaterMark:0})
@@ -246,15 +257,24 @@ function sleep(ms,signal){
 }
 const deps={};
 const portableEncoders=new Map(["gzip","deflate"].map(format=>[format,async value=>web.compress(format,value,false)]));
+async function fileBody(reader,length){
+ if(!reader)return null;
+ if(length===0){
+  await reader.cancel();
+  return new ReadableStream({start(c){c.close()}})
+ }
+ return readBody(reader,undefined,undefined,length)
+}
 function nativeFiles(files=go.deps.files()){
  const {get,getStream,putStream}=files;
  function read(fn,key,range){
-  if(range===undefined)return fn(key);
-  const {offset,length}=validateFileStoreByteRange(range);
-  return fn(key,offset,length)
+  return range===undefined?fn(key):fn(key,range.offset,range.length)
  }
- files.get=async(key,range)=>read(get,key,range);
- files.getStream=async(key,range)=>readBody(await read(getStream,key,range));
+ files.get=async(key,range)=>read(get,key,range===undefined?undefined:validateFileStoreByteRange(range));
+ files.getStream=async(key,range)=>{
+  const valid=range===undefined?undefined:validateFileStoreByteRange(range);
+  return fileBody(await read(getStream,key,valid),valid?.length)
+ };
  if(putStream)files.putStream=async(key,stream)=>{
   const reader=stream.getReader();
   try{

@@ -23,13 +23,13 @@ import (
 )
 
 func TestCountTokensRoute(t *testing.T) {
-	targets := map[core.ProtocolOp]*p.Pipeline{countOp: CountTokensTarget, core.AnthropicMessagesCountTokens: anthropicmessages.CountTokensTarget}
+	targets := map[core.ProtocolOp]*p.Pipeline{countOp: CountTokensTarget, core.OpenAIResponsesInputTokens: openairesponses.InputTokensTarget, core.AnthropicMessagesCountTokens: anthropicmessages.CountTokensTarget}
 	runScenarios(t, targets, "count-tokens")
 }
 
 func TestRoute(t *testing.T) {
 	targets := map[core.ProtocolOp]*p.Pipeline{
-		op: Target, countOp: CountTokensTarget, core.AnthropicMessages: anthropicmessages.Target, core.AnthropicMessagesCountTokens: anthropicmessages.CountTokensTarget,
+		op: Target, countOp: CountTokensTarget, core.AnthropicMessages: anthropicmessages.Target, core.OpenAIResponsesInputTokens: openairesponses.InputTokensTarget, core.AnthropicMessagesCountTokens: anthropicmessages.CountTokensTarget,
 		core.OpenAIChatCompletions: openaichatcompletions.Target, core.OpenAIResponses: openairesponses.Target,
 		core.OpenAIImagesGenerations: imagecommon.OpenAIImagesGenerationsTarget, core.OpenAIImagesEdits: imagecommon.OpenAIImagesEditsTarget,
 	}
@@ -192,4 +192,36 @@ func runRoute(t *testing.T, raw *j.Object, targets map[core.ProtocolOp]*p.Pipeli
 		out.Set("dump", db.value())
 	}
 	return out
+}
+
+func TestCountTokensMergedFunctionSignatures(t *testing.T) {
+	targets := map[core.ProtocolOp]*p.Pipeline{countOp: CountTokensTarget, core.OpenAIResponsesInputTokens: openairesponses.InputTokensTarget, core.AnthropicMessagesCountTokens: anthropicmessages.CountTokensTarget}
+	mock := map[core.ProtocolOp]*p.Pipeline{countOp: fixtureUpstream(countOp)}
+	previous, err := core.Registry.ReplaceAllBuiltinsForTesting([]*core.Registration{{Kind: "custom", Pipelines: mock}})
+	check(t, err)
+	t.Cleanup(func() { _, err := core.Registry.ReplaceAllBuiltinsForTesting(previous); check(t, err) })
+	raw, err := j.Parse(`{
+ "upstreams":[{"id":"up1","models":[{"id":"m","endpoints":{"geminiGenerateContent":{}},"options":{"mergeConsecutiveSameRole":true}}]}],
+ "request":{"url":"http://localhost/v1beta/models/m:countTokens","headers":[["content-type","application/json"]],"body":{"contents":[
+ {"role":"model","parts":[{"functionCall":{"name":"a"}}]},
+ {"role":"model","parts":[{"functionCall":{"name":"b"}}]}]}},
+ "exchanges":[{"response":{"status":200,"headers":[["content-type","application/json"]],"body":["{\"totalTokens\":5}"]}}]
+ }`)
+	check(t, err)
+	synctest.Test(t, func(t *testing.T) {
+		result := runRoute(t, as(raw), targets)
+		if number(result, "status") != 200 || arr(result, "requests").Len() != 1 {
+			t.Fatalf("count response: %s", str(result, "body"))
+		}
+		body, err := j.Parse(string(as(arr(result, "requests").At(0)).Field("body").([]byte)))
+		check(t, err)
+		contents := arr(as(body), "contents")
+		if contents.Len() != 1 {
+			t.Fatalf("expected merged content: %v", body)
+		}
+		parts := arr(as(contents.At(0)), "parts")
+		if parts.Len() != 2 || str(as(parts.At(0)), "thoughtSignature") != "skip_thought_signature_validator" || as(parts.At(1)).Has("thoughtSignature") {
+			t.Fatalf("unexpected signatures: %v", body)
+		}
+	})
 }

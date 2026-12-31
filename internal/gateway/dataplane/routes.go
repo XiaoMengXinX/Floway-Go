@@ -38,18 +38,18 @@ func routeKey(id string) string {
 	return id
 }
 
-func serveModelsRoute(w http.ResponseWriter, r *http.Request, key string, resolvers gwruntime.Resolvers) error {
+func serveModelsRoute(w http.ResponseWriter, r *http.Request, key string, options MountDataPlaneOptions) error {
 	loadReader := func() (catalog.Reader, error) {
-		b, err := resolvers.GatewayRuntimeBindingsFromContext(r)
+		b, err := options.Resolvers.GatewayRuntimeBindingsFromContext(r)
 		if err != nil {
 			return catalog.Reader{}, err
 		}
 		return catalog.NewReader(b.Repo), nil
 	}
 	if key == "geminiModel" {
-		return models.ServeGeminiModelInfoWithProvider(w, r, loadReader)
+		return models.ServeGeminiModelInfoWithProvider(w, r, loadReader, options.ModelsCatalog)
 	}
-	return models.ServeModelsWithProvider(w, r, loadReader)
+	return models.ServeModelsWithProvider(w, r, loadReader, options.ModelsCatalog)
 }
 
 func (d *DataPlane) MountDataPlane(router PublicRouter, options MountDataPlaneOptions) error {
@@ -75,16 +75,26 @@ func (d *DataPlane) MountDataPlane(router PublicRouter, options MountDataPlaneOp
 		}, func(w http.ResponseWriter, r *http.Request) error {
 			switch key {
 			case "models", "codexModels", "geminiModel":
-				return serveModelsRoute(w, r, key, options.Resolvers)
-			}
-			compiled, err := d.GetCompiledDataPlane()
-			if err != nil {
-				return err
+				run := func() error { return serveModelsRoute(w, r, key, options) }
+				if options.WithModelsCatalog != nil {
+					return options.WithModelsCatalog(r, run)
+				}
+				return run()
 			}
 			if key == "openaiResponsesWebSocket" {
+				compiled, err := d.GetCompiledDataPlane()
+				if err != nil {
+					return err
+				}
 				return hosts.ServePipelineWebSocket(w, r, compiled.OpenAIResponsesWebSocket, options)
 			}
-			return hosts.ServePipelineHTTP(w, r, compiled.HTTPRoutes[key], options)
+			return hosts.ServePipelineRoute(w, r, key, func() (common.CompiledGatewayHTTPRoute, error) {
+				compiled, err := d.GetCompiledDataPlane()
+				if err != nil {
+					return common.CompiledGatewayHTTPRoute{}, err
+				}
+				return compiled.HTTPRoutes[key], nil
+			}, options)
 		})
 		for _, path := range route.Paths {
 			router.Public(route.Method, path, handler)

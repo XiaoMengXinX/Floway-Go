@@ -1,6 +1,6 @@
 # Compatibility notes
 
-The reference is [Menci/Floway at `124b5fcb`](https://github.com/Menci/Floway/commit/124b5fcb717f04a48eddc1b1dac781c63a4bac5b). These notes separate observable differences in the Go port from known behaviors in that reference.
+The reference is [Menci/Floway at `2bee5e76`](https://github.com/Menci/Floway/commit/2bee5e76ba2d8bb149f3b35cc4e2414f0cae98b6). These notes separate observable differences in the Go port from known behaviors in that reference.
 
 ## Local compatibility patches
 
@@ -9,7 +9,7 @@ The reference is [Menci/Floway at `124b5fcb`](https://github.com/Menci/Floway/co
 
 ## Strict vector comparisons
 
-The 2026-12-30 replay on macOS arm64 with Go 1.27.4 matched 55,769 of 55,780 distinct golden cases for `124b5fcb`, including the local expectations above. The eleven failing cases below retain the reference expectations. They cause `go test ./...` to return a nonzero status. The count covers [recorded inputs](spec/README.md#golden-vectors) only.
+The 2026-12-31 replay on macOS arm64 with Go 1.27.4 matched 56,209 of 56,220 distinct golden cases for `2bee5e76`, including the local expectations above. The eleven failing cases below retain the reference expectations. They cause `go test ./...` to return a nonzero status. The count covers [recorded inputs](spec/README.md#golden-vectors) only.
 
 | Package | Cases | Observable difference |
 |---|---:|---|

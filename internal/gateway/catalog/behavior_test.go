@@ -220,3 +220,22 @@ func TestKimiRefreshRedactsTrimmedKey(t *testing.T) {
 		t.Fatalf("unexpected refresh error: %#v", err)
 	}
 }
+
+func TestClaudeCodeCachedSafeguards(t *testing.T) {
+	for _, tc := range []struct {
+		revision       int64
+		override, want string
+	}{{50, "", "native"}, {50, "shim", "shim"}, {49, "", ""}} {
+		upstream := &repo.StoredUpstream{UpstreamRecord: shared.UpstreamRecord{Kind: "claude-code", ID: "u"}, ModelsCache: repo.UpstreamModelsCacheState{Revision: &tc.revision}}
+		opts := jsonx.NewObject()
+		if tc.override != "" {
+			opts.Set("anthropicMessagesSafeguards", tc.override)
+		}
+		model := jsonx.NewObject(jsonx.M("kind", "generation"), jsonx.M("options", opts))
+		candidates := buildTargetCandidates([]*repo.ResolvedModel{{Upstream: upstream, Model: model}}, CandidateInput{Kind: "generation"}, map[string]*shared.UpstreamSnapshot{})
+		effective, _ := candidates[0].Model.Object("options")
+		if got, _ := effective.String("anthropicMessagesSafeguards"); got != tc.want {
+			t.Fatalf("revision %d override %q: got %q, want %q", tc.revision, tc.override, got, tc.want)
+		}
+	}
+}
