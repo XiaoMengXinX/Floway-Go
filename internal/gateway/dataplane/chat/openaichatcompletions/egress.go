@@ -51,11 +51,11 @@ func hasOptionalChunkFields(event *j.Object) bool {
 	return false
 }
 
-func wrapReasoningDetails(delta *j.Object, options chat.AffinityEgressOptions) error {
-	details := array(delta, "reasoning_details")
+func wrapArrayAffinity(delta *j.Object, carrier arrayAffinityCarrier, options chat.AffinityEgressOptions) error {
+	details := array(delta, carrier.field)
 	var indices []int
 	for i, v := range details.All() {
-		if IsEncryptedReasoningDetail(v) {
+		if carrier.matches(v) {
 			indices = append(indices, i)
 		}
 	}
@@ -67,7 +67,7 @@ func wrapReasoningDetails(delta *j.Object, options chat.AffinityEgressOptions) e
 		i := indices[n]
 		detail := object(details.At(i)).ShallowCopy()
 		value := text(detail, "data")
-		wrapped, err := options.Codec.Wrap(&value, options.Affinity, detailDomain, chat.AffinityWrapOptions{})
+		wrapped, err := options.Codec.Wrap(&value, options.Affinity, carrier.domain, chat.AffinityWrapOptions{})
 		if err != nil {
 			return err
 		}
@@ -76,7 +76,7 @@ func wrapReasoningDetails(delta *j.Object, options chat.AffinityEgressOptions) e
 		return nil
 	})
 	if err == nil {
-		delta.Set("reasoning_details", out)
+		delta.Set(carrier.field, out)
 	}
 	return err
 }
@@ -105,6 +105,7 @@ type choiceState struct {
 
 type egressStream struct {
 	options chat.AffinityEgressOptions
+	mode    string
 	choices map[int64]*choiceState
 	order   []int64
 }
@@ -182,25 +183,44 @@ func (s *egressStream) emit(event *j.Object, yield p.Yield[*j.Object]) error {
 			return j.TypeErrorf("Cannot destructure property 'reasoning_opaque' of 'sourceDelta' as it is %s.", protocol.StringOf(source))
 		}
 		delta, _ := jsvalue.OwnProperties(source)
-		deltaSize := delta.Len()
+		originalDelta := delta
+		synthesize := s.mode != "thinking_blocks"
 		if opaque, present := delta.Get("reasoning_opaque"); present {
-			deltaSize--
-			if value, ok := opaque.(string); ok {
-				state.opaque = new(value)
+			value, valid := opaque.(string)
+			if synthesize || valid {
+				delta = delta.ShallowCopyWithout("reasoning_opaque")
+				if valid {
+					state.opaque = new(value)
+				}
+			}
+		}
+		for _, carrier := range arrayAffinityCarriers {
+			if delta.Has(carrier.field) {
+				delta = delta.ShallowCopy()
+				if err := wrapArrayAffinity(delta, carrier, s.options); err != nil {
+					return err
+				}
 			}
 		}
 		reason, hasReason := choice.Get("finish_reason")
-		// index and delta are validated above. The output always adds finish_reason.
 		size := choice.Len()
 		if !hasReason {
 			size++
 		}
-		if size > 3 || deltaSize > 0 {
-			delta = delta.ShallowCopyWithout("reasoning_opaque")
-			if delta.Has("reasoning_details") {
-				if err := wrapReasoningDetails(delta, s.options); err != nil {
-					return err
-				}
+		terminal := wire.IsTerminalFinishReason(reason)
+		if terminal && !synthesize && state.opaque == nil {
+			if delta == originalDelta {
+				delta = delta.ShallowCopy()
+			}
+			state.closed = true
+			frame := visibleChoice(choice, size, state.index, delta)
+			frame.Set("finish_reason", reason)
+			visible = append(visible, frame)
+			continue
+		}
+		if size > 3 || delta.Len() > 0 {
+			if delta == originalDelta {
+				delta = delta.ShallowCopy()
 			}
 			visible = append(visible, visibleChoice(choice, size, state.index, delta))
 		}
@@ -227,6 +247,9 @@ func (s *egressStream) emit(event *j.Object, yield p.Yield[*j.Object]) error {
 }
 
 func wrapAffinityEgress(scope *p.StageScope, source chat.EventStream, options chat.AffinityEgressOptions) (chat.EventStream, error) {
+	return wrapAffinityEgressMode(scope, source, options, "")
+}
+func wrapAffinityEgressMode(scope *p.StageScope, source chat.EventStream, options chat.AffinityEgressOptions, mode string) (chat.EventStream, error) {
 	return p.NewStream(scope, p.StreamOptions{MoveResources: []p.Resource{source}}, func(ctx context.Context, producer *p.StageScope, yield p.Yield[*j.Object]) (resultErr error) {
 		reader, err := source.Open(producer)
 		if err != nil {
@@ -237,7 +260,7 @@ func wrapAffinityEgress(scope *p.StageScope, source chat.EventStream, options ch
 				resultErr = err
 			}
 		}()
-		stream := egressStream{options: options, choices: make(map[int64]*choiceState)}
+		stream := egressStream{options: options, mode: mode, choices: make(map[int64]*choiceState)}
 		var last *j.Object
 		failed := false
 		for item, err := range reader.All() {
@@ -261,7 +284,7 @@ func wrapAffinityEgress(scope *p.StageScope, source chat.EventStream, options ch
 		if !failed && ctx.Err() == nil && last != nil {
 			var pending []*choiceState
 			for _, index := range stream.order {
-				if state := stream.choices[index]; !state.closed {
+				if state := stream.choices[index]; !state.closed && (mode != "thinking_blocks" || state.opaque != nil) {
 					pending = append(pending, state)
 				}
 			}
@@ -277,17 +300,138 @@ func wrapAffinityEgress(scope *p.StageScope, source chat.EventStream, options ch
 	})
 }
 
+// Disabled round-trip sidecars cannot expose unwrapped provider-bound data.
+// Otherwise preserve the upstream frame verbatim (including empty chunks,
+// extra fields and terminal positions), without the affinity reassembly.
+func scrubDisabledSidecarDelta(delta *j.Object) *j.Object {
+	out := delta
+	copyDelta := func() {
+		if out == delta {
+			out = delta.ShallowCopy()
+		}
+	}
+	if delta.Has("reasoning_opaque") {
+		copyDelta()
+		out.Delete("reasoning_opaque")
+	}
+	for _, carrier := range arrayAffinityCarriers {
+		if !delta.Has(carrier.field) {
+			continue
+		}
+		entries, ok := delta.Array(carrier.field)
+		if !ok {
+			copyDelta()
+			out.Delete(carrier.field)
+			continue
+		}
+		var kept *j.Array
+		for i, v := range entries.All() {
+			entry, isObject := v.(*j.Object)
+			// Malformed entries are not safe to forward as disabled sidecars. A
+			// protected discriminator must be removed even if its data is not a string.
+			remove := !isObject || entry == nil || entry.Field("type") == carrier.entry
+			if remove {
+				if kept == nil {
+					kept = j.NewArray()
+					for pos := 0; pos < i; pos++ {
+						kept.Append(entries.At(pos))
+					}
+				}
+			} else if kept != nil {
+				kept.Append(v)
+			}
+		}
+		if kept != nil {
+			copyDelta()
+			if kept.Len() == 0 {
+				out.Delete(carrier.field)
+			} else {
+				out.Set(carrier.field, kept)
+			}
+		}
+	}
+	return out
+}
+func scrubDisabledSidecarEvent(event *j.Object) *j.Object {
+	choices, ok := event.Array("choices")
+	if !ok {
+		return event
+	}
+	mapped := choices
+	for i, value := range choices.All() {
+		choice, ok := value.(*j.Object)
+		if !ok || choice == nil {
+			continue
+		}
+		delta, ok := choice.Object("delta")
+		if !ok {
+			continue
+		}
+		clean := scrubDisabledSidecarDelta(delta)
+		if clean == delta {
+			continue
+		}
+		if mapped == choices {
+			mapped = choices.ShallowCopy()
+		}
+		out := choice.ShallowCopy()
+		out.Set("delta", clean)
+		mapped.Set(i, out)
+	}
+	if mapped == choices {
+		return event
+	}
+	out := event.ShallowCopy()
+	out.Set("choices", mapped)
+	return out
+}
+func wrapDisabledSidecarEgress(scope *p.StageScope, source chat.EventStream) (chat.EventStream, error) {
+	return p.NewStream(scope, p.StreamOptions{MoveResources: []p.Resource{source}}, func(ctx context.Context, producer *p.StageScope, yield p.Yield[*j.Object]) (resultErr error) {
+		reader, err := source.Open(producer)
+		if err != nil {
+			return err
+		}
+		defer func() {
+			if e := reader.Discard(); e != nil {
+				resultErr = e
+			}
+		}()
+		for item, e := range reader.AllContext(ctx) {
+			if e != nil {
+				return e
+			}
+			if item.Err != nil {
+				yield(item)
+				return nil
+			}
+			if item.Value != nil {
+				item.Value = scrubDisabledSidecarEvent(item.Value)
+			}
+			yield(item)
+		}
+		return nil
+	})
+}
+
 var StampAffinityEgressStage = p.MustStep(p.StepDef{
 	Name:    prefix + ":stamp-affinity-egress",
 	Request: p.Edge{Needs: p.Spec{common.Candidate.Required(), core.Upstream.Required(), core.RequestModel.Required()}}, Response: responseEdge,
 	Execute: func(_ context.Context, req p.Record, scope *p.StepScope) (p.Record, error) {
 		return wrapResponse(scope.Next(req), func(source chat.EventStream) (chat.EventStream, error) {
-			codec, err := chat.AffinityCodecFor(p.ServicesOf[*common.GatewayServices](scope).Auth)
+			auth := p.ServicesOf[*common.GatewayServices](scope).Auth
+			mode := ""
+			if auth != nil && auth.ClientSettings != nil {
+				mode = auth.ClientSettings.OpenAIChatCompletionsRoundTripSidecar.Value
+			}
+			if mode == "off" {
+				return wrapDisabledSidecarEgress(&scope.StageScope, source)
+			}
+			codec, err := chat.AffinityCodecFor(auth)
 			if err != nil {
 				return chat.EventStream{}, err
 			}
 			identity := chat.NewAffinityIdentity(core.Upstream.Get(req), core.RequestModel.Get(req), common.Candidate.Get(req).Rules)
-			return wrapAffinityEgress(&scope.StageScope, source, chat.AffinityEgressOptions{Codec: codec, Affinity: identity})
+			return wrapAffinityEgressMode(&scope.StageScope, source, chat.AffinityEgressOptions{Codec: codec, Affinity: identity}, mode)
 		})
 	},
 })

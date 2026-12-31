@@ -9,17 +9,29 @@ import (
 )
 
 const (
-	opaqueDomain = "openai-chat-completions.reasoning_opaque"
-	detailDomain = "openai-chat-completions.reasoning_details.reasoning.encrypted.data"
+	opaqueDomain   = "openai-chat-completions.reasoning_opaque"
+	detailDomain   = "openai-chat-completions.reasoning_details.reasoning.encrypted.data"
+	thinkingDomain = "openai-chat-completions.thinking_blocks.redacted_thinking.data"
 )
 
 var reasoningFields = []string{"reasoning_text", "reasoning_content", "reasoning", "reasoning_details", "reasoning_items", "thinking_blocks"}
 
-func IsEncryptedReasoningDetail(v any) bool {
-	o := object(v)
-	_, ok := o.String("data")
-	return ok && o.Field("type") == "reasoning.encrypted"
+type arrayAffinityCarrier struct{ field, entry, domain string }
+
+var arrayAffinityCarriers = [...]arrayAffinityCarrier{
+	{"reasoning_details", "reasoning.encrypted", detailDomain},
+	{"thinking_blocks", "redacted_thinking", thinkingDomain},
 }
+
+func (c arrayAffinityCarrier) matches(v any) bool {
+	o, ok := v.(*j.Object)
+	if !ok || o == nil {
+		return false
+	}
+	_, ok = o.String("data")
+	return ok && o.Field("type") == c.entry
+}
+func IsEncryptedReasoningDetail(v any) bool { return arrayAffinityCarriers[0].matches(v) }
 
 func hasReasoning(m *j.Object) bool {
 	for _, key := range reasoningFields {
@@ -58,30 +70,32 @@ func unwrapMessage(m *j.Object, codec *chat.AffinityCodec) (*j.Object, messageAf
 			out = chat.WithOpaqueBlobAffinity(m, chat.OpaqueBlobAffinitySlots{"reasoning_opaque": chat.ToOpaqueBlobAffinity(d)})
 		}
 	}
-	details := array(m, "reasoning_details")
-	mapped := details
-	for i, v := range details.All() {
-		if !IsEncryptedReasoningDetail(v) {
-			continue
-		}
-		detail := object(v)
-		d, err := codec.Unwrap(text(detail, "data"), detailDomain)
-		if err != nil {
-			return nil, state, err
-		}
-		state.blobs = append(state.blobs, d)
-		if d.Kind == "owned" {
-			if mapped == details {
-				mapped = details.ShallowCopy()
+	for _, carrier := range arrayAffinityCarriers {
+		details := array(m, carrier.field)
+		mapped := details
+		for i, v := range details.All() {
+			if !carrier.matches(v) {
+				continue
 			}
-			mapped.Set(i, chat.WithOpaqueBlobAffinity(detail, chat.OpaqueBlobAffinitySlots{"data": chat.ToOpaqueBlobAffinity(d)}))
+			detail := object(v)
+			d, err := codec.Unwrap(text(detail, "data"), carrier.domain)
+			if err != nil {
+				return nil, state, err
+			}
+			state.blobs = append(state.blobs, d)
+			if d.Kind == "owned" {
+				if mapped == details {
+					mapped = details.ShallowCopy()
+				}
+				mapped.Set(i, chat.WithOpaqueBlobAffinity(detail, chat.OpaqueBlobAffinitySlots{"data": chat.ToOpaqueBlobAffinity(d)}))
+			}
 		}
-	}
-	if mapped != details {
-		if out == m {
-			out = m.ShallowCopy()
+		if mapped != details {
+			if out == m {
+				out = m.ShallowCopy()
+			}
+			out.Set(carrier.field, mapped)
 		}
-		out.Set("reasoning_details", mapped)
 	}
 	if out != m {
 		state.reasoning = hasReasoning(m)
@@ -149,9 +163,11 @@ func hasAssistantAffinityAnnotation(m *j.Object) bool {
 	if chat.HasOpaqueBlobAffinity(m) {
 		return true
 	}
-	for _, v := range array(m, "reasoning_details").All() {
-		if d := object(v); IsEncryptedReasoningDetail(d) && chat.HasOpaqueBlobAffinity(d) {
-			return true
+	for _, carrier := range arrayAffinityCarriers {
+		for _, v := range array(m, carrier.field).All() {
+			if carrier.matches(v) && chat.HasOpaqueBlobAffinity(object(v)) {
+				return true
+			}
 		}
 	}
 	return false
@@ -172,16 +188,25 @@ func projectMessage(m *j.Object, target shared.OpaqueBlobIdentity) (*j.Object, e
 			out.Set("reasoning_opaque", projection.Value)
 		}
 	}
-	details := array(m, "reasoning_details")
-	if details.Len() != 0 {
+	for _, carrier := range arrayAffinityCarriers {
+		details := array(m, carrier.field)
+		if details.Len() == 0 {
+			continue
+		}
 		mapped := j.NewArray()
+		changed := false
 		for _, v := range details.All() {
-			d := object(v)
-			slot := chat.ReadOpaqueBlobAffinitySlots(d)["data"]
-			if slot == nil || !IsEncryptedReasoningDetail(d) {
+			if !carrier.matches(v) {
 				mapped.Append(v)
 				continue
 			}
+			d := object(v)
+			slot := chat.ReadOpaqueBlobAffinitySlots(d)["data"]
+			if slot == nil {
+				mapped.Append(v)
+				continue
+			}
+			changed = true
 			projection := chat.ProjectOpaqueBlobForTarget(slot, target)
 			incompatible = incompatible || projection.Incompatible
 			if projection.Kind == "preserve" {
@@ -190,10 +215,12 @@ func projectMessage(m *j.Object, target shared.OpaqueBlobIdentity) (*j.Object, e
 				mapped.Append(projected)
 			}
 		}
-		if mapped.Len() == 0 {
-			out.Delete("reasoning_details")
-		} else {
-			out.Set("reasoning_details", mapped)
+		if changed {
+			if mapped.Len() == 0 {
+				out.Delete(carrier.field)
+			} else {
+				out.Set(carrier.field, mapped)
+			}
 		}
 	}
 	if incompatible {

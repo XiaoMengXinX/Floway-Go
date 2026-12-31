@@ -578,7 +578,7 @@ gateway/data-plane/src/pipelines/chat/openai-chat-completions/stages/shim-custom
 gateway/data-plane/src/pipelines/chat/openai-chat-completions/stages/stamp-affinity-egress.ts	REQUIRED_CHUNK_KEYS	const	local	41	gateway/dataplane/chat/openaichatcompletions.optionalChunkField	Returns false for the five required keys.
 gateway/data-plane/src/pipelines/chat/openai-chat-completions/stages/stamp-affinity-egress.ts	eventWithChoices	function	local	43	gateway/dataplane/chat/openaichatcompletions.eventWithChoices	
 gateway/data-plane/src/pipelines/chat/openai-chat-completions/stages/stamp-affinity-egress.ts	hasOptionalChunkFields	function	local	59	gateway/dataplane/chat/openaichatcompletions.hasOptionalChunkFields	
-gateway/data-plane/src/pipelines/chat/openai-chat-completions/stages/stamp-affinity-egress.ts	wrapReasoningDetails	function	local	62	gateway/dataplane/chat/openaichatcompletions.wrapReasoningDetails	
+gateway/data-plane/src/pipelines/chat/openai-chat-completions/stages/stamp-affinity-egress.ts	wrapArrayAffinityCarrier	function	local	62	gateway/dataplane/chat/openaichatcompletions.wrapArrayAffinity	
 gateway/data-plane/src/pipelines/chat/openai-chat-completions/stages/stamp-affinity-egress.ts	wrapOpenAIChatCompletionsAffinityEgress	function	local	77	gateway/dataplane/chat/openaichatcompletions.wrapAffinityEgress	
 gateway/data-plane/src/pipelines/chat/openai-chat-completions/stages/stamp-affinity-egress.ts	stampOpenAIChatCompletionsAffinityEgressStage	const	export	193	gateway/dataplane/chat/openaichatcompletions.StampAffinityEgressStage	
 gateway/data-plane/src/pipelines/chat/openai-chat-completions/target.ts	openaiChatCompletionsTarget	const	export	24	gateway/dataplane/chat/openaichatcompletions.Target	
@@ -1201,3 +1201,4 @@ gateway/data-plane/src/shared/metering/usage.ts	tokenUsageMeasurement	function	e
 gateway/data-plane/src/shared/metering/usage.ts	pricingContextFromUsage	function	local	177	gateway/dataplane/shared.pricingContextFromUsage	
 gateway/data-plane/src/shared/metering/usage.ts	recordUsage	function	export	185	gateway/dataplane/shared.RecordUsage	
 gateway/data-plane/src/shared/metering/usage.ts	tokenUsageFromBillableUsage	function	export	228	gateway/dataplane/shared.TokenUsageFromBillableUsage	
+gateway/data-plane/src/pipelines/chat/openai-chat-completions/lib/affinity.ts	OPENAI_CHAT_COMPLETIONS_ARRAY_AFFINITY_CARRIERS	const	export	40	gateway/dataplane/chat/openaichatcompletions.arrayAffinityCarriers	Authenticated carrier domains; existing codec retained.
