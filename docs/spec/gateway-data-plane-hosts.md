@@ -27,50 +27,53 @@ This module only re-exports symbols. From `./pipelines/compiled.ts` it exports `
 | 2 | `openaiChatCompletions` | pipeline http | `httpRoutes.openaiChatCompletions` |
 | 3 | `openaiResponses` | pipeline http | `httpRoutes.openaiResponses` |
 | 4 | `openaiResponsesCompact` | pipeline http | `httpRoutes.openaiResponsesCompact` |
-| 5 | `anthropicMessages` | pipeline http | `httpRoutes.anthropicMessages` |
-| 6 | `anthropicMessagesCountTokens` | pipeline http | `httpRoutes.anthropicMessagesCountTokens` |
-| 7 | `openaiResponsesWebSocket` | ws host (renderer `renderOpenAIHostError`) | `openaiResponsesWebSocket` entry |
-| 8 | `geminiGenerateContentAction` | pipeline http | `httpRoutes.geminiGenerateContent` |
-| 9 | `codexAlphaSearch` | pipeline http | `httpRoutes.alphaSearch` |
-| 10 | `codexOpenAIResponses` | pipeline http | `httpRoutes.openaiResponses` |
-| 11 | `codexOpenAIResponsesCompact` | pipeline http | `httpRoutes.openaiResponsesCompact` |
-| 12 | `codexOpenAIResponsesWebSocket` | ws host (`renderOpenAIHostError`) | Same entry as above |
-| 13 | `codexOpenAIImagesGenerations` | pipeline http | `httpRoutes.openaiImagesGenerations` |
-| 14 | `codexOpenAIImagesEdits` | pipeline http | `httpRoutes.openaiImagesEdits` |
-| 15 | `codexModels` | `serveModels` (renderer `renderOpenAIHostError`) | — |
-| 16 | `models` | `serveModels` (renderer `modelsHostError`) | — |
-| 17 | `geminiModel` | `serveGeminiModelInfo` (renderer `geminiGenerateContentHostError`) | — |
-| 18 | `openaiEmbeddings` | pipeline http | `httpRoutes.openaiEmbeddings` |
-| 19 | `openaiCompletions` | pipeline http | `httpRoutes.openaiCompletions` |
-| 20 | `openaiImagesGenerations` | pipeline http | `httpRoutes.openaiImagesGenerations` |
-| 21 | `openaiImagesEdits` | pipeline http | `httpRoutes.openaiImagesEdits` |
-| 22 | `openaiAudioTranscriptions` | pipeline http | `httpRoutes.openaiAudioTranscriptions` |
-| 23 | `cohereV1Rerank` | pipeline http | `httpRoutes.cohereV1Rerank` |
-| 24 | `cohereV2Rerank` | pipeline http | `httpRoutes.cohereV2Rerank` |
-| 25 | `jinaV1Rerank` | pipeline http | `httpRoutes.jinaV1Rerank` |
-| 26 | `voyageV1Rerank` | pipeline http | `httpRoutes.voyageV1Rerank` |
-| 27 | `typesafeSystemOne` | pipeline http | `httpRoutes.typesafeSystemOne` |
-| 28 | `openAiDecisions` | pipeline http | `httpRoutes.openAiDecisions` |
-| 29 | `geminiDecisions` | pipeline http | `httpRoutes.geminiDecisions` |
+| 5 | `openaiResponsesInputTokens` | pipeline http | `httpRoutes.openaiResponsesInputTokens` |
+| 6 | `anthropicMessages` | pipeline http | `httpRoutes.anthropicMessages` |
+| 7 | `anthropicMessagesCountTokens` | pipeline http | `httpRoutes.anthropicMessagesCountTokens` |
+| 8 | `openaiResponsesWebSocket` | ws host (renderer `renderOpenAIHostError`) | `openaiResponsesWebSocket` entry |
+| 9 | `geminiGenerateContentAction` | pipeline http | `httpRoutes.geminiGenerateContent` |
+| 10 | `codexAlphaSearch` | pipeline http | `httpRoutes.alphaSearch` |
+| 11 | `codexOpenAIResponses` | pipeline http | `httpRoutes.openaiResponses` |
+| 12 | `codexOpenAIResponsesCompact` | pipeline http | `httpRoutes.openaiResponsesCompact` |
+| 13 | `codexOpenAIResponsesWebSocket` | ws host (`renderOpenAIHostError`) | Same entry as above |
+| 14 | `codexOpenAIImagesGenerations` | pipeline http | `httpRoutes.openaiImagesGenerations` |
+| 15 | `codexOpenAIImagesEdits` | pipeline http | `httpRoutes.openaiImagesEdits` |
+| 16 | `codexModels` | `serveModels` (renderer `renderOpenAIHostError`) | — |
+| 17 | `models` | `serveModels` (renderer `modelsHostError`) | — |
+| 18 | `geminiModel` | `serveGeminiModelInfo` (renderer `geminiGenerateContentHostError`) | — |
+| 19 | `openaiEmbeddings` | pipeline http | `httpRoutes.openaiEmbeddings` |
+| 20 | `openaiCompletions` | pipeline http | `httpRoutes.openaiCompletions` |
+| 21 | `openaiImagesGenerations` | pipeline http | `httpRoutes.openaiImagesGenerations` |
+| 22 | `openaiImagesEdits` | pipeline http | `httpRoutes.openaiImagesEdits` |
+| 23 | `openaiAudioSpeech` | pipeline http | `httpRoutes.openaiAudioSpeech` |
+| 24 | `openaiAudioTranscriptions` | pipeline http | `httpRoutes.openaiAudioTranscriptions` |
+| 25 | `cohereV1Rerank` | pipeline http | `httpRoutes.cohereV1Rerank` |
+| 26 | `cohereV2Rerank` | pipeline http | `httpRoutes.cohereV2Rerank` |
+| 27 | `jinaV1Rerank` | pipeline http | `httpRoutes.jinaV1Rerank` |
+| 28 | `voyageV1Rerank` | pipeline http | `httpRoutes.voyageV1Rerank` |
+| 29 | `typesafeSystemOne` | pipeline http | `httpRoutes.typesafeSystemOne` |
+| 30 | `openAiDecisions` | pipeline http | `httpRoutes.openAiDecisions` |
+| 31 | `geminiDecisions` | pipeline http | `httpRoutes.geminiDecisions` |
 
 The Codex compatibility namespace (`codex*` routes) mounts the same pipeline objects again under the Codex provider base path, with identical behavior.
 
 ## 3. `pipelines/compiled.ts`
 
-`PREFLIGHT_REQUEST_SPECS` (local) is `Record<ProtocolOp, ...>` with values of type `GATEWAY_TARGET_REQUEST` (`inbound.http.headers`, `upstream`, `model` and `payload` are all required). `openaiResponses` also includes `action: required`, and `anthropicMessages` and `anthropicMessagesCountTokens` also include `anthropicBeta: required`. The other 12 operations use the base spec. The 14 operations are `openaiChatCompletions`, `openaiResponses`, `anthropicMessages`, `anthropicMessagesCountTokens`, `geminiGenerateContent`, `geminiGenerateContentCountTokens`, `openaiCompletions`, `openaiEmbeddings`, `openaiImagesGenerations`, `openaiImagesEdits`, `openaiAudioTranscriptions`, `rerank`, `decision` and `alphaSearch`.
+`PREFLIGHT_REQUEST_SPECS` (local) is `Record<ProtocolOp, ...>` with values of type `GATEWAY_TARGET_REQUEST` (`inbound.http.headers`, `upstream`, `model` and `payload` are all required). `openaiResponses` also includes `action: required`, and `anthropicMessages` and `anthropicMessagesCountTokens` also include `anthropicBeta: required`. The other 13 operations use the base spec.
 
 - `validateUpstreamPipelineForDataPlane(op, pipeline)` first compiles `compile(pipeline)` independently, then compiles a minimal gateway wrapper, `compose({name: 'gateway:' + slug + ':preflight', spaces: [gatewaySpace, protocolOpSpaces[op]], request: PREFLIGHT_REQUEST_SPECS[op], response: OPERATION_RESPONSE, stages: [pipeline]})`. This checks internal soundness and boundary compatibility without modifying `upstreamRegistry`. Either compilation can throw a compile error.
-- `compileHttpRoute(route)` (local) returns `{entry: compile(route.pipeline), renderHostError: route.renderHostError}`.
+- HTTP route compilation applies the registered plugin stages at their anchors and preserves the route error renderer, raw-body mode and spill schema.
 - `compileAllDataPlanePipelines()` (local) returns `CompiledDataPlane` with the following entries.
-  - `subRequests: {alphaSearch, openaiImagesEdits, openaiImagesGenerations}` (each with `compile(xSubRequestPipeline)`).
+  - `subRequests: {decision, openaiChatCompletions, alphaSearch, openaiImagesEdits, openaiImagesGenerations}` (each with `compile(xSubRequestPipeline)`).
   - `openaiResponsesWebSocketTurn: compile(openaiResponsesWebSocketTurnPipeline)`.
   - `openaiResponsesWebSocket: compile(openaiResponsesWebSocketPipeline)`.
-  - `httpRoutes` (19 entries, all `CompiledGatewayHttpRoute`) includes `alphaSearch`, `openaiChatCompletions`, `openaiResponses`, `openaiResponsesCompact`, `anthropicMessages`, `anthropicMessagesCountTokens`, `geminiGenerateContent`, `openaiEmbeddings`, `openaiCompletions`, `openaiImagesGenerations`, `openaiImagesEdits`, `openaiAudioTranscriptions`, `cohereV1Rerank`, `cohereV2Rerank`, `jinaV1Rerank`, `voyageV1Rerank`, `typesafeSystemOne`, `openAiDecisions` and `geminiDecisions`.
+  - `httpRoutes` (21 entries, all `CompiledGatewayHttpRoute`) includes `alphaSearch`, `openaiChatCompletions`, `openaiResponses`, `openaiResponsesCompact`, `openaiResponsesInputTokens`, `anthropicMessages`, `anthropicMessagesCountTokens`, `geminiGenerateContent`, `openaiEmbeddings`, `openaiCompletions`, `openaiImagesGenerations`, `openaiImagesEdits`, `openaiAudioSpeech`, `openaiAudioTranscriptions`, `cohereV1Rerank`, `cohereV2Rerank`, `jinaV1Rerank`, `voyageV1Rerank`, `typesafeSystemOne`, `openAiDecisions` and `geminiDecisions`.
   - Each route package exports its route object (e.g. `openaiChatCompletionsRoute`, see the individual route specifications).
 - The dynamic upstream branch request specs are `STANDARD_UPSTREAM_BRANCH_REQUEST = {...UPSTREAM_REQUEST, 'inbound.http.headers': required}`, `OPENAI_RESPONSES_UPSTREAM_BRANCH_REQUEST = {...UPSTREAM_OPENAI_RESPONSES_REQUEST, 'inbound.http.headers': required}` and `ANTHROPIC_UPSTREAM_BRANCH_REQUEST = {...UPSTREAM_ANTHROPIC_REQUEST, 'inbound.http.headers': required}`. The three `UPSTREAM_*_REQUEST` come from `upstreams/core` and include `upstream`, `model` and `payload`. The corresponding `STANDARD_REQUEST_KEYS`, `OPENAI_RESPONSES_REQUEST_KEYS` and `ANTHROPIC_REQUEST_KEYS` are arrays of key names obtained by applying `Object.freeze(Object.keys(...))` to each spec. Keys follow spec property order, starting with `upstream, model, payload` followed by `inbound.http.headers` and any protocol-specific keys. See the spec definitions in `upstreams/core` for the exact lists.
-- `UPSTREAM_BRANCH_SPECS_BY_OP` (local) has one `{pipeline, requestKeys}` for each of the 14 operations. The following list maps each operation to its name and spec.
+- `UPSTREAM_BRANCH_SPECS_BY_OP` (local) has one `{pipeline, requestKeys}` for each of the 16 operations. The following list maps each operation to its name and spec.
   - `openaiChatCompletions` maps to `gateway:openai-chat-completions:upstream-branch`, STANDARD.
   - `openaiResponses` maps to `gateway:openai-responses:upstream-branch`, OPENAI_RESPONSES.
+  - `openaiResponsesInputTokens` maps to `gateway:openai-responses-input-tokens:upstream-branch`, STANDARD.
   - `anthropicMessages` maps to `gateway:anthropic-messages:upstream-branch`, ANTHROPIC.
   - `anthropicMessagesCountTokens` maps to `gateway:anthropic-messages-count-tokens:upstream-branch`, ANTHROPIC.
   - `geminiGenerateContent` maps to `gateway:gemini-generate-content:upstream-branch`, STANDARD.
@@ -79,6 +82,7 @@ The Codex compatibility namespace (`codex*` routes) mounts the same pipeline obj
   - `openaiEmbeddings` maps to `gateway:openai-embeddings:upstream-branch`, STANDARD.
   - `openaiImagesGenerations` maps to `gateway:openai-images-generations:upstream-branch`, STANDARD.
   - `openaiImagesEdits` maps to `gateway:openai-images-edits:upstream-branch`, STANDARD.
+  - `openaiAudioSpeech` maps to `gateway:openai-audio-speech:upstream-branch`, STANDARD.
   - `openaiAudioTranscriptions` maps to `gateway:openai-audio-transcriptions:upstream-branch`, STANDARD.
   - `rerank` maps to `gateway:rerank:upstream-branch`, STANDARD.
   - `decision` maps to `gateway:decision:upstream-branch`, STANDARD.
@@ -111,13 +115,14 @@ The host reads and parses the request during pipeline launch. The streaming and 
   1. Record the start time and resolve authentication, runtime bindings, scheduler and location.
   2. For non-null API key dump retention, create a dump accumulator before reading with method, path, original header pairs, null initial bytes and start time. Otherwise leave it null.
   3. Bind `withUpstreamKind` to the runtime bindings. Construct services inside launch after body selection.
-  4. Use one client signal for inbound cancellation and response body cancellation. Pass it to the host and gateway services.
-  5. If reading, service construction or startup throws, discard any acquired pack and dump locally and rethrow. Race the launched call against client cancellation. On exception or pre-header cancellation, cancel any acquired call and close the host.
+  4. Use one client signal for inbound cancellation and response body cancellation. Pass it to the host and gateway services. Completing a request normally leaves this signal untriggered. The main HTTP request supplies `onClientDisconnectRetained` to record retention.
+  5. If reading, service construction or startup throws, discard any acquired pack and dump locally and rethrow. Race the launched call against client cancellation. On exception or pre-header cancellation, cancel any acquired call and close the host. Drain the call before deciding whether cleanup is pending, including when the dump is disabled.
      - If the client leaves before headers, including when the call throws, return an empty 499. For a [retained attempt](gateway-disconnect.md#host-completion), schedule a 499 snapshot with empty headers and bytes, zero payload bytes, `rawCaptured: false`, `streamed: false` and `streamError: null`. Otherwise schedule dump discard after drain.
      - On exception while connected, run `panicRes = renderHostError({kind:'panic', error})`. If its body is sse, throw `Error('renderHostError must return a buffered InboundHttpResponse')`. Run `panicHeaders = headersToPlainEntries(panicHead.headers)`. If `error instanceof UpstreamContractError && error.headers !== undefined`, append `headersToPlainEntries(filterResponseHeaders(error.headers, {stripContentType: true}))` to panicHeaders. Run `allowedBytes = allowsBody(panicHead.status) ? serializeBufferedHttpResponseBody(panicBody) : null`. If launch returned a dump, run `dump.failed(error)`, `capturedBytes = allowedBytes ?? emptyBytes` and schedule cleanup with `{status: panicHead.status, headers: panicHeaders, rawCaptured: true, streamed: false, bytes: capturedBytes, payloadBytes: capturedBytes.byteLength, streamError: null}`. Return `new Response(allowedBytes, {status: panicHead.status, headers: new Headers(panicHeaders)})`.
   6. For a normal response, run `{head: {status, headers}, body} = res['inbound.http.response']`, `wireLines = headersToPlainEntries(headers)` and `responseHeaders = new Headers(wireLines)`.
-     - For `body.kind !== 'sse'`, run `host.cancel(call); host.close()` and `allowedBytes = allowsBody(status) ? serializeBufferedHttpResponseBody(body) : null`. If `dump !== null`, commit the snapshot `{status, headers: wireLines, rawCaptured: true, streamed: false, bytes: allowedBytes ?? emptyBytes, payloadBytes: bytes.byteLength, streamError: null}`. Return `new Response(allowedBytes, {status, headers: responseHeaders})`.
-     - For `body.kind === 'sse'` with `!allowsBody(status)`, run `host.cancel(call); host.close()`, commit `{status, headers: wireLines, rawCaptured: true, streamed: false, bytes: emptyBytes, payloadBytes: 0, streamError: null}` to the dump and return `new Response(null, {status, headers: responseHeaders})`.
+     - For buffered bodies, run `host.cancel(call); host.close()` and `allowedBytes = allowsBody(status) ? serializeBufferedHttpResponseBody(body) : null`. If `dump !== null`, commit the snapshot `{status, headers: wireLines, rawCaptured: true, streamed: false, bytes: allowedBytes ?? emptyBytes, payloadBytes: bytes.byteLength, streamError: null}`. Return `new Response(allowedBytes, {status, headers: responseHeaders})`.
+     - For streamed bodies with `!allowsBody(status)`, run `host.cancel(call); host.close()`, commit `{status, headers: wireLines, rawCaptured: true, streamed: false, bytes: emptyBytes, payloadBytes: 0, streamError: null}` to the dump and return `new Response(null, {status, headers: responseHeaders})`.
+     - For byte streams, forward each chunk as received. An aborted result closes the response normally and records `Stream aborted`. A thrown producer error fails the stream.
      - For SSE when the status permits a body, run `reader = host.open(body.stream)` and accumulate `capturedChunks`, `totalBytes`, `streamError` and `tornDown`.
        - `teardown()` is idempotent. First run `host.cancel(call)` to trigger the retention decision, then `reader.discard()` and `host.close()`. On retention, clear the client cancellation error. If `dump !== null`, run `bytes = concatChunks(capturedChunks, totalBytes)`, clear the array and submit `{status, headers: wireLines, rawCaptured: true, streamed: true, encoding: "utf8", bytes, payloadBytes: totalBytes, streamError}` for cleanup.
        - `new ReadableStream({pull, cancel}, {highWaterMark: 0})` taps a single stream without teeing it. Inbound cancellation closes output immediately with `Stream aborted` as the default stream error. Ignore late pull results after teardown. In `pull(controller)`, loop over `step = await reader.next()`. `step.done` → `teardown(); controller.close(); return`. `!item.ok` → `streamError = 'Stream aborted'; teardown(); controller.close(); return` (a stream Err ends the response without sending an error frame to the client). Otherwise run `chunk = UTF8(serializeSseFrame(item.value))`. If `chunk.byteLength === 0`, continue. Capture each full frame before handing it to the transport. A failed or partial write keeps that frame in the dump, marks the stream incomplete and cancels the client signal. A disconnect uses the request's disconnect reason and records `Stream aborted`. Other write failures retain the write error.
@@ -198,10 +203,10 @@ Expose the pool over ordinary storage even on inline turns. Recognize `inbound-p
 `GEMINI_CLIENT_PATTERN` (local) uses `/(?:^|\s)(?:google-genai-sdk|genai-js|genai-py)\//`. `isGeminiClient(headers: Headers)` tests the string `(user-agent ?? '') + ' ' + (x-goog-api-client ?? '')` (the token must start either telemetry header or follow whitespace). Inference uses the same pattern to select the Gemini error envelope.
 
 `serveModels(c: AuthedContext)` (async) handles all model list paths including `/v1beta/models`. The path does not affect selection.
-1. `isGeminiClient(c.req.raw.headers)`→`return await serveGeminiModels(c)`.
-2. Inside try, run `userAgent = c.req.header('user-agent')`, `suppliedEndpoint = (isPiUserAgent(userAgent) || isOmpUserAgent(userAgent)) ? c.req.query('endpoint') : undefined` and `configuredEndpoint = suppliedEndpoint === undefined ? undefined : normalizeAgentSetupEndpoint(suppliedEndpoint)` (`gateway-agent-setup-shared`, throw `InvalidAgentSetupEndpointError` if invalid), then `suppliedProvider = (isPi||isOmp) ? c.req.query('provider') : undefined` and `providerResult = agentSetupProviderSchema.safeParse(suppliedProvider ?? 'floway')`. On failure, return `Response.json({error: {type: 'invalid_request_error', message: 'Invalid provider identifier'}}, {status: 400})`. Continue with `provider = providerResult.data`, `upstreamIds = effectiveUpstreamIdsFromContext(c)` and `repo = gatewayRuntimeBindingsFromContext(c).repo`.
-3. `isCodexUserAgent(userAgent)` → `encodedJsonResponse(c.req.raw.headers, await loadCodexCatalog(userFromContext(c), userAgent, upstreamIds, repo, clientSettingsFromContext(c).codexAutoApprovalModels.value))` (`encodedJsonResponse` handles content negotiation, compression, etc., see the gateway/runtime specification. Use the corresponding JSON response helper in Go).
-4. `publicCatalog = await loadModels(userFromContext(c), upstreamIds, repo)`.
+1. Load the caller's model listing and run registered `modelsCatalog` hooks. A plugin formatter can supply the response directly. A catalog load failure takes precedence over invalid Pi or Omp query parameters.
+2. Gemini clients receive the Gemini projection. Codex clients receive the Codex catalog with the caller's auto-approval settings.
+3. For Pi and Omp, normalize the optional `endpoint` and validate `provider` (default `floway`). Invalid providers return HTTP 400 with `{error: {message: 'Invalid provider identifier', type: 'invalid_request_error'}}`.
+4. Build the public catalog from the transformed entries for the remaining formatters.
 5. For `isPiUserAgent(userAgent)`, run `endpoint = new URL(c.req.url)`, `endpoint.search = ''`, `endpoint.pathname = endpoint.pathname.replace(/\/(?:v1\/)?models$/, '/v1')` and `baseUrl = configuredEndpoint !== undefined ? configuredEndpoint + '/v1' : endpoint.toString().replace(/\/$/, '')`. Return `encodedJsonResponse(headers, toPiCatalog(publicCatalog.data, baseUrl, provider))`.
 6. For `isOmpUserAgent(userAgent)`, run `url = new URL(c.req.url)` and `root = url.pathname.replace(/\/(?:v1\/)?models$/, '')`. Return `encodedJsonResponse(headers, toOmpCatalog(publicCatalog, configuredEndpoint ?? (url.origin + root), provider))`.
 7. `isTypeSafeUserAgent(userAgent)`→`toTypeSafeCatalog(publicCatalog)`.
@@ -216,7 +221,7 @@ Expose the pool over ordinary storage even on inline turns. Recognize `inbound-p
 - `geminiError(status, message)` (local) uses `Response.json({error: {code: status, message, status: googleRpcStatusForHttpStatus(status)}}, {status})` (`googleRpcStatusForHttpStatus` comes from `libs/protocols/common`. When absent here it is undefined and JSON still omits it).
 - `geminiModelLoadError(error)` (local) returns `geminiError(502, error instanceof Error ? error.message : String(error))`.
 - `isGeminiListedModel(model)` (local) returns `model.kind === 'generation' && (hasChatEndpoint(endpoints) || hasImageEndpoint(endpoints))`.
-- `loadGeminiModels(subject, upstreamFilter, repo)` (local, async) runs `loadModelListingCatalog(subject, upstreamFilter, repo)`, then calls `mergeAliasesIntoModels({realModels: realModels.filter(isGeminiListedModel), gatewayAddressableModelIds: gatewayAddressable.filter(e => isGeminiListedModel(e.model)), callerAddressableModelIds: callerAddressable.filter(e => isGeminiListedModel(e.model)), aliases: aliases.filter(a => a.kind === 'generation'), narrowTargets: true})`, then `merged.map(toGeminiModel)`.
+- `loadGeminiModels(entries)` filters the catalog entries by `isGeminiListedModel` and maps them with `toGeminiModel`.
 - `serveGeminiModels(c)` returns `encodedJsonResponse(headers, {models: await loadGeminiModels(userFromContext(c), effectiveUpstreamIdsFromContext(c), gatewayRuntimeBindingsFromContext(c).repo)})` in try and `geminiModelLoadError(error)` in catch.
 - `serveGeminiModelInfo(c)` runs `rawModelId = c.req.param('modelId')`. Empty/falsy yields `geminiError(404, 'Model not found: ')`. Run `modelId = rawModelId.replace(/^models\//, '')`. After loading the list, find the first entry satisfying `baseModelId === modelId || name === 'models/' + modelId`. If absent, return `geminiError(404, 'Model not found: ' + modelId)`. On success return `encodedJsonResponse(headers, model)`. In catch return `geminiModelLoadError`.
 

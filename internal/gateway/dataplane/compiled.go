@@ -10,12 +10,14 @@ import (
 
 // Pipelines is the graph shared by all handlers of a data plane.
 type Pipelines struct {
+	Decision, OpenAIChatCompletions                         *pipeline.Pipeline
 	AlphaSearch, OpenAIImagesEdits, OpenAIImagesGenerations *pipeline.Pipeline
 	OpenAIResponsesWebSocketTurn, OpenAIResponsesWebSocket  *pipeline.Pipeline
 	HTTPRoutes                                              map[string]common.GatewayHTTPRoute
 }
 
 type CompiledDataPlane struct {
+	Decision, OpenAIChatCompletions                         *pipeline.Compiled
 	AlphaSearch, OpenAIImagesEdits, OpenAIImagesGenerations *pipeline.Compiled
 	OpenAIResponsesWebSocketTurn, OpenAIResponsesWebSocket  *pipeline.Compiled
 	HTTPRoutes                                              map[string]common.CompiledGatewayHTTPRoute
@@ -29,9 +31,13 @@ var httpRouteKeys = []string{
 	"voyageV1Rerank", "typesafeSystemOne", "openAiDecisions", "geminiDecisions",
 }
 
-func compileHTTPRoute(route common.GatewayHTTPRoute) (common.CompiledGatewayHTTPRoute, error) {
+func compileHTTPRoute(route common.GatewayHTTPRoute, anchors common.RoutePluginAnchors) (common.CompiledGatewayHTTPRoute, error) {
+	if route.WithStages != nil {
+		anchors.ReadBody = true
+		route.Pipeline = route.WithStages(anchors)
+	}
 	entry, err := pipeline.Compile(route.Pipeline)
-	return common.CompiledGatewayHTTPRoute{Entry: entry, RenderHostError: route.RenderHostError, SpillSchema: route.SpillSchema}, err
+	return common.CompiledGatewayHTTPRoute{RawBody: anchors.ReadBody, Entry: entry, RenderHostError: route.RenderHostError, SpillSchema: route.SpillSchema}, err
 }
 
 func compileAllDataPlanePipelines(p Pipelines) (*CompiledDataPlane, error) {
@@ -40,6 +46,8 @@ func compileAllDataPlanePipelines(p Pipelines) (*CompiledDataPlane, error) {
 		source *pipeline.Pipeline
 		target **pipeline.Compiled
 	}{
+		{p.Decision, &out.Decision},
+		{p.OpenAIChatCompletions, &out.OpenAIChatCompletions},
 		{p.AlphaSearch, &out.AlphaSearch},
 		{p.OpenAIImagesEdits, &out.OpenAIImagesEdits},
 		{p.OpenAIImagesGenerations, &out.OpenAIImagesGenerations},
@@ -53,7 +61,7 @@ func compileAllDataPlanePipelines(p Pipelines) (*CompiledDataPlane, error) {
 		*entry.target = compiled
 	}
 	for _, key := range httpRouteKeys {
-		route, err := compileHTTPRoute(p.HTTPRoutes[key])
+		route, err := compileHTTPRoute(p.HTTPRoutes[key], common.RoutePluginAnchors{})
 		if err != nil {
 			return nil, err
 		}
@@ -63,14 +71,19 @@ func compileAllDataPlanePipelines(p Pipelines) (*CompiledDataPlane, error) {
 }
 
 type DataPlane struct {
-	graph  Pipelines
-	mu     sync.Mutex
-	cached atomic.Pointer[CompiledDataPlane]
+	graph    Pipelines
+	overlays map[string][]PluginStage
+	baseline *CompiledDataPlane
+	prepared map[string]common.CompiledGatewayHTTPRoute
+	mu       sync.Mutex
+	cached   atomic.Pointer[CompiledDataPlane]
 }
 
 // NewDataPlane takes ownership of the assembled graph. Plugin overlays are
 // resolved when compiling each snapshot.
-func NewDataPlane(p Pipelines) *DataPlane { return &DataPlane{graph: p} }
+func NewDataPlane(p Pipelines) *DataPlane {
+	return &DataPlane{graph: p, overlays: map[string][]PluginStage{}, prepared: map[string]common.CompiledGatewayHTTPRoute{}}
+}
 
 func (d *DataPlane) GetCompiledDataPlane() (*CompiledDataPlane, error) {
 	if cached := d.cached.Load(); cached != nil {
@@ -91,17 +104,20 @@ func (d *DataPlane) RebuildCompiledDataPlane() (*CompiledDataPlane, error) {
 }
 
 func (d *DataPlane) publish() (*CompiledDataPlane, error) {
-	next, err := compileAllDataPlanePipelines(d.graph)
+	base, err := compileAllDataPlanePipelines(d.graph)
 	if err != nil {
 		return nil, err
 	}
-	d.cached.Store(next)
-	return next, nil
+	d.baseline = base
+	clear(d.prepared)
+	return d.publishStages()
 }
 
 func (d *DataPlane) ResetCompiledDataPlaneForTesting() {
 	d.mu.Lock()
 	d.cached.Store(nil)
+	d.baseline = nil
+	clear(d.prepared)
 	d.mu.Unlock()
 	branchCache.Lock()
 	branchCache.version = -1

@@ -77,9 +77,11 @@ func (s scopedResponsesSessionStore) DeleteAncestors(ctx context.Context, upstre
 }
 
 type GatewayServices struct {
+	ReadInboundBody func(*pipeline.StepScope, pipeline.Record) (pipeline.Record, error)
 	core.UpstreamServices
 	ClientSignal                     context.Context
 	OnRetained                       func() func()
+	OnAfterDrain                     func(func(context.Context))
 	attempts                         *attemptSet
 	Now                              func() time.Time
 	Auth                             *GatewayAuth
@@ -106,6 +108,7 @@ func RequestTime(now func() time.Time) time.Time {
 type GatewayServicesOptions struct {
 	ClientSignal            context.Context
 	OnRetained              func() func()
+	OnAfterDrain            func(func(context.Context))
 	Now                     func() time.Time
 	Auth                    *GatewayAuth
 	StartedAt               time.Time
@@ -169,7 +172,7 @@ func NewGatewayServices(o GatewayServicesOptions) *GatewayServices {
 		},
 	}
 	s := &GatewayServices{
-		ClientSignal: o.ClientSignal, OnRetained: o.OnRetained, attempts: new(attemptSet),
+		ClientSignal: o.ClientSignal, OnRetained: o.OnRetained, OnAfterDrain: o.OnAfterDrain, attempts: new(attemptSet),
 		UpstreamServices: core.UpstreamServices{
 			Fetcher: factory.Fetcher, Capture: o.HTTPCapture,
 			GracefulInterrupt: o.GracefulInterrupt,
@@ -197,6 +200,14 @@ func NewGatewayServices(o GatewayServicesOptions) *GatewayServices {
 		return NewGatewayServices(child)
 	}
 	return s
+}
+
+func (s *GatewayServices) WithInboundFiles(files platform.FileStore) *GatewayServices {
+	next := *s
+	next.FileStore = files
+	next.UpstreamServices.FileStore = files
+	next.SubRequestServices = func() *GatewayServices { return s.SubRequestServices().WithInboundFiles(files) }
+	return &next
 }
 
 func CollectBlobFileKeys(v jsonx.Value, keys map[string]bool) {

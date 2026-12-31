@@ -1,12 +1,13 @@
 package repo
 
 import (
-	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo/sqldb"
 	"math"
 	"testing"
+
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo/sqldb"
 )
 
-func TestRecoveredPluginScopeLifecycle(t *testing.T) {
+func TestPluginStorageAcrossArchiveUpdates(t *testing.T) {
 	ctx := t.Context()
 	db := openMigrated(t)
 	r := New(db, Options{})
@@ -22,10 +23,10 @@ func TestRecoveredPluginScopeLifecycle(t *testing.T) {
 	remote := New(other, Options{})
 	active := PluginServerActive
 	p := &Plugin{ID: "test", Name: "name", Version: "1", SHA256: "same", ArchiveKey: "same", ManifestJSON: `{"schemaVersion":2,"contributions":{"scheduledJobs":[{"id":"job","intervalMs":60000}]}}`, Enabled: true, CreatedAt: "same", UpdatedAt: "same", PluginEvaluation: PluginEvaluation{ServerStatus: &active}}
-	if !must(r.Plugins.InsertWithStorageScope(ctx, p)) {
+	if !must(r.Plugins.Insert(ctx, p)) {
 		t.Fatal("insert")
 	}
-	old := r.PluginStorage.Scoped(p.StorageScope())
+	old := r.PluginStorage.ForPlugin(p.ID)
 	if must(old.KVSet(ctx, "number", "9007199254740992", nil, 100)) != 1 {
 		t.Fatal("set")
 	}
@@ -36,45 +37,24 @@ func TestRecoveredPluginScopeLifecycle(t *testing.T) {
 		t.Fatal("overflow accepted")
 	}
 	entry := StoredPluginFile{Key: "file", StorageKey: "synthetic/file", ContentType: "text/plain", SizeBytes: 1, UpdatedAt: 100}
-	if e := old.FileStage(ctx, entry.Key, entry.StorageKey, 500); e != nil {
-		t.Fatal(e)
-	}
-	lease := must(r.Plugins.AcquireInvocationLease(ctx, p.StorageScope()))
-	if lease == nil {
-		t.Fatal("lease")
-	}
 	next := *p
-	if ok, e := remote.Plugins.UpdateWithScheduledJobs(ctx, p, &next, nil); ok || e == nil {
-		t.Fatalf("active lease ignored: %v %v", ok, e)
-	}
-	if !must(remote.Plugins.RenewInvocationLease(ctx, *lease)) {
-		t.Fatal("renew")
-	}
-	if e := r.Plugins.ReleaseInvocationLease(ctx, *lease); e != nil {
-		t.Fatal(e)
-	}
-	if !must(remote.Plugins.UpdateWithScheduledJobs(ctx, p, &next, []string{"job"})) {
+	next.SHA256 = "updated"
+	if !must(remote.Plugins.Update(ctx, &next)) || !must(remote.Plugins.SetEnabled(ctx, p.ID, false, "later")) {
 		t.Fatal("update")
 	}
-	if next.StorageGeneration() == p.StorageGeneration() {
-		t.Fatal("ABA")
+	if must(old.KVSet(ctx, "number", "0", nil, 103)) != 3 {
+		t.Fatal("version after update")
 	}
-	if _, e := old.KVSet(ctx, "number", "0", nil, 103); e == nil {
-		t.Fatal("stale KV wrote")
+	if err := old.FilePut(ctx, entry); err != nil {
+		t.Fatal(err)
 	}
-	if e := old.FileCommitStaged(ctx, entry); e == nil {
-		t.Fatal("stale stage adopted")
+	if !must(remote.PluginScheduledJobs.TryClaim(ctx, p.ID, "job", "old", 0, 100, 60000)) {
+		t.Fatal("initial claim")
 	}
-	if e := r.PluginStorage.Scoped(next.StorageScope()).FileCommitStaged(ctx, entry); e == nil {
-		t.Fatal("new scope adopted old stage")
-	}
-	if must(r.PluginScheduledJobs.TryClaimForCurrentArchive(ctx, p, "job", "old", 100, 200, 60000)) {
-		t.Fatal("stale job resurrected")
-	}
-	if !must(r.PluginScheduledJobs.TryClaimForCurrentArchive(ctx, &next, "job", "new", 100, 200, 60000)) {
+	if !must(r.PluginScheduledJobs.TryClaim(ctx, next.ID, "job", "new", 100, 200, 60000)) {
 		t.Fatal("valid claim denied")
 	}
-	if must(r.PluginScheduledJobs.TryClaimForCurrentArchive(ctx, &next, "job", "other", 101, 200, 60000)) {
+	if must(r.PluginScheduledJobs.TryClaim(ctx, next.ID, "job", "other", 101, 200, 60000)) {
 		t.Fatal("duplicate claim")
 	}
 	if e := r.PluginScheduledJobs.MarkFinished(ctx, "test", "job", "old", 105, nil); e != nil {
@@ -86,177 +66,283 @@ func TestRecoveredPluginScopeLifecycle(t *testing.T) {
 	}
 }
 
-func TestDeletePluginStatementAtomicallyRetiresScopedState(t *testing.T) {
+func TestPluginUninstallSteps(t *testing.T) {
 	ctx := t.Context()
 	db := openMigrated(t)
 	r := New(db, Options{})
 	active := PluginServerActive
 	create := func(id string) *Plugin {
 		p := &Plugin{ID: id, Name: id, Version: "1", SHA256: "same", ArchiveKey: id, ManifestJSON: `{"schemaVersion":2}`, Enabled: true, CreatedAt: "same", UpdatedAt: "same", PluginEvaluation: PluginEvaluation{ServerStatus: &active}}
-		if !must(r.Plugins.InsertWithStorageScope(ctx, p)) {
+		if !must(r.Plugins.Insert(ctx, p)) {
 			t.Fatal("insert failed")
 		}
 		return p
 	}
 	p := create("one")
 	other := create("two")
-	scope := r.PluginStorage.Scoped(p.StorageScope())
+	scope := r.PluginStorage.ForPlugin(p.ID)
 	if _, e := scope.KVSet(ctx, "k", "1", nil, 100); e != nil {
 		t.Fatal(e)
 	}
-	if e := scope.FileStage(ctx, "file", "shared-file", 500); e != nil {
+	if e := scope.FilePut(ctx, StoredPluginFile{Key: "file", StorageKey: "one-file", ContentType: "text/plain", SizeBytes: 1, UpdatedAt: 100}); e != nil {
 		t.Fatal(e)
 	}
-	if e := scope.FileCommitStaged(ctx, StoredPluginFile{Key: "file", StorageKey: "shared-file", ContentType: "text/plain", SizeBytes: 1, UpdatedAt: 100}); e != nil {
-		t.Fatal(e)
-	}
-	// Simulate pre-existing shared metadata; retirement must occur only when the
-	// last reference has been removed, even when deletion originates in legacy API.
-	if _, e := db.Exec("INSERT INTO plugin_files(plugin_id,key,storage_key,content_type,size_bytes,updated_at) VALUES(?,?,?,?,?,?)", other.ID, "file", "shared-file", "text/plain", 1, 100); e != nil {
-		t.Fatal(e)
+	if err := r.PluginStorage.ForPlugin(other.ID).FilePut(ctx, StoredPluginFile{Key: "file", StorageKey: "other-file", ContentType: "text/plain", SizeBytes: 1, UpdatedAt: 100}); err != nil {
+		t.Fatal(err)
 	}
 	if !must(r.PluginScheduledJobs.TryClaim(ctx, p.ID, "job", "token", 100, 200, 60000)) {
 		t.Fatal("claim")
 	}
-	lease := must(r.Plugins.AcquireInvocationLease(ctx, p.StorageScope()))
-	if lease == nil {
-		t.Fatal("pin missing")
-	}
-	if ok, e := r.Plugins.DeleteByID(ctx, p.ID); ok || e == nil {
-		t.Fatal("legacy delete bypassed active invocation")
+	if !must(r.Plugins.DeleteByID(ctx, p.ID)) {
+		t.Fatal("delete")
 	}
 	var plugins, kv, files, jobs, retired int
 	counts := func() {
-		if e := db.QueryRow("SELECT (SELECT count(*) FROM plugins),(SELECT count(*) FROM plugin_kv),(SELECT count(*) FROM plugin_files),(SELECT count(*) FROM plugin_scheduled_jobs),(SELECT count(*) FROM spilled_files WHERE file_key='shared-file' AND state='retired')").Scan(&plugins, &kv, &files, &jobs, &retired); e != nil {
+		if e := db.QueryRow("SELECT (SELECT count(*) FROM plugins),(SELECT count(*) FROM plugin_kv),(SELECT count(*) FROM plugin_files),(SELECT count(*) FROM plugin_scheduled_jobs),(SELECT count(*) FROM spilled_files WHERE state='retired')").Scan(&plugins, &kv, &files, &jobs, &retired); e != nil {
 			t.Fatal(e)
 		}
 	}
 	counts()
-	if plugins != 2 || kv != 1 || files != 2 || jobs != 1 || retired != 0 {
-		t.Fatalf("failed delete changed state: %d %d %d %d %d", plugins, kv, files, jobs, retired)
+	if plugins != 1 || kv != 1 || files != 2 || jobs != 1 || retired != 0 {
+		t.Fatalf("after plugin deletion: %d %d %d %d %d", plugins, kv, files, jobs, retired)
 	}
-	if e := r.Plugins.ReleaseInvocationLease(ctx, *lease); e != nil {
-		t.Fatal(e)
+	if err := r.PluginScheduledJobs.DeleteAllForPlugin(ctx, p.ID); err != nil {
+		t.Fatal(err)
 	}
-	if !must(r.Plugins.DeleteWithStorageScope(ctx, p)) {
-		t.Fatal("scoped delete failed")
+	if err := scope.KVDeleteAll(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if keys := must(scope.FileDeleteAll(ctx)); len(keys) != 1 || keys[0] != "one-file" {
+		t.Fatal(keys)
 	}
 	counts()
-	if plugins != 1 || kv != 0 || files != 1 || jobs != 0 || retired != 0 {
-		t.Fatalf("shared payload retired too early: %d %d %d %d %d", plugins, kv, files, jobs, retired)
+	if plugins != 1 || kv != 0 || files != 1 || jobs != 0 || retired != 1 {
+		t.Fatalf("after storage deletion: %d %d %d %d %d", plugins, kv, files, jobs, retired)
 	}
 	if !must(r.Plugins.DeleteByID(ctx, other.ID)) {
-		t.Fatal("legacy delete failed")
+		t.Fatal("delete failed")
+	}
+	if keys := must(r.PluginStorage.ForPlugin(other.ID).FileDeleteAll(ctx)); len(keys) != 1 || keys[0] != "other-file" {
+		t.Fatal(keys)
 	}
 	counts()
-	if plugins != 0 || files != 0 || retired != 1 {
+	if plugins != 0 || files != 0 || retired != 2 {
 		t.Fatalf("last reference not retired: %d %d %d", plugins, files, retired)
 	}
 }
 
-func TestStagedFileCannotReuseCommittedStorageKey(t *testing.T) {
+func TestPluginFileExpiry(t *testing.T) {
 	ctx := t.Context()
-	db := openMigrated(t)
-	r := New(db, Options{})
-	active := PluginServerActive
-	create := func(id string) *Plugin {
-		p := &Plugin{ID: id, Name: id, Version: "1", SHA256: "same", ArchiveKey: id, ManifestJSON: `{"schemaVersion":2}`, Enabled: true, CreatedAt: "same", UpdatedAt: "same", PluginEvaluation: PluginEvaluation{ServerStatus: &active}}
-		if !must(r.Plugins.InsertWithStorageScope(ctx, p)) {
-			t.Fatal("insert")
-		}
-		return p
+	r := New(openMigrated(t), Options{})
+	x, y := r.PluginStorage.ForPlugin("x"), r.PluginStorage.ForPlugin("y")
+	expiry := int64(200)
+	entry := StoredPluginFile{Key: "original", StorageKey: "first", ContentType: "text/plain", SizeBytes: 3, UpdatedAt: 100, ExpiresAt: &expiry}
+	if err := x.FilePut(ctx, entry); err != nil {
+		t.Fatal(err)
 	}
-	a, b := create("owner-a"), create("owner-b")
-	x, y := r.PluginStorage.Scoped(a.StorageScope()), r.PluginStorage.Scoped(b.StorageScope())
-	const physical = "committed-blob"
-	entry := StoredPluginFile{Key: "original", StorageKey: physical, ContentType: "text/plain", SizeBytes: 3, UpdatedAt: 100}
-	if e := x.FileStage(ctx, entry.Key, physical, 120); e != nil {
-		t.Fatal(e)
+	if got := must(x.FileGet(ctx, "original", 101)); got == nil || got.StorageKey != "first" || got.SizeBytes != 3 {
+		t.Fatal(got)
 	}
-	if e := x.FileCommitStaged(ctx, entry); e != nil {
-		t.Fatal(e)
-	}
-	for _, scope := range []*ScopedPluginStorage{x, y} {
-		if e := scope.FileStage(ctx, "new", physical, 120); e == nil {
-			t.Fatal("reused committed blob became staged")
-		}
-	}
-	if got := must(x.FileGet(ctx, "original", 101)); got == nil || got.StorageKey != physical || got.SizeBytes != 3 {
-		t.Fatal("committed metadata changed", got)
-	}
-	if got := must(y.FileGet(ctx, "new", 101)); got != nil {
-		t.Fatal("failed stage published metadata")
+	if got := must(y.FileGet(ctx, "original", 101)); got != nil {
+		t.Fatal(got)
 	}
 	if keys := must(r.SpilledFiles.ClaimCollectible(ctx, "collector", 130, 120, 10)); len(keys) != 0 {
-		t.Fatal("collector saw live blob", keys)
+		t.Fatal(keys)
 	}
-	// Historical shared rows can exist. Removed metadata keys are merely
-	// accounting, not permission to delete physical payloads.
-	if _, e := db.Exec("INSERT INTO plugin_files(plugin_id,key,storage_key,content_type,size_bytes,expires_at,updated_at) VALUES(?,?,?,?,?,?,?)", b.ID, "shared", physical, "text/plain", 3, 200, 100); e != nil {
-		t.Fatal(e)
+	if got := must(x.FileDelete(ctx, "original", 140)); !got.Deleted || got.StorageKey == nil || *got.StorageKey != "first" {
+		t.Fatal(got)
 	}
-	if deleted, e := x.FileDelete(ctx, "original", 140); e != nil || !deleted.Deleted {
-		t.Fatal(deleted, e)
+	entry.StorageKey = "second"
+	if err := y.FilePut(ctx, entry); err != nil {
+		t.Fatal(err)
 	}
-	if keys := must(r.SpilledFiles.ClaimCollectible(ctx, "collector", 150, 140, 10)); len(keys) != 0 {
-		t.Fatal("shared blob collected prematurely", keys)
+	if keys := must(r.PluginStorage.FileDeleteExpired(ctx, 199, 10)); len(keys) != 0 {
+		t.Fatal(keys)
 	}
-	if e := x.FileStage(ctx, "retry", physical, 151); e == nil {
-		t.Fatal("shared live blob reused")
+	if keys := must(r.PluginStorage.FileDeleteExpired(ctx, 200, 10)); len(keys) != 1 || keys[0] != "second" {
+		t.Fatal(keys)
 	}
-	// Even expired, unswept metadata protects the key from re-staging.
-	if e := x.FileStage(ctx, "retry", physical, 201); e == nil {
-		t.Fatal("unswept shared blob reused")
-	}
-	if removed := must(r.PluginStorage.FileDeleteExpired(ctx, 201, 10)); len(removed) != 1 || removed[0] != physical {
-		t.Fatal(removed)
-	}
-	if keys := must(r.SpilledFiles.ClaimCollectible(ctx, "collector", 202, 201, 10)); len(keys) != 1 || keys[0] != physical {
-		t.Fatal("last reference not collectible", keys)
+	if keys := must(r.SpilledFiles.ClaimCollectible(ctx, "collector", 202, 201, 10)); len(keys) != 2 || keys[0] != "first" || keys[1] != "second" {
+		t.Fatal(keys)
 	}
 }
 
-func TestInvocationLeaseExpiryCannotRenewOrPinReplacement(t *testing.T) {
+func TestPluginWritesAfterUninstall(t *testing.T) {
 	ctx := t.Context()
-	db := openMigrated(t)
-	r := New(db, Options{})
-	active := PluginServerActive
-	p := &Plugin{ID: "lease-expiry", Name: "Lease", Version: "1", SHA256: "same", ArchiveKey: "same", ManifestJSON: `{"schemaVersion":2}`, Enabled: true, CreatedAt: "same", UpdatedAt: "same", PluginEvaluation: PluginEvaluation{ServerStatus: &active}}
-	if !must(r.Plugins.InsertWithStorageScope(ctx, p)) {
+	r := New(openMigrated(t), Options{})
+	p := &Plugin{ID: "late", Name: "Late", Version: "1", SHA256: "hash", ArchiveKey: "archive", ManifestJSON: `{"schemaVersion":1}`, CreatedAt: "now", UpdatedAt: "now"}
+	if !must(r.Plugins.Insert(ctx, p)) {
 		t.Fatal("insert")
 	}
-	lease := must(r.Plugins.AcquireInvocationLease(ctx, p.StorageScope()))
-	if lease == nil {
-		t.Fatal("lease")
+	handle := r.PluginStorage.ForPlugin(p.ID)
+	if !must(r.Plugins.DeleteByID(ctx, p.ID)) {
+		t.Fatal("delete")
 	}
-	// Synthetic database time boundary, no sleeping or host clock manipulation.
-	if _, e := db.Exec("UPDATE plugin_invocation_leases SET expires_at=unixepoch() WHERE token=?", lease.Token); e != nil {
-		t.Fatal(e)
+	if must(handle.KVSet(ctx, "k", "1", nil, 100)) != 1 {
+		t.Fatal("late write")
 	}
-	if must(r.Plugins.RenewInvocationLease(ctx, *lease)) {
-		t.Fatal("expired invocation revived")
+	if !must(r.Plugins.Insert(ctx, p)) {
+		t.Fatal("reinstall")
 	}
-	next := *p
-	if !must(r.Plugins.UpdateWithScheduledJobs(ctx, p, &next, nil)) {
-		t.Fatal("expired pin blocked replacement")
+	if v := must(r.PluginStorage.ForPlugin(p.ID).KVGet(ctx, "k", 101)); v == nil || v.ValueJSON != "1" {
+		t.Fatal(v)
 	}
-	if next.StorageGeneration() == p.StorageGeneration() {
-		t.Fatal("generation reuse")
+}
+
+func TestPluginJobIntervalAndPruning(t *testing.T) {
+	ctx := t.Context()
+	jobs := New(openMigrated(t), Options{}).PluginScheduledJobs
+	for _, pair := range [][2]string{{"a", "keep"}, {"a", "stale"}, {"b", "stale"}} {
+		if !must(jobs.TryClaim(ctx, pair[0], pair[1], "first", 100, 200, 60)) {
+			t.Fatal(pair)
+		}
 	}
-	if must(r.Plugins.RenewInvocationLease(ctx, *lease)) {
-		t.Fatal("stale invocation revived after ABA")
+	message := "failed"
+	if err := jobs.MarkFinished(ctx, "a", "keep", "first", 120, &message); err != nil {
+		t.Fatal(err)
 	}
-	fresh := must(r.Plugins.AcquireInvocationLease(ctx, next.StorageScope()))
-	if fresh == nil {
-		t.Fatal("new lease denied")
+	if err := jobs.DeleteStaleJobs(ctx, "a", []string{"keep"}); err != nil {
+		t.Fatal(err)
 	}
-	if e := r.Plugins.ReleaseInvocationLease(ctx, *lease); e != nil {
-		t.Fatal(e)
+	rows := must(jobs.ListAll(ctx))
+	if len(rows) != 2 || rows[0].JobID != "keep" || rows[0].LastError == nil || *rows[0].LastError != message || rows[0].LockedUntil != nil || rows[1].PluginID != "b" {
+		t.Fatal(rows)
 	}
-	if ok, e := r.Plugins.DeleteWithStorageScope(ctx, &next); ok || e == nil {
-		t.Fatal("stale release removed new pin")
+	if must(jobs.TryClaim(ctx, "a", "keep", "early", 179, 300, 60)) || !must(jobs.TryClaim(ctx, "a", "keep", "due", 180, 300, 60)) {
+		t.Fatal("interval boundary")
 	}
-	if e := r.Plugins.ReleaseInvocationLease(ctx, *fresh); e != nil {
-		t.Fatal(e)
+	if err := jobs.DeleteStaleJobs(ctx, "a", nil); err != nil {
+		t.Fatal(err)
+	}
+	if rows := must(jobs.ListAll(ctx)); len(rows) != 1 || rows[0].PluginID != "b" {
+		t.Fatal(rows)
+	}
+}
+
+func TestPluginFileReplacement(t *testing.T) {
+	ctx := t.Context()
+	r := New(openMigrated(t), Options{})
+	files := r.PluginStorage.ForPlugin("a")
+	v := StoredPluginFile{Key: "item", StorageKey: "first", ContentType: "text/plain", SizeBytes: 3, UpdatedAt: 1}
+	if err := files.FilePut(ctx, v); err != nil {
+		t.Fatal(err)
+	}
+	v.StorageKey = "second"
+	v.UpdatedAt = 2
+	if err := files.FilePut(ctx, v); err != nil {
+		t.Fatal(err)
+	}
+	if got := must(files.FileGet(ctx, v.Key, 3)); got == nil || *got != v {
+		t.Fatal(got)
+	}
+	if retired := must(r.SpilledFiles.ClaimCollectible(ctx, "collector", 3, 0, 10)); len(retired) != 1 || retired[0] != "first" {
+		t.Fatal(retired)
+	}
+}
+
+func TestPluginKVExpiryAndConditionalWrites(t *testing.T) {
+	ctx := t.Context()
+	kv := New(openMigrated(t), Options{}).PluginStorage.ForPlugin("kv")
+	expiry := int64(200)
+	if got := must(kv.KVSetIfAbsent(ctx, "a", "1", &expiry, 100)); !got.OK || got.Version != 1 {
+		t.Fatal(got)
+	}
+	if got := must(kv.KVSetIfAbsent(ctx, "a", "2", nil, 110)); got.OK {
+		t.Fatal(got)
+	}
+	if got := must(kv.KVCompareAndSet(ctx, "a", 1, "3", Optional[*int64]{}, 120)); !got.OK || got.Version != 2 {
+		t.Fatal(got)
+	}
+	if got := must(kv.KVCompareAndSet(ctx, "a", 1, "4", Optional[*int64]{Set: true}, 130)); got.OK {
+		t.Fatal(got)
+	}
+	later := int64(300)
+	if got := must(kv.KVIncrement(ctx, "a", -0.5, &PluginKVIncrementTTL{ExpiresAt: &later, Mode: "create-only"}, 150)); got != 2.5 {
+		t.Fatal(got)
+	}
+	if got := must(kv.KVGet(ctx, "a", 199)); got == nil || got.Version != 3 || got.ExpiresAt == nil || *got.ExpiresAt != expiry {
+		t.Fatal(got)
+	}
+	if got := must(kv.KVGet(ctx, "a", 200)); got != nil {
+		t.Fatal(got)
+	}
+	if got := must(kv.KVSetIfAbsent(ctx, "a", "true", &later, 200)); !got.OK || got.Version != 1 {
+		t.Fatal(got)
+	}
+	if _, err := kv.KVIncrement(ctx, "a", 1, nil, 210); err != ErrPluginKVNotNumeric {
+		t.Fatal(err)
+	}
+	if got := must(kv.KVGet(ctx, "a", 211)); got == nil || got.Version != 1 || got.ValueJSON != "true" {
+		t.Fatal(got)
+	}
+	if must(kv.KVDelete(ctx, "a", 300)) || must(kv.KVGet(ctx, "a", 299)) != nil {
+		t.Fatal("expired delete")
+	}
+}
+
+func TestPluginKVIncrementSQLiteNumbers(t *testing.T) {
+	ctx := t.Context()
+	kv := New(openMigrated(t), Options{}).PluginStorage.ForPlugin("math")
+	for _, tc := range []struct {
+		initial string
+		delta   float64
+		want    string
+	}{
+		{"9007199254740992", 1, "9007199254740993"},
+		{"0.1", 0.2, "0.30000000000000004"},
+		{"2.5", 0.5, "3.0"},
+		{"1e21", 1, "1.0e+21"},
+		{"9223372036854774784", 1024, "9.2233720368547758e+18"},
+	} {
+		must(kv.KVSet(ctx, "n", tc.initial, nil, 1))
+		got := must(kv.KVIncrement(ctx, "n", tc.delta, nil, 2))
+		if row := must(kv.KVGet(ctx, "n", 3)); row.ValueJSON != tc.want {
+			t.Errorf("%s + %v = %v stored %s, want %s", tc.initial, tc.delta, got, row.ValueJSON, tc.want)
+		}
+	}
+}
+
+func TestPluginKVIncrementRejectedValues(t *testing.T) {
+	ctx := t.Context()
+	kv := New(openMigrated(t), Options{}).PluginStorage.ForPlugin("invalid")
+	for _, input := range []string{"1e308", "true", "0x10", "1_0"} {
+		version := must(kv.KVSet(ctx, "n", input, nil, 1))
+		_, err := kv.KVIncrement(ctx, "n", 1e308, nil, 2)
+		if input == "0x10" || input == "1_0" {
+			if err == nil || err.Error() != "malformed JSON" {
+				t.Fatalf("%s: %v", input, err)
+			}
+		} else if err != ErrPluginKVNotNumeric {
+			t.Fatalf("%s: %v", input, err)
+		}
+		if row := must(kv.KVGet(ctx, "n", 3)); row.ValueJSON != input || row.Version != version {
+			t.Fatal(row)
+		}
+	}
+}
+
+func TestPluginFileRetirementConflict(t *testing.T) {
+	ctx := t.Context()
+	db := openMigrated(t)
+	store := New(db, Options{}).PluginStorage
+	x, y := store.ForPlugin(`p"é`), store.ForPlugin("other")
+	v := StoredPluginFile{Key: `a\b`, StorageKey: "shared", ContentType: "text/plain"}
+	for _, s := range []*ScopedPluginStorage{x, y} {
+		if err := s.FilePut(ctx, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if result := must(x.FileDelete(ctx, v.Key, 1)); !result.Deleted {
+		t.Fatal(result)
+	}
+	var owner string
+	if err := db.QueryRow("SELECT owner_key FROM spilled_files WHERE file_key='shared' AND owner_kind='plugin-file' AND state='retired' AND collect_after=0 AND claim_token IS NULL AND claimed_at IS NULL").Scan(&owner); err != nil || owner != `["p\"é","a\\b"]` {
+		t.Fatal(owner, err)
+	}
+	if _, err := y.FileDeleteAll(ctx); err == nil || err.Error() != "UNIQUE constraint failed: spilled_files.file_key" {
+		t.Fatal(err)
+	}
+	if got := must(y.FileGet(ctx, v.Key, 2)); got == nil || *got != v {
+		t.Fatal(got)
 	}
 }

@@ -13,6 +13,7 @@ import (
 	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	p "github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
 	protocol "github.com/XiaoMengXinX/Floway-Go/internal/protocols/common"
+	decision "github.com/XiaoMengXinX/Floway-Go/internal/translate/decision"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/coretest"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/shared"
@@ -34,8 +35,20 @@ func fixtureUpstream(api core.ProtocolOp) *p.Pipeline {
 		decode = core.NewDecodeProtocolResponseStage(api, core.DecodeResponseOptions{})
 	}
 	build := core.NewBuildHTTPRequestStage(api, core.BuildHTTPRequestOptions{Build: func(in core.BuildInput) (core.HTTPRequest, error) {
-		body := object(in.Payload).ShallowCopy()
-		body.Set("model", in.Model.Field("upstreamModelId"))
+		var body *j.Object
+		if api == core.Decision {
+			target, err := shared.RequireDecisionTarget(in.Model)
+			if err != nil {
+				return core.HTTPRequest{}, err
+			}
+			body, err = decision.SerializeRequest(target.Protocol, str(in.Model, "upstreamModelId"), in.Payload.(*decision.Request))
+			if err != nil {
+				return core.HTTPRequest{}, err
+			}
+		} else {
+			body = object(in.Payload).ShallowCopy()
+			body.Set("model", in.Model.Field("upstreamModelId"))
+		}
 		url := str(object(in.Upstream.Config), "baseUrl") + "/" + string(api)
 		return core.HTTPRequest{URL: url, Method: "POST", Headers: in.Headers, Body: protocol.HTTPRequestBody{Kind: protocol.BodyJSON, Value: body}}, nil
 	}})

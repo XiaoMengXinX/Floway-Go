@@ -76,7 +76,6 @@ type exportCall struct {
 	reg    *Reference
 	record *jsonx.Object
 	manual []jsonx.Value
-	err    error
 }
 
 // ExportBatch keeps eager serializers and the final JSON encoding in one VM
@@ -104,9 +103,6 @@ func (b *ExportBatch) AddKind(ctx context.Context, rows []jsonx.Value, indices [
 	args := make([]any, len(indices))
 	for i, index := range indices {
 		call := rows[index].(*exportCall)
-		if call.err != nil {
-			return call.err
-		}
 		args[i] = []any{index, call.record, call.manual}
 	}
 	b.groups = append(b.groups, []any{first.reg, args})
@@ -159,11 +155,7 @@ func (b *ExportBatch) Encode(ctx context.Context, rows []jsonx.Value) error {
 		return err
 	}
 	for i, text := range result.(*jsonx.Array).All() {
-		converted, err := rewriteSerializedUpstreamOptions(text.(string))
-		if err != nil {
-			return err
-		}
-		rows[indices[i]] = json.RawMessage(converted)
+		rows[indices[i]] = json.RawMessage(text.(string))
 	}
 	return nil
 }
@@ -241,11 +233,7 @@ func EncodeRecordRows(ctx context.Context, rows []jsonx.Value) error {
 			return err
 		}
 		for i, text := range v.(*jsonx.Array).All() {
-			converted, err := rewriteSerializedUpstreamOptions(text.(string))
-			if err != nil {
-				return err
-			}
-			rows[b.indices[i]] = json.RawMessage(converted)
+			rows[b.indices[i]] = json.RawMessage(text.(string))
 		}
 	}
 	return failure
@@ -257,19 +245,7 @@ func recordSerializer(raw *jsonx.Object, name string) cp.RecordSerializer {
 		if !ok {
 			return nil, jsonx.TypeErrorf("%s is not a function", name)
 		}
-		projected, err := legacyBase(base)
-		if err != nil {
-			return nil, err
-		}
-		input, err := legacyRecord(u)
-		if err != nil {
-			return nil, err
-		}
-		legacyManual, err := legacyManualValues(manual)
-		if err != nil {
-			return nil, err
-		}
-		v, err := f.realm.run(context.Background(), "serializeRecord", f, raw, []any{projected, input, legacyManual})
+		v, err := f.realm.run(context.Background(), "serializeRecord", f, raw, []any{base, record(u), manual})
 		if err != nil {
 			return nil, err
 		}
@@ -282,15 +258,7 @@ func (r *serializedRecord) ToJSON(key string) (jsonx.Value, error) {
 }
 
 func encodeRecord(box *Reference, key string, fields *jsonx.Object) (jsonx.Value, error) {
-	value, err := box.realm.run(context.Background(), "encodeRecord", box, key, fields)
-	if err != nil {
-		return nil, err
-	}
-	text, err := rewriteSerializedUpstreamOptions(value.(string))
-	if err != nil {
-		return nil, err
-	}
-	return json.RawMessage(text), nil
+	return encodedText(box.realm.run(context.Background(), "encodeRecord", box, key, fields))
 }
 
 func encodedText(text any, err error) (jsonx.Value, error) {
@@ -317,16 +285,7 @@ func dashboardSerializer(reg *Reference) cp.DashboardSerializer {
 			if in.Count != nil {
 				count = *in.Count
 			}
-			input, err := legacyRecord(&in.Record.UpstreamRecord)
-			if err != nil {
-				return nil, err
-			}
-			input.Assign(StoredFields(in.Record))
-			manual, err := legacyManualValue(in.Manual)
-			if err != nil {
-				return nil, err
-			}
-			rows.Append(object("u", input, "includeQuota", in.IncludeQuota, "full", in.Full, "manual", manual, "modelCount", count))
+			rows.Append(object("u", storedRecord(in.Record), "includeQuota", in.IncludeQuota, "full", in.Full, "manual", in.Manual, "modelCount", count))
 		}
 		result, err := reg.realm.run(ctx, "dashboard", reg, rows, ids)
 		if err != nil {

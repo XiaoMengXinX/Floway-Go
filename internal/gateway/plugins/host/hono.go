@@ -1,6 +1,39 @@
 package host
 
 const honoSource = `
+function honoFormType(type){
+ const mime=type?.split(";",1)[0].trim().toLowerCase();
+ return mime==="multipart/form-data"||mime==="application/x-www-form-urlencoded"
+}
+function honoBody(req){
+ // Share the pending read as well as its result. Raw stream access remains one-shot.
+ let bytes,text,blob,form;
+ const cached={headers:req.headers,bytes:()=>bytes??=req.bytes(),text:()=>text??=bodyMethods.text.call(cached)};
+ const formData=()=>form??=bodyMethods.formData.call(cached);
+ return {
+  text:cached.text,json:()=>bodyMethods.json.call(cached),bytes:cached.bytes,arrayBuffer:()=>bodyMethods.arrayBuffer.call(cached),
+  blob:()=>blob??=bodyMethods.blob.call(cached),formData,
+  async parseBody({all,dot}={}){
+   const fields=Object.create(null);
+   if(!honoFormType(req.headers.get("content-type")))return fields;
+   for(const [key,value] of await formData()){
+    if(Array.isArray(fields[key]))fields[key].push(value);
+    else if(all&&Object.hasOwn(fields,key))fields[key]=[fields[key],value];
+    else fields[key]=key.endsWith("[]")?[value]:value
+   }
+   if(dot)for(const key of Object.keys(fields))if(key.includes(".")){
+    const path=key.split("."),last=path.pop();
+    let parent=fields;
+    for(const part of path){
+     if(Object.getPrototypeOf(parent[part]??{})!==null)parent[part]=Object.create(null);
+     parent=parent[part]
+    }
+    parent[last]=fields[key];delete fields[key]
+   }
+   return fields
+  }
+ }
+}
 class Context{
  constructor(req,env,path=new URL(req.url).pathname,params={}){
   const u=new URL(req.url),query=u.searchParams,validated={};
@@ -9,7 +42,7 @@ class Context{
    header:k=>k===undefined?Object.fromEntries(req.headers):req.headers.get(k)??undefined,
    query:k=>k===undefined?Object.fromEntries([...query].reverse()):query.get(k)??undefined,
    queries:k=>k===undefined?Object.fromEntries([...new Set(query.keys())].map(key=>[key,query.getAll(key)])):query.has(k)?query.getAll(k):undefined,valid:k=>validated[k],
-   json:()=>req.json(),text:()=>req.text(),arrayBuffer:()=>req.arrayBuffer()};
+   ...honoBody(req)};
  }
  set(k,v){this.var[k]=v}
  get(k){return this.var[k]}

@@ -53,6 +53,7 @@ func (a AuditResult) candidate(now string) *repo.Plugin {
 
 func (m *PluginManager) ValidateArchive(ctx context.Context, data []byte, db Repository) (*jsonx.Object, error) {
 	defer m.enqueueSync()()
+	ctx = context.WithoutCancel(ctx)
 	now := m.timestamp()
 	audit := UnpackAndAuditPluginArchive(ctx, data)
 	if audit.Kind == "rejected" {
@@ -70,13 +71,12 @@ func (m *PluginManager) ValidateArchive(ctx context.Context, data []byte, db Rep
 	if audit.Archive == nil {
 		return BuildArchiveIncompatibleReport(r, audit.Manifest, audit.Diagnostics, usage), nil
 	}
-	result, err := m.preflightArchive(ctx, r, audit.Archive, usage)
+	result, err := m.preflightArchive(ctx, r, audit.Archive, db, nil, usage)
 	return result.report, err
 }
 
 func (m *PluginManager) InstallOrUpdate(ctx context.Context, data []byte, db Repository, files FileStore) (*jsonx.Object, error) {
 	defer m.enqueueSync()()
-	// The queued install owns persistence, activation and cleanup even if the uploader disconnects.
 	ctx = context.WithoutCancel(ctx)
 	loader, err := GetPluginServerLoader()
 	if err != nil {
@@ -121,10 +121,19 @@ func (m *PluginManager) InstallOrUpdate(ctx context.Context, data []byte, db Rep
 		}
 		report = BuildArchiveIncompatibleReport(r, audit.Manifest, audit.Diagnostics, oldUsage)
 	} else {
-		if existing != nil && existing.SHA256 != r.SHA256 {
-			m.web.Delete(existing.ID, existing.SHA256)
+		if existing != nil {
+			for _, driver := range m.drivers {
+				if hook, ok := originalDriver(driver).(PluginUpdateHook); ok {
+					if err = hook.OnUpdate(ctx, r.ID, audit.Archive.Manifest, db); err != nil {
+						return nil, err
+					}
+				}
+			}
+			if existing.SHA256 != r.SHA256 {
+				m.web.Delete(existing.ID, existing.SHA256)
+			}
 		}
-		report, err = m.installArchive(ctx, r, audit.Archive, db)
+		report, err = m.installArchive(ctx, r, audit.Archive, db, files)
 		if err != nil {
 			return nil, err
 		}
@@ -143,7 +152,7 @@ func (m *PluginManager) InstallOrUpdate(ctx context.Context, data []byte, db Rep
 	return jsonx.NewObject(jsonx.M("report", report), jsonx.M("created", existing == nil)), nil
 }
 
-func (m *PluginManager) installArchive(ctx context.Context, r *repo.Plugin, a *Archive, db Repository) (*jsonx.Object, error) {
+func (m *PluginManager) installArchive(ctx context.Context, r *repo.Plugin, a *Archive, db Repository, files FileStore) (*jsonx.Object, error) {
 	if a.Manifest.Has("web") {
 		if _, err := m.web.Populate(r.ID, r.SHA256, a.Manifest, a.Entries); err != nil {
 			return nil, err
@@ -159,13 +168,13 @@ func (m *PluginManager) installArchive(ctx context.Context, r *repo.Plugin, a *A
 		}
 	}
 	if !r.Enabled {
-		return BuildStoredReport(r, m.table, usage)
+		return m.buildStoredReport(r, usage)
 	}
 	var result activation
 	if m.lazy {
-		result, err = m.preflightArchive(ctx, r, a, usage)
+		result, err = m.preflightArchive(ctx, r, a, db, files, usage)
 	} else {
-		result, err = m.activateArchive(ctx, r, a, usage, false)
+		result, err = m.activateArchive(ctx, r, a, db, files, usage, false)
 	}
 	if err != nil {
 		return nil, err
@@ -183,7 +192,7 @@ func (m *PluginManager) installArchive(ctx context.Context, r *repo.Plugin, a *A
 }
 
 func (m *PluginManager) storedUsage(ctx context.Context, r *repo.Plugin, db Repository) (*jsonx.Array, error) {
-	manifest, _, err := ParseStoredManifest(r.ManifestJSON)
+	manifest, _, err := m.storedManifest(r)
 	if err != nil {
 		return nil, err
 	}
@@ -192,6 +201,7 @@ func (m *PluginManager) storedUsage(ctx context.Context, r *repo.Plugin, db Repo
 
 func (m *PluginManager) SetEnabled(ctx context.Context, id string, enabled bool, db Repository, files FileStore) (*jsonx.Object, error) {
 	defer m.enqueueSync()()
+	ctx = context.WithoutCancel(ctx)
 	old, err := db.Plugins.GetByID(ctx, id)
 	if err != nil {
 		return nil, err
@@ -221,7 +231,7 @@ func (m *PluginManager) SetEnabled(ctx context.Context, id string, enabled bool,
 	var report *jsonx.Object
 	if !enabled {
 		m.web.EvictPlugin(id)
-		report, err = BuildStoredReport(&r, m.table, usage)
+		report, err = m.buildStoredReport(&r, usage)
 	} else {
 		result, e := m.activateStoredRecord(ctx, &r, usage, db, files, false, m.lazy)
 		if e != nil {
@@ -241,6 +251,7 @@ func (m *PluginManager) SetEnabled(ctx context.Context, id string, enabled bool,
 
 func (m *PluginManager) Uninstall(ctx context.Context, id string, db Repository, files FileStore) error {
 	defer m.enqueueSync()()
+	ctx = context.WithoutCancel(ctx)
 	r, err := db.Plugins.GetByID(ctx, id)
 	if err != nil {
 		return err
@@ -274,5 +285,24 @@ func (m *PluginManager) Uninstall(ctx context.Context, id string, db Repository,
 	if err = loader.EvictServerModule(ctx, r.ID, r.SHA256); err != nil {
 		return err
 	}
-	return files.DeleteKeys(ctx, []string{r.ArchiveKey})
+	for _, driver := range m.drivers {
+		if hook, ok := originalDriver(driver).(PluginUninstallHook); ok {
+			if err = hook.OnUninstall(ctx, id, db); err != nil {
+				return err
+			}
+		}
+	}
+	keys := []string{r.ArchiveKey}
+	if db.Native != nil {
+		storage := db.Native.PluginStorage.ForPlugin(id)
+		if err = storage.KVDeleteAll(ctx); err != nil {
+			return err
+		}
+		blobs, err := storage.FileDeleteAll(ctx)
+		if err != nil {
+			return err
+		}
+		keys = append(keys, blobs...)
+	}
+	return files.DeleteKeys(ctx, keys)
 }

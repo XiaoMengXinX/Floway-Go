@@ -290,7 +290,7 @@ func (b *chunkBuffer) read(source io.Reader) ([]byte, error) {
 // ReadHTTPResponseStage reads the body of a response, except that a successful
 // event stream is passed on as a stream of its events.
 var ReadHTTPResponseStage = pipeline.MustStep(readHTTPResponseStageDef)
-var readSpeechHTTPResponseStage = pipeline.MustStep(newReadHTTPResponseStageDef(true, false, false))
+var readRawHTTPResponseStage = pipeline.MustStep(newReadHTTPResponseStageDef(true, false, false))
 
 var readBoundedHTTPResponseStage = pipeline.MustStep(newReadHTTPResponseStageDef(false, true, false))
 var readResponsesHTTPResponseStage = pipeline.MustStep(newReadHTTPResponseStageDef(false, true, true))
@@ -300,7 +300,7 @@ var readResponsesHTTPResponseStage = pipeline.MustStep(newReadHTTPResponseStageD
 func ReadHTTPResponseStageFor(op ProtocolOp) *pipeline.Step {
 	switch op {
 	case OpenAIAudioSpeech:
-		return readSpeechHTTPResponseStage
+		return readRawHTTPResponseStage
 	case OpenAIResponses:
 		return readResponsesHTTPResponseStage
 	case OpenAIChatCompletions, AnthropicMessages, GeminiGenerateContent:

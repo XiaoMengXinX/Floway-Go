@@ -84,6 +84,9 @@ func wrapNonJSON(text string, status int) *j.Object {
 }
 
 func renderHostError(e common.HostError) p.Record {
+	if v := e.Gateway; v != nil {
+		return common.JSONErrorHTTPResponse(v.Head.Status, errorBody("api_error", *v.GatewayError, nil), v.Head.Headers)
+	}
 	if f := e.Failure; f != nil {
 		return common.JSONErrorHTTPResponse(f.Status, errorBody("authentication_error", f.Message, nil), nil)
 	}

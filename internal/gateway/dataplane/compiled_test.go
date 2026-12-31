@@ -26,7 +26,7 @@ func testGraph(status int) Pipelines {
 			return common.JSONErrorHTTPResponse(status, key, nil)
 		})
 	}
-	return Pipelines{p, p, p, p, p, routes}
+	return Pipelines{p, p, p, p, p, p, p, routes}
 }
 
 func TestCompiledPublication(t *testing.T) {

@@ -68,6 +68,9 @@ func TestSpeechUsage(t *testing.T) {
 				}
 				item = openaiaudio.SpeechItem{Event: v.(*jsonx.Object)}
 			}
+			if item.Event == nil && speechInBandError(item) {
+				t.Fatal("raw audio reported an in-band error")
+			}
 			if err := u.Observe(item); err != nil {
 				t.Fatal(err)
 			}

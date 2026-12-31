@@ -15,6 +15,15 @@ func TestVectors(t *testing.T) {
 	obj := testvec.Arg[*jsonx.Object]
 	arr := testvec.Arg[*jsonx.Array]
 	handlers := testvec.Handlers{
+		"getHostModuleLevel": func(c *testvec.Case) {
+			level := GetHostModuleLevel(str(c, 0), str(c, 1))
+			if level == "" {
+				c.Check(nil, nil)
+			} else {
+				c.Check(level, nil)
+			}
+		},
+		"isInternalHostModule": func(c *testvec.Case) { c.Check(IsInternalHostModule(str(c, 0), str(c, 1)), nil) },
 		"constants": func(c *testvec.Case) {
 			c.Check(jsonx.NewObject(
 				jsonx.M("PLUGIN_ARCHIVE_EXTENSION", PluginArchiveExtension), jsonx.M("PLUGIN_MANIFEST_SCHEMA_VERSION", PluginManifestSchemaVersion),
@@ -65,5 +74,35 @@ func checkSchema(schema zodx.Schema) func(*testvec.Case) {
 			}
 			c.Diff("json", want, string(b))
 		}
+	}
+}
+
+func TestEpoch2(t *testing.T) {
+	for _, file := range []string{"epoch2.json", "HOST_MODULE_PERMISSIONS.json"} {
+		testvec.RunFile(t, "testdata/vectors/"+file, testvec.Options{}, checkEpoch2)
+	}
+}
+func checkEpoch2(c *testvec.Case) {
+	input := testvec.Arg[*jsonx.Object](c, 0)
+	switch c.Raw.Field("symbol") {
+	case "manifest":
+		data, err := ParsePluginManifest(input)
+		if err == nil {
+			c.Check(jsonx.NewObject(jsonx.M("output", data)), nil)
+			return
+		}
+		issues := jsonx.NewArray()
+		for _, issue := range err.(*zodx.Error).Issues {
+			o := issue.Object()
+			issues.Append(jsonx.NewObject(jsonx.M("code", o.Field("code")), jsonx.M("path", o.Field("path")), jsonx.M("message", o.Field("message"))))
+		}
+		c.Check(jsonx.NewObject(jsonx.M("issues", issues)), nil)
+	case "compat":
+		table := testvec.Arg[*jsonx.Object](c, 1)
+		c.Check(jsonx.NewObject(jsonx.M("fingerprint", ComputeServerCompatFingerprint(input, table)), jsonx.M("server", EvaluateHostCompatSide("server", input, table)), jsonx.M("web", EvaluateHostCompatSide("web", input, table))), nil)
+	case "localizedText":
+		c.Check(ResolvePluginLocalizedText(input, testvec.Arg[string](c, 1)), nil)
+	default:
+		c.Fatal("unknown epoch 2 case")
 	}
 }

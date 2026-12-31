@@ -9,14 +9,3 @@ CREATE TABLE plugin_scheduled_jobs (
   CHECK ((locked_until IS NULL) = (lock_token IS NULL)),
   PRIMARY KEY (plugin_id, job_id)
 );
-
--- Keep the installed row and its storage/job state in one SQLite statement.
--- Scope deletion may abort when an invocation pins the generation; all
--- trigger effects then roll back together, including blob retirement.
-CREATE TRIGGER plugin_delete_scoped_state
-AFTER DELETE ON plugins
-BEGIN
-  DELETE FROM plugin_kv WHERE plugin_id = OLD.id;
-  DELETE FROM plugin_files WHERE plugin_id = OLD.id;
-  DELETE FROM plugin_scheduled_jobs WHERE plugin_id = OLD.id;
-END;

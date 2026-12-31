@@ -186,6 +186,7 @@ func runNode(f platformFactories, p nodeProcess) (err error) {
 		return err
 	}
 	runner := scheduled.New(db)
+	runner.SetPluginJobs(gateway.PluginManager, gateway.ScheduledJobs, bindings.FileStore)
 	p.start(func() error { return p.run(ctx, runner, &opts.location, scheduleBackground) })
 	server := p.server(func(w http.ResponseWriter, r *http.Request) error {
 		fetch.ServeHTTP(w, r)

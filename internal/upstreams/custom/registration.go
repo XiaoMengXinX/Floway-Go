@@ -12,6 +12,13 @@ import (
 var Registration = &core.Registration{
 	Kind: "custom", DefaultOptions: defaults.DefaultOptions, OptionDefaultsForRecord: optionDefaultsForRecord,
 	CatalogMode: shared.HybridCatalog, RequiresNetworkForModels: requiresNetworkForModels, SameRemoteConnection: sameRemoteConnection,
+	ModelRefreshPluginRequirements: func(record *shared.UpstreamRecord) (map[string][]string, error) {
+		ids := MetadataProviderIDs(record.Config)
+		if len(ids) == 0 {
+			return nil, nil
+		}
+		return map[string][]string{"customModelMetadata": ids}, nil
+	},
 	Pipelines: Pipelines, GetModels: getModels, ProjectManualModels: ProjectManualModels,
 }
 
@@ -56,7 +63,8 @@ func sameRemoteConnection(previous, next *shared.UpstreamRecord) (bool, error) {
 	left, _ := a.Object("endpoints")
 	right, _ := b.Object("endpoints")
 	return a.Field("baseUrl") == b.Field("baseUrl") && a.Field("apiKey") == b.Field("apiKey") &&
-		sameEndpoints(left, right) && jsonx.Equal(a.Field("modelsFetch"), b.Field("modelsFetch")), nil
+		sameEndpoints(left, right) && jsonx.Equal(a.Field("modelsFetch"), b.Field("modelsFetch")) &&
+		jsonx.Equal(a.Field("metadataProviders"), b.Field("metadataProviders")), nil
 }
 
 func getModels(ctx context.Context, record *shared.UpstreamRecord, req core.ModelsRequest) ([]shared.Model, error) {
@@ -64,12 +72,26 @@ func getModels(ctx context.Context, record *shared.UpstreamRecord, req core.Mode
 	if err != nil {
 		return nil, err
 	}
-	var response *jsonx.Object
-	if requiresNetworkForModels(parsed) {
-		response, err = FetchModels(ctx, parsed.Config.(*jsonx.Object), req.Fetcher)
-		if err != nil {
-			return nil, err
-		}
+	if !requiresNetworkForModels(parsed) {
+		return projectModels(parsed, req.ManualModels, nil), nil
 	}
-	return projectModels(parsed, req.ManualModels, response), nil
+	config := parsed.Config.(*jsonx.Object)
+	ids, _ := config.Array("metadataProviders")
+	providers, err := resolveMetadataProviders(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	var rawItems map[string]metadataItem
+	if len(providers) > 0 {
+		rawItems = make(map[string]metadataItem)
+	}
+	response, err := fetchModels(ctx, config, req.Fetcher, rawItems)
+	if err != nil {
+		return nil, err
+	}
+	models := projectModels(parsed, req.ManualModels, response)
+	if len(providers) == 0 {
+		return models, nil
+	}
+	return enrichModels(ctx, parsed, models, len(req.ManualModels), rawItems, providers)
 }

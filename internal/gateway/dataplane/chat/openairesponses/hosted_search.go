@@ -120,7 +120,7 @@ func extractFilters(tool *j.Object) (*j.Object, error) {
 		}
 		result.Set("userLocation", location)
 	}
-	if v := tool.Field("search_context_size"); v != j.Undefined && !ws.IsSearchContextSize(v) {
+	if v := tool.Field("search_context_size"); !nullish(v) && !ws.IsSearchContextSize(v) {
 		text, err := protocol.ToString(v)
 		if err != nil {
 			return nil, err
@@ -128,7 +128,7 @@ func extractFilters(tool *j.Object) (*j.Object, error) {
 		return nil, fmt.Errorf("Unvalidated web_search search_context_size '%s'", text)
 	}
 	result.Set("maxResults", j.Int(int64(ws.MaxResultsForContextSize(str(tool, "search_context_size")))))
-	if hType(tool) == "web_search" {
+	if kind := hType(tool); kind != "web_search_preview" && kind != "web_search_preview_2025_03_11" {
 		switch tool.Field("external_web_access") {
 		case false, "cached", "indexed":
 			result.Set("indexOnly", true)
@@ -236,8 +236,8 @@ func prepareToolsForShim(entries []wire.ToolEntry) (raw, filters, problem *j.Obj
 		if problem = validateHostedEntry(tool); problem != nil {
 			if strings.HasPrefix(entry.Path, "input[") {
 				param := entry.Path
-				if problem.Field("param") == "tools[].search_context_size" {
-					param += ".search_context_size"
+				if suffix, ok := strings.CutPrefix(str(problem, "param"), "tools[]"); ok {
+					param += suffix
 				}
 				problem.Set("param", param)
 			}
@@ -292,6 +292,12 @@ func expandWebSearchCallWithQuery(item, replay *j.Object, queryField string) (hi
 			return historyCall{}, j.TypeErrorf("Invalid web search replay data")
 		}
 		if j.Equal(data.Field("action"), item.Field("action")) {
+			if _, explicit := data.String("outputText"); !explicit && arr(data, "results").Len() == 0 {
+				switch kind := hType(obj(data, "action")); kind {
+				case "open_page", "find_in_page":
+					return historyCall{}, j.TypeErrorf("Missing %s replay result", kind)
+				}
+			}
 			return historyCall{replay: true, output: ws.RenderWebSearchCallOutput(data)}, nil
 		}
 	}
@@ -348,11 +354,11 @@ func derivePlannedWebSearchAction(parsed ws.ParsedOperations, commands *j.Object
 	}
 	return j.NewObject(j.M("type", "search"), j.M("query", strings.Join(commands.Keys(), ", ")))
 }
-func parseAlphaUpstreamError(e *core.OperationError) (string, string, bool) {
-	body := hostedErrorObject(e)
-	detail := obj(body, "error")
-	message, ok := detail.String("message")
-	return message, str(detail, "name"), ok
+func parseAlphaUpstreamError(e *core.OperationError) error {
+	if message, ok := obj(hostedErrorObject(e), "error").String("message"); ok {
+		return errors.New(message)
+	}
+	return fmt.Errorf("OpenAI search upstream returned HTTP %d: %s", e.Head.Status, hostedErrorText(e))
 }
 
 type hostedSearch struct {
@@ -377,15 +383,7 @@ func (s *hostedSearch) executeAlphaSearchViaSubRequest(r *hostedRound, commands,
 		case core.FailureTransport:
 			return nil, e.Cause
 		}
-		message, name, ok := parseAlphaUpstreamError(e)
-		if !ok {
-			raw := hostedErrorText(e)
-			message = fmt.Sprintf("OpenAI search upstream returned HTTP %d: %s", e.Head.Status, raw)
-		}
-		if ok && name == ws.UnsupportedLocalWebSearchFeatureErrorName {
-			return ws.UnsupportedLocalWebSearchFeatureIR(action, message), nil
-		}
-		return nil, errors.New(message)
+		return nil, parseAlphaUpstreamError(e)
 	}
 	body := result.Value.Body.(protocol.BufferedHTTPBody)
 	if body.Kind != protocol.BodyJSON {

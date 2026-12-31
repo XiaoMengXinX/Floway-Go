@@ -78,7 +78,8 @@ type RefreshResult struct {
 type WithUpstreamKind func(context.Context, string, func(context.Context) error) error
 
 type Refresher struct {
-	Upstreams interface {
+	WithModelPlugins WithModelPlugins
+	Upstreams        interface {
 		GetByID(context.Context, string) (*repo.StoredUpstream, error)
 		ListEnabledModelsCacheRows(context.Context) ([]*repo.EnabledUpstreamModelsCache, error)
 		RecordModelsRefreshFailure(context.Context, repo.UpstreamModelsRefreshFailure) (bool, error)
@@ -133,7 +134,7 @@ func groupRowsByKind(rows []*cacheRow) [][]*cacheRow {
 	return groups
 }
 
-func (r *Refresher) forDue(ctx context.Context, now *int64, with WithUpstreamKind, run func(context.Context, []DueRefresh)) error {
+func (r *Refresher) forDue(ctx context.Context, now *int64, with WithUpstreamKind, run func(context.Context, []*cacheRow)) error {
 	var at int64
 	if now == nil {
 		at = r.Now().UnixMilli()
@@ -145,14 +146,14 @@ func (r *Refresher) forDue(ctx context.Context, now *int64, with WithUpstreamKin
 		return err
 	}
 	visit := func(ctx context.Context, group []*cacheRow) error {
-		var due []DueRefresh
+		var due []*cacheRow
 		for _, row := range group {
 			ready, err := isRowDueForModelsRefresh(row, at)
 			if err != nil {
 				return err
 			}
 			if ready {
-				due = append(due, DueRefresh{row.ID, row.Kind, row.Version})
+				due = append(due, row)
 			}
 		}
 		run(ctx, due)
@@ -171,7 +172,11 @@ func (r *Refresher) forDue(ctx context.Context, now *int64, with WithUpstreamKin
 
 func (r *Refresher) ListDueModelsRefresh(ctx context.Context, now *int64, with WithUpstreamKind) ([]DueRefresh, error) {
 	var due []DueRefresh
-	err := r.forDue(ctx, now, with, func(_ context.Context, group []DueRefresh) { due = append(due, group...) })
+	err := r.forDue(ctx, now, with, func(_ context.Context, group []*cacheRow) {
+		for _, row := range group {
+			due = append(due, DueRefresh{row.ID, row.Kind, row.Version})
+		}
+	})
 	return due, err
 }
 
@@ -363,11 +368,16 @@ func (r *Refresher) RefreshModelsExplicit(ctx context.Context, target RefreshTar
 }
 
 func (r *Refresher) RefreshAllUpstreamModels(ctx context.Context, location *string, with WithUpstreamKind, now *int64) error {
-	return r.forDue(ctx, now, with, func(ctx context.Context, due []DueRefresh) {
+	return r.forDue(ctx, now, with, func(ctx context.Context, due []*cacheRow) {
 		var wg sync.WaitGroup
 		for _, item := range due {
 			wg.Go(func() {
-				if _, err := r.RefreshModels(ctx, RefreshTarget{item.ID, item.Version}, location); err != nil {
+				u := &shared.UpstreamRecord{ID: item.ID, Kind: item.Kind, Config: item.Config}
+				err := r.WithModelPlugins.withDependencies(ctx, u, func(ctx context.Context) error {
+					_, err := r.RefreshModels(ctx, RefreshTarget{item.ID, item.Version}, location)
+					return err
+				})
+				if err != nil {
 					r.Log("[models-refresh] scheduled refresh failed for "+item.ID, err)
 				}
 			})
@@ -391,7 +401,6 @@ func (r *Refresher) ScheduleUpstreamModelsRefresh(ctx context.Context, u *repo.S
 		return err
 	}
 	target := RefreshTarget{u.ID, u.Version}
-	kind := u.Kind
 	done := make(chan struct{})
 	var settled *RefreshResult
 	go func() {
@@ -403,12 +412,7 @@ func (r *Refresher) ScheduleUpstreamModelsRefresh(ctx context.Context, u *repo.S
 			}
 			return err
 		}
-		var err error
-		if with == nil {
-			err = run(ctx)
-		} else {
-			err = with(ctx, kind, run)
-		}
+		err := r.WithModelPlugins.Refresh(ctx, &u.UpstreamRecord, with, run)
 		if err != nil {
 			settled = nil
 			r.Log("[models-refresh] background refresh failed for "+target.UpstreamID, err)

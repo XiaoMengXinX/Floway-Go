@@ -168,6 +168,9 @@ func validateReplay(messages *j.Array) error {
 			}
 			return j.TypeErrorf("Cannot read properties of %s (reading 'flatMap')", value)
 		}
+		if role == "user" && !j.IsText(content) && array(content) == nil {
+			return j.TypeErrorf("content.flatMap is not a function")
+		}
 		for _, item := range array(content).Items() {
 			if item == nil {
 				return j.TypeErrorf("Cannot read properties of null (reading 'type')")
@@ -180,7 +183,7 @@ func validateReplay(messages *j.Array) error {
 			if role == "assistant" && b.Field("type") == "text" && js.Truthy(b.Field("citations")) {
 				nested, _ = b.Array("citations")
 				if nested == nil {
-					return j.TypeErrorf("block.citations.some is not a function")
+					return j.TypeErrorf("block.citations.map is not a function")
 				}
 			}
 			if slices.Contains(nested.Items(), nil) {

@@ -132,7 +132,7 @@ func NewCompactRoute(targets map[core.ProtocolOp]*p.Pipeline) c.GatewayHTTPRoute
 	return httpRoute(compactName, append(stages, dispatchTail(targets)))
 }
 func httpRoute(name string, stages []p.Stage) c.GatewayHTTPRoute {
-	return c.DefineHTTPRoute(p.MustCompose(p.PipelineDef{Name: name, Spaces: spaces, Request: c.InboundHTTPRequest, Response: c.InboundHTTPResponse, Stages: stages}), c.RenderOpenAIHostError)
+	return c.DefineRoutedHTTP(p.PipelineDef{Name: name, Spaces: spaces, Request: c.InboundHTTPRequest, Response: c.InboundHTTPResponse, Stages: stages}, c.RenderOpenAIHostError)
 }
 func NewTurnPipeline(targets map[core.ProtocolOp]*p.Pipeline) *p.Pipeline {
 	stages := append([]p.Stage{serializeStage}, routingStages(wsName)...)

@@ -82,6 +82,7 @@ func (m *PluginManager) evictAndCommit(protected []string) error {
 
 func (m *PluginManager) prepareLease(ctx context.Context, requirements Requirements, resolve func() (Repository, FileStore)) ([]string, error) {
 	defer m.enqueueSync()()
+	ctx = context.WithoutCancel(ctx)
 	db, files := resolve()
 	records, err := db.Plugins.List(ctx)
 	if err != nil {
@@ -97,7 +98,7 @@ func (m *PluginManager) prepareLease(ctx context.Context, requirements Requireme
 		if !r.Enabled {
 			continue
 		}
-		manifest, _, err := ParseStoredManifest(r.ManifestJSON)
+		manifest, _, err := m.storedManifest(r)
 		if err != nil {
 			return nil, err
 		}
@@ -106,6 +107,7 @@ func (m *PluginManager) prepareLease(ctx context.Context, requirements Requireme
 			byID[r.ID] = r
 		}
 	}
+	gates := pendingGates{}
 	matched := jsonx.NewInsertionOrderedObject()
 	for _, d := range m.drivers {
 		ids, err := d.ResolveMatchingPluginIDs(ctx, entries, db, requirements)
@@ -135,6 +137,7 @@ func (m *PluginManager) prepareLease(ctx context.Context, requirements Requireme
 			return nil, err
 		}
 		dirty.add(result.dirty...)
+		gates[id] = result.gate
 		m.cacheReport(id, result.report)
 	}
 	var ids []string
@@ -153,6 +156,7 @@ func (m *PluginManager) prepareLease(ctx context.Context, requirements Requireme
 	if err = commitDrivers(dirty); err != nil {
 		return nil, err
 	}
+	gates.open(m)
 	m.AcquireActiveLease(ids)
 	return ids, nil
 }

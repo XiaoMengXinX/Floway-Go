@@ -27,8 +27,9 @@ var DefaultOptions = jsonx.NewObject(
 	jsonx.M("openaiResponsesNullUnresolvedFunctionCallNamespace", true), jsonx.M("openaiResponsesStore", "force-false"),
 	jsonx.M("openaiResponsesPersistentEffort", jsonx.NewObject(jsonx.M("preset", "off"))),
 	jsonx.M("anthropicMessagesTargetProtocol", "auto"),
-	jsonx.M("anthropicMessagesWebSearch", "shim"), jsonx.M("anthropicMessagesStripBillingAttribution", true),
+	jsonx.M("anthropicMessagesWebSearch", "shim"), jsonx.M("anthropicMessagesSafeguards", "shim"), jsonx.M("anthropicMessagesStripBillingAttribution", true),
 	jsonx.M("anthropicMessagesFallbackMaxTokens", jsonx.NewObject(jsonx.M("preset", "auto"))),
 	jsonx.M("geminiGenerateContentTargetProtocol", "auto"),
 	jsonx.M("geminiGenerateContentWebSearch", "shim"), jsonx.M("geminiGenerateContentUrlContext", "shim"),
+	jsonx.M("geminiGenerateContentMissingThoughtSignature", "skip-sentinel"),
 )

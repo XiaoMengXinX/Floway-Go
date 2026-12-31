@@ -31,6 +31,7 @@ type Deps struct {
 	UUID             func() string
 	Log              func(string, error)
 	WithUpstreamKind catalog.WithUpstreamKind
+	WithModelPlugins catalog.WithModelPlugins
 }
 
 func (d Deps) now() int64 {
@@ -338,6 +339,10 @@ func (d Deps) getUpstreamBlueprint(w http.ResponseWriter, r *http.Request) error
 const notFound = "Upstream not found"
 
 func (d Deps) withRecord(r *http.Request, edit bool, reads []func() error, fn func(context.Context, *repo.User, *repo.StoredUpstream, access.UpstreamAccess) error) error {
+	return d.withRecordLease(r, edit, reads, false, fn)
+}
+
+func (d Deps) withRecordLease(r *http.Request, edit bool, reads []func() error, refresh bool, fn func(context.Context, *repo.User, *repo.StoredUpstream, access.UpstreamAccess) error) error {
 	ctx := r.Context()
 	subject, err := gw.UserFromContext(ctx)
 	if err != nil {
@@ -365,7 +370,11 @@ func (d Deps) withRecord(r *http.Request, edit bool, reads []func() error, fn fu
 	if u == nil {
 		return &zodx.RequestError{Status: 404, Message: notFound}
 	}
-	return d.lease(ctx, u.Kind, func(ctx context.Context) error { return fn(ctx, subject, u, perm) })
+	run := func(ctx context.Context) error { return fn(ctx, subject, u, perm) }
+	if refresh {
+		return d.WithModelPlugins.Refresh(ctx, &u.UpstreamRecord, d.WithUpstreamKind, run)
+	}
+	return d.lease(ctx, u.Kind, run)
 }
 
 func (d Deps) manualModels(ctx context.Context, u *repo.StoredUpstream) (repo.ManualModelValues, error) {

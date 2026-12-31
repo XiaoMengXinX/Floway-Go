@@ -500,7 +500,7 @@ Create `createLocalWebSearchService({repo})` once per request. It returns the fo
 
 `UnsupportedLocalWebSearchFeatureError` extends `Error`. Its `name` is the constant above. The constructor takes a path and sets the message to ``The configured web search backend does not implement OpenAI search feature `<path>`.``
 
-`assertLocalWebSearchSupport(commands)` checks keys in order and throws this error on the first violation. Skip keys with null values. `response_length` must satisfy `isSearchResponseLength`, otherwise the path is `commands.response_length`. For a key outside `SUPPORTED_KEYS`, use `commands.<key>`. Skip non-array values. For each element i, call `assertObjectHasOnly` with the path `commands.<key>[<i>]`. `assertObjectHasOnly(value, allowed, path)` ignores non-objects, arrays, and fields with null values. For any other disallowed field, throw with the path `<path>.<field>`.
+`assertLocalWebSearchSupport(commands)` first checks all top-level keys in input order and throws this error on the first violation. Skip keys with null values. `response_length` must satisfy `isSearchResponseLength`, otherwise the path is `commands.response_length`. For a key outside `SUPPORTED_KEYS`, use `commands.<key>`. Then check nested fields in the order `search_query`, `image_query`, `open`, `find`. Skip non-array values. For each element i, call `assertObjectHasOnly` with the path `commands.<key>[<i>]`. `assertObjectHasOnly(value, allowed, path)` ignores non-objects, arrays, and fields with null values. For any other disallowed field, throw with the path `<path>.<field>`.
 
 ### parseWebSearchOperations(args)
 

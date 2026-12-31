@@ -33,10 +33,11 @@ var DefaultOptions = jsonx.NewObject(
 	jsonx.M("openaiResponsesNullUnresolvedFunctionCallNamespace", true), jsonx.M("openaiResponsesStore", "preserve"),
 	jsonx.M("openaiResponsesPersistentEffort", jsonx.NewObject(jsonx.M("preset", "off"))),
 	jsonx.M("anthropicMessagesTargetProtocol", "auto"),
-	jsonx.M("anthropicMessagesWebSearch", "shim"), jsonx.M("anthropicMessagesStripBillingAttribution", true),
+	jsonx.M("anthropicMessagesWebSearch", "shim"), jsonx.M("anthropicMessagesSafeguards", "shim"), jsonx.M("anthropicMessagesStripBillingAttribution", true),
 	jsonx.M("anthropicMessagesFallbackMaxTokens", jsonx.NewObject(jsonx.M("preset", "auto"))),
 	jsonx.M("geminiGenerateContentTargetProtocol", "auto"),
 	jsonx.M("geminiGenerateContentWebSearch", "native"), jsonx.M("geminiGenerateContentUrlContext", "native"),
+	jsonx.M("geminiGenerateContentMissingThoughtSignature", "skip-sentinel"),
 )
 var Registration = &core.Registration{
 	Kind: "vertex", CatalogMode: shared.LocalManualCatalog, DefaultOptions: DefaultOptions,

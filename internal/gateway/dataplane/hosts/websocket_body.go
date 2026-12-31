@@ -73,8 +73,8 @@ func (o *inboundOffload) parseMessage(ctx context.Context, m httpx.Message, d *d
 		if writer != nil {
 			writer.Fail(err)
 		}
-		discardTurnDump(context.WithoutCancel(ctx), d)
 		if _, ok := errors.AsType[*jsonx.StreamParseError](err); ok {
+			discardTurnDump(context.WithoutCancel(ctx), d)
 			result = common.JSONTurn{ParseError: err}
 			err = nil
 		}

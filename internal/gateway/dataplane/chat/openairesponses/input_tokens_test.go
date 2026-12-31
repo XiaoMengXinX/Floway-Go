@@ -39,6 +39,8 @@ func TestResponsesInputTokens(t *testing.T) {
 		{"retained previous response", `{"model":"gpt-test","previous_response_id":"resp_prior","input":"new","store":true}`, `{}`, "", `{"object":"response.input_tokens","input_tokens":14}`, countOp, 200},
 		{"other key previous response", `{"model":"gpt-test","previous_response_id":"resp_prior","input":"new"}`, `{}`, "", "", "", 400},
 		{"missing previous response", `{"model":"gpt-test","previous_response_id":"resp_missing","input":"hi"}`, `{}`, "", "", "", 400},
+		{"invalid custom tool", `{"model":"gpt-test","input":"hello","tools":[{"type":"custom","name":"f","format":{"type":"bad"}}]}`, `{"upstreams":[{"models":[{"options":{"openaiResponsesCustomTools":"shim"}}]}]}`, "", "", "", 400},
+		{"gemini omit", `{"model":"gpt-test","input":[{"type":"function_call","call_id":"c","name":"f","arguments":"{}"},{"type":"function_call_output","call_id":"c","output":"ok"}]}`, `{"upstreams":[{"models":[{"endpoints":{"geminiGenerateContent":{}},"options":{"geminiGenerateContentMissingThoughtSignature":"omit"}}]}]}`, "", `{"object":"response.input_tokens","input_tokens":14}`, core.GeminiGenerateContentCountTokens, 200},
 		{"translated", `{"model":"gpt-test","input":"hello","stream":true,"max_output_tokens":40}`, `{"upstreams":[{"models":[{"endpoints":{"anthropicMessages":{}}}]}]}`, "", `{"object":"response.input_tokens","input_tokens":14}`, core.AnthropicMessagesCountTokens, 200},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -46,6 +48,9 @@ func TestResponsesInputTokens(t *testing.T) {
 			old := c.SetDispatchUpstreamOverridesForTesting(c.UpstreamDispatchTestOverrides{"custom": {tc.target: func(_ context.Context, req p.Record, _ *p.BranchScope) (p.Record, error) {
 				gotPayload = core.ObjectPayload.Get(req)
 				out := hostedSchema(`{"input_tokens":14}`)
+				if tc.target == core.GeminiGenerateContentCountTokens {
+					out = hostedSchema(`{"totalTokens":14}`)
+				}
 				if tc.target == countOp {
 					out = hostedSchema(tc.wantResult)
 				}
@@ -89,8 +94,17 @@ func TestResponsesInputTokens(t *testing.T) {
 			if got.Head.Status != tc.status || tc.wantResult != "" && string(data) != tc.wantResult {
 				t.Fatalf("status %d, response %s", got.Head.Status, data)
 			}
+			if tc.name == "invalid custom tool" && (!strings.Contains(string(data), "Cannot lower an unrecognized custom tool format") || db.performanceWrites != 0) {
+				t.Fatalf("response %s, performance writes %d", data, db.performanceWrites)
+			}
+			if tc.target == core.GeminiGenerateContentCountTokens {
+				part := asObj(arr(asObj(arr(gotPayload, "contents").At(0)), "parts").At(0))
+				if !part.Has("functionCall") || part.Has("thoughtSignature") {
+					t.Fatalf("unexpected Gemini call: %v", part)
+				}
+			}
 			if tc.target == "" && gotPayload != nil {
-				t.Fatal("request with missing prior response reached the upstream")
+				t.Fatal("invalid count request reached the upstream")
 			}
 			if tc.wantPayload != "" {
 				wire, err := j.Encode(gotPayload)

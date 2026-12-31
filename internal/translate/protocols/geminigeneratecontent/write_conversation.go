@@ -10,7 +10,7 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/translate/shared"
 )
 
-const skipThoughtSignatureValidator = "skip_thought_signature_validator"
+const SkipThoughtSignatureValidator = "skip_thought_signature_validator"
 
 func parseFunctionCallArguments(value jsonx.Value) (*jsonx.Object, error) {
 	text, ok := value.(string)
@@ -63,7 +63,7 @@ func assistantParts(items []*jsonx.Object, priorCall bool) ([]jsonx.Value, error
 			call := jsonx.NewObject(jsonx.M("id", item.Field("call_id")), jsonx.M("name", item.Field("name")), jsonx.M("args", args))
 			part := jsonx.NewObject(jsonx.M("functionCall", call))
 			if !priorCall {
-				part.Set("thoughtSignature", skipThoughtSignatureValidator)
+				part.Set("thoughtSignature", SkipThoughtSignatureValidator)
 				priorCall = true
 			}
 			parts = append(parts, part)
@@ -174,7 +174,7 @@ func (c *conversation) appendClient(items []*jsonx.Object, matches map[*jsonx.Ob
 	return nil
 }
 
-func buildConversation(turns []ir.Turn, matches map[*jsonx.Object]MatchedCall) (*jsonx.Array, *jsonx.Array, error) {
+func buildConversation(turns []ir.Turn, matches map[*jsonx.Object]MatchedCall, omitSentinel bool) (*jsonx.Array, *jsonx.Array, error) {
 	c := conversation{system: jsonx.NewArray(), contents: jsonx.NewArray(), hoisting: true}
 	for _, turn := range turns {
 		switch turn.Kind {
@@ -185,7 +185,7 @@ func buildConversation(turns []ir.Turn, matches map[*jsonx.Object]MatchedCall) (
 			}
 			c.appendModelContent(parts)
 		case ir.AssistantTurn:
-			parts, err := assistantParts(turn.Items, c.hasCall)
+			parts, err := assistantParts(turn.Items, omitSentinel || c.hasCall)
 			if err != nil {
 				return nil, nil, err
 			}

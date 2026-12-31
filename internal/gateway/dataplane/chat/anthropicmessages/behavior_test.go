@@ -173,11 +173,11 @@ func TestSearchReplayNullItems(t *testing.T) {
 		in   *j.Object
 		want string
 	}{
-		{fields(), "Cannot read properties of undefined (reading 'some')"},
-		{fields("tools", j.NewArray(fields("type", "web_search_20250305"))), "Cannot read properties of undefined (reading 'some')"},
-		{fields("messages", nil), "Cannot read properties of null (reading 'some')"},
+		{fields(), "messages is not iterable"},
+		{fields("tools", j.NewArray(fields("type", "web_search_20250305"))), "messages is not iterable"},
+		{fields("messages", nil), "messages is not iterable"},
 		{fields("messages", "x"), "messages.some is not a function"},
-		{fields("messages", fields()), "messages.some is not a function"},
+		{fields("messages", fields()), "messages is not iterable"},
 		{payload("assistant", fields("type", "text", "citations", j.NewArray(nil))), "Cannot read properties of null (reading 'type')"},
 		{payload("user", fields("type", "tool_result", "content", j.NewArray(nil))), "Cannot read properties of null (reading 'type')"},
 	} {

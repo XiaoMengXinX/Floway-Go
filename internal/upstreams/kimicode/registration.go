@@ -31,10 +31,11 @@ var DefaultOptions = j.NewObject(
 	j.M("openaiResponsesNullUnresolvedFunctionCallNamespace", true), j.M("openaiResponsesStore", "preserve"),
 	j.M("openaiResponsesPersistentEffort", j.NewObject(j.M("preset", "off"))),
 	j.M("anthropicMessagesTargetProtocol", "auto"),
-	j.M("anthropicMessagesWebSearch", "shim"), j.M("anthropicMessagesStripBillingAttribution", true),
+	j.M("anthropicMessagesWebSearch", "shim"), j.M("anthropicMessagesSafeguards", "shim"), j.M("anthropicMessagesStripBillingAttribution", true),
 	j.M("anthropicMessagesFallbackMaxTokens", j.NewObject(j.M("preset", "auto"))),
 	j.M("geminiGenerateContentTargetProtocol", "auto"),
 	j.M("geminiGenerateContentWebSearch", "shim"), j.M("geminiGenerateContentUrlContext", "shim"),
+	j.M("geminiGenerateContentMissingThoughtSignature", "skip-sentinel"),
 )
 var Pipelines = newPipelines()
 
@@ -63,14 +64,14 @@ func newPipelines() map[c.ProtocolOp]*p.Pipeline {
 			request = c.UpstreamAnthropicRequest
 			stages = append(stages, c.AttachAnthropicBetaHeaderStage)
 		}
+		if op != c.AnthropicMessagesCountTokens {
+			stages = append(stages, ArmProbesStage)
+		}
 		if op == c.OpenAIResponses {
 			request = c.UpstreamOpenAIResponsesRequest
 			stages = append(stages, c.NewDecodeOpenAIResponsesStage(c.DecodeOpenAIResponsesOptions{}))
 		} else {
 			stages = append(stages, c.NewDecodeProtocolResponseStage(op, c.DecodeResponseOptions{}))
-		}
-		if op != c.AnthropicMessagesCountTokens {
-			stages = append(stages, ArmProbesStage)
 		}
 		stages = append(stages, c.ReadHTTPResponseStageFor(op), c.SendHTTPStage)
 		result[op] = p.MustCompose(p.PipelineDef{

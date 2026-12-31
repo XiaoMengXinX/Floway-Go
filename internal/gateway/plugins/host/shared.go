@@ -2,7 +2,6 @@ package host
 
 import (
 	"context"
-	"slices"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/shared"
@@ -10,11 +9,7 @@ import (
 
 func optionSpecs() *jsonx.Object {
 	specs := jsonx.NewObject()
-	for _, id := range shared.Epoch1UpstreamOptionIDs {
-		s := shared.OptionSpec{ID: "vendorDialect", Group: "general", Kind: shared.EnumOption, Values: []string{"standard", "deepseek", "qwen", "mistral"}}
-		if id != "vendorDialect" {
-			s = shared.UpstreamOptionSpecs[slices.Index(shared.UpstreamOptionIDs, id)]
-		}
+	for _, s := range shared.UpstreamOptionSpecs {
 		o := object("kind", string(s.Kind))
 		if s.Values != nil {
 			o.Set("values", s.Values)
@@ -69,14 +64,8 @@ func resolveOptions(_ context.Context, a []any) (any, error) {
 		layers = append(layers, shared.OptionLayer{Scope: textField(layer, "scope"), Overrides: obj(layer, "overrides")})
 	}
 	o := jsonx.NewObject()
-	for _, id := range shared.Epoch1UpstreamOptionIDs {
-		value, source := asObject(a[0]).Field(id), "default"
-		for _, layer := range layers {
-			if v, ok := layer.Overrides.Get(id); ok && v != jsonx.Undefined {
-				value, source = v, layer.Scope
-			}
-		}
-		o.Set(id, object("source", source, "value", value))
+	for _, v := range shared.ResolveUpstreamOptionsWithSource(asObject(a[0]), layers...) {
+		o.Set(v.ID, object("source", v.Source, "value", v.Value))
 	}
 	return o, nil
 }

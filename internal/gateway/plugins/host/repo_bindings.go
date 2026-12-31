@@ -262,7 +262,7 @@ func repoUpdateConfiguration(s *repo.AgentSetupStore) asyncCallback {
 }
 
 func repoUpstreams(s *repo.UpstreamStore) repoStore {
-	return bindStore(s, "list", repoMethodProjected(s.List, legacyUpstreamRepoValue), "listIds", s.ListIDs, "listMeta", asyncCallback(func(ctx context.Context, _ []any) (any, error) {
+	return bindStore(s, "list", s.List, "listIds", s.ListIDs, "listMeta", asyncCallback(func(ctx context.Context, _ []any) (any, error) {
 		// Native lookups can be handed to the background scheduler. A JS
 		// adapter can await a plugin promise and needs caller cancellation.
 		if ctx.Value(sqlAdapterKey{}) == nil {
@@ -270,13 +270,13 @@ func repoUpstreams(s *repo.UpstreamStore) repoStore {
 		}
 		v, err := s.ListMeta(ctx)
 		return repoValue(v), err
-	}), "getMetaByIds", s.GetMetaByIDs, "getById", repoMethodProjected(s.GetByID, legacyUpstreamRepoValue), "listEnabledModelsCacheRows", s.ListEnabledModelsCacheRows,
-		"insert", repoMethodProjected(s.Insert, legacyUpstreamRepoValue), "insertAtEnd", repoMethodProjected(s.InsertAtEnd, legacyUpstreamRepoValue), "replace", matchRepoMethod(repoMethodProjected(s.Replace, legacyUpstreamRepoValue), nil, "previous", "version"), "reorder", s.Reorder, "publishModelsRefresh", repoMatch(s.PublishModelsRefresh, nil, "version"),
+	}), "getMetaByIds", s.GetMetaByIDs, "getById", s.GetByID, "listEnabledModelsCacheRows", s.ListEnabledModelsCacheRows,
+		"insert", s.Insert, "insertAtEnd", s.InsertAtEnd, "replace", repoMatch(s.Replace, nil, "previous", "version"), "reorder", s.Reorder, "publishModelsRefresh", repoMatch(s.PublishModelsRefresh, nil, "version"),
 		"recordModelsRefreshFailure", repoMatch(s.RecordModelsRefreshFailure, false, "version"), "saveState", saveState(s.SaveState), "delete", s.Delete, "deleteAll", s.DeleteAll)
 }
 
 func repoModels(s *repo.UpstreamModelStore) repoStore {
-	return bindStore(s, "resolve", repoMethodProjected(s.Resolve, legacyUpstreamRepoValue), "listCatalog", repoMethodProjected(s.ListCatalog, legacyUpstreamRepoValue), "listAddressableIdsForUpstreams", s.ListAddressableIDsForUpstreams,
+	return bindStore(s, "resolve", s.Resolve, "listCatalog", s.ListCatalog, "listAddressableIdsForUpstreams", s.ListAddressableIDsForUpstreams,
 		"countActiveByUpstream", asyncCallback(func(ctx context.Context, a []any) (any, error) {
 			var ids []string
 			if len(a) > 0 && a[0] != jsonx.Undefined {
@@ -290,24 +290,11 @@ func repoModels(s *repo.UpstreamModelStore) repoStore {
 				source = repo.ModelSource(textField(asObject(a[1]), "source"))
 			}
 			v, err := s.ListByUpstream(ctx, str(a[0]), source)
-			if err != nil {
-				return nil, err
-			}
-			return legacyUpstreamRepoValue(v)
-		}), "getByKey", repoMethodProjected(s.GetByKey, legacyUpstreamRepoValue), "listManualModels", repoMethodProjected(s.ListManualModels, legacyUpstreamRepoValue), "listManualModelsByUpstreams", asyncCallback(func(ctx context.Context, a []any) (any, error) {
+			return repoValue(v), err
+		}), "getByKey", s.GetByKey, "listManualModels", s.ListManualModels, "listManualModelsByUpstreams", asyncCallback(func(ctx context.Context, a []any) (any, error) {
 			ids := stringsOf(asArray(a[0]))
 			m, err := s.ListManualModelsByUpstreams(ctx, ids)
-			if err != nil {
-				return nil, err
-			}
-			for id, models := range m {
-				projected, err := legacyManualValues(models)
-				if err != nil {
-					return nil, err
-				}
-				m[id] = projected
-			}
-			return repoMap(ids, m), nil
+			return repoMap(ids, m), err
 		}))
 }
 

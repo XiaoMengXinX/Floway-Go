@@ -14,16 +14,25 @@ gateway/scheduled/src/expiration-sweeps.ts	dumpsAdapter	const	local	52	gateway/s
 gateway/scheduled/src/expiration-sweeps.ts	dumpsAdapter.sweepKey	method	local	53	gateway/scheduled.Runner.sweepDumps	
 gateway/scheduled/src/expiration-sweeps.ts	adapters	const	local	68	gateway/scheduled.adapters	
 gateway/scheduled/src/expiration-sweeps.ts	sweepExpirations	function	export	73	gateway/scheduled.Runner.SweepExpirations	
-gateway/scheduled/src/index.ts	MAINTENANCE_CLAIM_TIMEOUT_MS	const	local	11	gateway/scheduled.maintenanceClaimTimeoutMS	
-gateway/scheduled/src/index.ts	MAINTENANCE_HEARTBEAT_INTERVAL_MS	const	local	12	gateway/scheduled.maintenanceHeartbeatInterval	
-gateway/scheduled/src/index.ts	unrefTimer	function	local	14		Go exits when main returns, independently of live timers
-gateway/scheduled/src/index.ts	startMaintenanceHeartbeat	function	local	20	gateway/scheduled.Runner.startMaintenanceHeartbeat	
-gateway/scheduled/src/index.ts	runSweep	function	local	52	gateway/scheduled.Runner.runSweep	
-gateway/scheduled/src/index.ts	runScheduledMaintenance	function	export	62	gateway/scheduled.Runner.RunScheduledMaintenance,gateway/scheduled.Runner.storage	
+gateway/scheduled/src/index.ts	MAINTENANCE_CLAIM_TIMEOUT_MS	const	local	20	gateway/scheduled.maintenanceClaimTimeoutMS	
+gateway/scheduled/src/index.ts	MAINTENANCE_HEARTBEAT_INTERVAL_MS	const	local	21	gateway/scheduled.maintenanceHeartbeatInterval	
+gateway/scheduled/src/index.ts	startMaintenanceHeartbeat	function	local	23	gateway/scheduled.Runner.startMaintenanceHeartbeat	
+gateway/scheduled/src/index.ts	runSweep	function	local	55	gateway/scheduled.Runner.runSweep	
+gateway/scheduled/src/index.ts	runScheduledMaintenance	function	export	65	gateway/scheduled.Runner.RunScheduledMaintenance,gateway/scheduled.Runner.storage	
 gateway/scheduled/src/models-refresh.ts	scheduleModelsCacheRefreshes	function	export	10	gateway/scheduled.Runner.ScheduleModelsCacheRefreshes,gateway/scheduled.Runner.scheduleModels	
+gateway/scheduled/src/plugin-jobs.ts	PLUGIN_SCHEDULED_JOB_LOCK_DURATION_MS	const	local	12	gateway/scheduled.jobLockMS	
+gateway/scheduled/src/plugin-jobs.ts	formatJobError	function	local	14	gateway/scheduled.Runner.RunPluginScheduledJobs	
+gateway/scheduled/src/plugin-jobs.ts	jobStateKey	function	local	21	gateway/scheduled.Runner.RunPluginScheduledJobs	
+gateway/scheduled/src/plugin-jobs.ts	isJobClaimable	function	local	23	gateway/scheduled.Runner.RunPluginScheduledJobs	
+gateway/scheduled/src/plugin-jobs.ts	runClaimedJobWithTimeout	function	local	34	gateway/scheduled.Runner.executeJob	
+gateway/scheduled/src/plugin-jobs.ts	runPluginScheduledJobs	function	export	81	gateway/scheduled.Runner.RunPluginScheduledJobs	
+gateway/scheduled/src/plugin-storage.ts	PLUGIN_STORAGE_SWEEP_BATCH_SIZE	const	local	4	gateway/scheduled.Runner.SweepPluginStorage	
+gateway/scheduled/src/plugin-storage.ts	PLUGIN_STORAGE_SWEEP_MAX_BATCHES	const	local	5	gateway/scheduled.Runner.SweepPluginStorage	
+gateway/scheduled/src/plugin-storage.ts	sweepExpiredPluginStorage	function	export	7	gateway/scheduled.Runner.SweepPluginStorage	
 gateway/scheduled/src/spilled-files.ts	CLAIM_TIMEOUT_MS	const	local	5	gateway/scheduled.claimTimeoutMS	
 gateway/scheduled/src/spilled-files.ts	FILE_DELETE_BATCH_SIZE	const	local	9	gateway/scheduled.fileDeleteBatchSize	
 gateway/scheduled/src/spilled-files.ts	collectSpilledFiles	function	export	11	gateway/scheduled.Runner.CollectSpilledFiles	
+gateway/scheduled/src/unref-timer.ts	unrefTimer	function	export	1		Go exits when main returns, independently of live timers
 gateway/scheduled/src/upstream-responses-state.ts	UPSTREAM_RESPONSES_STATE_SWEEP_BATCH_SIZE	const	local	3	gateway/scheduled.stateBatchSize	
 gateway/scheduled/src/upstream-responses-state.ts	UPSTREAM_RESPONSES_STATE_SWEEP_MAX_BATCHES	const	local	4	gateway/scheduled.stateMaxBatches	
 gateway/scheduled/src/upstream-responses-state.ts	sweepUpstreamResponsesState	function	export	6	gateway/scheduled.Runner.SweepUpstreamResponsesState	

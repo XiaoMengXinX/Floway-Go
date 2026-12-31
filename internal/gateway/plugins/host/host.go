@@ -121,11 +121,13 @@ type Exception struct {
 	Name, Message, Stack string
 	Cause                error
 	streams              []any
+	transport            bool
 }
 
-func (e *Exception) Error() string     { return e.Message }
-func (e *Exception) ErrorName() string { return e.Name }
-func (e *Exception) Unwrap() error     { return e.Cause }
+func (e *Exception) TransportFailure() bool { return e.transport }
+func (e *Exception) Error() string          { return e.Message }
+func (e *Exception) ErrorName() string      { return e.Name }
+func (e *Exception) Unwrap() error          { return e.Cause }
 
 // Value reads the current value, including properties inherited from a prototype.
 func (v *Reference) Value(ctx context.Context, key string) (any, error) {
@@ -185,3 +187,5 @@ func CallSync(ctx context.Context, fn, receiver any, args ...any) (any, error) {
 	}
 	return f.realm.run(ctx, "sync", f, receiver, args)
 }
+
+type SetupCallback func(args []any)

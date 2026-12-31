@@ -74,7 +74,7 @@ Agent setup leases, aliases, plugins and dump records remain intact. Later steps
 5. Process upstreams as described below.
 6. Call `set` per performance record, write site settings, save `singleSignOn`, call `save` per client settings record, then write web search configuration.
 
-For upstreams, `merge` combines database upstreams absent from the import with imported upstreams and renumbers them via `normalizeUpstreamOrder`, so retained upstreams are saved again too. Group by kind in first-seen order and save each upstream in turn using `saveUpstream` within the lease. Set `previous` to the database record at that moment or null. Retained upstreams carry no manual model list. Schedule background refreshes as needed.
+For upstreams, `merge` combines database upstreams absent from the import with imported upstreams and renumbers them via `normalizeUpstreamOrder`, so retained upstreams are saved again too. Group by kind in first-seen order. For each group acquire a new lease, separate from parsing, and call `saveUpstream` for each upstream in turn. Set `previous` to the database record at that moment or null. Retained upstreams carry no manual model list. Registered kinds schedule background refreshes as needed. When the plugin is missing or disabled, preserve the imported config and state and skip model catalog writes and background refreshes. Manual models follow the separate input rules below.
 
 Return `{"ok":true,"imported":{…}}`. The `imported` object gives input counts per list (including overwritten credentials) in key order — `users`, `externalIdentities`, `passkeys`, `userPreferences`, `groups`, `accessRecords`, `apiKeys`, `upstreams`, `proxies`, `usage`, `searchUsage`, `upstreamMetrics`, `performance`.
 
@@ -252,7 +252,7 @@ Check in order and stop at the first error.
 
 1. `record must be an object`.
 2. Presence of `enabled_fixes` yields `legacy 'enabled_fixes' field is no longer supported; re-export from the current deployment`. The same applies to `flag_overrides`.
-3. `kind must be a valid upstream kind slug`.
+3. Accept a bare slug or `<pluginId>:<slug>` in both import modes (schema version 40). The plugin ID matches `[a-z0-9][a-z0-9._-]{0,63}` and the slug matches `[a-z0-9][a-z0-9-]*`. Report `kind must be a valid upstream kind slug` for invalid input.
 4. Check `enabled`, `sort_order` (round down) and `id`. Legacy ID prefixes yield `id must use a raw upstream id, not a legacy provider-prefixed identity`.
 5. Check `name`, `usage_refresh_interval_minutes` (all errors yield `usage_refresh_interval_minutes must be a nonnegative integer`), `created_at` and `updated_at`.
 6. Check `option_overrides` (required, via `parseOptionOverridesWire`), `disabled_public_model_ids` (defaults to `[]`), `proxy_fallback_list`, `model_prefix` (defaults to null) and `hue` (required).

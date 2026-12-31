@@ -23,18 +23,17 @@ type PairwiseTranslationOptions struct {
 	CallTarget           func(*j.Object) (p.Record, error)
 }
 
-func ExecutePairwiseTranslation(o PairwiseTranslationOptions) (p.Record, error) {
-	services := p.ServicesOf[*common.GatewayServices](o.Scope)
+func TranslationOptions(services *common.GatewayServices, source, target core.ProtocolOp, model shared.Model) (composition.Options, error) {
 	factory, err := SidecarCodecFactoryFor(services.Auth)
 	if err != nil {
-		return p.Record{}, err
+		return composition.Options{}, err
 	}
-	limitsValue := o.Model.Field("limits")
+	limitsValue := model.Field("limits")
 	if limitsValue == nil {
-		return p.Record{}, j.TypeErrorf("Cannot read properties of null (reading 'max_output_tokens')")
+		return composition.Options{}, j.TypeErrorf("Cannot read properties of null (reading 'max_output_tokens')")
 	}
 	if limitsValue == j.Undefined {
-		return p.Record{}, j.TypeErrorf("Cannot read properties of undefined (reading 'max_output_tokens')")
+		return composition.Options{}, j.TypeErrorf("Cannot read properties of undefined (reading 'max_output_tokens')")
 	}
 	limits, _ := limitsValue.(*j.Object)
 	limitValue := limits.Field("max_output_tokens")
@@ -42,14 +41,16 @@ func ExecutePairwiseTranslation(o PairwiseTranslationOptions) (p.Record, error) 
 	if number, ok := limitValue.(j.Number); ok {
 		maxTokens = j.Float(number.Float64())
 	}
-	modelOptions, _ := o.Model.Field("options").(*j.Object)
+	modelOptions, _ := model.Field("options").(*j.Object)
 	thresholds, _ := modelOptions.Object("budgetToEffortThresholds")
 	opts := composition.Options{
 		SidecarCodec: factory.CodecFor(TranslatedAssistantTurn), FileStore: services.FileStore,
-		FallbackModel: text(o.Model, "id"), FallbackMaxOutputTokens: maxTokens, FallbackMaxOutputTokensSet: limitValue != j.Undefined,
-		BudgetToEffort: thresholds, InlineChatToolMedia: modelOptions.Field("openaiChatCompletionsToolResultMedia") == "inline",
+		FallbackModel: text(model, "id"), FallbackMaxOutputTokens: maxTokens, FallbackMaxOutputTokensSet: limitValue != j.Undefined,
+		OmitGeminiThoughtSignatureSentinel: modelOptions.Field("geminiGenerateContentMissingThoughtSignature") == "omit",
+		BudgetToEffort:                     thresholds,
+		InlineChatToolMedia:                modelOptions.Field("openaiChatCompletionsToolResultMedia") == "inline",
 	}
-	if o.TargetAPI == core.AnthropicMessages {
+	if target == core.AnthropicMessages {
 		fallback, _ := modelOptions.Object("anthropicMessagesFallbackMaxTokens")
 		if raw, ok := fallback.String("value"); ok {
 			if number, err := j.Parse(raw); err == nil {
@@ -60,10 +61,19 @@ func ExecutePairwiseTranslation(o PairwiseTranslationOptions) (p.Record, error) 
 			}
 		}
 	}
-	if o.SourceAPI == core.OpenAIChatCompletions && services.Auth != nil && services.Auth.ClientSettings != nil {
+	if source == core.OpenAIChatCompletions && services.Auth != nil && services.Auth.ClientSettings != nil {
 		settings := services.Auth.ClientSettings
 		opts.ChatReasoningTextField = settings.OpenAIChatCompletionsReasoningTextField.Value
 		opts.ChatSidecarCarrier = settings.OpenAIChatCompletionsRoundTripSidecar.Value
+	}
+	return opts, nil
+}
+
+func ExecutePairwiseTranslation(o PairwiseTranslationOptions) (p.Record, error) {
+	services := p.ServicesOf[*common.GatewayServices](o.Scope)
+	opts, err := TranslationOptions(services, o.SourceAPI, o.TargetAPI, o.Model)
+	if err != nil {
+		return p.Record{}, err
 	}
 	trip, err := o.Translate(o.Scope.Context(), o.Payload, opts)
 	if input, ok := errors.AsType[*translation.InputError](err); ok {

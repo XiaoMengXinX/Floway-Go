@@ -74,7 +74,7 @@ func TestControlHooks(t *testing.T) {
 	}
 	routes := reg.CreateRoutes(cp.RouteDeps{})
 	w := httptest.NewRecorder()
-	routes.ServeHTTP(w, httptest.NewRequest("GET", "http://gw.test/api/upstreams/acme-control/query?n=4&tag=a&tag=b", nil))
+	routes.ServeHTTP(w, httptest.NewRequest("GET", "http://gw.test/api/upstreams/acme.control:acme-control/query?n=4&tag=a&tag=b", nil))
 	if w.Code != 200 || w.Body.String() != `{"n":4,"all":["a","b"]}` {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
@@ -85,7 +85,7 @@ func TestPipelineHooks(t *testing.T) {
 	for op, graph := range reg.Runtime.Pipelines {
 		compiled, err := p.Compile(graph)
 		if op == core.AnthropicMessagesCountTokens {
-			const want = `Pipeline "acme-pipeline:anthropic-messages-count-tokens" stage "upstream:attach-anthropic-beta-header" requires request key "outbound.http.headers", but it is unavailable`
+			const want = `Pipeline "acme.pipeline:acme-pipeline:anthropic-messages-count-tokens" stage "upstream:attach-anthropic-beta-header" requires request key "outbound.http.headers", but it is unavailable`
 			if err == nil || err.Error() != want {
 				t.Errorf("%s: %v", op, err)
 			}

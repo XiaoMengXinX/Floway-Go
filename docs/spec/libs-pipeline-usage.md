@@ -179,7 +179,7 @@ Step 5 relies on two guarantees. Cancelling a completed call leaves an already o
 | Validate the entire graph at runtime | Plugin TypeScript types are gone by load time |
 | Validate markers, Spaces, and stage entries dynamically | JavaScript plugins can pass arbitrary values. Go types can exclude invalid values in static code, but plugin entry points must validate them and produce identical messages |
 | Share a single pipeline implementation across host and plugins | Handles, Resources, Secrets, and carry declarations rely on identity. A plugin's own copy would invalidate all handles |
-| Plugins can use host stages and the host executes plugin stages | The upstream package exports `sendHttpStage`, `readHttpResponseStage`, and various stage factories for use alongside plugin stages in the same pipeline |
+| Plugins can use host stages and the host executes plugin stages | The epoch 2 SDK passes `outbound.http.response` from `sendHttpStage` to the decoder created by `createDecodeProtocolResponseStage` or `createDecodeOpenAIResponsesStage` |
 | Accept any runtime value in records | Payloads, header lists, snapshots, Streams, and plugin-private objects cross the boundary |
 | Transfer Streams in both directions | Plugin producers consume host Streams and the host consumes plugin Streams |
 | Give plugin stages a full scope | Includes `next`, `to`, `run`, `detach`, `log`, and `signal` |

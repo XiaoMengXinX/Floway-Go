@@ -17,6 +17,7 @@ import (
 	p "github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
 	g "github.com/XiaoMengXinX/Floway-Go/internal/protocols/geminigeneratecontent"
 	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/jsvalue"
+	gemini "github.com/XiaoMengXinX/Floway-Go/internal/translate/protocols/geminigeneratecontent"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core"
 	u "github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/shared"
 	"github.com/XiaoMengXinX/Floway-Go/internal/weburl"
@@ -263,6 +264,48 @@ func applyRoles(payload, options object) (object, error) {
 	return payload, nil
 }
 
+func fillMissingThoughtSignatures(payload, opts object) object {
+	if opts.Field("geminiGenerateContentMissingThoughtSignature") == "omit" {
+		return payload
+	}
+	contents := arr(payload, "contents")
+	var out *j.Array
+	for i, v := range contents.All() {
+		entry := as(v)
+		if str(entry, "role") != "model" {
+			continue
+		}
+		parts := arr(entry, "parts")
+		first := -1
+		for k, v := range parts.All() {
+			part := as(v)
+			if !has(part, "functionCall") {
+				continue
+			}
+			if str(part, "thoughtSignature") != "" {
+				first = -1
+				break
+			}
+			if first < 0 {
+				first = k
+			}
+		}
+		if first < 0 {
+			continue
+		}
+		if out == nil {
+			out = contents.ShallowCopy()
+		}
+		updated := parts.ShallowCopy()
+		updated.Set(first, with(as(parts.At(first)), "thoughtSignature", gemini.SkipThoughtSignatureValidator))
+		out.Set(i, with(entry, "parts", updated))
+	}
+	if out == nil {
+		return payload
+	}
+	return with(payload, "contents", out)
+}
+
 var shapeStage = p.MustStep(p.StepDef{Name: prefix + "shape-request", Request: p.Edge{Needs: p.Spec{c.Candidate.Required(), core.RequestModel.Required(), core.Payload.Required()}, Provides: p.Spec{core.Payload.Required()}},
 	Execute: func(_ context.Context, r p.Record, s *p.StepScope) (p.Record, error) {
 		opts := field(core.RequestModel.Get(r), "options")
@@ -271,6 +314,7 @@ var shapeStage = p.MustStep(p.StepDef{Name: prefix + "shape-request", Request: p
 			return p.Record{}, err
 		}
 		payload = cc.MergeConsecutiveMessages(payload, opts, op)
+		payload = fillMissingThoughtSignatures(payload, opts)
 		if rules := c.Candidate.Get(r).Rules; rules != nil {
 			payload, err = cc.ApplyRulesToGeminiGenerateContent(payload, rules)
 			if err != nil {

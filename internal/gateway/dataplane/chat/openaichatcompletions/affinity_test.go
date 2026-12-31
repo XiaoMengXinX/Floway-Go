@@ -1,7 +1,6 @@
 package openaichatcompletions
 
 import (
-	"slices"
 	"testing"
 	"testing/synctest"
 
@@ -209,31 +208,5 @@ func TestThinkingBlockAffinityRoundTrip(t *testing.T) {
 	}
 	if object(array(assistant, "thinking_blocks").At(0)).Field("data") != wrapped {
 		t.Fatal("input modified")
-	}
-}
-func TestDisabledSidecarDoesNotExposeRawNativeBlobs(t *testing.T) {
-	visible := fields("type", "thinking", "thinking", "visible")
-	malformed := fields("type", "redacted_thinking", "data", j.NewObject(j.M("raw", "provider blob")))
-	delta := fields("reasoning_opaque", "provider opaque", "reasoning_details", j.NewArray(fields("type", "reasoning.encrypted", "data", "provider ciphertext")), "thinking_blocks", j.NewArray(fields("type", "redacted_thinking", "data", "provider secret"), malformed, visible), "reasoning_content", "reason")
-	first := fields("finish_reason", "stop", "delta", delta, "index", j.Int(0), "custom", "keep")
-	empty := fields("index", j.Int(1), "delta", fields("reasoning_details", fields("type", "reasoning.encrypted", "data", j.Int(42))), "finish_reason", nil)
-	unchanged := fields("index", j.Int(2), "delta", j.NewObject(), "finish_reason", nil)
-	event := fields("usage", fields("custom", 1), "choices", j.NewArray(first, empty, unchanged), "unexpected", true)
-	scrubbed := scrubDisabledSidecarEvent(event)
-	choices := array(scrubbed, "choices")
-	choice := object(choices.At(0))
-	out := child(choice, "delta")
-	if out.Has("reasoning_opaque") || out.Has("reasoning_details") || array(out, "thinking_blocks").Len() != 1 || array(out, "thinking_blocks").At(0) != visible || choice.Field("finish_reason") != "stop" || choice.Field("custom") != "keep" || out.Field("reasoning_content") != "reason" {
-		t.Fatal("disabled sidecar emitted protected material or omitted unprotected fields")
-	}
-	if child(object(choices.At(1)), "delta").Has("reasoning_details") || choices.At(2) != unchanged || scrubbed.Field("usage") != event.Field("usage") || scrubbed.Field("unexpected") != true || !slices.Equal(scrubbed.Keys(), event.Keys()) || !slices.Equal(choice.Keys(), first.Keys()) {
-		t.Fatal("disabled mode changed unrelated event shape")
-	}
-	if !delta.Has("reasoning_opaque") || array(delta, "thinking_blocks").Len() != 3 || scrubDisabledSidecarEvent(fields("choices", j.NewArray(unchanged))).Field("choices") == nil {
-		t.Fatal("source mutated")
-	}
-	untouched := fields("choices", j.NewArray(unchanged), "extra", true)
-	if scrubDisabledSidecarEvent(untouched) != untouched {
-		t.Fatal("unaffected frame copied or removed")
 	}
 }

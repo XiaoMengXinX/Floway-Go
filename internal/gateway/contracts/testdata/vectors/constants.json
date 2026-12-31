@@ -23,7 +23,7 @@
 {"name":"RETENTION_MAX_SECONDS","symbol":"RETENTION_MAX_SECONDS","args":[],"result":315360000},
 {"name":"SECONDS_PER_DAY","symbol":"SECONDS_PER_DAY","args":[],"result":86400},
 {"name":"REDACTED_HEADER_VALUE","symbol":"REDACTED_HEADER_VALUE","args":[],"result":"[redacted]"},
-{"name":"SENSITIVE_HEADERS","symbol":"SENSITIVE_HEADERS","args":[],"result":{"$set":["api-key","authorization","cookie","proxy-authorization","set-cookie","x-api-key","x-goog-api-key"]}},
+{"name":"SENSITIVE_HEADERS","symbol":"SENSITIVE_HEADERS","args":[],"result":{"$set":["api-key","authorization","cookie","proxy-authorization","set-cookie","x-api-key","x-floway-admin-key","x-floway-session","x-goog-api-key"]}},
 {"name":"tokenUsageUnattributedUserId","symbol":"tokenUsageUnattributedUserId","args":[],"result":0},
 {"name":"usageUpstreamDimensionPrefix","symbol":"usageUpstreamDimensionPrefix","args":[],"result":"upstream:"},
 {"name":"usageWithoutUpstreamDimensionValue","symbol":"usageWithoutUpstreamDimensionValue","args":[],"result":"none"},

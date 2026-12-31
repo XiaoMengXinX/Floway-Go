@@ -15,11 +15,14 @@ import (
 )
 
 const PluginsAPIBasePath = "/api/plugins"
+const directAdminRequired = "Direct admin authentication (session or x-floway-admin-key) is required"
 
 var pluginOpErrorStatus = map[string]int{"invalid-archive": 400, "not-found": 404, "conflict": 409}
 var updatePluginBody = z.StrictObject(z.F("enabled", z.Boolean()))
 
 type Manager interface {
+	GetEnabledManifest(context.Context, string, plugins.Repository) (*j.Object, error)
+	WithPluginLease(context.Context, plugins.Requirements, func() (plugins.Repository, plugins.FileStore), func() (any, error)) (any, error)
 	GetWebRuntimeResponse(context.Context, plugins.Repository, func(string, string, string) string) (*j.Object, error)
 	ReadWebAsset(context.Context, string, string, string, plugins.Repository, plugins.FileStore) ([]byte, error)
 	ListReports(context.Context, plugins.Repository) (*j.Array, error)
@@ -36,6 +39,7 @@ type Deps struct {
 	Repo          *repo.Repo
 	Resolvers     gwruntime.Resolvers
 	PluginManager Manager
+	ControlRoutes ControlRoutes
 }
 
 func Register(m *routing.Mux, d Deps) {
@@ -46,6 +50,8 @@ func Register(m *routing.Mux, d Deps) {
 func (d Deps) createPluginRoutes(m *routing.Mux) {
 	const base = PluginsAPIBasePath
 	m.Auth("GET", base+"/web-runtime", d.webRuntime)
+	m.Auth("ALL", base+"/:id/ext", d.controlRoute)
+	m.Auth("ALL", base+"/:id/ext/*", d.controlRoute)
 	m.Auth("GET", base+"/:id/:sha256/assets/*", d.webAsset)
 	m.Admin("GET", base, adminDirectAuthMiddleware(d.list))
 	m.Admin("GET", base+"/:id/archive", adminDirectAuthMiddleware(d.archive))
@@ -62,7 +68,7 @@ func adminDirectAuthMiddleware(next gwruntime.Handler) gwruntime.Handler {
 			return err
 		}
 		if method == "api-key" {
-			return gwruntime.WriteError(w, r, 403, "Direct admin authentication (session or x-floway-admin-key) is required")
+			return gwruntime.WriteError(w, r, 403, directAdminRequired)
 		}
 		return next(w, r)
 	}

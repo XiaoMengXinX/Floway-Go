@@ -97,7 +97,7 @@ The collator uses tertiary strength and considers punctuation.
 | Symbol | Value |
 |---|---|
 | `CLIENT_SETTINGS_OVERRIDE_SCOPES` | `global`, `user`, `key` |
-| `STREAMING_HTTP_PROTOCOLS` | `openaiResponses`, `openaiChatCompletions`, `anthropicMessages`, `geminiGenerateContent`, `openaiCompletions`, `openaiAudioTranscriptions` |
+| `STREAMING_HTTP_PROTOCOLS` | `openaiResponses`, `openaiChatCompletions`, `anthropicMessages`, `geminiGenerateContent`, `openaiCompletions`, `openaiAudioSpeech`, `openaiAudioTranscriptions` |
 | `STREAM_ITEM_SERIALIZATION_VALUES` | `auto`, `always` |
 | `ANTHROPIC_MESSAGES_CACHE_TTL_VALUES` | `off`, `5m`, `1h` |
 | `OPENAI_RESPONSES_RETENTION_STEP_SECONDS` | 86400 |
@@ -105,7 +105,7 @@ The collator uses tertiary strength and considers punctuation.
 | `OPENAI_RESPONSES_RETENTION_MAX_SECONDS` | 315360000 |
 | `DEFAULT_CODEX_AUTO_APPROVAL_PATTERN` | `codex-auto-review` |
 | `STREAMING_HTTP_PROTOCOL_SET` (internal) | Set of the protocols above |
-| `KNOWN_CLIENT_SETTINGS_KEYS` (internal) | Set of the seven keys below |
+| `KNOWN_CLIENT_SETTINGS_KEYS` (internal) | Set of the override keys below |
 
 ### `ClientSettingsOverrides`
 
@@ -119,9 +119,13 @@ All fields are optional. Omission means inheritance. The internal `DEFAULT_CLIEN
 | `streamItemSerialization` | `auto`, `always` | `auto` |
 | `openaiResponsesPingKeepAlive` | boolean | false |
 | `anthropicMessagesCacheTtl` | `off`, `5m`, `1h` | `off` |
-| `codexAutoApprovalModels` | Array of strings | `[]` |
+| `anthropicMessagesSafeguardsModels` | Array of regular expression strings | `[]` |
+| `openaiChatCompletionsReasoningTextField` | `reasoning_text`, `reasoning_content`, `reasoning` | `reasoning_text` |
+| `openaiChatCompletionsRoundTripSidecar` | `reasoning_details`, `reasoning_opaque`, `thinking_blocks`, `off` | `reasoning_details` |
+| `openaiChatCompletionsNormalizeSameProtocolReasoning` | boolean | false |
+| `codexAutoApprovalModels` | Array of regular expression strings | `[]` |
 
-Output keys follow the same order.
+Normalized overrides follow the table order. In the resolved settings, `anthropicMessagesSafeguardsModels` follows the three Chat Completions fields.
 
 ### Helpers
 
@@ -135,7 +139,7 @@ Output keys follow the same order.
 
 `normalizeProtocolOverridableOverride(protocols, override)` (internal) returns undefined for undefined, rebuilds `all` as `{mode, value}`, and for `per-protocol` retains defined entries in `protocols` order, returning undefined if none remain.
 
-`normalizeClientSettingsOverrides(overrides)` returns a new object without undefined fields, normalizes `earlyStreamResponse` as above, and copies `codexAutoApprovalModels` into a fresh array. Empty arrays survive. Values undergo no validation.
+`normalizeClientSettingsOverrides(overrides)` returns a new object without undefined fields, normalizes `earlyStreamResponse` as above, and copies `anthropicMessagesSafeguardsModels` and `codexAutoApprovalModels` into a fresh array. Empty arrays survive. Values undergo no validation.
 
 `parseClientSettingsOverrides(value)` throws `TypeError` and checks in the following order.
 
@@ -151,7 +155,11 @@ Output keys follow the same order.
 | 4 | `streamItemSerialization` | `clientSettings.streamItemSerialization must be one of auto, always` |
 | 5 | `openaiResponsesPingKeepAlive` | `clientSettings.openaiResponsesPingKeepAlive must be a boolean` |
 | 6 | `anthropicMessagesCacheTtl` | `clientSettings.anthropicMessagesCacheTtl must be one of off, 5m, 1h` |
-| 7 | `codexAutoApprovalModels` | Non-array input produces `clientSettings.codexAutoApprovalModels must be an array`. Invalid elements produce `clientSettings.codexAutoApprovalModels[${i}] must be a non-empty regular expression` |
+| 7 | `anthropicMessagesSafeguardsModels` | Same array and pattern checks as `codexAutoApprovalModels` with the safeguards field path |
+| 8 | `openaiChatCompletionsReasoningTextField` | `clientSettings.openaiChatCompletionsReasoningTextField must be one of reasoning_text, reasoning_content, reasoning` |
+| 9 | `openaiChatCompletionsRoundTripSidecar` | `clientSettings.openaiChatCompletionsRoundTripSidecar must be one of reasoning_details, reasoning_opaque, thinking_blocks, off` |
+| 10 | `openaiChatCompletionsNormalizeSameProtocolReasoning` | `clientSettings.openaiChatCompletionsNormalizeSameProtocolReasoning must be a boolean` |
+| 11 | `codexAutoApprovalModels` | Non-array input produces `clientSettings.codexAutoApprovalModels must be an array`. Invalid elements produce `clientSettings.codexAutoApprovalModels[${i}] must be a non-empty regular expression` |
 
 The internal `parseEarlyStreamResponseOverride(value)` uses E for the prefix `clientSettings.earlyStreamResponse`.
 
@@ -167,7 +175,7 @@ Storage representation
 
 ### `resolveClientSettings({global?, user?, key?})`
 
-Apply layers in order `global`, `user`, `key`. Each scalar resolves to `{value, source}`. The source is the last layer supplying a value or `default` if none does (internal `resolveScalarOverridable`).
+Apply layers in order `global`, `user`, `key`. Each pattern array replaces the previous layer’s array, including when empty. Each scalar resolves to `{value, source}`. The source is the last layer supplying a value or `default` if none does (internal `resolveScalarOverridable`).
 
 `earlyStreamResponse` uses the internal `resolveProtocolOverridable`.
 
@@ -175,7 +183,7 @@ Apply layers in order `global`, `user`, `key`. Each scalar resolves to `{value, 
 2. An `all` layer replaces the entire result with its uniform settings, overriding all prior per-protocol settings.
 3. A `per-protocol` layer produces `{mode:'per-protocol', source, byProtocol}` without `value`. Specified protocols take this layer's value and source. Others retain their previous results. Even an empty map changes mode and source.
 
-`byProtocol` always contains all six protocols in constant order.
+`byProtocol` always contains all seven protocols in constant order.
 
 ## data-plane-routes.ts
 
@@ -187,6 +195,7 @@ Apply layers in order `global`, `user`, `key`. Each scalar resolves to `{value, 
 | `openaiChatCompletions` | POST | `/v1/chat/completions`, `/chat/completions` |
 | `openaiResponses` | POST | `/v1/responses`, `/responses` |
 | `openaiResponsesCompact` | POST | `/v1/responses/compact`, `/responses/compact` |
+| `openaiResponsesInputTokens` | POST | `/v1/responses/input_tokens`, `/responses/input_tokens` |
 | `anthropicMessages` | POST | `/v1/messages`, `/messages` |
 | `anthropicMessagesCountTokens` | POST | `/v1/messages/count_tokens`, `/messages/count_tokens` |
 | `openaiResponsesWebSocket` | GET | `/v1/responses`, `/responses` |
@@ -204,6 +213,7 @@ Apply layers in order `global`, `user`, `key`. Each scalar resolves to `{value, 
 | `openaiCompletions` | POST | `/v1/completions`, `/completions` |
 | `openaiImagesGenerations` | POST | `/v1/images/generations`, `/images/generations` |
 | `openaiImagesEdits` | POST | `/v1/images/edits`, `/images/edits` |
+| `openaiAudioSpeech` | POST | `/v1/audio/speech`, `/audio/speech` |
 | `openaiAudioTranscriptions` | POST | `/v1/audio/transcriptions` |
 | `cohereV1Rerank` | POST | `/v1/rerank` |
 | `cohereV2Rerank` | POST | `/v2/rerank` |

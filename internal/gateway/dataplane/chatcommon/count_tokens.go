@@ -2,6 +2,8 @@ package chatcommon
 
 import (
 	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
+	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/anthropicmessages"
+	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/openairesponses"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core"
 )
 
@@ -55,9 +57,9 @@ func ProjectTokenCountPayload(api core.ProtocolOp, payload *j.Object) *j.Object 
 	var keys []string
 	switch api {
 	case core.OpenAIResponses:
-		keys = []string{"input", "conversation", "instructions", "parallel_tool_calls", "personality", "previous_response_id", "reasoning", "text", "tool_choice", "tools", "truncation"}
+		keys = openairesponses.InputTokenFields()
 	case core.AnthropicMessages:
-		keys = []string{"messages", "cache_control", "compaction", "context_management", "mcp_servers", "output_config", "output_format", "speed", "system", "thinking", "tool_choice", "tools"}
+		keys = anthropicmessages.CountTokenFields()
 	default:
 		return payload
 	}

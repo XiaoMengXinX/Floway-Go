@@ -40,6 +40,7 @@ func declaredContentLength(r *http.Request) int64 {
 }
 
 type inboundOffload struct {
+	stop     func()
 	schema   *jsonx.SpillSchema
 	bindings *gwruntime.Bindings
 	auth     *common.GatewayAuth

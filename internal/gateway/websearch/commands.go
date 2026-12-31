@@ -81,11 +81,13 @@ func AssertLocalWebSearchSupport(commands *j.Object) error {
 			}
 			continue
 		}
-		allowed, ok := localSupportedCommandFields[key]
-		if !ok {
+		if _, ok := localSupportedCommandFields[key]; !ok {
 			return unsupportedOperationError(key)
 		}
-		for i, item := range array(value).All() {
+	}
+	for _, key := range supportedKeys {
+		allowed := localSupportedCommandFields[key]
+		for i, item := range array(commands.Field(key)).All() {
 			if err := assertObjectHasOnly(item, allowed, fmt.Sprintf("commands.%s[%d]", key, i)); err != nil {
 				return err
 			}

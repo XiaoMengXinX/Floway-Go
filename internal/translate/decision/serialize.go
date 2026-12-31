@@ -17,7 +17,7 @@ func SerializeRequest(target Protocol, model string, req *Request) (*jsonx.Objec
 	if reason != "" {
 		return nil, errors.New(reason)
 	}
-	if target == req.SourceProtocol {
+	if req.SourceProtocol != "" && target == req.SourceProtocol {
 		body := req.Raw.ShallowCopy()
 		body.Set("model", model)
 		return body, nil

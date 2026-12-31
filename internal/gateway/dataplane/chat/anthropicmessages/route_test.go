@@ -81,6 +81,16 @@ func runRoute(t *testing.T, raw *j.Object, targets map[core.ProtocolOp]*p.Pipeli
 	services.GatewayRepo, closeDB = db.open()
 	defer closeDB()
 	services.Fetcher = x.fetcher
+	services.SubRequestServices = func() *common.GatewayServices {
+		child := f.services()
+		child.Auth = services.Auth
+		child.GatewayRepo = services.GatewayRepo
+		child.Fetcher = x.fetcher
+		return child
+	}
+	if ids, ok := raw.Array("upstreamIds"); ok {
+		services.Auth.UpstreamIDs = stringsOf(ids)
+	}
 	if raw.Field("dump") == true {
 		d, err := dump.NewDumpAccumulator(t.Context(), keyID, dump.RequestSnapshot{Method: "POST", Path: path}, nil, time.Now().UnixMilli(), dump.AccumulatorOptions{Store: db, Broker: db, Upstreams: db})
 		check(t, err)

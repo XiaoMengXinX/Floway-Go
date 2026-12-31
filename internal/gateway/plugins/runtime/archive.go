@@ -35,11 +35,16 @@ func decodeUTF8(bytes []byte, label string) (string, error) {
 
 func extractRawIdentity(raw any) *jsonx.Object {
 	o, _ := raw.(*jsonx.Object)
-	id, name, version := str(o, "id"), str(o, "name"), str(o, "version")
-	if !shared.PluginIDPattern.MatchString(id) || name == "" || version == "" {
+	id, version := str(o, "id"), str(o, "version")
+	name, err := shared.ParsePluginLocalizedText(o.Field("name"))
+	if !shared.PluginIDPattern.MatchString(id) || err != nil || version == "" {
 		return nil
 	}
-	return jsonx.NewObject(jsonx.M("id", id), jsonx.M("name", name), jsonx.M("version", version))
+	return archiveIdentity(id, name, version)
+}
+
+func archiveIdentity(id string, name any, version string) *jsonx.Object {
+	return jsonx.NewObject(jsonx.M("id", id), jsonx.M("name", shared.ResolvePluginLocalizedText(name, "en")), jsonx.M("version", version))
 }
 
 func stringify(value any) string {
@@ -76,7 +81,7 @@ func UnpackAndAuditPluginArchive(ctx context.Context, data []byte) AuditResult {
 	}
 	if version, unsupported := shared.ReadUnsupportedManifestSchemaVersion(raw).(string); unsupported {
 		result.Kind = "rejected"
-		result.Error = fmt.Sprintf("Unsupported plugin manifest schemaVersion %s; host requires schemaVersion 1.", version)
+		result.Error = fmt.Sprintf("Unsupported plugin manifest schemaVersion %s; host requires schemaVersion %d.", version, shared.PluginManifestSchemaVersion)
 		result.Diagnostics = jsonx.NewArray(diagnostic("server", "UNSUPPORTED_MANIFEST_SCHEMA", result.Error, "schemaVersion="+version))
 		if result.Identity = extractRawIdentity(raw); result.Identity != nil {
 			result.Kind = "incompatible"
@@ -132,7 +137,7 @@ func UnpackAndAuditPluginArchive(ctx context.Context, data []byte) AuditResult {
 		}
 		ds.Append(diagnostic("web", "LOAD_THROW", message, path))
 	}
-	result.Identity = extractRawIdentity(manifest)
+	result.Identity = archiveIdentity(str(manifest, "id"), manifest.Field("name"), str(manifest, "version"))
 	result.ManifestJSON = stringify(manifest)
 	if ds.Len() > 0 {
 		result.Kind = "incompatible"

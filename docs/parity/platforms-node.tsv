@@ -7,10 +7,11 @@ platforms/node/entry.ts	repo	const	local	51	server.Run
 platforms/node/entry.ts	runtimeBindings	const	local	54	server.Run	
 platforms/node/entry.ts	pluginCacheDir	const	local	65	server.Run	
 platforms/node/entry.ts	cleanupPluginCache	function	local	66	server.cleanupPluginCache	
-platforms/node/entry.ts	{ app, pluginManager }	const	local	78	server.Run	
+platforms/node/entry.ts	{ app, pluginManager, createPluginScheduledJobExecutor }	const	local	78	server.runNode	
 platforms/node/entry.ts	fetch	const	local	81	server.Run	
 platforms/node/entry.ts	scheduleBackground	function	local	83	server.scheduleBackground	
-platforms/node/entry.ts	server	const	local	88	server.Run	
+platforms/node/entry.ts	executePluginScheduledJob	const	local	86	gateway/scheduled.Runner.executeJob	
+platforms/node/entry.ts	server	const	local	94	server.Run	
 platforms/node/src/bootstrap.ts	bootstrapNodePlatform	function	export	28	server.bootstrapNodePlatform	
 platforms/node/src/event-target-channel-broker.ts	EventTargetChannelBroker	class	export	6	server.EventTargetChannelBroker	
 platforms/node/src/event-target-channel-broker.ts	EventTargetChannelBroker.constructor	constructor	export	9	server.NewEventTargetChannelBroker	

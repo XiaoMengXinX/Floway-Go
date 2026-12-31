@@ -79,6 +79,7 @@ type protocolOp struct {
 
 // DecodeRequest is the request to which a response is decoded.
 type DecodeRequest struct {
+	Record  pipeline.Record // Original input for custom stream decoders.
 	Model   shared.Model
 	Payload any
 }

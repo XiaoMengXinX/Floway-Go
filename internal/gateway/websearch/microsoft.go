@@ -153,8 +153,8 @@ func (m *microsoft) SearchImages(ctx context.Context, r *j.Object) (*j.Object, e
 	if invalid != nil {
 		return invalid, nil
 	}
-	limit := resultLimit(r)
-	body := j.NewObject(j.M("query", query), j.M("maxResults", j.Float(min(limit, microsoftImageMaxResults))))
+	limit := min(resultLimit(r), microsoftImageMaxResults)
+	body := j.NewObject(j.M("query", query), j.M("maxResults", j.Float(limit)))
 	microsoftLocale(body, r)
 	const fallback = "Microsoft Web IQ image search failed."
 	res, err := m.postMicrosoftJSON(ctx, microsoftImageSearchURL, body)
@@ -177,7 +177,10 @@ func (m *microsoft) SearchImages(ctx context.Context, r *j.Object) (*j.Object, e
 
 func (m *microsoft) browseOneURL(ctx context.Context, url string, size float64, liveCrawl string) (pageOutcome, error) {
 	maxLength := min(microsoftBrowseMaxLength, max(microsoftBrowseDefaultMaxLength, size))
-	body := j.NewObject(j.M("url", url), j.M("maxLength", j.Float(maxLength)), j.M("liveCrawl", liveCrawl), j.M("contentFormat", "markdown"), j.M("renderDynamicPages", true))
+	body := j.NewObject(j.M("url", url), j.M("maxLength", j.Float(maxLength)), j.M("liveCrawl", liveCrawl), j.M("contentFormat", "markdown"))
+	if liveCrawl != "none" {
+		body.Set("renderDynamicPages", true)
+	}
 	res, err := m.postMicrosoftJSON(ctx, microsoftBrowseURL, body)
 	if err != nil {
 		return pageOutcome{}, err

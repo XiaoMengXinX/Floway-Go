@@ -1,6 +1,6 @@
 # Behavior specifications
 
-These documents describe the observable behavior of [Floway at `124b5fcb`](https://github.com/Menci/Floway/tree/124b5fcb717f04a48eddc1b1dac781c63a4bac5b). References to TypeScript symbols, Node.js, V8, Sharp and other upstream libraries identify the source of a contract. For the current Go dependencies and deployment requirements, see [Architecture](../architecture.md) and [Configuration](../configuration.md). See [Compatibility notes](../known-quirks.md) for differences observed in the port.
+These documents describe the observable behavior of [Floway at `2bee5e76`](https://github.com/Menci/Floway/tree/2bee5e76ba2d8bb149f3b35cc4e2414f0cae98b6). References to TypeScript symbols, Node.js, V8, Sharp and other upstream libraries identify the source of a contract. For the current Go dependencies and deployment requirements, see [Architecture](../architecture.md) and [Configuration](../configuration.md). See [Compatibility notes](../known-quirks.md) for differences observed in the port.
 
 ## Where to start
 
@@ -12,7 +12,7 @@ These documents describe the observable behavior of [Floway at `124b5fcb`](https
 | Large request fields | [HTTP selection](gateway-data-plane-hosts.md#large-request-fields), [multipart](gateway-multipart.md), [spill schemas](libs-protocols-common.md#spill-schemas), [stream parser](libs-json.md#streaming-json-parser), [pack storage](libs-platform.md#packfilestore) |
 | Upstreams | [Shared types](upstreams-core-shared.md), [services](upstreams-core-services.md), [stages](upstreams-core-stages.md), [scenarios](upstreams-core-scenarios.md) |
 | Providers | [Azure](upstreams-azure.md), [ChatGPT](upstreams-chatgpt.md), [Claude Code](upstreams-claude-code.md), [Copilot](upstreams-copilot-auth.md), [Custom](upstreams-custom.md), [Kimi Code](upstreams-kimi-code.md), [Ollama](upstreams-ollama.md), [Vertex](upstreams-vertex.md) |
-| Plugins | [Archives](gateway-plugins.md), [manager](gateway-plugins-manager.md), [host](gateway-plugins-host.md), [extensions](gateway-plugins-extension.md) |
+| Plugins | [Archives](gateway-plugins.md), [contracts](gateway-plugins-shared.md), [manager](gateway-plugins-manager.md), [host](gateway-plugins-host.md), [extensions](gateway-plugins-extension.md) |
 | Storage and jobs | [Repository](gateway-repo.md), [migrations](gateway-repo-migrations.md), [dumps](gateway-dump.md), [catalog](gateway-catalog.md), [scheduler](gateway-scheduled.md) |
 | Protocol conversion | [Common types](libs-protocols-common.md), [translation](libs-translate-core.md), [round trips](libs-translate-round-trip.md), [pipeline](libs-pipeline.md) |
 | Transport | [HTTP](libs-http.md), [TLS](libs-http-tls.md), [WebSocket](libs-http-websocket.md), [proxy](libs-proxy.md), [dial](gateway-dial.md) |

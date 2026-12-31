@@ -259,6 +259,7 @@ func (d Deps) planReplaceModelsWrite(ctx context.Context, c Change) (modelsPlan,
 
 func (d Deps) refresher() *catalog.Refresher {
 	r := catalog.NewRefresher(d.Repo)
+	r.WithModelPlugins = d.WithModelPlugins
 	r.Now = func() time.Time { return time.UnixMilli(d.now()) }
 	if d.Log != nil {
 		r.Log = d.Log

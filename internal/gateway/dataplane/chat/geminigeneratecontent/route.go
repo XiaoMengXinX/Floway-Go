@@ -74,9 +74,14 @@ func stampID(e object, id string) object {
 	}
 	return with(e, "responseId", id)
 }
-func actionPipeline(api core.ProtocolOp, targets map[core.ProtocolOp]*p.Pipeline, provider searchProvider) *p.Pipeline {
+func actionPipeline(api core.ProtocolOp, targets map[core.ProtocolOp]*p.Pipeline, provider searchProvider, anchors c.RoutePluginAnchors) *p.Pipeline {
 	count := api == countOp
-	req := p.Spec{core.InboundHTTPHeaders.Required(), c.InboundHTTPBody.Required(), c.ModelID.Required()}
+	req := p.Spec{core.InboundHTTPHeaders.Required(), c.ModelID.Required()}
+	if anchors.ReadBody {
+		req = req.With(c.InboundHTTPRaw.Required(), c.MaxBodyBytes.Optional())
+	} else {
+		req = req.With(c.InboundHTTPBody.Required())
+	}
 	stages := []p.Stage{parseStage(count), c.EncodeHTTPStage}
 	endpoint := "generate"
 	if count {
@@ -103,6 +108,10 @@ func actionPipeline(api core.ProtocolOp, targets map[core.ProtocolOp]*p.Pipeline
 		stages = append(stages, stampStage, hostedStage(provider), suppressStage)
 	}
 	stages = append(stages, routeTarget(api, targets))
+	stages = anchors.HTTP(anchors.Routing(stages))
+	if anchors.ReadBody {
+		stages = append([]p.Stage{c.ReadInboundBodyStage}, stages...)
+	}
 	return p.MustCompose(p.PipelineDef{Name: "gateway:" + api.Slug(), Spaces: []*p.Space{c.GatewaySpace, core.UpstreamSpace, api.Space()}, Request: req, Response: c.InboundHTTPResponse, Stages: stages})
 }
 
@@ -116,31 +125,44 @@ func NewCountTokensRoute(targets map[core.ProtocolOp]*p.Pipeline) c.GatewayHTTPR
 	return newRoute(targets, localSearch, true)
 }
 func newRoute(targets map[core.ProtocolOp]*p.Pipeline, provider searchProvider, countOnly bool) c.GatewayHTTPRoute {
-	consume := p.Keys{c.InboundHTTPURL, c.InboundHTTPMethod}
-	edges := []p.BranchEdge{{Name: "countTokens", Request: p.Edge{Consumes: consume, Provides: p.Spec{c.ModelID.Required()}}}}
-	branches := p.Targets{{Key: "countTokens", Pipeline: actionPipeline(countOp, targets, provider)}}
-	if !countOnly {
-		edges = append(edges, p.BranchEdge{Name: "generate", Request: p.Edge{Consumes: consume, Provides: p.Spec{c.ModelID.Required(), c.Stream.Required()}}})
-		branches = append(branches, p.BranchTarget{Key: "generate", Pipeline: actionPipeline(op, targets, provider)})
+	build := func(anchors c.RoutePluginAnchors) *p.Pipeline {
+		consume := p.Keys{c.InboundHTTPURL, c.InboundHTTPMethod}
+		edges := []p.BranchEdge{{Name: "countTokens", Request: p.Edge{Consumes: consume, Provides: p.Spec{c.ModelID.Required()}}}}
+		branches := p.Targets{{Key: "countTokens", Pipeline: actionPipeline(countOp, targets, provider, anchors)}}
+		if !countOnly {
+			edges = append(edges, p.BranchEdge{Name: "generate", Request: p.Edge{Consumes: consume, Provides: p.Spec{c.ModelID.Required(), c.Stream.Required()}}})
+			branches = append(branches, p.BranchTarget{Key: "generate", Pipeline: actionPipeline(op, targets, provider, anchors)})
+		}
+		action := p.MustBranch(p.BranchDef{Name: prefix + "route-action", Request: p.Spec{c.InboundHTTPURL.Required(), c.InboundHTTPMethod.Required()}, ShortCircuit: c.InboundHTTPResponse, Edges: edges,
+			Execute: func(_ context.Context, r p.Record, s *p.BranchScope) (p.Record, error) {
+				id, action, msg := parseURL(c.InboundHTTPURL.Get(r))
+				req := r.Without(consume...).With(c.ModelID.Of(id))
+				if msg == "" {
+					if action == "countTokens" {
+						return s.To("countTokens", req).Wait()
+					}
+					if !countOnly && (action == "generateContent" || action == "streamGenerateContent") {
+						return s.To("generate", req.With(c.Stream.Of(action == "streamGenerateContent"))).Wait()
+					}
+					msg = "Unknown Gemini model action: " + action
+				}
+				if raw, _ := c.InboundHTTPRaw.Lookup(r); raw != nil {
+					if err := s.Discard(raw); err != nil {
+						return p.Record{}, err
+					}
+				}
+				dumpError(&s.StageScope)
+				return c.JSONErrorHTTPResponse(404, rpc(404, msg), nil), nil
+			}}).MustBind(branches)
+		request := c.InboundHTTPRequest
+		if anchors.ReadBody {
+			request = c.RawHTTPRequest
+		}
+		return p.MustCompose(p.PipelineDef{Name: prefix + "action", Spaces: []*p.Space{c.GatewaySpace, core.UpstreamSpace}, Request: request, Response: c.InboundHTTPResponse, Stages: append(anchors.BeforeReadBody, action)})
 	}
-	action := p.MustBranch(p.BranchDef{Name: prefix + "route-action", Request: p.Spec{c.InboundHTTPURL.Required(), c.InboundHTTPMethod.Required()}, ShortCircuit: c.InboundHTTPResponse, Edges: edges,
-		Execute: func(_ context.Context, r p.Record, s *p.BranchScope) (p.Record, error) {
-			id, action, msg := parseURL(c.InboundHTTPURL.Get(r))
-			req := r.Without(consume...).With(c.ModelID.Of(id))
-			if msg == "" {
-				if action == "countTokens" {
-					return s.To("countTokens", req).Wait()
-				}
-				if !countOnly && (action == "generateContent" || action == "streamGenerateContent") {
-					return s.To("generate", req.With(c.Stream.Of(action == "streamGenerateContent"))).Wait()
-				}
-				msg = "Unknown Gemini model action: " + action
-			}
-			dumpError(&s.StageScope)
-			return c.JSONErrorHTTPResponse(404, rpc(404, msg), nil), nil
-		}}).MustBind(branches)
-	entry := p.MustCompose(p.PipelineDef{Name: prefix + "action", Spaces: []*p.Space{c.GatewaySpace, core.UpstreamSpace}, Request: c.InboundHTTPRequest, Response: c.InboundHTTPResponse, Stages: []p.Stage{action}})
-	return c.DefineHTTPRoute(entry, c.RenderGeminiHostError(func(any) int { return 500 }))
+	route := c.DefineHTTPRoute(build(c.RoutePluginAnchors{}), c.RenderGeminiHostError(func(any) int { return 500 }))
+	route.WithStages = build
+	return route
 }
 
 var translators = map[core.ProtocolOp]composition.Translator{
@@ -210,22 +232,6 @@ func routeTarget(api core.ProtocolOp, targets map[core.ProtocolOp]*p.Pipeline) *
 			return cc.ExecutePairwiseTranslation(cc.PairwiseTranslationOptions{SourceAPI: op, TargetAPI: target, Model: model, Payload: payload, Scope: &s.StageScope, Translate: translators[target], RenderInputError: inputError, CallTarget: call})
 		}}).MustBind(branches)
 }
-func countMaxTokens(model object) (any, error) {
-	limits := model.Field("limits")
-	if limits == nil || limits == j.Undefined {
-		kind := "undefined"
-		if limits == nil {
-			kind = "null"
-		}
-		return nil, j.TypeErrorf("Cannot read properties of %s (reading 'max_output_tokens')", kind)
-	}
-	maxTokens := as(limits).Field("max_output_tokens")
-	if number, ok := maxTokens.(j.Number); ok {
-		return j.Float(number.Float64()), nil
-	}
-	return maxTokens, nil
-}
-
 func translateCount(ctx context.Context, s *p.BranchScope, target core.ProtocolOp, payload, model object, call func(object) (p.Record, error)) (p.Record, error) {
 	services := p.ServicesOf[*c.GatewayServices](s)
 	payload, msg, err := rewriteHosted(payload, model, target, services)
@@ -235,15 +241,11 @@ func translateCount(ctx context.Context, s *p.BranchScope, target core.ProtocolO
 	if msg != "" {
 		return reply(unavailable(msg)), nil
 	}
-	factory, err := cc.SidecarCodecFactoryFor(services.Auth)
+	translationOpts, err := cc.TranslationOptions(services, op, target, model)
 	if err != nil {
 		return p.Record{}, err
 	}
-	maxTokens, err := countMaxTokens(model)
-	if err != nil {
-		return p.Record{}, err
-	}
-	trip, err := translators[target](ctx, payload, composition.Options{SidecarCodec: factory.CodecFor(cc.TranslatedAssistantTurn), FileStore: services.FileStore, FallbackModel: str(model, "id"), FallbackMaxOutputTokens: maxTokens, FallbackMaxOutputTokensSet: maxTokens != j.Undefined})
+	trip, err := translators[target](ctx, payload, translationOpts)
 	if input, ok := errors.AsType[*translation.InputError](err); ok {
 		return reply(inputError(input)), nil
 	}

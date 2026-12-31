@@ -290,6 +290,7 @@ func TestEndpointValuesAndGenerationDefaults(t *testing.T) {
 
 func TestProtocolOptionValidationAndInheritance(t *testing.T) {
 	input := jsonx.NewObject(
+		jsonx.M("anthropicMessagesSafeguards", "native"), jsonx.M("geminiGenerateContentMissingThoughtSignature", "skip-sentinel"),
 		jsonx.M("budgetToEffortThresholds", jsonx.NewObject(jsonx.M("highMax", jsonx.Int(5)), jsonx.M("mediumMax", jsonx.Int(4)), jsonx.M("lowMax", jsonx.Int(3)))),
 		jsonx.M("anthropicMessagesFallbackMaxTokens", jsonx.NewObject(jsonx.M("value", " 100 "))),
 		jsonx.M("openaiChatCompletionsTargetProtocol", "anthropicMessages"),
@@ -320,7 +321,8 @@ func TestProtocolOptionValidationAndInheritance(t *testing.T) {
 		`{"anthropicMessagesFallbackMaxTokens":{"value":"1e3"}}`,
 		`{"anthropicMessagesFallbackMaxTokens":{"value":"0"}}`,
 		`{"minMaxTokens":0.5}`,
-		`{"geminiGenerateContentMissingThoughtSignature":"skip-sentinel"}`,
+		`{"geminiGenerateContentMissingThoughtSignature":"native"}`,
+		`{"anthropicMessagesSafeguards":"omit"}`,
 	} {
 		v, err := jsonx.Parse(raw)
 		if err != nil {

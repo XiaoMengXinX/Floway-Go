@@ -43,7 +43,7 @@ func fetchAndCacheManyPages(ctx context.Context, urls []string, s *Session) (*j.
 	var need []string
 	for _, url := range urls {
 		if cached, ok := s.PageCache.Object(s.PageCacheKey(url)); ok {
-			if target, ok := cached.String("destination"); ok && (!isURL(target) || !IsURLAllowed(target, s.Filters)) {
+			if target, ok := cached.String("destination"); ok && !IsURLAllowed(target, s.Filters) {
 				batch.Set(url, fetchFailure(url, "Blocked by tool filters"))
 			} else {
 				batch.Set(url, fetchSuccess(cached))
@@ -104,6 +104,15 @@ func matchPages(urls []string, result *j.Object) []*fetchOutcome {
 	pages := outcomes(array(result.Field("pages")), false)
 	matches := make([]*fetchOutcome, len(urls))
 
+	aliases := make(map[string]*fetchOutcome)
+	assign := func(i int, match *fetchOutcome) {
+		matches[i] = match
+		// Keep the latest match in each pass, with failures taking precedence.
+		if prior := aliases[match.comparable]; prior == nil || !prior.failed || match.failed {
+			aliases[match.comparable] = match
+		}
+	}
+
 	// Provider-supplied original identities take precedence over returned
 	// URLs, so a redirect to another requested URL cannot claim its result.
 	for i, url := range urls {
@@ -111,7 +120,7 @@ func matchPages(urls []string, result *j.Object) []*fetchOutcome {
 			page := &pages[n]
 			if !page.claimed && page.row.Field("requestedUrl") == url {
 				page.claimed = true
-				matches[i] = page
+				assign(i, page)
 				break
 			}
 		}
@@ -125,24 +134,14 @@ func matchPages(urls []string, result *j.Object) []*fetchOutcome {
 			if match == nil {
 				match = claimFetchOutcome(pages, url, canonical)
 			}
-			matches[i] = match
+			if match != nil {
+				assign(i, match)
+			}
 		}
 	}
-	// A backend may fetch a resource only once even when several callers
-	// supplied different fragments. Reuse only the same normalized request
-	// resource, never a distinct URL merely sharing a redirect destination.
 	for i, url := range urls {
-		if matches[i] != nil {
-			continue
-		}
-		key := comparablePageURL(url)
-		for n, other := range urls {
-			if matches[n] != nil && comparablePageURL(other) == key {
-				matches[i] = matches[n]
-				if matches[n].failed {
-					break
-				}
-			}
+		if matches[i] == nil {
+			matches[i] = aliases[comparablePageURL(url)]
 		}
 	}
 	// One unpaired result is unambiguous only when one request remains.
@@ -243,7 +242,7 @@ func runBatchFetch(ctx context.Context, urls []string, s *Session, batch *j.Obje
 			batch.Set(url, fetchFailure(url, "No page returned"))
 		case match.Failure != nil:
 			batch.Set(url, fetchFailure(url, backendMessage(match.Failure)))
-		case !isURL(stringField(match.Page, "url")) || !IsURLAllowed(stringField(match.Page, "url"), s.Filters):
+		case !IsURLAllowed(stringField(match.Page, "url"), s.Filters):
 			batch.Set(url, fetchFailure(url, "Blocked by tool filters"))
 		default:
 			cached := j.NewObject()

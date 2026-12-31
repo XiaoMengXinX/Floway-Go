@@ -116,20 +116,7 @@ func streamResults[T any](src iter.Seq2[T, error], value func(T) any) *jsonx.Obj
 					yield(nil, err)
 					return
 				}
-				detail := object("kind", string(failure.Kind))
-				if failure.Message != "" {
-					detail.Set("message", failure.Message)
-				}
-				if failure.Raw != "" {
-					detail.Set("raw", failure.Raw)
-				}
-				if failure.Cause != nil {
-					if failure.Kind == common.StreamAborted {
-						detail.Set("reason", failure.Cause)
-					} else {
-						detail.Set("error", failure.Cause)
-					}
-				}
+				detail := streamErrorValue(failure)
 				yield(object("ok", false, "error", detail), nil)
 				return
 			}
@@ -177,6 +164,8 @@ func decodeEvents(ctx context.Context, a []any) (any, error) {
 		seq = comp.DecodeStream(ctx, frames)
 	case "OpenAIImages":
 		return streamResults(img.DecodeStream(ctx, frames), streamItem), nil
+	case "OpenAIAudioSpeech":
+		return streamResults(openaiaudio.DecodeSpeechStream(ctx, frames), speechValue), nil
 	case "OpenAIAudioTranscriptions":
 		return streamResults(openaiaudio.DecodeStream(ctx, frames), streamItem), nil
 	case "OpenAIResponses":
@@ -223,3 +212,21 @@ for(const [path,name,prefix] of [
  }
 }
 `
+
+func streamErrorValue(failure *common.StreamError) *jsonx.Object {
+	detail := object("kind", string(failure.Kind))
+	if failure.Message != "" {
+		detail.Set("message", failure.Message)
+	}
+	if failure.Raw != "" {
+		detail.Set("raw", failure.Raw)
+	}
+	if failure.Cause != nil {
+		if failure.Kind == common.StreamAborted {
+			detail.Set("reason", failure.Cause)
+		} else {
+			detail.Set("error", failure.Cause)
+		}
+	}
+	return detail
+}

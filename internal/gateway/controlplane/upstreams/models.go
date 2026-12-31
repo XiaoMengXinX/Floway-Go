@@ -36,20 +36,23 @@ func listingFailure(message string, response *core.ModelsResponse) *j.Object {
 
 func (d Deps) FetchSavedModels(w http.ResponseWriter, r *http.Request) error {
 	const conflict = "Upstream changed during models refresh"
-	return d.withRecord(r, true, nil, func(ctx context.Context, _ *repo.User, u *repo.StoredUpstream, _ access.UpstreamAccess) error {
+	return d.withRecordLease(r, true, nil, true, func(ctx context.Context, _ *repo.User, u *repo.StoredUpstream, _ access.UpstreamAccess) error {
 		if !d.Registry.Has(u.Kind) {
 			return gw.WriteError(w, r, 409, unavailable(u.Kind))
 		}
 		location := gw.GetRuntimeLocation()
-		result, refreshErr := d.refresher().RefreshModelsExplicit(ctx, catalog.RefreshTarget{UpstreamID: u.ID, Version: u.Version}, &location)
+		signal, _, stop := gw.ClientSignal(ctx)
+		defer stop()
+		result, refreshErr := d.refresher().RefreshModelsExplicit(signal, catalog.RefreshTarget{UpstreamID: u.ID, Version: u.Version}, &location)
 		version := u.Version
 		unavailable, _ := refreshErr.(*core.ModelsUnavailableError)
+		_, missingPlugin := refreshErr.(*core.UpstreamPluginDependencyUnavailableError)
 		if refreshErr == nil {
 			if result.Kind != "discovered" || result.Publication == "lost-race" {
 				return gw.WriteError(w, r, 409, conflict)
 			}
 			version = *result.Version
-		} else if unavailable == nil && !catalog.IsModelsRefreshConfigurationError(refreshErr) && !malformedConfigResponse(refreshErr) {
+		} else if unavailable == nil && !missingPlugin && !catalog.IsModelsRefreshConfigurationError(refreshErr) && !malformedConfigResponse(refreshErr) {
 			return refreshErr
 		}
 		var current *repo.StoredUpstream
@@ -81,7 +84,9 @@ func (d Deps) FetchSavedModels(w http.ResponseWriter, r *http.Request) error {
 		}
 		status := 400
 		var failure j.Value = message
-		if unavailable != nil {
+		if missingPlugin {
+			status = 409
+		} else if unavailable != nil {
 			status = 502
 			failure = listingFailure(message, unavailable.DisplayResponse)
 		}

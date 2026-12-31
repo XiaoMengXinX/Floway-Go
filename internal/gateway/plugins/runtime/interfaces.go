@@ -61,11 +61,14 @@ type UpstreamStore interface {
 }
 
 type Repository struct {
+	Native    *repo.Repo
 	Plugins   PluginStore
 	Upstreams UpstreamStore
 }
 
-func FromRepo(r *repo.Repo) Repository { return Repository{r.Plugins, r.Upstreams} }
+func FromRepo(r *repo.Repo) Repository {
+	return Repository{Native: r, Plugins: r.Plugins, Upstreams: r.Upstreams}
+}
 
 type FileStore interface {
 	Get(context.Context, string) ([]byte, error)
@@ -87,6 +90,13 @@ type PluginContributionDriver interface {
 	CreateSetupSession(pluginID string, manifest *jsonx.Object) (ContributionSetupSession, error)
 	Deactivate(pluginID string) (bool, error)
 	CommitChanges() error
+}
+
+type PluginUpdateHook interface {
+	OnUpdate(context.Context, string, *jsonx.Object, Repository) error
+}
+type PluginUninstallHook interface {
+	OnUninstall(context.Context, string, Repository) error
 }
 
 type UpdateValidationResult struct {

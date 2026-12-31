@@ -189,7 +189,7 @@ func (a *speechUsage) Finish(s common.StreamUsageCompletionStatus) ([]common.Usa
 	return nil, nil
 }
 
-var OpenAIAudioSpeechRoute = common.DefineHTTPRoute(pipeline.MustCompose(pipeline.PipelineDef{
+var OpenAIAudioSpeechRoute = common.DefineRoutedHTTP(pipeline.PipelineDef{
 	Name: "gateway:openai-audio-speech", Spaces: []*pipeline.Space{common.GatewaySpace, speechOp.Space()},
 	Request: common.InboundHTTPRequest, Response: common.InboundHTTPResponse,
 	Stages: []pipeline.Stage{
@@ -224,4 +224,4 @@ var OpenAIAudioSpeechRoute = common.DefineHTTPRoute(pipeline.MustCompose(pipelin
 		}),
 		common.NewDispatchUpstreamStage(speechOp, common.DispatchUpstreamOptions{UnsupportedUpstreamError: common.OpenAIUnsupportedUpstreamError(speechOp)}),
 	},
-}), common.RenderOpenAIHostError)
+}, common.RenderOpenAIHostError)

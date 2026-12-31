@@ -28,11 +28,11 @@ type setupSession struct {
 }
 
 func (s *setupSession) AttachContext(ctx *jsonx.Object) error {
-	ctx.Set("registerUpstream", host.RegistrationCallback(func(v any) {
+	ctx.Set("registerUpstream", host.RegistrationCallback(sessionCallback(s, func(s *setupSession, v any) {
 		s.mu.Lock()
 		s.registrations = append(s.registrations, v)
 		s.mu.Unlock()
-	}))
+	})))
 	return nil
 }
 
@@ -129,6 +129,7 @@ func validateBlueprintSmoke(raw *jsonx.Object) error {
 
 var smokeRouteDeps = jsonx.NewObject(
 	jsonx.M("fullUpstreamActionError", host.RejectingFunction("Route smoke test must not invoke fullUpstreamActionError during setup")),
+	jsonx.M("listPluginsWithContribution", host.RejectingFunction("Route smoke test must not invoke listPluginsWithContribution during setup")),
 	jsonx.M("saveUpstream", host.RejectingFunction("Route smoke test must not invoke saveUpstream during setup")),
 )
 
@@ -139,6 +140,7 @@ func validateUpstreamRoutes(fn any) error {
 type staging struct {
 	id          string
 	declared    []string
+	overrides   map[string]bool
 	seen        map[string]bool
 	diagnostics *jsonx.Array
 }
@@ -194,6 +196,10 @@ func (s *staging) stageSingleRegistration(raw *jsonx.Object) (*cp.Registration, 
 		return nil, nil
 	}
 	s.seen[kind] = true
+	if s.overrides[kind] && !core.Registry.IsBuiltin(kind) {
+		s.report(activationFailed, fmt.Sprintf(`Upstream "%s" declared overridesBuiltin: true, but Floway has no built-in upstream with that kind.`, kind), kind)
+		return nil, nil
+	}
 	if owner, ok := core.Registry.PluginOwner(kind); ok && owner != s.id {
 		s.report(setupThrow, fmt.Sprintf("Upstream kind \"%s\" is already registered by active plugin \"%s\".", kind, owner), owner)
 		return nil, nil
@@ -230,6 +236,18 @@ func (s *staging) stageSingleRegistration(raw *jsonx.Object) (*cp.Registration, 
 
 func (s *setupSession) stagePluginUpstreams() (plugins.SessionResult, []*cp.Registration, error) {
 	st := staging{id: s.id, declared: declaredKinds(s.manifest), seen: map[string]bool{}, diagnostics: jsonx.NewArray()}
+	contributions, _ := s.manifest.Object("contributions")
+	declarations, _ := contributions.Array("upstreams")
+	for _, v := range declarations.All() {
+		item := v.(*jsonx.Object)
+		if item.Field("overridesBuiltin") == true {
+			if st.overrides == nil {
+				st.overrides = map[string]bool{}
+			}
+			kind, _ := item.String("kind")
+			st.overrides[kind] = true
+		}
+	}
 	var healthy []*cp.Registration
 	for i := 0; ; i++ {
 		s.mu.Lock()

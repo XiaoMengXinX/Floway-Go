@@ -18,9 +18,9 @@ func TestProtocolOptionMigrations(t *testing.T) {
 	const whitelist = "openaiChatCompletionsStrictFieldWhitelist"
 	const resp = "openaiResponsesDisableThinkingStyle"
 	items := []item{
-		{"deepseek", map[string]any{max: "max_tokens", thinking: "deepseek-thinking-disabled", schema: "downgrade-json-object", whitelist: "none", resp: "effort-none"}},
-		{"qwen", map[string]any{max: "max_tokens", thinking: "qwen-enable-thinking-false", schema: "native", whitelist: "none", resp: "enable-thinking-false"}},
-		{"mistral", map[string]any{max: "max_tokens", thinking: "effort-none", schema: "native", whitelist: "mistral", resp: "effort-none"}},
+		{"deepseek", map[string]any{max: "max_tokens", thinking: "deepseek-thinking-disabled", schema: "downgrade-json-object"}},
+		{"qwen", map[string]any{max: "max_tokens", thinking: "qwen-enable-thinking-false", resp: "enable-thinking-false"}},
+		{"mistral", map[string]any{max: "max_tokens", whitelist: "mistral"}},
 		{"standard", map[string]any{max: "max_completion_tokens", thinking: "effort-none", schema: "native", whitelist: "none", resp: "effort-none"}},
 		{"unknown", map[string]any{}},
 	}
@@ -41,13 +41,13 @@ func TestProtocolOptionMigrations(t *testing.T) {
 		input := map[string]any{"vendorDialect": c.old, "stripPromptCacheKey": true}
 		exec("INSERT INTO upstreams (id,kind,name,created_at,updated_at,config_json,hue,option_overrides) VALUES (?,'custom',?,'','','{}',0,?)", c.old, c.old, marshal(input))
 		exec("INSERT INTO upstream_manual_models VALUES (?,0,'m','m','generation',?)", c.old, marshal(map[string]any{"optionOverrides": input, "keep": true}))
-		cache := map[string]any{"vendorDialect": c.old, "openaiChatCompletionsTargetProtocol": "anthropicMessages", "stripPromptCacheKey": true}
+		cache := map[string]any{"vendorDialect": c.old, max: "stale", "openaiChatCompletionsTargetProtocol": "anthropicMessages", "stripPromptCacheKey": true}
 		exec("INSERT INTO upstream_models VALUES (?,'m','m','generation','manual',0,?)", c.old, marshal(map[string]any{"options": cache, "optionOverrides": input, "keep": true}))
 	}
 	exec("INSERT INTO upstream_manual_models VALUES ('unknown',1,'empty','empty','generation','{\"optionOverrides\":{\"vendorDialect\":\"unknown\"}}')")
 	exec("INSERT INTO upstreams(id,kind,name,created_at,updated_at,config_json,hue,option_overrides) VALUES ('layered','custom','layered','','','{}',0,?)", marshal(map[string]any{"vendorDialect": "mistral"}))
 	exec("INSERT INTO upstream_manual_models VALUES ('layered',0,'m','m','generation',?)", marshal(map[string]any{"optionOverrides": map[string]any{"vendorDialect": "deepseek"}}))
-	exec("INSERT INTO upstream_manual_models VALUES ('layered',1,'mixed','mixed','generation',?)", marshal(map[string]any{"optionOverrides": map[string]any{"vendorDialect": "qwen", schema: "downgrade-json-object"}}))
+	exec("INSERT INTO upstream_manual_models VALUES ('layered',1,'mixed','mixed','generation',?)", marshal(map[string]any{"optionOverrides": map[string]any{"vendorDialect": "qwen", schema: "downgrade-json-object", max: "max_completion_tokens"}}))
 	exec("INSERT INTO upstream_models VALUES ('unknown','bad','bad','generation','auto',0,'not-json')")
 	exec("INSERT INTO upstream_models VALUES ('unknown','missing','missing','generation','auto',0,'{\"keep\":true}')")
 	if err := applyThrough(db, "0133_add_protocol_target_options.sql"); err != nil {
@@ -83,7 +83,7 @@ func TestProtocolOptionMigrations(t *testing.T) {
 		}
 		check("SELECT model_json FROM upstream_models WHERE upstream_id=? AND model_id='m'", map[string]any{"options": resolved, "optionOverrides": sparse, "keep": true}, c.old)
 	}
-	// Explicit old model dialect must replace all inherited dialect dimensions.
+	// DeepSeek inherits the upstream Mistral whitelist. Qwen sets max but inherits schema unless explicitly configured.
 	check("SELECT option_overrides FROM upstreams WHERE id='layered'", items[2].sparse)
 	check("SELECT config_json FROM upstream_manual_models WHERE upstream_id='layered' AND position=0", map[string]any{"optionOverrides": items[0].sparse})
 	mixed := map[string]any{}

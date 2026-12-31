@@ -1,12 +1,20 @@
 package shared
 
+import (
+	"slices"
+
+	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
+)
+
 var HostServerModuleSpecifiers = []string{
+	"@floway-dev/gateway-data-plane/pipeline-stages",
 	"@floway-dev/gateway-repo",
 	"@floway-dev/gateway-runtime",
 	"@floway-dev/http",
 	"@floway-dev/json-shared",
 	"@floway-dev/pipeline",
 	"@floway-dev/platform",
+	"@floway-dev/plugin-contracts",
 	"@floway-dev/pricing",
 	"@floway-dev/protocols/anthropic-messages",
 	"@floway-dev/protocols/common",
@@ -35,6 +43,7 @@ var HostServerModuleSpecifiers = []string{
 }
 
 var HostWebModuleSpecifiers = []string{
+	"@floway-dev/plugin-contracts",
 	"@floway-dev/pricing",
 	"@floway-dev/upstream-shared",
 	"@floway-dev/upstream-web",
@@ -49,4 +58,29 @@ var HostWebModuleSpecifiers = []string{
 	"react-dom",
 	"react-hook-form",
 	"zod",
+}
+
+func GetHostModuleLevel(side, specifier string) string {
+	if side == "server" {
+		switch specifier {
+		case "@floway-dev/gateway-repo", "@floway-dev/gateway-runtime", "@floway-dev/http", "@floway-dev/platform":
+			return "internal"
+		}
+		if slices.Contains(HostServerModuleSpecifiers, specifier) {
+			return "standard"
+		}
+	} else if side == "web" && slices.Contains(HostWebModuleSpecifiers, specifier) {
+		return "standard"
+	}
+	return ""
+}
+
+func IsInternalHostModule(side, specifier string) bool {
+	return GetHostModuleLevel(side, specifier) == "internal"
+}
+
+func IsInternalHostModuleDeclared(manifest *jsonx.Object, side, specifier string) bool {
+	permissions, _ := manifest.Object("internalHostModules")
+	modules, _ := permissions.Array(side)
+	return slices.Contains(modules.Items(), any(specifier))
 }

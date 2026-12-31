@@ -300,119 +300,6 @@ func wrapAffinityEgressMode(scope *p.StageScope, source chat.EventStream, option
 	})
 }
 
-// Disabled round-trip sidecars cannot expose unwrapped provider-bound data.
-// Otherwise preserve the upstream frame verbatim (including empty chunks,
-// extra fields and terminal positions), without the affinity reassembly.
-func scrubDisabledSidecarDelta(delta *j.Object) *j.Object {
-	out := delta
-	copyDelta := func() {
-		if out == delta {
-			out = delta.ShallowCopy()
-		}
-	}
-	if delta.Has("reasoning_opaque") {
-		copyDelta()
-		out.Delete("reasoning_opaque")
-	}
-	for _, carrier := range arrayAffinityCarriers {
-		if !delta.Has(carrier.field) {
-			continue
-		}
-		entries, ok := delta.Array(carrier.field)
-		if !ok {
-			copyDelta()
-			out.Delete(carrier.field)
-			continue
-		}
-		var kept *j.Array
-		for i, v := range entries.All() {
-			entry, isObject := v.(*j.Object)
-			// Malformed entries are not safe to forward as disabled sidecars. A
-			// protected discriminator must be removed even if its data is not a string.
-			remove := !isObject || entry == nil || entry.Field("type") == carrier.entry
-			if remove {
-				if kept == nil {
-					kept = j.NewArray()
-					for pos := 0; pos < i; pos++ {
-						kept.Append(entries.At(pos))
-					}
-				}
-			} else if kept != nil {
-				kept.Append(v)
-			}
-		}
-		if kept != nil {
-			copyDelta()
-			if kept.Len() == 0 {
-				out.Delete(carrier.field)
-			} else {
-				out.Set(carrier.field, kept)
-			}
-		}
-	}
-	return out
-}
-func scrubDisabledSidecarEvent(event *j.Object) *j.Object {
-	choices, ok := event.Array("choices")
-	if !ok {
-		return event
-	}
-	mapped := choices
-	for i, value := range choices.All() {
-		choice, ok := value.(*j.Object)
-		if !ok || choice == nil {
-			continue
-		}
-		delta, ok := choice.Object("delta")
-		if !ok {
-			continue
-		}
-		clean := scrubDisabledSidecarDelta(delta)
-		if clean == delta {
-			continue
-		}
-		if mapped == choices {
-			mapped = choices.ShallowCopy()
-		}
-		out := choice.ShallowCopy()
-		out.Set("delta", clean)
-		mapped.Set(i, out)
-	}
-	if mapped == choices {
-		return event
-	}
-	out := event.ShallowCopy()
-	out.Set("choices", mapped)
-	return out
-}
-func wrapDisabledSidecarEgress(scope *p.StageScope, source chat.EventStream) (chat.EventStream, error) {
-	return p.NewStream(scope, p.StreamOptions{MoveResources: []p.Resource{source}}, func(ctx context.Context, producer *p.StageScope, yield p.Yield[*j.Object]) (resultErr error) {
-		reader, err := source.Open(producer)
-		if err != nil {
-			return err
-		}
-		defer func() {
-			if e := reader.Discard(); e != nil {
-				resultErr = e
-			}
-		}()
-		for item, e := range reader.AllContext(ctx) {
-			if e != nil {
-				return e
-			}
-			if item.Err != nil {
-				yield(item)
-				return nil
-			}
-			if item.Value != nil {
-				item.Value = scrubDisabledSidecarEvent(item.Value)
-			}
-			yield(item)
-		}
-		return nil
-	})
-}
-
 var StampAffinityEgressStage = p.MustStep(p.StepDef{
 	Name:    prefix + ":stamp-affinity-egress",
 	Request: p.Edge{Needs: p.Spec{common.Candidate.Required(), core.Upstream.Required(), core.RequestModel.Required()}}, Response: responseEdge,
@@ -424,7 +311,7 @@ var StampAffinityEgressStage = p.MustStep(p.StepDef{
 				mode = auth.ClientSettings.OpenAIChatCompletionsRoundTripSidecar.Value
 			}
 			if mode == "off" {
-				return wrapDisabledSidecarEgress(&scope.StageScope, source)
+				return source, nil
 			}
 			codec, err := chat.AffinityCodecFor(auth)
 			if err != nil {

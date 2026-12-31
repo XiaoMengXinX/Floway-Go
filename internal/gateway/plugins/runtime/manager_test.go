@@ -91,7 +91,7 @@ func newFixture(c *testvec.Case, archives map[string][]byte) *fixture {
 		pair := v.(*jsonx.Array)
 		f.files[pair.At(0).(string)] = archives[pair.At(1).(string)]
 	}
-	table, err := jsonx.Parse(`{"hostContractEpoch":1,"packages":{"up":{"a":"h1","b":"h2"},"ui":{"c":"h3"}}}`)
+	table, err := jsonx.Parse(`{"hostContractEpoch":2,"packages":{"up":{"a":"h1","b":"h2"},"ui":{"c":"h3"}}}`)
 	if err != nil {
 		c.Fatal(err)
 	}

@@ -29,7 +29,7 @@ var (
 func prefix(source wire.Protocol) string { return "gateway:decision:" + string(source) }
 
 func createDecisionRoute(source wire.Protocol) common.GatewayHTTPRoute {
-	return common.DefineHTTPRoute(pipeline.MustCompose(pipeline.PipelineDef{
+	return common.DefineRoutedHTTP(pipeline.PipelineDef{
 		Name:    prefix(source),
 		Spaces:  []*pipeline.Space{common.GatewaySpace, core.UpstreamSpace, decisionRenderedSpace},
 		Request: common.InboundHTTPRequest, Response: common.InboundHTTPResponse,
@@ -38,23 +38,10 @@ func createDecisionRoute(source wire.Protocol) common.GatewayHTTPRoute {
 			common.NewEncodeProtocolResponseStage(common.EncodeProtocolResponseOptions[any]{
 				Name: prefix(source) + ":encode-protocol-response", WrapNonJSON: DecisionWrapNonJSONError(source),
 			}),
-			common.NewResolveCandidatesStage(common.ResolveCandidatesOptions{
-				Kind: upstream.Decision,
-				Supports: func(c catalog.ModelCandidate) bool {
-					endpoints, _ := c.Model.Object("endpoints")
-					return endpoints.Has("decision") && c.Model.Has("decisionTarget")
-				},
-				MissingModelError: func(id string) core.OperationResult {
-					return DecisionGatewayError(source, 404, "Model "+id+" is not available on any configured upstream.", nil)
-				},
-				UnsupportedModelError: func(id string) core.OperationResult {
-					return DecisionGatewayError(source, 400, "Model "+id+" does not support decision.", nil)
-				},
-			}),
-			CreateFilterDecisionCandidatesStage(source), common.RunFailoverStage,
+			resolveDecisionCandidates(source), CreateFilterDecisionCandidatesStage(source), common.RunFailoverStage,
 			CreateTranslateDecisionStage(source, createDecisionTarget(source)),
 		},
-	}), RenderDecisionHostError(source))
+	}, RenderDecisionHostError(source))
 }
 
 func createDecisionTarget(source wire.Protocol) *pipeline.Pipeline {
@@ -221,4 +208,30 @@ func CreateTranslateDecisionStage(source wire.Protocol, target *pipeline.Pipelin
 			return res.With(core.Response.Of(core.OperationOK(head, body))), nil
 		},
 	}).MustBind(pipeline.Targets{{Key: "target", Pipeline: target}})
+}
+
+func resolveDecisionCandidates(source wire.Protocol) *pipeline.Step {
+	return common.NewResolveCandidatesStage(common.ResolveCandidatesOptions{
+		Kind: upstream.Decision,
+		Supports: func(c catalog.ModelCandidate) bool {
+			endpoints, _ := c.Model.Object("endpoints")
+			return endpoints.Has("decision") && c.Model.Has("decisionTarget")
+		},
+		MissingModelError: func(id string) core.OperationResult {
+			return DecisionGatewayError(source, 404, "Model "+id+" is not available on any configured upstream.", nil)
+		},
+		UnsupportedModelError: func(id string) core.OperationResult {
+			return DecisionGatewayError(source, 400, "Model "+id+" does not support decision.", nil)
+		},
+	})
+}
+
+func NewSubRequest() *pipeline.Pipeline {
+	const source = wire.OpenAIDecisions
+	return pipeline.MustCompose(pipeline.PipelineDef{
+		Name:    "gateway:decision:sub-request",
+		Spaces:  []*pipeline.Space{common.GatewaySpace, core.UpstreamSpace, core.Decision.Space()},
+		Request: common.GatewayCoreRequest, Response: common.GatewayCoreResponse,
+		Stages: []pipeline.Stage{resolveDecisionCandidates(source), CreateFilterDecisionCandidatesStage(source), common.RunFailoverStage, createDecisionTarget(source)},
+	})
 }

@@ -22,6 +22,9 @@ func OpenAIInternalErrorPayload(value any) *jsonx.Object {
 }
 
 func RenderOpenAIHostError(e HostError) pipeline.Record {
+	if v := e.Gateway; v != nil {
+		return JSONErrorHTTPResponse(v.Head.Status, protocol.OpenAIErrorBody(*v.GatewayError, "api_error", nil), v.Head.Headers)
+	}
 	if f := e.Failure; f != nil {
 		body := protocol.OpenAIErrorBody(f.Message, "authentication_error", jsonx.NewObject(jsonx.M("code", f.Reason)))
 		return JSONErrorHTTPResponse(f.Status, body, nil)
@@ -135,6 +138,14 @@ func InternalGeminiRPCErrorPayload(status int, debug *jsonx.Object) *jsonx.Objec
 
 func RenderGeminiHostError(panicStatus func(any) int) HostErrorRenderer {
 	return func(e HostError) pipeline.Record {
+		if v := e.Gateway; v != nil {
+			body := GeminiRPCErrorPayload(v.Head.Status, *v.GatewayError, jsonx.Undefined)
+			if v.Head.Status == 413 {
+				payload, _ := body.Object("error")
+				payload.Set("status", "INVALID_ARGUMENT")
+			}
+			return JSONErrorHTTPResponse(v.Head.Status, body, v.Head.Headers)
+		}
 		var body *jsonx.Object
 		if f := e.Failure; f != nil {
 			body = GeminiRPCErrorPayload(f.Status, f.Message, jsonx.Undefined)

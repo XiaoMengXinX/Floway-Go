@@ -103,7 +103,7 @@ var encodeStage = common.NewEncodeProtocolResponseStage(common.EncodeProtocolRes
 	},
 })
 
-var OpenAIAudioTranscriptionsRoute = common.DefineHTTPRoute(pipeline.MustCompose(pipeline.PipelineDef{
+var OpenAIAudioTranscriptionsRoute = common.DefineRoutedHTTP(pipeline.PipelineDef{
 	Name: "gateway:openai-audio-transcriptions", Spaces: []*pipeline.Space{common.GatewaySpace, op.Space()},
 	Request: common.InboundHTTPRequest, Response: common.InboundHTTPResponse,
 	Stages: []pipeline.Stage{
@@ -129,4 +129,4 @@ var OpenAIAudioTranscriptionsRoute = common.DefineHTTPRoute(pipeline.MustCompose
 		common.NewRetainAttemptStage(op), common.NewRecordMeteringStage(op, common.RecordMeteringOptions{Operation: "audio_transcription", IsInBandError: isError, Usage: OpenAIAudioTranscriptionsUsageOptions}),
 		common.NewDispatchUpstreamStage(op, common.DispatchUpstreamOptions{UnsupportedUpstreamError: common.OpenAIUnsupportedUpstreamError(op)}),
 	},
-}), common.RenderOpenAIHostError)
+}, common.RenderOpenAIHostError)

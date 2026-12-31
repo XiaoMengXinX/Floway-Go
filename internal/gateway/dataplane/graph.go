@@ -52,6 +52,8 @@ var sharedPlane = sync.OnceValue(func() *DataPlane {
 	images := image.NewRoutes(gemini.Target)
 	var plane *DataPlane
 	graph := Pipelines{
+		Decision:                     decision.NewSubRequest(),
+		OpenAIChatCompletions:        chat.NewSubRequest(targets),
 		AlphaSearch:                  search.AlphaSearchSubRequestPipeline,
 		OpenAIImagesEdits:            images.EditsSubRequest,
 		OpenAIImagesGenerations:      images.GenerationsSubRequest,
@@ -89,6 +91,7 @@ var sharedPlane = sync.OnceValue(func() *DataPlane {
 	}
 	plane = NewDataPlane(graph)
 	responses.SetHostedSubRequestResolver(plane.hostedPipeline)
+	anthropic.SetClassifierResolver(plane.hostedPipeline)
 	return plane
 })
 
@@ -98,6 +101,10 @@ func (d *DataPlane) hostedPipeline(op core.ProtocolOp) (*pipeline.Compiled, erro
 		return nil, err
 	}
 	switch op {
+	case core.Decision:
+		return compiled.Decision, nil
+	case core.OpenAIChatCompletions:
+		return compiled.OpenAIChatCompletions, nil
 	case core.AlphaSearch:
 		return compiled.AlphaSearch, nil
 	case core.OpenAIImagesEdits:

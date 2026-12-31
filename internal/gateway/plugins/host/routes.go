@@ -24,11 +24,11 @@ type Routes struct {
 }
 
 const manualModelActions = `
- manualRoutes:(f,t,save,fullUpstreamActionError)=>pack(Reflect.apply(f,t,[{
+ manualRoutes:(f,t,save,fullUpstreamActionError,listPluginsWithContribution)=>pack(Reflect.apply(f,t,[{
   // The async callback packs ordinary arrays by value. Capture the original
   // before crossing that boundary, just as for a validator result.
   saveUpstream:async({manualModels,...change})=>save(change,()=>manualModels),
-  fullUpstreamActionError
+  fullUpstreamActionError,listPluginsWithContribution
  }])),
  manualInput:(f,t,v)=>{
   const value=Reflect.apply(f,t,[v]);
@@ -93,15 +93,7 @@ func manualJSON(ctx context.Context, ref *Reference, action string, args ...any)
 		rows := value.(*jsonx.Array)
 		for i, row := range rows.All() {
 			pair := row.(*jsonx.Array)
-			payload := pair.At(1)
-			if raw, ok := payload.(string); ok {
-				converted, err := rewriteLegacyOptionEnvelope(raw, legacyModelOptionEnvelope)
-				if err != nil {
-					return nil, err
-				}
-				payload = converted
-			}
-			model, err := repo.ProjectedModel(pair.At(0).(*jsonx.Object), payload)
+			model, err := repo.ProjectedModel(pair.At(0).(*jsonx.Object), pair.At(1))
 			if err != nil {
 				return nil, err
 			}
@@ -115,22 +107,7 @@ func manualJSON(ctx context.Context, ref *Reference, action string, args ...any)
 // StoredManualModels snapshots the input at comparison time, before projection.
 func StoredManualModels(ctx context.Context, manual cp.ManualModelsInput) (jsonx.Value, error) {
 	if ref := manualRef(manual); ref != nil {
-		value, err := manualJSON(ctx, ref, "manualConfig")
-		if err != nil {
-			return nil, err
-		}
-		if models, ok := value.(*jsonx.Array); ok {
-			converted, err := atomicPluginModels(models, false)
-			if err != nil {
-				return nil, err
-			}
-			out := jsonx.NewArray()
-			for _, model := range converted {
-				out.Append(model)
-			}
-			return out, nil
-		}
-		return value, nil
+		return manualJSON(ctx, ref, "manualConfig")
 	}
 	a := jsonx.NewArray()
 	for _, m := range manual.Models {
@@ -151,19 +128,7 @@ func ManualModelsForWrite(ctx context.Context, manual cp.ManualModelsInput) ([]r
 	}
 	var rows []repo.ManualModelRow
 	err = readRepoValue(ctx, reflect.ValueOf(&rows).Elem(), value)
-	if err != nil {
-		return nil, err
-	}
-	for i := range rows {
-		if raw, ok := rows[i].ConfigJSON.(string); ok {
-			converted, err := rewriteLegacyOptionEnvelope(raw, map[string]bool{"optionOverrides": false})
-			if err != nil {
-				return nil, err
-			}
-			rows[i].ConfigJSON = converted
-		}
-	}
-	return rows, nil
+	return rows, err
 }
 
 func HasManualModels(ctx context.Context, manual cp.ManualModelsInput) (bool, error) {
@@ -228,12 +193,7 @@ func createRoutes(raw *jsonx.Object, d cp.RouteDeps) (http.Handler, error) {
 		if err != nil {
 			return nil, err
 		}
-		legacy, err := legacyRecord(&stored.UpstreamRecord)
-		if err != nil {
-			return nil, err
-		}
-		legacy.Assign(StoredFields(stored))
-		return legacy, nil
+		return storedRecord(stored), nil
 	})
 	check := asyncCallback(func(_ context.Context, a []any) (any, error) {
 		status, message := d.FullUpstreamActionError(a[0].(*jsonx.Object), str(a[1]))
@@ -246,7 +206,10 @@ func createRoutes(raw *jsonx.Object, d cp.RouteDeps) (http.Handler, error) {
 	if !ok {
 		return nil, jsonx.TypeErrorf("%s is not a function", raw.Field("createRoutes"))
 	}
-	app, err := f.realm.run(context.Background(), "manualRoutes", f, raw, save, check)
+	list := asyncCallback(func(ctx context.Context, a []any) (any, error) {
+		return d.ListPluginsWithContribution(ctx, str(a[0]))
+	})
+	app, err := f.realm.run(context.Background(), "manualRoutes", f, raw, save, check, list)
 	if err != nil {
 		return nil, err
 	}
@@ -348,6 +311,10 @@ func (r *Routes) PrepareAction(req *http.Request) (int, http.Header, func(http.R
 	var abort routeAbort
 	init := object("method", req.Method, "headers", headers, "body", body)
 	v, err := r.realm.run(ctx, "request", r.Reference, url, init, env, r.prefix, authVars(ctx), callback(abort.watch))
+	return routeResponse(ctx, &abort, v, err)
+}
+
+func routeResponse(ctx context.Context, abort *routeAbort, v any, err error) (int, http.Header, func(http.ResponseWriter) error, error) {
 	if ctx.Err() != nil {
 		err = context.Cause(ctx)
 	}
@@ -415,6 +382,12 @@ func fetcher(f httpx.Fetcher) any {
 		init := a[1].(*jsonx.Object)
 		ctx := a[2].(goHandle).value.(context.Context)
 		opts := httpx.FetchInit{Method: str(init.Field("method"))}
+		switch init.Field("redirect") {
+		case "manual":
+			opts.Redirect = httpx.RedirectManual
+		case "error":
+			opts.Redirect = httpx.RedirectError
+		}
 		h, _ := init.Array("headers")
 		for _, v := range h.All() {
 			p := v.(*jsonx.Array)

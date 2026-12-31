@@ -56,8 +56,8 @@ upstreams/copilot/runtime/src/config.ts	parseCopilotUpstreamConfig	function	expo
 upstreams/copilot/runtime/src/config.ts	assertCopilotUpstreamRecord	function	export	80	upstreams/copilot.AssertUpstreamRecord	
 upstreams/copilot/runtime/src/config.ts	parseCopilotConfigFromSnapshot	const	export	89	upstreams/copilot.ParseConfigFromSnapshot	
 upstreams/copilot/runtime/src/defaults.ts	COPILOT_DEFAULT_OPTIONS	const	export	6	upstreams/copilot.DefaultOptions	
-upstreams/copilot/runtime/src/defaults.ts	supportsInlineSystem	function	local	140	upstreams/copilot.DefaultOptionsForModel	
-upstreams/copilot/runtime/src/defaults.ts	defaultOptionsForCopilotModel	function	export	154	upstreams/copilot.DefaultOptionsForModel	
+upstreams/copilot/runtime/src/defaults.ts	supportsInlineSystem	function	local	158	upstreams/copilot.DefaultOptionsForModel	
+upstreams/copilot/runtime/src/defaults.ts	defaultOptionsForCopilotModel	function	export	172	upstreams/copilot.DefaultOptionsForModel	
 upstreams/copilot/runtime/src/fetch-models.ts	toOwnedBytes	function	local	17		Go byte slices already provide a byte view.
 upstreams/copilot/runtime/src/fetch-models.ts	bufferedBodyToResponseBody	function	local	26	upstreams/copilot.tokenErrorResponse	
 upstreams/copilot/runtime/src/fetch-models.ts	isCopilotModelsResponse	function	local	39	upstreams/copilot.parseModelsResponse	
@@ -122,7 +122,7 @@ upstreams/copilot/runtime/src/models.ts	finalizeCopilotModels	function	local	198
 upstreams/copilot/runtime/src/models.ts	getCopilotModels	function	export	248	upstreams/copilot.GetModels	
 upstreams/copilot/runtime/src/pipelines/chat/anthropic-messages/index.ts	copilotAnthropicMessagesCompressImagesStage	const	local	41	upstreams/copilot.compressStage	
 upstreams/copilot/runtime/src/pipelines/chat/anthropic-messages/index.ts	copilotAnthropicMessagesPipeline	const	export	46	upstreams/copilot.compose	
-upstreams/copilot/runtime/src/pipelines/chat/anthropic-messages/index.ts	copilotAnthropicMessagesCountTokensPipeline	const	export	79	upstreams/copilot.compose	
+upstreams/copilot/runtime/src/pipelines/chat/anthropic-messages/index.ts	copilotAnthropicMessagesCountTokensPipeline	const	export	80	upstreams/copilot.compose	
 upstreams/copilot/runtime/src/pipelines/chat/anthropic-messages/lib/claude-code-metadata.ts	LEGACY_SAFETY_IDENTIFIER_RE	const	local	21	upstreams/copilot.legacySafetyIdentifier	
 upstreams/copilot/runtime/src/pipelines/chat/anthropic-messages/lib/claude-code-metadata.ts	LEGACY_SESSION_ID_RE	const	local	22	upstreams/copilot.legacySessionID	
 upstreams/copilot/runtime/src/pipelines/chat/anthropic-messages/lib/claude-code-metadata.ts	textEncoder	const	local	23		Go strings store UTF-8 bytes.
@@ -175,9 +175,10 @@ upstreams/copilot/runtime/src/pipelines/chat/anthropic-messages/lib/payload.ts	m
 upstreams/copilot/runtime/src/pipelines/chat/anthropic-messages/lib/payload.ts	stripExtensionsFromContentBlock	function	local	337	upstreams/copilot.stripContent	
 upstreams/copilot/runtime/src/pipelines/chat/anthropic-messages/lib/payload.ts	stripCacheControlExtensions	function	export	356	upstreams/copilot.StripCacheControlExtensions	
 upstreams/copilot/runtime/src/pipelines/chat/anthropic-messages/lib/payload.ts	stripEagerInputStreaming	function	export	384	upstreams/copilot.StripEagerInputStreaming	
-upstreams/copilot/runtime/src/pipelines/chat/anthropic-messages/lib/payload.ts	isContextWindowErrorText	function	local	399	upstreams/copilot.contextErrorText	
-upstreams/copilot/runtime/src/pipelines/chat/anthropic-messages/lib/payload.ts	isAnthropicContextWindowError	function	local	402	upstreams/copilot.RewriteContextWindowError	
-upstreams/copilot/runtime/src/pipelines/chat/anthropic-messages/lib/payload.ts	rewriteAnthropicContextWindowError	function	export	418	upstreams/copilot.RewriteContextWindowError	
+upstreams/copilot/runtime/src/pipelines/chat/anthropic-messages/lib/payload.ts	stripSafeguards	function	export	406	upstreams/copilot.buildRequest	
+upstreams/copilot/runtime/src/pipelines/chat/anthropic-messages/lib/payload.ts	isContextWindowErrorText	function	local	412	upstreams/copilot.contextErrorText	
+upstreams/copilot/runtime/src/pipelines/chat/anthropic-messages/lib/payload.ts	isAnthropicContextWindowError	function	local	415	upstreams/copilot.RewriteContextWindowError	
+upstreams/copilot/runtime/src/pipelines/chat/anthropic-messages/lib/payload.ts	rewriteAnthropicContextWindowError	function	export	431	upstreams/copilot.RewriteContextWindowError	
 upstreams/copilot/runtime/src/pipelines/chat/anthropic-messages/stages/apply-identity.ts	copilotAnthropicMessagesApplyIdentityStage	const	export	13	upstreams/copilot.interactionStage	
 upstreams/copilot/runtime/src/pipelines/chat/anthropic-messages/stages/handle-speed.ts	copilotAnthropicMessagesHandleSpeedStage	const	export	26	upstreams/copilot.speedStage	
 upstreams/copilot/runtime/src/pipelines/chat/anthropic-messages/stages/normalize-beta.ts	copilotAnthropicMessagesNormalizeBetaStage	const	export	12	upstreams/copilot.betaStage	
@@ -199,7 +200,7 @@ upstreams/copilot/runtime/src/pipelines/chat/common/lib/whitespace-overflow.ts	S
 upstreams/copilot/runtime/src/pipelines/chat/common/lib/whitespace-overflow.ts	COUNTED_WHITESPACE_SPAN	const	local	29	upstreams/copilot.CheckWhitespaceOverflow	
 upstreams/copilot/runtime/src/pipelines/chat/common/lib/whitespace-overflow.ts	checkWhitespaceOverflow	function	export	31	upstreams/copilot.CheckWhitespaceOverflow	
 upstreams/copilot/runtime/src/pipelines/chat/common/stages/compress-images.ts	createCopilotCompressImagesStage	function	export	19	upstreams/copilot.compressStage	
-upstreams/copilot/runtime/src/pipelines/chat/openai-chat-completions/index.ts	copilotOpenAIChatCompletionsPipeline	const	export	28	upstreams/copilot.compose	
+upstreams/copilot/runtime/src/pipelines/chat/openai-chat-completions/index.ts	copilotOpenAIChatCompletionsPipeline	const	export	27	upstreams/copilot.compose	
 upstreams/copilot/runtime/src/pipelines/chat/openai-chat-completions/lib/headers.ts	deriveOpenAIChatCompletionsWireHeaders	function	export	9	upstreams/copilot.ChatHeaders	
 upstreams/copilot/runtime/src/pipelines/chat/openai-chat-completions/lib/payload.ts	isImageUrlPart	function	local	25	upstreams/copilot.collectImages	
 upstreams/copilot/runtime/src/pipelines/chat/openai-chat-completions/lib/payload.ts	compressChatCompletionsInlineImages	function	export	34	upstreams/copilot.CompressImages	
@@ -216,8 +217,8 @@ upstreams/copilot/runtime/src/pipelines/chat/openai-chat-completions/stages/guar
 upstreams/copilot/runtime/src/pipelines/chat/openai-chat-completions/stages/guard-whitespace.ts	copilotOpenAIChatCompletionsGuardWhitespaceStage	const	export	44	upstreams/copilot.guardStage	
 upstreams/copilot/runtime/src/pipelines/chat/openai-chat-completions/stages/select-variant.ts	chatReasoningEffort	function	local	10	upstreams/copilot.selectionHints	
 upstreams/copilot/runtime/src/pipelines/chat/openai-chat-completions/stages/select-variant.ts	copilotOpenAIChatCompletionsSelectVariantStage	const	export	17	upstreams/copilot.selectVariantStage	
-upstreams/copilot/runtime/src/pipelines/chat/openai-responses/index.ts	decodeCopilotCompactionResult	function	local	39	upstreams/copilot.decodeCompaction	
-upstreams/copilot/runtime/src/pipelines/chat/openai-responses/index.ts	copilotOpenAIResponsesPipeline	const	export	66	upstreams/copilot.compose	
+upstreams/copilot/runtime/src/pipelines/chat/openai-responses/index.ts	decodeCopilotCompactionResult	function	local	38	upstreams/copilot.decodeCompaction	
+upstreams/copilot/runtime/src/pipelines/chat/openai-responses/index.ts	copilotOpenAIResponsesPipeline	const	export	65	upstreams/copilot.compose	
 upstreams/copilot/runtime/src/pipelines/chat/openai-responses/lib/headers.ts	itemHasImage	function	local	5	upstreams/copilot.ResponsesHeaders	
 upstreams/copilot/runtime/src/pipelines/chat/openai-responses/lib/headers.ts	deriveOpenAIResponsesWireHeaders	function	export	15	upstreams/copilot.ResponsesHeaders	
 upstreams/copilot/runtime/src/pipelines/chat/openai-responses/lib/item-id-carrier.ts	textEncoder	const	local	20		Go strings store UTF-8 bytes.
@@ -258,11 +259,11 @@ upstreams/copilot/runtime/src/pipelines/common/lib/auth.ts	resolveCopilotToken	f
 upstreams/copilot/runtime/src/pipelines/common/stages/authenticate-request.ts	copilotAuthSpace	const	export	23	upstreams/copilot.authSpace	
 upstreams/copilot/runtime/src/pipelines/common/stages/authenticate-request.ts	copilotAuthenticateRequestStage	const	export	33	upstreams/copilot.authenticateStage	
 upstreams/copilot/runtime/src/pipelines/common/stages/build-http-request.ts	createCopilotBuildHttpRequestStage	function	export	26	upstreams/copilot.buildStage	
-upstreams/copilot/runtime/src/pipelines/common/stages/capture-quota.ts	detachCopilotQuotaCapture	function	local	25	upstreams/copilot.detachQuota	
+upstreams/copilot/runtime/src/pipelines/common/stages/capture-quota.ts	detachCopilotQuotaCapture	function	local	26	upstreams/copilot.detachQuota	
 upstreams/copilot/runtime/src/pipelines/common/stages/capture-quota.ts	copilotCaptureQuotaStage	const	export	51	upstreams/copilot.captureQuotaStage	
 upstreams/copilot/runtime/src/pipelines/common/stages/select-variant.ts	createCopilotSelectVariantStage	function	export	20	upstreams/copilot.selectVariantStage	
-upstreams/copilot/runtime/src/pipelines/index.ts	copilotOpenAIEmbeddingsBody	function	local	32	upstreams/copilot.buildRequest	
-upstreams/copilot/runtime/src/pipelines/index.ts	copilotPipelines	const	export	44	upstreams/copilot.Pipelines	
+upstreams/copilot/runtime/src/pipelines/index.ts	copilotOpenAIEmbeddingsBody	function	local	31	upstreams/copilot.buildRequest	
+upstreams/copilot/runtime/src/pipelines/index.ts	copilotPipelines	const	export	43	upstreams/copilot.Pipelines	
 upstreams/copilot/runtime/src/pricing.ts	COPILOT_MODEL_PRICING	const	local	14	upstreams/copilot.modelPricing	
 upstreams/copilot/runtime/src/pricing.ts	matchPricing	function	local	388	upstreams/copilot.PricingForPublicModelID	
 upstreams/copilot/runtime/src/pricing.ts	pricingForCopilotPublicModelId	function	export	398	upstreams/copilot.PricingForPublicModelID	

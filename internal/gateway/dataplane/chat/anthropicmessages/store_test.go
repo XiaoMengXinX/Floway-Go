@@ -119,6 +119,34 @@ func (st *statement) Query(args []driver.Value) (driver.Rows, error) {
 		}
 		return r, nil
 	}
+	if strings.HasPrefix(st.q, "SELECT id, kind, name, hue, model_prefix,") || strings.HasPrefix(st.q, "SELECT m.upstream_id, m.model_json FROM upstreams AS u CROSS JOIN") {
+		listModels := strings.HasPrefix(st.q, "SELECT m.")
+		r.width = 7
+		if listModels {
+			r.width = 2
+		}
+		for _, v := range st.s.upstreams.Items() {
+			u := object(v)
+			id := str(u, "id")
+			if len(args) > 0 {
+				allowed, err := j.Parse(args[0].(string))
+				if err != nil {
+					return nil, err
+				}
+				if !slices.Contains(array(allowed).Items(), any(id)) {
+					continue
+				}
+			}
+			if listModels {
+				for _, m := range array(u.Field("models")).Items() {
+					r.values = append(r.values, []driver.Value{id, protocol.JSONText(model(object(m)))})
+				}
+			} else {
+				r.values = append(r.values, []driver.Value{id, "custom", id, float64(1), nil, nil, nil})
+			}
+		}
+		return r, nil
+	}
 	if !strings.Contains(st.q, "upstream_models") {
 		return nil, fmt.Errorf("unexpected fixture query: %s", st.q)
 	}
@@ -127,7 +155,9 @@ func (st *statement) Query(args []driver.Value) (driver.Rows, error) {
 		return nil, err
 	}
 	var allowed *j.Array
-	if len(args) > 1 {
+	if strings.Contains(st.q, "AND u.id = (SELECT ?)") {
+		allowed = j.NewArray(args[1])
+	} else if len(args) > 1 {
 		list, err := j.Parse(args[1].(string))
 		if err != nil {
 			return nil, err

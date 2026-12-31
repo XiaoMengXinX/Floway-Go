@@ -101,6 +101,10 @@ func buildGraph(ctx context.Context, args []any) (result any, err error) {
 			def.Spaces = append(def.Spaces, space)
 		}
 		for _, v := range asArray(o.Field("stages")).All() {
+			if http, ok := v.(*httpStage); ok {
+				def.Stages = append(def.Stages, http.stages...)
+				continue
+			}
 			stage, _ := v.(p.Stage)
 			def.Stages = append(def.Stages, stage)
 		}
@@ -143,9 +147,10 @@ func buildGraph(ctx context.Context, args []any) (result any, err error) {
 		}
 		return b.Bind(branchTargets(args[2]))
 	case "decode":
-		return core.NewDecodeProtocolResponseStage(core.ProtocolOp(str(o.Field("op"))), core.DecodeResponseOptions{Name: name}), nil
+		protocol := core.ProtocolOp(str(o.Field("op")))
+		return protocolDecoder(protocol, o), nil
 	case "responses":
-		return core.NewDecodeOpenAIResponsesStage(core.DecodeOpenAIResponsesOptions{Name: name}), nil
+		return responsesDecoder(o), nil
 	case "build":
 		e := edge(o)
 		return core.NewBuildHTTPRequestStage(core.ProtocolOp(str(o.Field("op"))), core.BuildHTTPRequestOptions{Name: name, Needs: e.Needs, Consumes: e.Consumes, Build: func(input core.BuildInput) (core.HTTPRequest, error) {
@@ -188,6 +193,7 @@ func requestBody(body *jsonx.Object) common.HTTPRequestBody {
 			b.Value = object("toJSON", jsonx.ToJSONFunc(func(jsonx.Value, string) (jsonx.Value, error) {
 				return ref.realm.run(context.Background(), "requestJSON", ref)
 			}))
+			retain(b.Value.(*jsonx.Object), deferredBody{ref})
 		}
 	case common.BodyMultipart:
 		b.Parts = multipartParts(array(body, "parts"))
@@ -226,12 +232,12 @@ func headerArray(hs p.Headers) *jsonx.Array {
 
 func graphBindings() *jsonx.Object {
 	ops, spaces := jsonx.NewObject(), jsonx.NewObject()
-	for _, op := range epoch1ProtocolOps {
+	for _, op := range core.ProtocolOps {
 		ops.Set(string(op), object("slug", op.Slug()))
 		spaces.Set(string(op), op.Space())
 	}
 	return object("ops", ops, "isProtocolError", callback(isProtocolError), "spaces", spaces, "space", core.UpstreamSpace,
-		"send", core.SendHTTPStage, "read", core.ReadHTTPResponseStage, "beta", core.AttachAnthropicBetaHeaderStage, "create", callback(buildGraph))
+		"send", sendHTTP, "beta", core.AttachAnthropicBetaHeaderStage, "create", callback(buildGraph))
 }
 
 const graphSource = protocolOpsSource + `
@@ -262,6 +268,44 @@ function slots(o,pipeline=false){
  return Object.fromEntries(Object.entries(o).map(([k,v])=>[k,v===(pipeline?required:need)?1:v===(pipeline?optional:opt)?2:0]))
 }
 function edge(e){if(e)return {needs:slots(e.needs),provides:slots(e.provides),consumes:e.consumes}}
+const requestBodies=new WeakMap(),requestRefs=new WeakSet();
+function nativeRequestBody(kind,load){
+ const key=kind==="multipart"?"parts":"value",body={kind};
+ let same=()=>Object.getOwnPropertyDescriptor(body,key)?.get===read;
+ function write(value){
+  Object.defineProperty(body,key,{enumerable:true,configurable:true,writable:true,value})
+ }
+ function read(){
+  const value=load();
+  write(value);
+  const initial=fieldSnapshot(value);
+  same=()=>fieldMatches(initial,body[key]);
+  return value
+ }
+ Object.defineProperty(body,key,{get:read,set:write,enumerable:true,configurable:true});
+ requestBodies.set(body,()=>body.kind===kind&&same());
+ return body
+}
+// Comparing a forwarded field must not register JS references with the
+// bridge. Only values actually sent to Go have a corresponding release.
+function fieldSnapshot(v,seen=new Set()){
+ if(v===null||typeof v!=="object"||values.has(v)||secrets.has(v)||JSON.isRawJSON(v)||seen.has(v))return v;
+ if(v instanceof Uint8Array)return new Uint8Array(v);
+ const array=Array.isArray(v),proto=Object.getPrototypeOf(v);
+ if(!array&&proto!==Object.prototype&&proto!==null)return v;
+ seen.add(v);
+ const copy=[proto];
+ for(const key of Object.keys(v))copy.push(key,fieldSnapshot(v[key],seen));
+ seen.delete(v);
+ return copy
+}
+function fieldMatches(copy,v){
+ if(Object.is(copy,v))return true;
+ if(copy instanceof Uint8Array)return v instanceof Uint8Array&&copy.length===v.length&&copy.every((b,i)=>b===v[i]);
+ if(!Array.isArray(copy)||!v||typeof v!=="object"||Object.getPrototypeOf(v)!==copy[0])return false;
+ const keys=Object.keys(v);
+ return copy.length===2*keys.length+1&&keys.every((k,i)=>k===copy[2*i+1]&&fieldMatches(copy[2*i+2],v[k]))
+}
 // Preserve field identity for open-set handoffs. Native fields also need a
 // snapshot because in-place JS edits must reach the next Go stage.
 async function runStage(execute,req,s){
@@ -269,29 +313,46 @@ async function runStage(execute,req,s){
  if(!s.next&&!s.to){
   const result=await execute(req,makeScope(s));
   if(s.local)return pipelineRequest(s,result);
-  const body=s.gateway&&result?.response?.value?.body;
-  if(streams.has(body))responseBodies.add(body);
-  return result
+  return s.gateway?gatewayFields(result,s.op):result
  }
  const objects=new WeakMap(),primitives=new Map();
- function identities(v){return typeof v==="bigint"||typeof v==="symbol"?primitives:objects}
+ function unchanged(key,v){
+  if(s.local)return ()=>true;
+  if(key==="outbound.http.body"){
+   if(requestRefs.has(v))return ()=>v.kind==="json";
+   const same=requestBodies.get(v);if(same)return same
+  }
+  const initial=fieldSnapshot(v);
+  return ()=>fieldMatches(initial,v)
+ }
+ function identities(v){return typeof v==="object"&&v!==null||typeof v==="function"?objects:primitives}
  function remember(record,handles){
   for(const [key,raw] of Object.entries(record??{})){
    const v=pipelineUnwrap(raw);
-   if(s.local ? !pipelineByRef(v) : v===null||typeof v!=="object")continue;
+   if(s.local ? !pipelineByRef(v) : (v===null||typeof v!=="object")&&key!=="outbound.dialStartedAt")continue;
    const index=identities(v);
    let fields=index.get(v);
    if(!fields)index.set(v,fields=new Map());
-   fields.set(key,{snapshot:s.local?undefined:stringify(pack(v)),handle:handles?.[key]})
+   fields.set(key,{unchanged:unchanged(key,v),handle:handles?.[key]})
   }
  }
  function original(k,v){
   const field=identities(v).get(v)?.get(k);
-  if(field&&(s.local||field.snapshot===stringify(pack(v))))return field
+  if(field&&field.unchanged())return field
  }
  remember(req);
  const wrap=fn=>(r,options)=>{
-  const call=fn(pipelineRequest(s,r),Object.keys(r??{}).filter(k=>{const f=original(k,r[k]);return f&&!f.handle}),options);
+  const saved=[],forward={};
+  for(const k of Object.keys(r??{})){
+   const f=original(k,r[k]);
+   if(f&&!f.handle){
+    saved.push(k);
+    const items=s.gateway&&resources.get(r[k]);
+    Object.defineProperty(forward,k,{value:items?[...items]:null,enumerable:true})
+   }
+   else Object.defineProperty(forward,k,{value:f?.handle??(s.gateway?gatewayValue(k,r[k],s.op):pipelineField(s,r[k])),enumerable:true})
+  }
+  const call=fn(r==null?r:forward,saved,options,s.gateway&&r!=null?new StageRef(r):undefined);
   const wait=call.wait;
   call.wait=async()=>{
    const [record,handles]=await wait();
@@ -306,7 +367,8 @@ async function runStage(execute,req,s){
  if(!result)return result;
  const out={...result};
  for(const k of Object.keys(out)){
-  out[k]=original(k,out[k])?.handle??pipelineField(s,out[k])
+  const v=out[k],handle=original(k,v)?.handle;
+  out[k]=handle?(s.gateway?withResources(handle,v):handle):(s.gateway?gatewayValue(k,v,s.op):pipelineField(s,v))
  }
  return out
 }
@@ -355,15 +417,42 @@ Object.assign(P,{required,optional,service,dynamic:e=>({[dynamicEdge]:e}),define
  setHeader,deleteHeader:(h,k)=>h.filter(([n])=>!same(n,k)),filterHeaders:(h,f)=>h.filter(([k,v])=>f(k,v)),
  headersFromWebHeaders:h=>[...[...h].filter(([k])=>k!=="set-cookie"),...h.getSetCookie().map(v=>["set-cookie",v])],headersToPlainEntries:h=>h.map(p=>[p[0],plain(p)])});
 const U=modules["@floway-dev/upstream"],US=modules["@floway-dev/upstream-shared"];
+function decodeProtocolStage(op,{name,stream,rawStream}={}){
+ function responseBody(body){
+  gatewayValue("response",ok({body}),op);
+  return body
+ }
+ return graph("decode",{op,name,
+  rawStream:rawStream&&(async(context,s,body)=>{
+   const result=await rawStream({...context,scope:makeScope(s),body});
+   if(result.ok)responseBody(result.value);
+   return result
+  }),
+  stream:stream&&((context,s,frames)=>{
+   const decode=stream(context);
+   const body=createStream(makeScope(s),async function*(producer){
+    const reader=producer.open(frames);
+    try{yield* decode(reader,producer.signal)}finally{reader.discard()}
+   },{moveResources:[frames]});
+   return responseBody(body)
+  })
+ })
+}
 const UPSTREAM_REQUEST={upstream:required,model:required,payload:required};
 Object.assign(U,{UPSTREAM_REQUEST,UPSTREAM_ANTHROPIC_REQUEST:{...UPSTREAM_REQUEST,anthropicBeta:required},
  UPSTREAM_OPENAI_RESPONSES_REQUEST:{...UPSTREAM_REQUEST,action:required},OPERATION_RESPONSE:{response:required,"outbound.dialStartedAt":optional},
  PROTOCOL_OPS:protocolOps(go.graph.ops),upstreamSpace:go.graph.space,protocolOpSpaces:go.graph.spaces,
- sendHttpStage:go.graph.send,readHttpResponseStage:go.graph.read,attachAnthropicBetaHeaderStage:go.graph.beta,
+ sendHttpStage:go.graph.send,attachAnthropicBetaHeaderStage:go.graph.beta,
  createBuildHttpRequestStage:function createBuildHttpRequestStage(op,d){return graph("build",{op,...d,needs:slots(d.needs)})},
- createDecodeProtocolResponseStage:(op,d)=>graph("decode",{op,...d}),
- createDecodeOpenAIResponsesStage:d=>graph("responses",d??{}),
+ createDecodeProtocolResponseStage:(op,d)=>decodeProtocolStage(op,d),
+ createDecodeOpenAIResponsesStage:options=>{
+  const {name,compact}=options??{};
+  return graph("responses",{name,
+   compact:compact&&((body,source,payload,head)=>compact(body,{req:{model:source.model,payload},head}))
+  })
+ },
  createFilterInboundHeadersStage:d=>graph("filter",{name:d.name,match:k=>d.allow.some(x=>typeof x==="string"?same(k,x):x.test(k))}),
+ operationResponseHead:r=>(r.ok?r.value:r.error).head??null,
  operationOk:(head,body)=>carryResources(ok({head,body}),streams.has(body)?body:undefined),
  protocolError:(status,error,headers=[])=>err({kind:"protocol",head:{status,headers},error}),
  rawError:(head,body)=>err({kind:"raw",head,body}),transportError:(error,head)=>err({kind:"transport",error,...head?{head}:{}}),

@@ -19,10 +19,30 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core"
 )
 
+type archiveDiagnostic struct {
+	Side, Severity, Code, Message, Detail string
+}
+
 type archiveReport struct {
+	Name     string
+	Manifest *struct {
+		SchemaVersion int
+		HostCompat    struct{ HostContractEpoch int }
+	}
 	ID, Status, ServerStatus, WebStatus, Version string
-	Diagnostics                                  []json.RawMessage
+	Diagnostics                                  []archiveDiagnostic
 	InUse                                        []struct{ ContributionType, ContributionID, ResourceID string }
+}
+
+func (r archiveReport) checkActive(t *testing.T, id, web string, uses int) {
+	t.Helper()
+	if r.Manifest == nil || r.Manifest.SchemaVersion != 2 || r.Manifest.HostCompat.HostContractEpoch != 2 {
+		t.Fatalf("%s: unexpected manifest %+v", id, r.Manifest)
+	}
+	if r.ID != id || r.Status != "active" || r.ServerStatus != "active" || r.WebStatus != web ||
+		r.Diagnostics == nil || len(r.Diagnostics) != 0 || r.InUse == nil || len(r.InUse) != uses {
+		t.Fatalf("%s: unexpected report %+v", id, r)
+	}
 }
 
 type archiveClient struct {
@@ -71,7 +91,10 @@ func (c archiveClient) request(t *testing.T, method, path string, data []byte, s
 		t.Fatalf("%s: %d pending, %d events, want %d requests", path, len(x.pending), x.trace.Len(), expected)
 	}
 	if content, ok := out.(string); ok {
-		if !strings.Contains(rec.Header().Get("Content-Type"), "text/event-stream") || !strings.Contains(rec.Body.String(), content) {
+		stream := rec.Body.String()
+		if !strings.Contains(rec.Header().Get("Content-Type"), "text/event-stream") ||
+			!strings.Contains(stream, content) || !strings.Contains(stream, `"finish_reason":"stop"`) ||
+			!strings.Contains(stream, "data: [DONE]") || strings.Contains(stream, `"error":`) {
 			t.Fatalf("unexpected stream: %s", rec.Body.String())
 		}
 	} else if out != nil {
@@ -81,7 +104,7 @@ func (c archiveClient) request(t *testing.T, method, path string, data []byte, s
 	}
 }
 
-func (c archiveClient) install(t *testing.T, name, kind, id string, status int) archiveReport {
+func (c archiveClient) upload(t *testing.T, name string, status int) archiveReport {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join(c.dir, name+".flwplg"))
 	if err != nil {
@@ -89,9 +112,20 @@ func (c archiveClient) install(t *testing.T, name, kind, id string, status int) 
 	}
 	var report archiveReport
 	c.request(t, "POST", "/api/plugins", data, status, "", &report)
-	owner, ok := core.Registry.PluginOwner(kind)
-	if !ok || owner != id || report.ID != id || report.Status != "active" || report.ServerStatus != "active" || report.WebStatus != "compatible" || report.Diagnostics == nil || len(report.Diagnostics) != 0 || report.InUse == nil || (status == 201 && len(report.InUse) != 0) {
+	return report
+}
+
+func (c archiveClient) install(t *testing.T, name, kind, id string, status int, inUse ...string) archiveReport {
+	t.Helper()
+	report := c.upload(t, name, status)
+	report.checkActive(t, id, "compatible", len(inUse))
+	if owner, ok := core.Registry.PluginOwner(kind); !ok || owner != id {
 		t.Fatalf("%s owner %q, report %+v", kind, owner, report)
+	}
+	for i, id := range inUse {
+		if report.InUse[i].ContributionType != "upstream" || report.InUse[i].ResourceID != id || report.InUse[i].ContributionID != kind {
+			t.Fatal(report.InUse)
+		}
 	}
 	return report
 }
@@ -121,24 +155,60 @@ func (c archiveClient) chat(t *testing.T, model, message, endpoint, id, content 
 
 // FLOWAY_TEST_PLUGIN_DIR contains the eight builtin SDK builds under builtin/
 // and the two versions of the SDK's acme.e2e-upstream starter at its root.
-func TestPluginArchives(t *testing.T) {
-	dir := os.Getenv("FLOWAY_TEST_PLUGIN_DIR")
+func archiveDirectory(t *testing.T, env string) string {
+	t.Helper()
+	dir := os.Getenv(env)
 	if dir == "" {
-		t.Skip("set FLOWAY_TEST_PLUGIN_DIR to the SDK archive fixture directory")
+		t.Skipf("set %s to the SDK archive fixture directory", env)
 	}
+	return dir
+}
+
+func archiveTests(t *testing.T, dir string) func(string, func(*testing.T, archiveClient)) {
 	initPluginTestPlatform()
-	test := func(name string, run func(*testing.T, archiveClient)) {
+	return func(name string, run func(*testing.T, archiveClient)) {
 		t.Run(name, func(t *testing.T) {
 			platform.InitFetch(newPluginExchanges(j.NewObject()).Fetch, platform.FetchOptions{})
 			run(t, archiveClient{newPluginFixture(t, j.NewArray()), dir})
 		})
 	}
-	test("builtin", func(t *testing.T, c archiveClient) {
-		for _, kind := range []string{"azure", "chatgpt", "claude-code", "copilot", "custom", "kimi-code", "ollama", "vertex"} {
+}
+
+var builtinKinds = []string{"azure", "chatgpt", "claude-code", "copilot", "custom", "kimi-code", "ollama", "vertex"}
+
+func TestPluginArchives(t *testing.T) {
+	test := archiveTests(t, archiveDirectory(t, "FLOWAY_TEST_PLUGIN_DIR"))
+	for _, kind := range builtinKinds {
+		test("builtin/"+kind, func(t *testing.T, c archiveClient) { c.legacy(t, "builtin/"+kind, "floway.builtin."+kind, kind) })
+	}
+	for _, version := range []string{"0.1.0", "0.2.0"} {
+		test("acme-"+version, func(t *testing.T, c archiveClient) { c.legacy(t, "acme-"+version, "acme.e2e-upstream", "acme-e2e") })
+	}
+}
+
+func (c archiveClient) legacy(t *testing.T, name, id, kind string) {
+	t.Helper()
+	report := c.upload(t, name, 201)
+	if _, ok := core.Registry.PluginOwner(kind); ok || report.ID != id || report.Manifest != nil || report.InUse == nil || len(report.InUse) != 0 ||
+		report.Status != "incompatible" || report.ServerStatus != "incompatible" || report.WebStatus != "not-provided" || len(report.Diagnostics) != 1 {
+		t.Fatalf("%+v", report)
+	}
+	want := archiveDiagnostic{Side: "server", Severity: "error", Code: "UNSUPPORTED_MANIFEST_SCHEMA",
+		Message: "Unsupported plugin manifest schemaVersion 1; host requires schemaVersion 2.", Detail: "schemaVersion=1"}
+	if report.Diagnostics[0] != want {
+		t.Fatalf("%+v", report.Diagnostics)
+	}
+}
+
+func TestBuiltinArchives(t *testing.T) {
+	test := archiveTests(t, archiveDirectory(t, "FLOWAY_TEST_EPOCH2_BUILTIN_DIR"))
+	for _, kind := range builtinKinds {
+		test("builtin/"+kind, func(t *testing.T, c archiveClient) {
 			c.install(t, "builtin/"+kind, kind, "floway.builtin."+kind, 201)
+			runBuiltinRequest(t, kind)
 			c.removeBuiltin(t, kind)
-		}
-	})
+		})
+	}
 	test("coexistence", func(t *testing.T, c archiveClient) {
 		for _, kind := range []string{"custom", "copilot"} {
 			c.install(t, "builtin/"+kind, kind, "floway.builtin."+kind, 201)
@@ -173,28 +243,5 @@ func TestPluginArchives(t *testing.T) {
 		}
 		c.removeBuiltin(t, "custom")
 		chat("after uninstall")
-	})
-	test("upgrade", func(t *testing.T, c archiveClient) {
-		const id = "acme.e2e-upstream"
-		first := c.install(t, "acme-0.1.0", "acme-e2e", id, 201)
-		if first.Version != "0.1.0" {
-			t.Fatal(first.Version)
-		}
-		var account struct{ ID string }
-		c.request(t, "POST", "/api/upstreams", []byte(`{"kind":"acme-e2e","name":"Acme E2E Account","hue":160,"enabled":true,
-   "proxy_fallback_list":[{"id":"direct_fetch"}],"config":{"baseUrl":"https://acme-e2e.example.com/v1","apiKey":"sk-acme-e2e"},
-   "manual_models":[{"upstreamModelId":"acme-chat-1","endpoints":{"openaiChatCompletions":{}}}]}`), 201, "", &account)
-		if account.ID == "" {
-			t.Fatal("missing upstream ID")
-		}
-		c.chat(t, "acme-chat-1", "hello", "https://acme-e2e.example.com/v1/chat/completions", "chatcmpl-acme-1", "hello from third-party", false)
-		next := c.install(t, "acme-0.2.0", "acme-e2e", id, 200)
-		if next.Version != "0.2.0" || len(next.InUse) != 1 {
-			t.Fatalf("upgrade: %+v", next)
-		}
-		use := next.InUse[0]
-		if use.ContributionType != "upstream" || use.ContributionID != "acme-e2e" || use.ResourceID != account.ID {
-			t.Fatalf("upstream %q: %+v", account.ID, use)
-		}
 	})
 }

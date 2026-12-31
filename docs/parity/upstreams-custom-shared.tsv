@@ -6,6 +6,7 @@ upstreams/custom/shared/src/ingress-header-rules.ts	TRANSPORT_OWNED_HEADER_NAMES
 upstreams/custom/shared/src/ingress-header-rules.ts	TRANSPORT_OWNED_HEADER_PREFIXES	const	local	56	upstreams/custom/shared.transportPrefixes	
 upstreams/custom/shared/src/ingress-header-rules.ts	customIngressHeaderNameIssue	function	export	62	upstreams/custom/shared.IngressHeaderNameIssue	
 upstreams/custom/shared/src/ingress-header-rules.ts	isCustomIngressHeaderValue	function	export	76	upstreams/custom/shared.IsIngressHeaderValue	
+upstreams/custom/shared/src/metadata-providers.ts	isValidCustomModelMetadataProviderId	function	export	8	gateway/plugins/shared.PluginIDPattern	
 upstreams/custom/shared/src/models-fetch.ts	CUSTOM_AUTH_STYLES	const	export	1	upstreams/custom.AuthStyles	
 upstreams/custom/shared/src/models-fetch.ts	defaultCustomModelsFetchEndpoint	function	export	8	upstreams/custom.DefaultModelsEndpoint	
 upstreams/custom/shared/src/retention.ts	CUSTOM_OPENAI_RESPONSES_RETENTION_MAX_SECONDS	const	export	1	upstreams/custom/shared.OpenAIResponsesRetentionMaxSeconds	

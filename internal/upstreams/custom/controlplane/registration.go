@@ -1,6 +1,10 @@
 package controlplane
 
 import (
+	"net/http"
+
+	plugins "github.com/XiaoMengXinX/Floway-Go/internal/gateway/plugins/shared"
+	gw "github.com/XiaoMengXinX/Floway-Go/internal/gateway/runtime"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	cp "github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/controlplane"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/shared"
@@ -17,6 +21,17 @@ var ConfigSchema = z.Object(
 	z.F("clientProfile", z.Nullable(z.Enum(shared.ClientProfiles...)).ExactOptional()),
 	z.F("ingressHeadersRules", z.Array(z.StrictObject(z.F("key", z.String()), z.F("value", z.String().Nullable())))),
 	z.F("modelsFetch", z.Object(z.F("enabled", z.Boolean()), z.F("authStyle", z.Enum(custom.AuthStyles...)), z.F("endpoint", z.String().ExactOptional())).ExactOptional()),
+	z.F("metadataProviders", z.Array(z.String().Regex(plugins.PluginIDPattern, "metadataProviders entries must be valid plugin ids")).Refine(func(v any) bool {
+		seen := map[string]bool{}
+		for _, value := range v.(*jsonx.Array).All() {
+			id := value.(string)
+			if seen[id] {
+				return false
+			}
+			seen[id] = true
+		}
+		return true
+	}, "metadataProviders must not contain duplicate entries").Nullable().ExactOptional()),
 	z.F("openaiResponsesRetentionSeconds", z.Number().Int().Min(0).Max(defaults.OpenAIResponsesRetentionMaxSeconds).ExactOptional()),
 	z.F("openaiResponsesWebSocket", z.Boolean().ExactOptional()),
 )
@@ -27,7 +42,7 @@ func mergeConfigPatch(existing, patch jsonx.Value) (jsonx.Value, error) {
 	out := config.ShallowCopy()
 	changes := patch.(*jsonx.Object)
 	out.Assign(changes)
-	for _, key := range []string{"pathOverrides", "clientProfile"} {
+	for _, key := range []string{"pathOverrides", "clientProfile", "metadataProviders"} {
 		if changes.Field(key) == nil {
 			out.Delete(key)
 		}
@@ -37,6 +52,18 @@ func mergeConfigPatch(existing, patch jsonx.Value) (jsonx.Value, error) {
 
 var Registration = &cp.Registration{
 	Kind: "custom", Runtime: custom.Registration,
+	CreateRoutes: func(deps cp.RouteDeps) http.Handler {
+		mux := http.NewServeMux()
+		mux.HandleFunc("GET /metadata-providers", func(w http.ResponseWriter, r *http.Request) {
+			providers, err := deps.ListPluginsWithContribution(r.Context(), "customModelMetadata")
+			if err != nil {
+				_ = gw.InternalErrorResponse(w, r, err)
+				return
+			}
+			_ = gw.WriteJSON(w, r, 200, jsonx.NewObject(jsonx.M("providers", providers)))
+		})
+		return mux
+	},
 	CreateBodyFields: []z.Field{z.F("config", ConfigSchema), z.F("manual_models", ManualModelsSchema.ExactOptional())},
 	NormalizeConfig:  normalizeConfig, MergeConfigPatch: mergeConfigPatch,
 	ValidateManualModels: custom.ValidateManualModels,

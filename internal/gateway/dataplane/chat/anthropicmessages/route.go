@@ -98,15 +98,15 @@ func newRoute(op core.ProtocolOp, targets map[core.ProtocolOp]*p.Pipeline, searc
 		}, RoutingUnavailableError: routingUnavailable,
 	}), common.ApplyTranslationDumpStage, common.RunFailoverStage, chat.NewProjectAffinityIngressStage(op, chat.ProjectAffinityIngressOptions{Project: projectAffinity}))
 	if op == generate {
-		stages = append(stages, affinityStage, probeStage)
+		stages = append(stages, affinityStage, probeStage, safeguardStage())
 	}
 	stages = append(stages, searchStage(op, picker, search), billingStage, routeTarget(op, picker, ops, targets))
-	return common.DefineHTTPRoute(p.MustCompose(p.PipelineDef{
+	return common.DefineRoutedHTTP(p.PipelineDef{
 		Name:    "gateway:" + op.Slug(),
 		Spaces:  []*p.Space{common.GatewaySpace, core.UpstreamSpace, op.Space()},
 		Request: common.InboundHTTPRequest, Response: common.InboundHTTPResponse,
 		Stages: stages,
-	}), renderHostError)
+	}, renderHostError)
 }
 
 var translators = map[core.ProtocolOp]composition.Translator{
@@ -168,11 +168,11 @@ func routeTarget(op core.ProtocolOp, picker chat.TargetPicker, ops []core.Protoc
 
 func translateCount(ctx context.Context, s *p.BranchScope, api core.ProtocolOp, model, payload *j.Object, call func(*j.Object) (p.Record, error)) (p.Record, error) {
 	services := p.ServicesOf[*common.GatewayServices](s)
-	factory, err := chat.SidecarCodecFactoryFor(services.Auth)
+	opts, err := chat.TranslationOptions(services, generate, api, model)
 	if err != nil {
 		return p.Record{}, err
 	}
-	trip, err := translators[api](ctx, payload, composition.Options{SidecarCodec: factory.CodecFor(chat.TranslatedAssistantTurn), FileStore: services.FileStore, FallbackModel: str(model, "id")})
+	trip, err := translators[api](ctx, payload, opts)
 	if input, ok := errors.AsType[*translation.InputError](err); ok {
 		return p.NewRecord(core.Response.Of(inputError(input))), nil
 	}

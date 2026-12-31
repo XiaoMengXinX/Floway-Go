@@ -29,6 +29,7 @@ type maintenanceLease interface {
 }
 
 type Runner struct {
+	jobs             *pluginJobs
 	db               *repo.Repo
 	lease            maintenanceLease
 	queue            expirationQueue
@@ -185,6 +186,7 @@ func (r *Runner) storage(ctx context.Context, now int64) error {
 		{"spilledFiles.collect", func() error { return r.CollectSpilledFiles(ctx, now) }},
 		{"imageCacheStore.sweepExpired", func() error { return r.sweepImages(ctx, time.UnixMilli(now)) }},
 		{"sessions.sweep", func() error { _, err := r.db.Sessions.DeleteExpired(ctx, at); return err }},
+		{"passkeyChallenges.sweep", func() error { _, err := r.db.PasskeyChallenges.DeleteExpired(ctx, at); return err }},
 	}
 	for _, phase := range phases {
 		r.runSweep(phase.name, phase.run)
@@ -193,10 +195,7 @@ func (r *Runner) storage(ctx context.Context, now int64) error {
 		}
 	}
 	if err == nil {
-		r.runSweep("passkeyChallenges.sweep", func() error {
-			_, err := r.db.PasskeyChallenges.DeleteExpired(ctx, at)
-			return err
-		})
+		r.runSweep("pluginStorage.sweepExpired", func() error { return r.SweepPluginStorage(ctx, now) })
 	}
 	// Stop reports the same first failure as assertOwned.
 	renewal := beat.stop()
@@ -210,7 +209,7 @@ func (r *Runner) storage(ctx context.Context, now int64) error {
 	return &catalog.AggregateError{Message: "Scheduled maintenance failed", Errors: []error{renewal, release}}
 }
 
-// RunScheduledMaintenance waits for all three branches on success. A lease error
+// RunScheduledMaintenance waits for all branches on success. A lease error
 // returns immediately while independent upstream work continues.
 func (r *Runner) RunScheduledMaintenance(ctx context.Context, location *string, schedule platform.BackgroundScheduler, with catalog.WithUpstreamKind) error {
 	now := r.now().UnixMilli()
@@ -221,6 +220,11 @@ func (r *Runner) RunScheduledMaintenance(ctx context.Context, location *string, 
 	wg.Go(func() {
 		r.runSweep("models.refresh", func() error { return r.ScheduleModelsCacheRefreshes(ctx, location, schedule, with) })
 	})
+	if r.jobs != nil {
+		wg.Go(func() {
+			r.runSweep("plugins.jobs", func() error { return r.RunPluginScheduledJobs(ctx, location) })
+		})
+	}
 	if err := r.storage(ctx, now); err != nil {
 		return err
 	}

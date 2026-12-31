@@ -1,6 +1,6 @@
 # gateway/scheduled
 
-Scheduled maintenance cleans up expired data, collects files, runs scheduled upstream tasks, and submits model catalog refreshes when due. The corresponding Go package is `internal/gateway/scheduled`.
+Scheduled maintenance cleans up expired data, collects files, runs upstream tasks and plugin jobs, and submits model catalog refreshes when due. The corresponding Go package is `internal/gateway/scheduled`.
 
 Contents [1. Vectors](#1-vectors), [2. Timing and overlap](#2-timing-and-overlap), [3. index.ts](#3-indexts), [4. expiration-sweeps.ts](#4-expiration-sweepsts), [5. spilled-files.ts](#5-spilled-filests), [6. upstream-responses-state.ts](#6-upstream-responses-statets), [7. upstreams.ts](#7-upstreamsts), [8. models-refresh.ts](#8-models-refreshts), [9. Constants summary](#9-constants-summary)
 
@@ -8,7 +8,7 @@ Dependencies
 
 | Module | Symbol |
 |---|---|
-| `gateway/repo` | `scheduledMaintenance`, `expirationSweeps`, `sessions`, `passkeyChallenges`, `openaiResponsesItems`, `openaiResponsesSnapshots`, `upstreamResponsesState`, `spilledFiles`, `apiKeys`, `clientSettings`, `upstreams`, `OPENAI_RESPONSES_REFRESH_GRANULARITY_MS` (86400000) |
+| `gateway/repo` | `plugins`, `pluginScheduledJobs`, `pluginStorage`, `scheduledMaintenance`, `expirationSweeps`, `sessions`, `passkeyChallenges`, `openaiResponsesItems`, `openaiResponsesSnapshots`, `upstreamResponsesState`, `spilledFiles`, `apiKeys`, `clientSettings`, `upstreams`, `OPENAI_RESPONSES_REFRESH_GRANULARITY_MS` (86400000) |
 | `gateway/dump` | `getDumpStore` |
 | `gateway/catalog` | `listDueModelsRefresh`, `refreshModels`, `refreshAllUpstreamModels` |
 | `gateway/dial` | `createPerRequestFetcher` |
@@ -34,7 +34,7 @@ See [gateway-repo-responses.md](gateway-repo-responses.md) and [gateway-repo-acc
 | `uuids` | UUIDs in consumption order |
 | `after` | `{"$count": n}` compares only row counts |
 
-`runScheduledMaintenance` runs three branches concurrently. The contract fixes the order within each branch of `trace`, leaving relative order across branches and across background tasks unspecified.
+`runScheduledMaintenance` runs four branches concurrently. The contract fixes the order within each branch of `trace`, leaving relative order across branches and across background tasks unspecified.
 
 ## 2. Timing and overlap
 
@@ -55,6 +55,7 @@ Overlapping ticks behave as follows.
 |---|---|---|
 | Storage cleanup | One database lease shared across processes | The later tick silently skips all storage cleanup and returns |
 | Scheduled upstream tasks | None | Run again. Each vendor uses the persisted last observation time to determine whether work is due. See `runScheduledUsageRefresh` |
+| Plugin jobs | Atomic claim per plugin and job | Skip a locked job. An expired lock permits another run |
 | Catalog refresh | None | Resubmit unfinished refreshes. See concurrent refreshes in [gateway-catalog.md](gateway-catalog.md) |
 
 Each tick samples `now` once at the start for all cleanup decisions. Lease renewals use the current time at invocation.
@@ -70,15 +71,30 @@ Each tick samples `now` once at the start for all cleanup decisions. Lease renew
 
 `runSweep(name, fn)` runs fn. On failure it logs `[scheduled] <name> failed` and the error and returns false. It never throws.
 
-### runScheduledMaintenance(runtimeLocation, backgroundScheduler, withUpstreamKind?)
+### runScheduledMaintenance
 
-Run three branches concurrently and await all three.
+Start four concurrent branches and await them together.
 
-1. `runSweep("upstreams.tasks", …)` (Section 7). Await completion of upstream tasks.
-2. `runSweep("models.refresh", …)` (Section 8). Submit refreshes without waiting.
-3. Storage cleanup.
+1. `runSweep("upstreams.tasks", …)` (Section 7) awaits upstream tasks.
+2. `runSweep("models.refresh", …)` (Section 8) submits refreshes without waiting.
+3. `runSweep("plugins.jobs", …)` runs [plugin jobs](#plugin-jobs) independently of the storage claim.
+4. Storage cleanup acquires the global claim.
 
-Failures in the first two branches only produce logs. Only storage cleanup lease errors can fail the function. On failure the function returns immediately while the other two branches continue. Node omits `withUpstreamKind`.
+Failures in the first three branches only produce logs. A storage lease error rejects the call while the other branches continue. Node uses eager plugin activation.
+
+### Plugin jobs
+
+List plugins by creation time and id. Keep enabled rows with archiveIncompatible=false and declared jobs, regardless of saved server status. With no candidates, return before reading job history. Otherwise read all history once and visit plugins and their declared jobs sequentially in order. Malformed manifest JSON or a repository failure ends this branch and logs `[scheduled] plugins.jobs failed`.
+
+1. Sample the clock per job. Skip a row with `lastRunAt > now - intervalMs` or `lockedUntil > now`. A new job is due immediately.
+2. After any job has run in this tick, recheck each plugin before its next eligible claim, then again after each run. Skip its remaining jobs if missing, disabled, archive-incompatible or changed in sha. The first claim can race with disable or uninstall.
+3. Atomically claim by plugin and job id with the same due and lock checks. A failed claim skips the job. Set a fresh UUID token and a 300000 ms lock, preserving previous completion and error. The lock has no heartbeat.
+4. In lazy mode lease `scheduledJobs:[jobId]`. Call the handler with `{pluginId,signal,runtimeLocation,kv,files}` and ungated storage. Ignore its return value. A missing handler fails with `Scheduled job "<job>" for plugin "<id>" is not registered on the active server runtime`. Activation errors also count as job failures.
+5. Record the finish time, clear the lock and token, and clear or replace the error only if the token still matches. A stale completion changes nothing. Failures log `[scheduled] plugin job "<job>" (<id>) failed` and store the Error message, its name for an empty message, or String(thrown). Continue to the next job. The next interval starts at completion even on failure.
+
+A completed job leaves its signal untriggered. The 300000 ms timeout includes activation. Abort the signal with `Scheduled job "<job>" exceeded lock timeout of 300000ms` and record that failure immediately, even if abort triggers a normal return. The handler may continue using storage and retains its lazy lease until it settles. Log a different late rejection with `[scheduled] plugin job "<job>" (<id>) rejected after lock timeout`. Another run can start after the interval.
+
+Disable, enable and incompatible replacement preserve history. A successful archive update prunes undeclared jobs and keeps the tokens of retained jobs even if their intervals change. Uninstall deletes the plugin's job rows. Lifecycle changes leave running signals alone.
 
 ### Storage cleanup
 
@@ -91,15 +107,18 @@ tryClaim(token, now, now - 300000)
        spilledFiles.collect         ► renew and verify ownership
        imageCacheStore.sweepExpired ► renew and verify ownership
        sessions.sweep               ► renew and verify ownership
-       passkeyChallenges.sweep
+       passkeyChallenges.sweep      ► renew and verify ownership
+       pluginStorage.sweepExpired
        stop heartbeat ► release(token)
 ```
 
 - Use a new UUID as the token. If `tryClaim` itself fails, propagate the error without calling release.
-- Each of the six stage names supplies `<name>` in the log. Log individual stage failures and continue with subsequent stages.
+- Each of the seven stage names supplies `<name>` in the log. Log individual stage failures and continue with subsequent stages.
 - Skip all remaining stages if renewal and ownership verification fail.
 - Always stop the heartbeat and release the lease after acquisition.
 - Collect errors in order from renewal, heartbeat shutdown, and release. Count each error object only once. Throw a single error unchanged or throw `AggregateError(errors, "Scheduled maintenance failed")` for multiple errors in that order.
+
+`pluginStorage.sweepExpired` uses the tick start time, including for disabled plugins. Delete expired KV rows first, then file rows, each in at most 20 batches of 500, stopping at a short batch. Delete physical blobs after each file batch. A KV failure skips files. A blob failure ends the sweep and leaves keys queued for the next spilled-file collection.
 
 `sessions.sweep` and `passkeyChallenges.sweep` each call the corresponding store’s `deleteExpired` once with the original tick time as a UTC ISO string with milliseconds. Both ignore the count and log failures with the stage name and error as separate arguments.
 
@@ -166,7 +185,7 @@ With `withUpstreamKind`, first group upstreams by kind in first-seen order. Incl
 `scheduleModelsCacheRefreshes(runtimeLocation, scheduler, withUpstreamKind?)`
 
 - Without `withUpstreamKind` (Node), call `listDueModelsRefresh(repo, now)` and submit `refreshModels({upstreamId, version}, runtimeLocation)` to the scheduler as an independent task for each result. The scheduler logs failures with `[scheduled-maintenance background]`.
-- With the callback, submit a single task, `refreshAllUpstreamModels(runtimeLocation, withUpstreamKind)`.
+- With the callback, submit a single task, `refreshAllUpstreamModels(runtimeLocation, withUpstreamKind)`. Lease one kind at a time, select due rows within the lease and run those rows concurrently. Nest a provider lease per row for its custom metadata requirements.
 
 Refreshes are still pending on return. Tasks run concurrently without a concurrency limit.
 

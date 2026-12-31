@@ -23,8 +23,8 @@ func TestCountTokensViaResponses(t *testing.T) {
 	t.Cleanup(func() { _, err := core.Registry.ReplaceAllBuiltinsForTesting(previous); check(t, err) })
 	raw := mustJSONObject(t, `{
         "route":"anthropicMessagesCountTokens",
-        "upstreams":[{"id":"up1","models":[{"id":"m","endpoints":{"openaiResponses":{}}}]}],
-        "request":{"headers":[["content-type","application/json"]],"body":{"model":"m","messages":[{"role":"user","content":"hi"}],"max_tokens":32}},
+        "upstreams":[{"id":"up1","models":[{"id":"m","endpoints":{"openaiResponses":{}},"options":{"budgetToEffortThresholds":{"lowMax":4096,"mediumMax":8192,"highMax":32768}}}]}],
+        "request":{"headers":[["content-type","application/json"]],"body":{"model":"m","messages":[{"role":"user","content":"hi"}],"thinking":{"type":"enabled","budget_tokens":3000},"max_tokens":4096}},
         "exchanges":[{"response":{"status":200,"headers":[["content-type","application/json"]],"body":["{\"object\":\"response.input_tokens\",\"input_tokens\":5}"]}}]
     }`)
 	synctest.Test(t, func(t *testing.T) {
@@ -43,6 +43,9 @@ func TestCountTokensViaResponses(t *testing.T) {
 		body, err := j.Parse(string(sent.Field("body").([]byte)))
 		check(t, err)
 		payload := object(body)
+		if str(object(payload.Field("reasoning")), "effort") != "low" {
+			t.Fatalf("unexpected effort: %s", sent.Field("body"))
+		}
 		if !payload.Has("input") || payload.Has("stream") || payload.Has("max_output_tokens") {
 			t.Fatalf("incorrect count payload: %v", payload)
 		}

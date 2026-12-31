@@ -110,3 +110,70 @@ func TestHTTPDisconnectArchive(t *testing.T) {
 		})
 	}
 }
+
+func TestHTTPLateDisconnectCleanup(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		ctx, cancel := context.WithCancel(t.Context())
+		r := mockRequest(ctx, "POST")
+		auth, err := requestAuth(r.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !enabled {
+			auth.APIKey.DumpRetentionSeconds = nil
+		}
+		release := make(chan struct{})
+		var cleaned bool
+		var a archive
+		stage := p.MustTerminal(p.TerminalDef{Name: "late", Request: c.InboundHTTPRequest, Response: c.InboundHTTPResponse, Execute: func(_ context.Context, _ p.Record, s *p.StageScope) (p.Record, error) {
+			v := p.ServicesOf[*c.GatewayServices](s)
+			cancel()
+			<-release
+			if v.ClientSignal.Err() == nil {
+				t.Error("missing client cancellation")
+			}
+			v.OnRetained()
+			v.OnAfterDrain(func(context.Context) { cleaned = true })
+			return c.JSONErrorHTTPResponse(200, "late", nil), nil
+		}})
+		entry := compile(t, c.InboundHTTPRequest, c.InboundHTTPResponse, stage)
+		w := httptest.NewRecorder()
+		err = ServePipelineHTTP(w, r, c.CompiledGatewayHTTPRoute{Entry: entry}, a.options())
+		close(release)
+		a.work.Wait()
+		cancel()
+		if err != nil || w.Code != 499 || !cleaned {
+			t.Fatal(enabled, err, w.Code, cleaned)
+		}
+		if enabled && (len(a.writes) != 1 || *a.writes[0].Response.Status != 499 || a.writes[0].Capture.Response != nil) {
+			t.Fatal(a.writes)
+		}
+	}
+}
+
+func TestHTTPByteStreamAbort(t *testing.T) {
+	var a archive
+	var signal context.Context
+	ctx, cancel := context.WithCancel(t.Context())
+	stage := p.MustTerminal(p.TerminalDef{Name: "bytes", Request: c.InboundHTTPRequest, Response: c.InboundHTTPResponse, Execute: func(_ context.Context, _ p.Record, s *p.StageScope) (p.Record, error) {
+		signal = p.ServicesOf[*c.GatewayServices](s).ClientSignal
+		stream, err := p.NewStream(s, p.StreamOptions{}, func(_ context.Context, _ *p.StageScope, y p.Yield[[]byte]) error {
+			y.Ok([]byte("first"))
+			y.Err(&core.TransportFailure{Kind: core.FailureAborted})
+			return nil
+		})
+		return p.NewRecord(c.InboundHTTPResponseKey.Of(c.HTTPResponseValue{Head: core.ResponseHead{Status: 200}, Bytes: &stream})), err
+	}})
+	entry := compile(t, c.InboundHTTPRequest, c.InboundHTTPResponse, stage)
+	w := httptest.NewRecorder()
+	err := ServePipelineHTTP(w, mockRequest(ctx, "POST"), c.CompiledGatewayHTTPRoute{Entry: entry}, a.options())
+	cancel()
+	a.work.Wait()
+	if err != nil || w.Code != 200 || w.Body.String() != "first" || len(a.writes) != 1 || signal.Err() != nil {
+		t.Fatal(err, w.Code, w.Body, len(a.writes), signal.Err())
+	}
+	res := a.writes[0].Capture.Response
+	if res.Complete || res.Error == nil || *res.Error != "Stream aborted" || string(res.Body.Bytes) != "first" {
+		t.Fatal(res)
+	}
+}

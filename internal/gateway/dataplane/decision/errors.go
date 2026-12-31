@@ -47,7 +47,7 @@ func DecisionWrapNonJSONError(source wire.Protocol) func(string, int) *jsonx.Obj
 }
 
 func renderSystemOneHostError(e common.HostError) pipeline.Record {
-	if e.Failure != nil {
+	if e.Failure != nil || e.Gateway != nil {
 		return common.RenderOpenAIHostError(e)
 	}
 	return common.JSONErrorHTTPResponse(common.PanicHTTPStatus(e.Error), jsonx.NewObject(jsonx.M("error", shared.ToInternalDebugError(e.Error))), nil)

@@ -62,6 +62,9 @@ func overrides(o *jsonx.Object) contracts.ClientSettingsOverrides {
 	if seconds, ok := jsonx.ReadSafeInteger(o.Field("openaiResponsesRetentionSeconds")); ok {
 		result.OpenAIResponsesRetentionSeconds = &seconds
 	}
+	if patterns, ok := o.Array("anthropicMessagesSafeguardsModels"); ok {
+		result.AnthropicMessagesSafeguardsModels = texts(patterns)
+	}
 	if patterns, ok := o.Array("codexAutoApprovalModels"); ok {
 		result.CodexAutoApprovalModels = texts(patterns)
 	}

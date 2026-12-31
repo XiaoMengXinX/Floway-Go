@@ -33,6 +33,8 @@ var (
 
 	InboundHTTPURL    = pipeline.NewKey[string]("inbound.http.url")
 	InboundHTTPMethod = pipeline.NewKey[string]("inbound.http.method")
+	InboundHTTPRaw    = pipeline.NewKey[*pipeline.Stream[[]byte]]("inbound.http.raw")
+	MaxBodyBytes      = pipeline.NewKey[any]("inbound.http.maxBodyBytes")
 	InboundHTTPBody   = pipeline.NewKey[HTTPRequestBody]("inbound.http.body")
 	InboundWSMessages = pipeline.NewKey[pipeline.Stream[httpx.Message]]("inbound.ws.messages")
 	Stream            = pipeline.NewKey[bool]("stream")
@@ -57,6 +59,7 @@ var (
 )
 
 type HTTPResponseValue struct {
+	GatewayError   *string
 	Head           core.ResponseHead
 	Body           protocol.BufferedHTTPBody
 	Stream         *pipeline.Stream[protocol.SSEFrame]

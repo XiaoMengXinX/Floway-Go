@@ -28,6 +28,7 @@ import (
 
 type PluginManager interface {
 	cpplugins.Manager
+	ListPluginsWithContribution(context.Context, string, plugins.Repository) (*j.Array, error)
 	LazyActivation() bool
 	WithPluginLease(context.Context, plugins.Requirements, func() (plugins.Repository, plugins.FileStore), func() (any, error)) (any, error)
 }
@@ -38,6 +39,7 @@ type Deps struct {
 	Repo          *repo.Repo
 	Registry      cp.Registry
 	PluginManager PluginManager
+	ControlRoutes cpplugins.ControlRoutes
 	Resolvers     gwruntime.Resolvers
 	Fallback      gwruntime.Handler
 
@@ -73,14 +75,23 @@ func CreateControlPlaneRoutes(m *routing.Mux, d Deps) func() {
 		Repo: d.Repo, Resolvers: d.Resolvers, Now: d.Now, UUID: d.UUID, Random: d.Random, Token: d.Token, NotifyDisabled: d.NotifyDisabled,
 	})
 	settings.Register(m, settings.Deps{Repo: d.Repo, Now: d.Now, UUID: d.UUID})
-	cpplugins.Register(m, cpplugins.Deps{Repo: d.Repo, Resolvers: d.Resolvers, PluginManager: d.PluginManager})
+	cpplugins.Register(m, cpplugins.Deps{ControlRoutes: d.ControlRoutes, Repo: d.Repo, Resolvers: d.Resolvers, PluginManager: d.PluginManager})
 	monitoring.Register(m, monitoring.Deps{Repo: d.Repo, Now: d.Now})
 	up := upstreams.Deps{
 		Repo: d.Repo, Registry: d.Registry, Resolvers: d.Resolvers, Now: d.Now, UUID: d.UUID, WithUpstreamKind: d.withKind,
 	}
+	if d.PluginManager != nil && d.PluginManager.LazyActivation() {
+		up.WithModelPlugins = d.withPlugins
+	}
 	upstreams.Register(m, up)
+	deps := up.RouteDeps()
+	if d.PluginManager != nil {
+		deps.ListPluginsWithContribution = func(ctx context.Context, kind string) (*j.Array, error) {
+			return d.PluginManager.ListPluginsWithContribution(ctx, kind, plugins.FromRepo(d.Repo))
+		}
+	}
 	release := routes.RegisterUpstreams(m, routes.UpstreamDeps{
-		Registry: d.Registry, Routes: up.RouteDeps(),
+		Registry: d.Registry, Routes: deps,
 		WithLease: func(r *http.Request, kind string, work func() error) error {
 			return d.withKind(r.Context(), kind, func(ctx context.Context) error {
 				*r = *r.WithContext(ctx)
@@ -93,8 +104,8 @@ func CreateControlPlaneRoutes(m *routing.Mux, d Deps) func() {
 	cpdump.Register(m, cpdump.Deps{Repo: d.Repo, Resolvers: d.Resolvers})
 	access.Register(m, access.Deps{Repo: d.Repo})
 	transfer.Register(m, transfer.Deps{
-		EagerPlugins: d.PluginManager != nil && !d.PluginManager.LazyActivation(),
-		Repo:         d.Repo, Registry: d.Registry, Resolvers: d.Resolvers, Now: d.Now, WithUpstreamKind: d.withKind, NotifyDisabled: d.NotifyDisabled,
+		WithModelPlugins: up.WithModelPlugins, EagerPlugins: d.PluginManager != nil && !d.PluginManager.LazyActivation(),
+		Repo: d.Repo, Registry: d.Registry, Resolvers: d.Resolvers, Now: d.Now, WithUpstreamKind: d.withKind, NotifyDisabled: d.NotifyDisabled,
 	})
 	return release
 }
@@ -126,6 +137,9 @@ func (d Deps) bindLeases(next routing.Dispatch) routing.Dispatch {
 }
 
 func (d Deps) withKind(ctx context.Context, kind string, work func(context.Context) error) error {
+	return d.withPlugins(ctx, plugins.Requirements{"upstreams": {kind}}, work)
+}
+func (d Deps) withPlugins(ctx context.Context, requirements plugins.Requirements, work func(context.Context) error) error {
 	bindings := sync.OnceValue(func() *gwruntime.Bindings {
 		resolve, _ := ctx.Value(leaseKey{}).(func() *gwruntime.Bindings)
 		if resolve == nil {
@@ -133,7 +147,7 @@ func (d Deps) withKind(ctx context.Context, kind string, work func(context.Conte
 		}
 		return resolve()
 	})
-	_, err := d.PluginManager.WithPluginLease(ctx, plugins.Requirements{"upstreams": {kind}}, func() (plugins.Repository, plugins.FileStore) {
+	_, err := d.PluginManager.WithPluginLease(ctx, requirements, func() (plugins.Repository, plugins.FileStore) {
 		b := bindings()
 		return plugins.FromRepo(b.Repo), b.FileStore
 	}, func() (any, error) {

@@ -1,6 +1,6 @@
 # gateway-repo-migrations: SQLite migrations
 
-These specifications cover the migration runner, the ledger, and the schema and data transformations for the ported migrations through 0131.
+These specifications cover the migration runner, the ledger, and the schema and data transformations for the ported migrations through 0135.
 
 | File | Contents |
 |---|---|
@@ -11,7 +11,13 @@ These specifications cover the migration runner, the ledger, and the schema and 
 | [Migration 0126](#migration-0126) | `0126_external_identities.sql` |
 | [Migration 0127](#migration-0127) | `0127_rename_inbound_pack_owner_kind.sql` |
 | [Migration 0128](#migration-0128) | `0128_passkeys_and_site_public_origin.sql` |
+| [Migration 0129](#migration-0129) | `0129_plugin_storage.sql` |
+| [Migration 0130](#migration-0130) | `0130_plugin_scheduled_jobs.sql` |
 | [Migration 0131](#migration-0131) | `0131_unify_chatgpt_quota_metric_labels.sql` |
+| [Migration 0132](#migration-0132) | `0132_split_vendor_dialect.sql` |
+| [Migration 0133](#migration-0133) | `0133_add_protocol_target_options.sql` |
+| [Migration 0134](#migration-0134) | `0134_add_common_shaping_options.sql` |
+| [Migration 0135](#migration-0135) | `0135_add_protocol_translation_options.sql` |
 
 Dependencies: `SqlDatabase` (`libs/platform`, provides `exec` and `prepare(...).bind(...).run()/all()`) and `createNodeSqliteDatabase` (`platforms/node`, opens the database).
 
@@ -40,9 +46,39 @@ Apply the following changes in order. All tables use ordinary rowids, no column 
 3. Create `passkeys` with `id TEXT PRIMARY KEY, user_id INTEGER, name TEXT, public_key TEXT, counter INTEGER, device_type TEXT, backed_up INTEGER, transports_json TEXT, aaguid TEXT, created_at TEXT, last_used_at TEXT`. All fields after the ID are required except last use. Require a name length of 1 to 64, a nonnegative counter, device type `singleDevice` or `multiDevice`, and backed-up status 0 or 1. Create `idx_passkeys_user_id` on `user_id`.
 4. Create `passkey_challenges` with `id TEXT PRIMARY KEY, kind TEXT, user_id INTEGER, challenge TEXT, rp_id TEXT, origin TEXT, expires_at TEXT, created_at TEXT`. All fields after the ID are required except user ID. Require kind `registration` or `authentication`. Create `idx_passkey_challenges_expires` on `expires_at`.
 
+## Migration 0129
+
+`plugin_kv` and `plugin_files` each use a primary key of `(plugin_id, key)`. Times are Unix milliseconds. A row with `expires_at` equal to the current time is expired. Plugin storage remains accessible by ID across changes to the installed archive and its evaluation.
+
+The partial indexes `idx_plugin_kv_expires_at` and `idx_plugin_files_expires_at` cover `(expires_at, plugin_id, key)` where `expires_at IS NOT NULL`. The `plugin_files_retire_replaced` trigger runs when an update changes `storage_key`. The `plugin_files_retire_deleted` trigger runs after every deletion. Both insert the old storage key into `spilled_files` with owner kind `plugin-file`, owner key `json_array(OLD.plugin_id, OLD.key)`, state `retired` and `collect_after = 0`. A duplicate file key rolls back the statement, including all affected metadata rows.
+
+## Migration 0130
+
+`plugin_scheduled_jobs` stores one row per `(plugin_id, job_id)`. Claims set `locked_until` and `lock_token`. Completion with the matching token clears both fields and records `last_run_at` and `last_error`. Uninstall deletes the plugin row, job history, KV rows and file metadata in separate steps. File deletion returns storage keys for immediate cleanup and queues retired blobs in `spilled_files`.
+
 ## Migration 0131
 
 Canonicalizes historical ChatGPT-only `quota.window.used_percent` samples whose text limit is empty or premium and whose window is numeric. Replaces the limit with codex, retaining the remaining label JSON and the newest sample in each minute bucket. Existing canonical samples win equal timestamps; for competing legacy samples with equal timestamps the lexically greater original label JSON wins. Removes only the selected legacy rows. Other providers, unknown upstream IDs, metric names, named limits, and nonnumeric windows remain unchanged. No table structure changes. Older versions can write the legacy series again, but cannot restore the original labels of migrated samples.
+
+## Migration 0132
+
+Split `vendorDialect` in upstream, manual model and cached model overrides. DeepSeek sets the Chat token parameter, thinking style and JSON schema fallback. Qwen sets the Chat token parameter and both Chat and Responses thinking styles. Mistral sets the Chat token parameter and strict field whitelist. Standard sets all five. Each dialect overwrites the fields it defines. Other fields retain their existing values or inherit from the parent layer. For example, a DeepSeek model override inherits a Mistral upstream’s whitelist.
+
+Cached model `options` store all five resolved fields and set `openaiChatCompletionsContinuousUsageStats` to false.
+
+## Migration 0133
+
+Migrations 0133–0135 fill missing keys in `upstream_models.model_json` where `options` is an object. They preserve existing values including explicit nulls, leave overrides unchanged and retain the cache revision and fetch time.
+
+Migration 0133 defaults `openaiChatCompletionsTargetProtocol`, `openaiResponsesTargetProtocol`, `anthropicMessagesTargetProtocol` and `geminiGenerateContentTargetProtocol` to `"auto"`.
+
+## Migration 0134
+
+Default `usageReasoningTokensAccounting` to `"auto"`, `forceBreakPrefixCache` and `mergeConsecutiveSameRole` to false, `minMaxTokens` to 0 and `budgetToEffortThresholds` to `{"lowMax":2048,"mediumMax":8192,"highMax":32768}`.
+
+## Migration 0135
+
+Default `openaiChatCompletionsToolResultMedia` to `"hoist-to-user"`, `anthropicMessagesFallbackMaxTokens` to `{"preset":"auto"}` and `geminiGenerateContentMissingThoughtSignature` to `"skip-sentinel"`.
 
 ## Compatibility requirements
 
@@ -95,12 +131,12 @@ Errors come directly from SQLite, e.g. `near "NOT": syntax error`. Startup waits
 
 ### Filenames
 
-The 129 files are numbered `0001` through `0131`. Numbers `0012`, `0095`, `0129`, and `0130` are absent in this partial port. Both `0011` and `0025` have two files each, sorted by full filename:
+The migration sequence skips `0012` and `0095`. Both `0011` and `0025` have two files each, sorted by full filename:
 
 - `0011_drop_models_cache_v2.sql` precedes `0011_usage_cost_snapshot.sql`
 - `0025_drop_messages_count_tokens.sql` precedes `0025_responses_item_metadata.sql`
 
-The two linked ranges cover filenames through 0124. See [migration 0125](#migration-0125) through [migration 0128](#migration-0128) above. The schema vectors identify each migration by `levels[].migration`. Cloudflare D1 deployments use a separate `d1_migrations` table that the runner ignores. A database exported from D1 without `_migrations` is treated as level 0 and fails at the first `CREATE TABLE`.
+The two linked ranges cover filenames through 0124. See [migration 0125](#migration-0125) through [migration 0135](#migration-0135) above. The schema vectors identify each migration by `levels[].migration`. Cloudflare D1 deployments use a separate `d1_migrations` table that the runner ignores. A database exported from D1 without `_migrations` is treated as level 0 and fails at the first `CREATE TABLE`.
 
 ## Connection and PRAGMAs
 

@@ -27,7 +27,7 @@ func ParseStoredManifest(text string) (manifest *jsonx.Object, diagnostics *json
 	}
 	var message string
 	if v, ok := shared.ReadUnsupportedManifestSchemaVersion(raw).(string); ok {
-		message = fmt.Sprintf("Stored plugin targets manifest schemaVersion %s, but host requires schemaVersion 1.", v)
+		message = fmt.Sprintf("Stored plugin targets manifest schemaVersion %s, but host requires schemaVersion %d.", v, shared.PluginManifestSchemaVersion)
 	} else {
 		m, err := shared.ParsePluginManifest(raw)
 		if err == nil {
@@ -99,7 +99,7 @@ func EvaluateWebStatus(enabled bool, manifest, table *jsonx.Object) (string, *js
 	if !manifest.Has("web") {
 		return "not-provided", jsonx.NewArray()
 	}
-	ds := shared.EvaluateHostCompatSide("web", obj(manifest, "hostCompat"), table)
+	ds := shared.EvaluateHostCompatSide("web", manifest, table)
 	switch {
 	case !enabled:
 		return "disabled", ds
@@ -116,14 +116,13 @@ func reconcileStoredServerStatus(r *repo.Plugin, m, table *jsonx.Object) (string
 	if !m.Has("server") {
 		return "not-provided", jsonx.NewArray(), nil
 	}
-	compat := obj(m, "hostCompat")
-	ds := shared.EvaluateHostCompatSide("server", compat, table)
+	ds := shared.EvaluateHostCompatSide("server", m, table)
 	switch {
 	case !r.Enabled:
 		return "disabled", ds, nil
 	case hasSeverity(ds, "error"):
 		return "incompatible", ds, nil
-	case r.ServerStatus != nil && r.ServerCompatFingerprint != nil && *r.ServerCompatFingerprint == shared.ComputeServerCompatFingerprint(compat, table):
+	case r.ServerStatus != nil && r.ServerCompatFingerprint != nil && *r.ServerCompatFingerprint == shared.ComputeServerCompatFingerprint(m, table):
 		stored, err := ParsePersistedDiagnostics(r.ServerDiagnosticsJSON)
 		if err != nil {
 			return "", nil, err
@@ -183,6 +182,10 @@ func BuildStoredReport(r *repo.Plugin, table *jsonx.Object, inUse *jsonx.Array) 
 	if err != nil {
 		return nil, err
 	}
+	return storedReport(r, table, inUse, m, issues)
+}
+
+func storedReport(r *repo.Plugin, table *jsonx.Object, inUse *jsonx.Array, m *jsonx.Object, issues *jsonx.Array) (*jsonx.Object, error) {
 	if m == nil || r.ArchiveIncompatible {
 		ds, err := ParsePersistedDiagnostics(r.ArchiveDiagnosticsJSON)
 		if err != nil {
@@ -196,7 +199,7 @@ func BuildStoredReport(r *repo.Plugin, table *jsonx.Object, inUse *jsonx.Array) 
 			live := jsonx.NewArray()
 			for _, side := range []string{"web", "server"} {
 				if m.Has(side) {
-					live.Append(shared.EvaluateHostCompatSide(side, obj(m, "hostCompat"), table).Items()...)
+					live.Append(shared.EvaluateHostCompatSide(side, m, table).Items()...)
 				}
 			}
 			ds = shared.MergePluginDiagnostics(live, ds)

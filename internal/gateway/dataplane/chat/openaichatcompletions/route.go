@@ -131,13 +131,8 @@ var RouteTargetStage = p.MustBranch(p.BranchDef{
 })
 
 func NewRoute(targets map[core.ProtocolOp]*p.Pipeline) common.GatewayHTTPRoute {
-	branch := RouteTargetStage.MustBind(p.Targets{
-		{Key: "self", Pipeline: targets[op]},
-		{Key: string(core.AnthropicMessages), Pipeline: targets[core.AnthropicMessages]},
-		{Key: string(core.OpenAIResponses), Pipeline: targets[core.OpenAIResponses]},
-		{Key: string(core.GeminiGenerateContent), Pipeline: targets[core.GeminiGenerateContent]},
-	})
-	return common.DefineHTTPRoute(p.MustCompose(p.PipelineDef{
+	branch := bindChatTarget(targets)
+	return common.DefineRoutedHTTP(p.PipelineDef{
 		Name: prefix, Spaces: []*p.Space{common.GatewaySpace, core.UpstreamSpace, op.Space(), openaiStreamUsageSpace},
 		Request: common.InboundHTTPRequest, Response: common.InboundHTTPResponse,
 		Stages: []p.Stage{
@@ -159,13 +154,7 @@ func NewRoute(targets map[core.ProtocolOp]*p.Pipeline) common.GatewayHTTPRoute {
 					return out
 				},
 			}),
-			common.NewResolveCandidatesStage(common.ResolveCandidatesOptions{
-				Kind: shared.Generation,
-				Supports: func(c catalog.ModelCandidate) bool {
-					return shared.SupportsTextOutput(c.Model) && TargetPicker.CanServe(c.Model)
-				},
-				MissingModelError: MissingModelError, UnsupportedModelError: UnsupportedModelError,
-			}),
+			resolveChatCandidates(),
 			chat.NewUnwrapAffinityStage(op, chat.UnwrapAffinityOptions{
 				Unwrap: func(payload *j.Object, scope *p.StageScope) (chat.AffinityUnwrapResult, error) {
 					codec, err := chat.AffinityCodecFor(p.ServicesOf[*common.GatewayServices](scope).Auth)
@@ -179,5 +168,32 @@ func NewRoute(targets map[core.ProtocolOp]*p.Pipeline) common.GatewayHTTPRoute {
 			chat.NewProjectAffinityIngressStage(op, chat.ProjectAffinityIngressOptions{Project: ProjectAffinityIngress}),
 			StampAffinityEgressStage, branch,
 		},
-	}), common.RenderOpenAIHostError)
+	}, common.RenderOpenAIHostError)
+}
+
+func bindChatTarget(targets map[core.ProtocolOp]*p.Pipeline) *p.BoundBranch {
+	return RouteTargetStage.MustBind(p.Targets{
+		{Key: "self", Pipeline: targets[op]},
+		{Key: string(core.AnthropicMessages), Pipeline: targets[core.AnthropicMessages]},
+		{Key: string(core.OpenAIResponses), Pipeline: targets[core.OpenAIResponses]},
+		{Key: string(core.GeminiGenerateContent), Pipeline: targets[core.GeminiGenerateContent]},
+	})
+}
+
+func resolveChatCandidates() *p.Step {
+	return common.NewResolveCandidatesStage(common.ResolveCandidatesOptions{
+		Kind: shared.Generation,
+		Supports: func(c catalog.ModelCandidate) bool {
+			return shared.SupportsTextOutput(c.Model) && TargetPicker.CanServe(c.Model)
+		},
+		MissingModelError: MissingModelError, UnsupportedModelError: UnsupportedModelError,
+	})
+}
+
+func NewSubRequest(targets map[core.ProtocolOp]*p.Pipeline) *p.Pipeline {
+	return p.MustCompose(p.PipelineDef{
+		Name: prefix + ":sub-request", Spaces: []*p.Space{common.GatewaySpace, core.UpstreamSpace, op.Space()},
+		Request: common.GatewayCoreRequest, Response: common.GatewayCoreResponse,
+		Stages: []p.Stage{resolveChatCandidates(), common.ApplyTranslationDumpStage, common.RunFailoverStage, bindChatTarget(targets)},
+	})
 }

@@ -256,6 +256,9 @@ func (t *wsTurn) run(message *httpx.Message) (err error) {
 	turn, err = t.services.BeginJSONTurn(c.TurnOptions{Host: t.host, Auth: auth, Message: *message, Schema: api.PayloadSpillSchema, StartedAt: started, GracefulInterrupt: &t.controller})
 	*message = httpx.Message{}
 	if err != nil {
+		if turn.Services != nil {
+			t.dump = turn.Services.Dump
+		}
 		return err
 	}
 	t.frame = validateCreateFrame(turn.Value, turn.ParseError)

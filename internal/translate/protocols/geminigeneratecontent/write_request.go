@@ -8,7 +8,7 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/translate/shared"
 )
 
-func PayloadFromIR(request ir.Header, turns []ir.Turn, matches map[*jsonx.Object]MatchedCall) (*jsonx.Object, error) {
+func PayloadFromIR(request ir.Header, turns []ir.Turn, matches map[*jsonx.Object]MatchedCall, omitSentinel bool) (*jsonx.Object, error) {
 	s := request.Settings
 	if err := ir.RequireStreaming(s); err != nil {
 		return nil, err
@@ -30,7 +30,7 @@ func PayloadFromIR(request ir.Header, turns []ir.Turn, matches map[*jsonx.Object
 		return nil, err
 	}
 	tier := ServiceTierFromIR(s.Field("service_tier"))
-	system, contents, err := buildConversation(turns, matches)
+	system, contents, err := buildConversation(turns, matches, omitSentinel)
 	if err != nil {
 		return nil, err
 	}

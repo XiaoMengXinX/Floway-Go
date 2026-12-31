@@ -99,3 +99,19 @@ func TestChatReasoningSettingsScopes(t *testing.T) {
 		}
 	}
 }
+
+func TestClientSettingsOverrideOrder(t *testing.T) {
+	input := jsonx.NewObject(jsonx.M("openaiChatCompletionsReasoningTextField", "reasoning"), jsonx.M("anthropicMessagesSafeguardsModels", jsonx.NewArray("m")))
+	settings, err := ParseClientSettingsOverrides(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if keys := settings.Object().Keys(); len(keys) != 2 || keys[0] != "anthropicMessagesSafeguardsModels" {
+		t.Fatalf("override order = %v", keys)
+	}
+	input.Set("openaiChatCompletionsReasoningTextField", "bad")
+	input.Set("anthropicMessagesSafeguardsModels", true)
+	if _, err := ParseClientSettingsOverrides(input); err == nil || err.Error() != "clientSettings.anthropicMessagesSafeguardsModels must be an array" {
+		t.Fatalf("first validation error = %v", err)
+	}
+}

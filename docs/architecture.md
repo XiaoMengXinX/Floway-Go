@@ -1,6 +1,6 @@
 # Floway-Go architecture
 
-Floway-Go is a clean-room implementation of the server in [Menci/Floway at `124b5fcb`](https://github.com/Menci/Floway/commit/124b5fcb717f04a48eddc1b1dac781c63a4bac5b). The target is the standalone Node deployment. The Go server reports the same `node` runtime kind. Cloudflare Workers is outside the scope of this port.
+Floway-Go is a clean-room implementation of the server in [Menci/Floway at `2bee5e76`](https://github.com/Menci/Floway/commit/2bee5e76ba2d8bb149f3b35cc4e2414f0cae98b6). The target is the standalone Node deployment. The Go server reports the same `node` runtime kind. Cloudflare Workers is outside the scope of this port.
 
 The [configuration guide](configuration.md) covers deployment. The [behavior specifications](spec/README.md) describe the reference contract. The [asset manifest](../web/release.json) pins the Dashboard and Plugin SDK to the same upstream commit. [Compatibility notes](known-quirks.md) distinguish differences in the Go runtime from behavior shared with the reference.
 
@@ -51,7 +51,7 @@ ChatGPT, Copilot and Claude Code keep client versions, editor and device identif
 
 **Client disconnects.** The default policy cancels an upstream attempt. With [onClientDisconnect](spec/gateway-disconnect.md) set to `complete`, an eligible in-flight attempt can finish in the background for up to ten minutes. Metering and dump capture follow the retained attempt.
 
-**Plugins.** The plugin manager validates archives, persists their metadata and activates upstream contributions. The [host](../internal/gateway/plugins/host/host.go) creates a QuickJS realm with `modernc.org/quickjs` when it loads the first server plugin. All server plugins in the process share that realm and its gateway modules and Web APIs. Built-in provider drivers run directly in Go. The browser runs web entries. `internal/jsregexp` uses QuickJS for JavaScript regular expressions.
+**Plugins.** The [plugin manager](spec/gateway-plugins-manager.md) validates epoch 2 archives and coordinates six server drivers. They register upstreams, model catalog contributions, custom model metadata, pipeline stages, control routes and scheduled jobs. The Dashboard renders panel contributions. Plugin KV and file writes become available on activation. Scheduled jobs claim five-minute locks in SQLite. The [host](../internal/gateway/plugins/host/host.go) creates a QuickJS realm with `modernc.org/quickjs` when it loads the first server plugin. All server plugins in the process share that realm and its gateway modules and Web APIs. Built-in provider drivers run directly in Go. The browser runs web entries. `internal/jsregexp` uses QuickJS for JavaScript regular expressions.
 
 **Networking.** The direct fetch path controls request header order and HTTP framing. Platform sockets use `httpx.StartNodeTLS` with `crypto/tls`. The separate userspace path uses uTLS to configure the ClientHello. The trust store uses embedded Mozilla roots plus certificates supplied through `NODE_EXTRA_CA_CERTS`. See [TLS identity checks](spec/libs-http-tls.md).
 

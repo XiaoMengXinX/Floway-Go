@@ -79,6 +79,9 @@ func validateTools(tools *j.Array) (searchState, string) {
 		if !ok {
 			return searchState{}, path + "." + pair[0] + ": Expected a list of domains with optional paths."
 		}
+		if list.Len() == 0 {
+			return searchState{}, path + "." + pair[0] + ": Empty list of domains is ambiguous. Provide at least one domain or null."
+		}
 		state.filters.Set(pair[1], list)
 	}
 	if value := native.Field("max_uses"); present(value) {
@@ -157,19 +160,16 @@ func prepareSearch(o *j.Object) (*j.Object, searchState, string, error) {
 		return nil, searchState{}, msg, nil
 	}
 	messages, ok := o.Array("messages")
+	if !ok {
+		if _, iterable := o.Field("messages").(string); iterable {
+			return nil, searchState{}, "", j.TypeErrorf("messages.some is not a function")
+		}
+		return nil, searchState{}, "", j.TypeErrorf("messages is not iterable")
+	}
 	if err := validateReplay(messages); err != nil {
 		return nil, searchState{}, "", err
 	}
 	state = newSearchState(state, child(o, "tool_choice"), messages)
-	if !ok {
-		switch o.Field("messages") {
-		case nil:
-			return nil, searchState{}, "", j.TypeErrorf("Cannot read properties of null (reading 'some')")
-		case j.Undefined:
-			return nil, searchState{}, "", j.TypeErrorf("Cannot read properties of undefined (reading 'some')")
-		}
-		return nil, searchState{}, "", j.TypeErrorf("messages.some is not a function")
-	}
 	if state.mode == "inactive" {
 		return o, state, "", nil
 	}

@@ -9,8 +9,6 @@ import (
 	c "github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/common"
 	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	p "github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
-	"github.com/XiaoMengXinX/Floway-Go/internal/translate/composition"
-	"github.com/XiaoMengXinX/Floway-Go/internal/translate/lowering"
 	"github.com/XiaoMengXinX/Floway-Go/internal/translate/protocols"
 	"github.com/XiaoMengXinX/Floway-Go/internal/translate/shared"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core"
@@ -124,24 +122,6 @@ var countShapeStage = p.MustStep(p.StepDef{
 		payload := core.ObjectPayload.Get(req)
 		opts := obj(core.RequestModel.Get(req), "options")
 		var err error
-		if opts.Field("openaiResponsesCustomTools") == "shim" {
-			value, e := j.UnspillFields(ctx, payload, p.ServicesOf[*c.GatewayServices](s).FileStore, func(o *j.Object, k string) bool {
-				return k == "input" && o.Field("type") == "custom_tool_call" && j.IsLazyText(o.Field(k))
-			})
-			if e != nil {
-				return p.Record{}, e
-			}
-			plan, e := lowering.LowerResponsesCustomTools(value.(*j.Object))
-			if e, ok := errors.AsType[*lowering.RequestError](e); ok {
-				return p.NewRecord(core.Response.Of(InputError(j.NewObject(j.M("message", e.Message), j.M("param", e.Param))))), nil
-			}
-			if e != nil {
-				return p.Record{}, e
-			}
-			if plan != nil {
-				payload = plan.Payload
-			}
-		}
 		if input := arr(payload, "input"); input != nil {
 			var normalized *j.Array
 			normalized, err = normalizeAssistantInputText(input)
@@ -170,7 +150,7 @@ var countShapeStage = p.MustStep(p.StepDef{
 var InputTokensTarget = p.MustCompose(p.PipelineDef{
 	Name: countName + ":target", Spaces: []*p.Space{c.GatewaySpace, core.UpstreamSpace, countOp.Space()},
 	Request: chat.ChatTargetRequest, Response: c.GatewayCoreResponse,
-	Stages: []p.Stage{agentMessageStage, standaloneToolStage, c.NewRetainAttemptStage(countOp),
+	Stages: []p.Stage{agentMessageStage, standaloneToolStage, countCustomToolStage, c.NewRetainAttemptStage(countOp),
 		c.NewRecordMeteringStage(countOp, c.RecordMeteringOptions{Operation: "chat"}), countShapeStage,
 		c.NewDispatchUpstreamStage(countOp, c.DispatchUpstreamOptions{UnsupportedUpstreamError: c.OpenAIUnsupportedUpstreamError(countOp)})},
 })
@@ -191,7 +171,7 @@ func routeCountTarget(targets map[core.ProtocolOp]*p.Pipeline) *p.BoundBranch {
 				return s.To("self", req).Wait()
 			}
 			services := p.ServicesOf[*c.GatewayServices](s)
-			factory, err := chat.SidecarCodecFactoryFor(services.Auth)
+			opts, err := chat.TranslationOptions(services, op, target, model)
 			if err != nil {
 				return p.Record{}, err
 			}
@@ -200,7 +180,7 @@ func routeCountTarget(targets map[core.ProtocolOp]*p.Pipeline) *p.BoundBranch {
 				translate = protocols.RouteOpenAIResponsesViaAnthropicMessages
 			}
 			payload := with(core.ObjectPayload.Get(req), "stream", true)
-			trip, err := translate(ctx, payload, composition.Options{SidecarCodec: factory.CodecFor(chat.TranslatedAssistantTurn), FileStore: services.FileStore, FallbackModel: str(model, "id")})
+			trip, err := translate(ctx, payload, opts)
 			if input, ok := errors.AsType[*shared.InputError](err); ok {
 				details := j.NewObject(j.M("message", input.Message))
 				if input.Param != nil {
@@ -240,7 +220,7 @@ func routeCountTarget(targets map[core.ProtocolOp]*p.Pipeline) *p.BoundBranch {
 }
 
 func NewInputTokensRoute(targets map[core.ProtocolOp]*p.Pipeline) c.GatewayHTTPRoute {
-	return c.DefineHTTPRoute(p.MustCompose(p.PipelineDef{
+	return c.DefineRoutedHTTP(p.PipelineDef{
 		Name: countName, Spaces: []*p.Space{c.GatewaySpace, core.UpstreamSpace, countOp.Space()},
 		Request: c.InboundHTTPRequest, Response: c.InboundHTTPResponse,
 		Stages: []p.Stage{
@@ -262,5 +242,5 @@ func NewInputTokensRoute(targets map[core.ProtocolOp]*p.Pipeline) c.GatewayHTTPR
 			chat.NewProjectAffinityIngressStage(countOp, chat.ProjectAffinityIngressOptions{Project: projectAffinity}),
 			countPrepareStage, routeCountTarget(targets),
 		},
-	}), c.RenderOpenAIHostError)
+	}, c.RenderOpenAIHostError)
 }

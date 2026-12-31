@@ -61,36 +61,37 @@ func builtinRuntime(ctx context.Context, a []any) (any, error) {
 			pipelines.Set(string(core.OpenAICompletions), p)
 		}
 	}
-	for _, op := range epoch1ProtocolOps {
+	for _, op := range core.ProtocolOps {
 		if p := reg.Pipelines[op]; p != nil {
 			pipelines.Set(string(op), p)
 		}
 	}
-	projectOptions := legacyPluginOptions
-	defaults, err := projectOptions(reg.DefaultOptions, true)
-	if err != nil {
-		return nil, err
-	}
-	rt := object("kind", reg.Kind, "defaultOptions", orderedLegacyCatalog(defaults), "catalogMode", string(reg.CatalogMode), "pipelines", pipelines)
+	rt := object("kind", reg.Kind, "defaultOptions", reg.DefaultOptions, "catalogMode", string(reg.CatalogMode), "pipelines", pipelines)
 	if reg.OptionDefaultsForRecord != nil {
 		rt.Set("optionDefaultsForRecord", recordHook(func(_ context.Context, u *shared.UpstreamRecord, _ any) (any, error) {
 			options, err := core.CallHook(reg.OptionDefaultsForRecord, u)
 			if options == reg.DefaultOptions && err == nil {
 				return jsonx.Undefined, nil
 			}
-			if err != nil {
-				return nil, err
-			}
-			projected, err := projectOptions(options, true)
-			if err != nil {
-				return nil, err
-			}
-			return orderedLegacyCatalog(projected), nil
+			return options, err
 		}))
 	}
 	if reg.RequiresNetworkForModels != nil {
 		rt.Set("requiresNetworkForModels", recordHook(func(_ context.Context, u *shared.UpstreamRecord, _ any) (any, error) {
 			return reg.ModelsNeedNetwork(u)
+		}))
+	}
+	if reg.ModelRefreshPluginRequirements != nil {
+		rt.Set("modelRefreshPluginRequirements", recordHook(func(_ context.Context, u *shared.UpstreamRecord, _ any) (any, error) {
+			requirements, err := reg.ModelRefreshPluginRequirements(u)
+			if err != nil || requirements == nil {
+				return jsonx.Undefined, err
+			}
+			out := jsonx.NewObject()
+			for key, ids := range requirements {
+				out.Set(key, ids)
+			}
+			return out, nil
 		}))
 	}
 	if reg.SameRemoteConnection != nil {
@@ -104,15 +105,7 @@ func builtinRuntime(ctx context.Context, a []any) (any, error) {
 	}
 	if reg.ProjectManualModels != nil {
 		rt.Set("projectManualModels", recordHook(func(_ context.Context, u *shared.UpstreamRecord, manual any) (any, error) {
-			models, err := atomicPluginModels(manual, false)
-			if err != nil {
-				return nil, err
-			}
-			found, err := reg.ProjectManualModels(u, models)
-			if err != nil {
-				return nil, err
-			}
-			return legacyModelsProjected(found, projectOptions)
+			return reg.ProjectManualModels(u, modelList(manual))
 		}))
 	}
 	// Vertex projects the manual catalog before constructing the promise.
@@ -120,20 +113,13 @@ func builtinRuntime(ctx context.Context, a []any) (any, error) {
 	if reg.GetModels != nil {
 		getModels := recordHook(func(ctx context.Context, u *shared.UpstreamRecord, input any) (any, error) {
 			o := asObject(input)
-			manual, err := atomicPluginModels(o.Field("manualModels"), false)
-			if err != nil {
-				return nil, err
-			}
 			models, err := reg.GetModels(ctx, u, core.ModelsRequest{
-				Fetcher: registryFetcher(o.Field("fetcher")), Repo: registryRepo(o), ManualModels: manual,
+				Fetcher: registryFetcher(o.Field("fetcher")), Repo: registryRepo(o), ManualModels: modelList(o.Field("manualModels")),
 			})
 			if e, ok := err.(*core.ModelsUnavailableError); ok {
 				return object("httpResponse", registryResponse(e.HTTPResponse), "displayResponse", registryResponse(e.DisplayResponse), "cause", e.Cause), nil
 			}
-			if err != nil {
-				return nil, err
-			}
-			return legacyModelsProjected(models, projectOptions)
+			return models, err
 		})
 		if syncModels {
 			rt.Set("getModels", getModels)
@@ -175,9 +161,13 @@ func registryResponse(res *core.ModelsResponse) *jsonx.Object {
 	return object("status", res.Status, "headers", headerArray(res.Headers), "body", res.Body)
 }
 
-func registryFetcher(fn any) httpx.Fetcher {
+func registryFetcher(fn any) httpx.Fetcher { return bridgeFetcher(fn, false) }
+func bridgeFetcher(fn any, withSignal bool) httpx.Fetcher {
 	return func(ctx context.Context, url string, init httpx.FetchInit) (*httpx.Response, error) {
 		opts := object("method", init.Method, "headers", linesArray(init.Headers))
+		if withSignal {
+			opts.Set("signal", signalBinding(ctx))
+		}
 		if init.Body != nil {
 			body, err := httpx.ReadReplayableBody(ctx, init.Body)
 			if err != nil {
@@ -185,8 +175,11 @@ func registryFetcher(fn any) httpx.Fetcher {
 			}
 			opts.Set("body", body)
 		}
-		if init.Redirect == httpx.RedirectManual {
+		switch init.Redirect {
+		case httpx.RedirectManual:
 			opts.Set("redirect", "manual")
+		case httpx.RedirectError:
+			opts.Set("redirect", "error")
 		}
 		v, err := Call(ctx, fn, jsonx.Undefined, url, opts)
 		if err != nil {
@@ -288,13 +281,13 @@ func runtimeRegistry() *jsonx.Object {
 		"clearPluginOverlay", callback(func(_ context.Context, a []any) (any, error) { return core.Registry.ClearPluginOverlay(str(a[0])) }))
 }
 func upstreamBindings() *jsonx.Object {
-	return object("registry", runtimeRegistry(), "direct", shared.DirectFallbackIDs, "ids", shared.Epoch1UpstreamOptionIDs,
+	return object("registry", runtimeRegistry(), "thresholds", shared.DefaultBudgetToEffortThresholds(), "direct", shared.DirectFallbackIDs, "ids", shared.UpstreamOptionIDs,
 		"kind", callback(func(_ context.Context, a []any) (any, error) {
 			return string(shared.KindForEndpoints(asObject(a[0]))), nil
 		}),
 		"modelID", callback(func(_ context.Context, a []any) (any, error) { return shared.PublicModelID(asObject(a[0])), nil }),
 		"effective", callback(func(_ context.Context, a []any) (any, error) {
-			return shared.ResolveEpoch1EffectiveOptions(asObject(a[0]), modelList(a[1])...), nil
+			return shared.ResolveEffectiveOptions(asObject(a[0]), modelList(a[1])...), nil
 		}),
 		"assertKind", callback(func(_ context.Context, a []any) (any, error) {
 			return jsonx.Undefined, shared.AssertUpstreamKind(str(a[0]))
@@ -312,8 +305,8 @@ func upstreamBindings() *jsonx.Object {
 		}),
 		"hue", callback(func(_ context.Context, a []any) (any, error) { return shared.NormalizeUpstreamHue(a[0]) }),
 		"models", callback(func(_ context.Context, a []any) (any, error) { return shared.ModelsField(a[0], str(a[1])) }),
-		"options", callback(func(_ context.Context, a []any) (any, error) { return shared.NormalizeEpoch1OptionOverrides(a[0]) }),
-		"wire", callback(func(_ context.Context, a []any) (any, error) { return shared.ParseEpoch1OptionOverridesWire(a[0]) }),
+		"options", callback(func(_ context.Context, a []any) (any, error) { return shared.NormalizeOptionOverrides(a[0]) }),
+		"wire", callback(func(_ context.Context, a []any) (any, error) { return shared.ParseOptionOverridesWire(a[0]) }),
 		"target", callback(func(_ context.Context, a []any) (any, error) {
 			var path, protocol string
 			if a[0] == "decision" {
@@ -366,12 +359,14 @@ func upstreamBindings() *jsonx.Object {
 		}))
 }
 
-const upstreamSource = `
+const upstreamSource = upstreamContributionSource + `
 const up=go.up;
 for(const key of ["register","replaceAllForTesting","setPluginOverlay"])up.registry[key].retain=true;
 function registryFetcher(fetcher){
  return async(url,init)=>{
-  const res=await fetcher(url,init);
+  const signal=init.signal&&watchSignal(init.signal);
+  const res=await fetcher(url,signal?{...init,signal}:init);
+  if(signal?.aborted){await res.body?.cancel(signal.reason);throw signal.reason}
   const head={status:res.status,statusText:res.statusText,url:res.url,redirected:res.redirected,headers:[...res.headers]};
   if(!res.body)return head;
   const it=iterateReadableStream(res.body);
@@ -501,16 +496,16 @@ async function fetchUpstreamModels(fetch,read){
  return list
 }
 function joinBaseAndPath(base,path){return up.join(base,path)}
-const sharedExports={UpstreamGoneError,createSnapshotConfigReader,joinBaseAndPath,DIRECT_FALLBACK_IDS:up.direct,
+const sharedExports={DEFAULT_BUDGET_TO_EFFORT_THRESHOLDS:up.thresholds,UpstreamGoneError,createSnapshotConfigReader,joinBaseAndPath,DIRECT_FALLBACK_IDS:up.direct,
  UPSTREAM_HUE_DEGREES:360,publicModelId:up.modelID,resolveEffectiveOptions:up.effective,
  assertUpstreamKind:up.assertKind,isRecord:v=>cp.isRecord(v),isDirectFallbackId:id=>up.direct.includes(id),normalizeUpstreamHue:up.hue,
  normalizeOptionOverrides:up.options,parseOptionOverridesWire:up.wire,modelsField:up.models,validateUpstreamPath:up.path,
  requireDecisionTarget:m=>up.target("decision",m),requireRerankTarget:m=>up.target("rerank",m)
 };
-const UPSTREAM_KIND_PATTERN=/^[a-z0-9][a-z0-9-]*$/;
-Object.assign(US,sharedExports,{UPSTREAM_OPTION_IDS:up.ids,UPSTREAM_KIND_PATTERN,isValidUpstreamKind:k=>UPSTREAM_KIND_PATTERN.test(k),
+const UPSTREAM_KIND_PATTERN=contracts.PLUGIN_CONTRIBUTION_ID_PATTERN;
+Object.assign(US,sharedExports,{isNamespacedUpstreamKind:k=>contracts.isNamespacedContributionId(k),modelSupportsDecision:m=>m.endpoints.decision!==undefined,UPSTREAM_OPTION_IDS:up.ids,UPSTREAM_KIND_PATTERN,isValidUpstreamKind:k=>UPSTREAM_KIND_PATTERN.test(k),
  kindForEndpoints:up.kind,DIRECT_FETCH_ID:up.direct[0],DIRECT_CONNECT_ID:up.direct[1]});
-Object.assign(U,sharedExports,{upstreamRegistry,UpstreamContractError,UpstreamModelsUnavailableError,OAuthTokenRateLimitError,
+Object.assign(U,sharedExports,{getUpstreamContributionRegistry,UpstreamPluginDependencyUnavailableError,upstreamRegistry,UpstreamContractError,UpstreamModelsUnavailableError,OAuthTokenRateLimitError,
  createOAuthFlightRegistry,resolveOAuthAccessToken,fetchUpstreamModels,toWebSocketUrl:up.ws,MAX_OPAQUE_TRAILER_BYTES:65535,
  isOAuthTokenRateLimitError:e=>e instanceof OAuthTokenRateLimitError,concatBytes:(...a)=>concat(a),uint16be:n=>Uint8Array.of(n>>8,n),
  upstreamRequiresNetworkForModels:r=>{const rt=upstreamRegistry.get(r.kind);return rt.requiresNetworkForModels?rt.requiresNetworkForModels(r):rt.catalogMode!=="local-manual"},

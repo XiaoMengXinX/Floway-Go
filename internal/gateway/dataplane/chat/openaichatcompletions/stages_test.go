@@ -7,6 +7,7 @@ import (
 	"testing/synctest"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/catalog"
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/contracts"
 	chat "github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/chatcommon"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/common"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo"
@@ -251,5 +252,34 @@ func TestCollectorIgnoresNullFunctionCall(t *testing.T) {
 	message := child(object(choices.At(0)), "message")
 	if message.Field("content") != "hello" || !j.Equal(message.Field("function_call"), fields("name", "lookup", "arguments", "{}")) {
 		t.Fatal(protocol.JSONText(message))
+	}
+}
+
+func TestDisabledSidecarPreservesNativeStream(t *testing.T) {
+	delta := fields("reasoning_opaque", "opaque",
+		"reasoning_details", j.NewArray(nil, fields("type", "reasoning.encrypted", "data", "ciphertext")),
+		"thinking_blocks", j.NewArray("raw", fields("type", "redacted_thinking", "data", "secret")))
+	event := fields("choices", j.NewArray(fields("index", j.Int(0), "delta", delta, "finish_reason", nil)))
+	tail := p.MustTerminal(p.TerminalDef{Name: "native", Response: common.GatewayCoreResponse, Execute: func(_ context.Context, _ p.Record, scope *p.StageScope) (p.Record, error) {
+		return downstream(scope, fields("items", j.NewArray(event)), nil)
+	}})
+	entry, err := p.Compile(p.MustCompose(p.PipelineDef{Name: "egress", Spaces: []*p.Space{common.GatewaySpace, core.UpstreamSpace, op.Space()},
+		Request:  p.Spec{common.Candidate.Required(), core.Upstream.Required(), core.RequestModel.Required()},
+		Response: common.GatewayCoreResponse, Stages: []p.Stage{StampAffinityEgressStage, tail}}))
+	check(t, err)
+	host := p.NewHost(t.Context(), p.HostOptions{})
+	defer host.DrainBackground()
+	defer host.Close()
+	settings := &contracts.ClientSettings{}
+	settings.OpenAIChatCompletionsRoundTripSidecar.Value = "off"
+	req := stageRequest(fields("candidate", fields(), "upstream", fields(), "model", fields()))
+	call := host.Run(entry, req, &common.GatewayServices{Auth: &common.GatewayAuth{ClientSettings: settings}})
+	defer host.Cancel(call)
+	res, err := call.Wait()
+	check(t, err)
+	out := fields()
+	check(t, readStage(t, host, core.Response.Get(res), out))
+	if items := array(out, "items"); items.Len() != 1 || items.At(0) != event {
+		t.Fatalf("unexpected native stream: %v", items)
 	}
 }

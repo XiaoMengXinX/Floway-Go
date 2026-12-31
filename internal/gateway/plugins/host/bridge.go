@@ -31,6 +31,8 @@ function pack(v,seen=new Set(),retain=false,plain=false){
  if(typeof v==="function")return ["fn",hold(v)];
  if(v===null||typeof v!=="object"&&typeof v!=="symbol")return v;
  if(values.has(v))return ["native",values.get(v)];
+ if(v instanceof StageRef)return ["ref",hold(v.value)];
+ if(v instanceof CarriedField)return ["carried",pack(v.value,seen),pack(v.items,seen)];
  if(isLazyText(v))return ["lazy",pack(v.chunks,seen)];
  if(secrets.has(v))return ["secret",secrets.get(v)];
  if(JSON.isRawJSON(v))return ["raw",v.rawJSON];
@@ -38,7 +40,8 @@ function pack(v,seen=new Set(),retain=false,plain=false){
  if(seen.has(v))return ["ref",hold(v)];
  seen.add(v);
  if(v instanceof Error){
-  const e=["err",hold(v),v.name,v.message,v.stack,errorStreams(v)];
+  if(v instanceof UpstreamPluginDependencyUnavailableError)return ["upstreamDependency",v.contributionType,v.contributionId,v.message,hold(v)];
+  const e=[isFailoverTransportError(v)?"transportError":"err",hold(v),v.name,v.message,v.stack,errorStreams(v)];
   if("cause" in v)e.push(pack(v.cause,seen));
   return e
  }
@@ -145,6 +148,7 @@ const finalizers=new FinalizationRegistry(id=>native("release",id));
 function unpack(a,updates){
  if(!Array.isArray(a))return a;
  switch(a[0]){
+ case "pluginStorage":return pluginStorage(a[1],unpack(a[2]));
  case "u":return undefined;
  case "n":return Number(a[1].replace("Inf","Infinity"));
  case "lazy":return createLazyText(unpack(a[1]));
@@ -163,6 +167,20 @@ function unpack(a,updates){
   updates?.push([handle,target]);
   return target
  }
+ case "requestRef":{
+  const body=unpack(a[1]);requestRefs.add(body);return body
+ }
+ case "requestBody":return nativeRequestBody(a[1],unpack(a[2]));
+ case "services":return gatewayServices(unpack(a[1]),unpack(a[2]));
+ case "aggregate":return new AggregateError(unpack(a[2]),a[1],a[3]==null?{}:{cause:unpack(a[3])});
+ case "transport":{
+  const cause=unpack(a[3]);
+  if(a[1]==="HttpTransportError")return new H.HttpTransportError(cause,a[2]);
+  const e=new Error(a[2],cause==null?{}:{cause});
+  e.name=a[1];e[H.HTTP_TRANSPORT_FAILURE]=true;
+  return Object.assign(e,unpack(a[4]))
+ }
+ case "upstreamDependency":return new UpstreamPluginDependencyUnavailableError(a[1],a[2],a[3]);
  case "error":{const e=new (globalThis[a[1]]??Error)(a[2]);if(e.name!==a[1])e.name=a[1];return e}
  case "ns":return modules[a[1]];
  case "import":return hostImport(a[1]);
@@ -184,12 +202,12 @@ function unpack(a,updates){
   const fn=a[2]?async function(...args){
    return new Promise((resolve,reject)=>{
     const token=++serial;waiting.set(token,[reject,resolve]);
-    native("async",id,stringify(pack(args)),token)
+    try{native("async",id,stringify(pack(args)),token)}catch(e){waiting.delete(token);reject(e)}
    })
   }:function(...args){
-   const [ok,v]=parse(native("call",id,stringify(ref?packRefs(args):pack(args,new Set(),fn.retain))));
-   if(!ok)throw unpack(v);
-   return unpack(v)
+   const [ok,v]=unpack(parse(native("call",id,stringify(ref?packRefs(args):pack(args,new Set(),fn.retain)))));
+   if(!ok)throw v;
+   return v
   };
   finalizers.register(fn,id);
   return fn
@@ -263,8 +281,9 @@ function upstreamRecordBase(rt,u){
  };
 }
 const actions={
- getModels:async(f,t,...args)=>{
-  const result=await Reflect.apply(f,t,args),iterator=result?.[Symbol.iterator];
+ getModels:async(f,t,record,options)=>{
+  options.signal=watchSignal(options.signal);
+  const result=await Reflect.apply(f,t,[record,options]),iterator=result?.[Symbol.iterator];
   if(typeof iterator!=="function")throw new TypeError("(intermediate value) is not iterable");
   // Nullish entries fail at publication. Other primitives have no model fields.
   const models=Array.from({[Symbol.iterator]:()=>Reflect.apply(iterator,result,[])},
@@ -317,7 +336,14 @@ const actions={
  cancel:async(reader,reason)=>pack(await reader.cancel(reason)),
  import:async name=>["ref",hold(await import(name))],
  instantiate:(...a)=>["ref",hold(instantiate(...a))],
- setup:async(m,c)=>{if(c.registerUpstream)c.registerUpstream.retain=true;await m.setup(c);return ["u"]},
+ setup:async(m,c)=>{
+  if(c.registerUpstream)c.registerUpstream.retain=true;
+  if(c.registerModelsTransform||c.registerModelsFormatter)actions.bindModels(c);
+  if(c.registerControlRoutes)c.registerControlRoutes=bindControlRoutes(c.registerControlRoutes);
+  if(c.registerCustomModelMetadata)actions.bindMetadata(c);
+  await m.setup(c);
+  return ["u"]
+ },
  keys:m=>pack(Object.keys(m)),
  blueprint:(f,t,base,kind)=>{
   const r=Reflect.apply(f,t,[base]);
@@ -408,11 +434,16 @@ const actions={
  schema:async(s,v)=>pack(await s.run(v)),
  evaluate:s=>{const v=(0,eval)(s);return v==null?pack(v):["ref",hold(v)]},
  inspect:(o,f)=>pack((0,eval)(f)(o)),
-` + manualModelActions + `
+` + pluginJobActions + modelsCatalogActions + customMetadataActions + manualModelActions + `
 };
 return function(id,op,input,dead){
  if(dead)for(const handle of dead)refs.delete(handle);
  if(op==="ticks")return drainTicks();
+ if(op==="resolve"){
+  const [reject,resolve]=waiting.get(id);waiting.delete(id);
+  try{const [ok,value]=unpack(parse(input));(ok?resolve:reject)(value)}catch(e){reject(e)}
+  return
+ }
  const updates=[],args=unpack(parse(input),updates);
  // Return mutations of plain hook inputs with the result of the same turn.
  const finish=v=>{
@@ -422,7 +453,6 @@ return function(id,op,input,dead){
   return ["updated",v,...updates.map(([h,x])=>[pack(h),packStored(x,true)])]
  };
  if(op==="direct"){try{return stringify([true,finish(actions.sync(...args))])}catch(e){return "[false,"+thrownJSON(e)+"]"}}
- if(op==="resolve"){const pair=waiting.get(id);waiting.delete(id);pair[+args[0]](args[1]);return}
  // Encoding can throw after the promise settles. Complete the pending Go call in either case.
  const reply=v=>{
   let payload;

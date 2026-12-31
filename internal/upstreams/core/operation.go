@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
@@ -59,6 +60,23 @@ func OperationErrorOf(result OperationResult) *OperationError {
 	var failure *OperationError
 	errors.As(result.Err, &failure)
 	return failure
+}
+
+// OperationResponseHead returns the HTTP head, if the upstream sent one.
+func OperationResponseHead(result OperationResult) *ResponseHead {
+	if result.OK() {
+		return &result.Value.Head
+	}
+	return OperationErrorOf(result).Head
+}
+
+// QuotaResponseHead selects decoded responses and provider-specific quota errors.
+func QuotaResponseHead(result OperationResult, statuses ...int) *ResponseHead {
+	head := OperationResponseHead(result)
+	if result.OK() || head != nil && slices.Contains(statuses, head.Status) {
+		return head
+	}
+	return nil
 }
 
 // OperationOK returns a successful result.

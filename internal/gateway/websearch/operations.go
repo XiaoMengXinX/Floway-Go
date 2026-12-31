@@ -23,6 +23,9 @@ func resolveActiveBackend(ctx context.Context, s *Session) (*ConfiguredBackend, 
 }
 
 func intersectAllowedDomains(filters, query []string) []string {
+	if filters == nil {
+		return NormalizeDomainList(query)
+	}
 	normalized := func(entries []string) []string {
 		if entries == nil {
 			return nil
@@ -36,11 +39,8 @@ func intersectAllowedDomains(filters, query []string) []string {
 		return result
 	}
 	filters, query = normalized(filters), normalized(query)
-	switch {
-	case query == nil:
+	if query == nil {
 		return filters
-	case filters == nil:
-		return query
 	}
 	result := make([]string, 0, len(query))
 	for _, domain := range query {
@@ -99,6 +99,7 @@ func searchRequest(op Operation, s *Session) *j.Object {
 		r.Set("queryDomains", stringArray(op.Domains))
 	}
 	r.Define("userLocation", s.Filters.Field("userLocation"))
+	r.Set("indexOnly", s.Filters.Field("indexOnly"))
 	if op.RecencyDays != nil {
 		r.Set("recencyDays", j.Float(*op.RecencyDays))
 	}

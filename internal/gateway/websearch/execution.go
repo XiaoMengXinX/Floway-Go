@@ -3,8 +3,9 @@ package websearch
 import (
 	"context"
 	"fmt"
-	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"sync"
+
+	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 )
 
 // SearchOperation IDs are local to a single execution, not public call IDs.
@@ -312,7 +313,7 @@ func (s *Session) executePages(ctx context.Context, ops []SearchOperation, req S
 	if cache == nil {
 		cache = &executionPageCache{pages: make(map[executionCacheKey]SearchPage)}
 	}
-	allows := func(url string) bool { return isURL(url) && domains.allows(url, j.Undefined) }
+	allows := func(url string) bool { return domains.allows(url, j.Undefined) }
 	seen := map[string]bool{}
 	var pending []SearchOperation
 	for _, op := range ops {
@@ -320,7 +321,7 @@ func (s *Session) executePages(ctx context.Context, ops []SearchOperation, req S
 			continue
 		}
 		seen[op.URL] = true
-		if !allows(op.URL) {
+		if !isURL(op.URL) || !allows(op.URL) {
 			out[op.URL] = skippedOutcome(op)
 			continue
 		}

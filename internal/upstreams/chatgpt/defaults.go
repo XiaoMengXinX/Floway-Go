@@ -34,10 +34,11 @@ var DefaultOptions = j.NewObject(
 	j.M("openaiResponsesStore", "force-false"),
 	j.M("openaiResponsesPersistentEffort", j.NewObject(j.M("preset", "off"))),
 	j.M("anthropicMessagesTargetProtocol", "auto"),
-	j.M("anthropicMessagesWebSearch", "native"),
+	j.M("anthropicMessagesWebSearch", "native"), j.M("anthropicMessagesSafeguards", "shim"),
 	j.M("anthropicMessagesStripBillingAttribution", true),
 	j.M("anthropicMessagesFallbackMaxTokens", j.NewObject(j.M("preset", "auto"))),
 	j.M("geminiGenerateContentTargetProtocol", "auto"),
 	j.M("geminiGenerateContentWebSearch", "native"),
 	j.M("geminiGenerateContentUrlContext", "native"),
+	j.M("geminiGenerateContentMissingThoughtSignature", "skip-sentinel"),
 )

@@ -57,6 +57,10 @@ const readSize uint16 = 32 << 10
 var inboundReadBuffers = sync.Pool{New: func() any { return new([readSize]byte) }}
 
 func (o *inboundOffload) readRequestBody(r *http.Request, d *dump.DumpAccumulator) (body common.HTTPRequestBody, err error) {
+	return o.readLimitedBody(r, d, nil)
+}
+
+func (o *inboundOffload) readLimitedBody(r *http.Request, d *dump.DumpAccumulator, limit *int64) (body common.HTTPRequestBody, err error) {
 	none := common.HTTPRequestBody{Kind: common.BodyNone}
 	if r.Body == nil || r.Body == http.NoBody {
 		return none, nil
@@ -158,6 +162,9 @@ func (o *inboundOffload) readRequestBody(r *http.Request, d *dump.DumpAccumulato
 		n, readErr := r.Body.Read(buf[:])
 		if n > 0 {
 			total += int64(n)
+			if limit != nil && total > *limit {
+				return none, errBodyLimit
+			}
 			chunk := buf[:n]
 			if writer != nil {
 				writer.Write(chunk)
@@ -195,6 +202,9 @@ func (o *inboundOffload) readRequestBody(r *http.Request, d *dump.DumpAccumulato
 			continue
 		}
 		if readErr != io.EOF {
+			if failure, ok := readErr.(streamFailure); ok {
+				return none, failure.error
+			}
 			fail(readErr)
 			return none, nil
 		}

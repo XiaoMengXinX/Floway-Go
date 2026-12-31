@@ -96,15 +96,13 @@ func detachQuota(id string, headers p.Headers, scope *p.StepScope) {
 var captureQuotaStage = p.MustStep(p.StepDef{
 	Name:     "copilot:capture-quota",
 	Request:  p.Edge{Needs: p.Spec{core.Upstream.Required()}},
-	Response: p.Edge{Needs: p.Spec{core.OutboundHTTPFramed.Required()}},
+	Response: p.Edge{Needs: p.Spec{core.Response.Required()}},
 	Execute: func(_ context.Context, req p.Record, scope *p.StepScope) (p.Record, error) {
 		res, err := scope.Next(req).Wait()
 		if err != nil {
 			return res, err
 		}
-		frame := core.OutboundHTTPFramed.Get(res)
-		head := frame.Value.Head
-		if frame.OK() && frame.Value.Failure == nil && (head.Status >= 200 && head.Status < 300 || head.Status == 429) {
+		if head := core.QuotaResponseHead(core.Response.Get(res), 429); head != nil {
 			detachQuota(core.Upstream.Get(req).ID, head.Headers, scope)
 		}
 		return res, nil
@@ -236,7 +234,7 @@ func buildRequest(op core.ProtocolOp, in core.BuildInput) (core.HTTPRequest, err
 			if err != nil {
 				return req, err
 			}
-			wire = StripEagerInputStreaming(prepared)
+			wire = StripEagerInputStreaming(prepared).ShallowCopyWithout("safeguards")
 			headers = AnthropicMessagesHeaders(payload, wire)
 		case core.AnthropicMessagesCountTokens:
 			headers = AnthropicCountTokensHeaders(payload)
@@ -294,12 +292,13 @@ func compose(op core.ProtocolOp) *p.Pipeline {
 	case core.OpenAIResponses, core.OpenAIChatCompletions:
 		def.Stages = append(def.Stages, guardStage(op))
 	}
+	def.Stages = append(def.Stages, captureQuotaStage)
 	if op == core.OpenAIResponses {
 		def.Stages = append(def.Stages, core.NewDecodeOpenAIResponsesStage(core.DecodeOpenAIResponsesOptions{Name: name + ":decode-protocol-response", Compact: decodeCompaction}))
 	} else {
 		def.Stages = append(def.Stages, core.NewDecodeProtocolResponseStage(op, core.DecodeResponseOptions{}))
 	}
-	def.Stages = append(def.Stages, captureQuotaStage, core.ReadHTTPResponseStageFor(op), core.SendHTTPStage)
+	def.Stages = append(def.Stages, core.ReadHTTPResponseStageFor(op), core.SendHTTPStage)
 	return p.MustCompose(def)
 }
 

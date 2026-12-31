@@ -88,22 +88,50 @@ type CodexAutoApprovalMatch struct {
 // MatchCodexAutoApprovalModel returns the first slug that matches the first
 // pattern possible, or nil. Patterns after that are not looked at.
 func MatchCodexAutoApprovalModel(ctx context.Context, slugs, patterns []string) (*CodexAutoApprovalMatch, error) {
+	var match *CodexAutoApprovalMatch
+	err := visitModelMatches(ctx, slugs, patterns, func(i int, slug string) bool {
+		match = &CodexAutoApprovalMatch{i, slug}
+		return false
+	})
+	return match, err
+}
+
+type ModelPatternMatch struct {
+	PatternIndex int
+	ModelID      string
+}
+
+// MatchModelPatterns returns distinct model IDs in pattern and catalog order.
+func MatchModelPatterns(ctx context.Context, slugs, patterns []string) ([]ModelPatternMatch, error) {
+	var matches []ModelPatternMatch
+	seen := map[string]bool{}
+	err := visitModelMatches(ctx, slugs, patterns, func(i int, slug string) bool {
+		if !seen[slug] {
+			matches = append(matches, ModelPatternMatch{i, slug})
+			seen[slug] = true
+		}
+		return true
+	})
+	return matches, err
+}
+
+func visitModelMatches(ctx context.Context, slugs, patterns []string, visit func(int, string) bool) error {
 	for i, pattern := range patterns {
 		expression, err := jsregexp.Compile(wholeMatch(pattern), "")
 		if err != nil {
-			return nil, err
+			return err
 		}
 		for _, slug := range slugs {
 			matched, err := expression.Test(ctx, slug)
 			if err != nil {
-				return nil, err
+				return err
 			}
-			if matched {
-				return &CodexAutoApprovalMatch{i, slug}, nil
+			if matched && !visit(i, slug) {
+				return nil
 			}
 		}
 	}
-	return nil, nil
+	return nil
 }
 
 // SelectCodexAutoApprovalModel returns the slug of
@@ -129,6 +157,7 @@ type ClientSettingsOverrides struct {
 	OpenAIResponsesPingKeepAlive                        *bool
 	AnthropicMessagesCacheTTL                           *string  // see AnthropicMessagesCacheTTLValues
 	CodexAutoApprovalModels                             []string // patterns; not nil if empty but set
+	AnthropicMessagesSafeguardsModels                   []string // patterns; not nil if empty but set
 }
 
 // EarlyStreamOverride is a setting for all protocols or, if PerProtocol is not
@@ -166,6 +195,7 @@ func normalizeProtocolOverride(override *EarlyStreamOverride) *EarlyStreamOverri
 func (o ClientSettingsOverrides) Normalize() ClientSettingsOverrides {
 	o.EarlyStreamResponse = normalizeProtocolOverride(o.EarlyStreamResponse)
 	o.CodexAutoApprovalModels = slices.Clone(o.CodexAutoApprovalModels)
+	o.AnthropicMessagesSafeguardsModels = slices.Clone(o.AnthropicMessagesSafeguardsModels)
 	return o
 }
 
@@ -192,6 +222,9 @@ func (o ClientSettingsOverrides) Object() *jsonx.Object {
 	set(object, "streamItemSerialization", o.StreamItemSerialization, func(v string) jsonx.Value { return v })
 	set(object, "openaiResponsesPingKeepAlive", o.OpenAIResponsesPingKeepAlive, func(v bool) jsonx.Value { return v })
 	set(object, "anthropicMessagesCacheTtl", o.AnthropicMessagesCacheTTL, func(v string) jsonx.Value { return v })
+	if o.AnthropicMessagesSafeguardsModels != nil {
+		object.Set("anthropicMessagesSafeguardsModels", stringArray(o.AnthropicMessagesSafeguardsModels))
+	}
 	set(object, "openaiChatCompletionsReasoningTextField", o.OpenAIChatCompletionsReasoningTextField, func(v string) jsonx.Value { return v })
 	set(object, "openaiChatCompletionsRoundTripSidecar", o.OpenAIChatCompletionsRoundTripSidecar, func(v string) jsonx.Value { return v })
 	set(object, "openaiChatCompletionsNormalizeSameProtocolReasoning", o.OpenAIChatCompletionsNormalizeSameProtocolReasoning, func(v bool) jsonx.Value { return v })
@@ -228,7 +261,7 @@ func (o ClientSettingsOverrides) Serialize() (text string, ok bool) {
 var clientSettingsKeys = []string{
 	"randomizeUpstreams", "openaiResponsesRetentionSeconds", "earlyStreamResponse", "streamItemSerialization",
 	"openaiResponsesPingKeepAlive", "anthropicMessagesCacheTtl",
-	"openaiChatCompletionsReasoningTextField", "openaiChatCompletionsRoundTripSidecar", "openaiChatCompletionsNormalizeSameProtocolReasoning", "codexAutoApprovalModels",
+	"anthropicMessagesSafeguardsModels", "openaiChatCompletionsReasoningTextField", "openaiChatCompletionsRoundTripSidecar", "openaiChatCompletionsNormalizeSameProtocolReasoning", "codexAutoApprovalModels",
 }
 
 func settingsError(path, format string, args ...any) error {
@@ -288,6 +321,8 @@ func ParseClientSettingsOverrides(value jsonx.Value) (ClientSettingsOverrides, e
 			o.OpenAIChatCompletionsNormalizeSameProtocolReasoning, err = parseBoolean(raw, path)
 		case "codexAutoApprovalModels":
 			o.CodexAutoApprovalModels, err = parsePatterns(raw, path)
+		case "anthropicMessagesSafeguardsModels":
+			o.AnthropicMessagesSafeguardsModels, err = parsePatterns(raw, path)
 		}
 		if err != nil {
 			return ClientSettingsOverrides{}, err
@@ -397,6 +432,7 @@ type ClientSettings struct {
 	OpenAIResponsesPingKeepAlive                        Sourced[bool]
 	AnthropicMessagesCacheTTL                           Sourced[string]
 	CodexAutoApprovalModels                             Sourced[[]string]
+	AnthropicMessagesSafeguardsModels                   Sourced[[]string]
 }
 
 // EarlyStreamSetting is a setting with a value for every protocol.
@@ -421,6 +457,7 @@ func defaultClientSettings() ClientSettings {
 		OpenAIResponsesPingKeepAlive:                        Sourced[bool]{false, DefaultScope},
 		AnthropicMessagesCacheTTL:                           Sourced[string]{"off", DefaultScope},
 		CodexAutoApprovalModels:                             Sourced[[]string]{[]string{}, DefaultScope},
+		AnthropicMessagesSafeguardsModels:                   Sourced[[]string]{[]string{}, DefaultScope},
 	}
 }
 
@@ -474,6 +511,9 @@ func ResolveClientSettings(global, user, key *ClientSettingsOverrides) ClientSet
 		if layer.CodexAutoApprovalModels != nil {
 			settings.CodexAutoApprovalModels.apply(&layer.CodexAutoApprovalModels, scope)
 		}
+		if layer.AnthropicMessagesSafeguardsModels != nil {
+			settings.AnthropicMessagesSafeguardsModels.apply(&layer.AnthropicMessagesSafeguardsModels, scope)
+		}
 	}
 	return settings
 }
@@ -505,6 +545,8 @@ func (s ClientSettings) Object() *jsonx.Object {
 		jsonx.M("openaiChatCompletionsReasoningTextField", sourced(s.OpenAIChatCompletionsReasoningTextField.Value, s.OpenAIChatCompletionsReasoningTextField.Source)),
 		jsonx.M("openaiChatCompletionsRoundTripSidecar", sourced(s.OpenAIChatCompletionsRoundTripSidecar.Value, s.OpenAIChatCompletionsRoundTripSidecar.Source)),
 		jsonx.M("openaiChatCompletionsNormalizeSameProtocolReasoning", sourced(s.OpenAIChatCompletionsNormalizeSameProtocolReasoning.Value, s.OpenAIChatCompletionsNormalizeSameProtocolReasoning.Source)),
+		jsonx.M("anthropicMessagesSafeguardsModels",
+			sourced(stringArray(s.AnthropicMessagesSafeguardsModels.Value), s.AnthropicMessagesSafeguardsModels.Source)),
 		jsonx.M("codexAutoApprovalModels",
 			sourced(stringArray(s.CodexAutoApprovalModels.Value), s.CodexAutoApprovalModels.Source)),
 	)

@@ -98,11 +98,13 @@ var UpstreamOptionSpecs = []OptionSpec{
 		Presets: []string{"off", "default", "highest"}, MinLength: new(1)},
 	enumOption("anthropicMessagesTargetProtocol", "anthropicMessages", "auto", "openaiResponses", "openaiChatCompletions", "geminiGenerateContent"),
 	enumOption("anthropicMessagesWebSearch", "anthropicMessages", "native", "shim"),
+	enumOption("anthropicMessagesSafeguards", "anthropicMessages", "native", "shim"),
 	booleanOption("anthropicMessagesStripBillingAttribution", "anthropicMessages"),
 	{ID: "anthropicMessagesFallbackMaxTokens", Kind: PresetOrStringOption, Group: "anthropicMessages", Presets: []string{"auto"}, IntegerRange: &OptionIntegerRange{Min: 1, Max: 1000000}},
 	enumOption("geminiGenerateContentTargetProtocol", "geminiGenerateContent", "auto", "openaiChatCompletions", "anthropicMessages", "openaiResponses"),
 	enumOption("geminiGenerateContentWebSearch", "geminiGenerateContent", "native", "shim"),
 	enumOption("geminiGenerateContentUrlContext", "geminiGenerateContent", "native", "shim"),
+	enumOption("geminiGenerateContentMissingThoughtSignature", "geminiGenerateContent", "skip-sentinel", "omit"),
 }
 
 // UpstreamOptionIDs lists the ids of [UpstreamOptionSpecs].

@@ -61,9 +61,13 @@ func nextEvents(s *p.StepScope, req p.Record, transform func(*j.Object) (*j.Obje
 		})
 	})
 }
-func loweringStage(suffix, option string, lower func(*j.Object) (*j.Object, error)) *p.Step {
-	def := p.StepDef{Name: baseName + ":shim-" + suffix, Request: p.Edge{Needs: modelPayload, Provides: payloadSpec}, ShortCircuit: c.GatewayCoreResponse}
-	if lower == nil {
+func loweringStage(operation core.ProtocolOp, suffix, option string, lower func(*j.Object) (*j.Object, error)) *p.Step {
+	apiName := baseName
+	if operation == countOp {
+		apiName = countName
+	}
+	def := p.StepDef{Name: apiName + ":shim-" + suffix, Request: p.Edge{Needs: modelPayload, Provides: payloadSpec}, ShortCircuit: c.GatewayCoreResponse}
+	if lower == nil && operation == op {
 		def.Response = responseEdge
 	}
 	def.Execute = func(ctx context.Context, req p.Record, s *p.StepScope) (p.Record, error) {
@@ -93,6 +97,9 @@ func loweringStage(suffix, option string, lower func(*j.Object) (*j.Object, erro
 		if plan == nil {
 			return nextPayload(s, req, payload)
 		}
+		if operation == countOp {
+			return nextPayload(s, req, plan.Payload)
+		}
 		return nextStream(s, req.With(core.ObjectPayload.Of(plan.Payload)), func(stream chat.EventStream) (chat.EventStream, error) {
 			restorer := plan.NewStreamRestorer(func() string { return api.GenerateItemID(api.CustomToolCallItem) }, nil)
 			return chat.RestoreLoweredStream(&s.StageScope, stream, restorer)
@@ -102,11 +109,12 @@ func loweringStage(suffix, option string, lower func(*j.Object) (*j.Object, erro
 }
 
 var (
-	agentMessageStage = loweringStage("agent-message", "openaiResponsesAgentMessages", func(payload *j.Object) (*j.Object, error) {
+	agentMessageStage = loweringStage(op, "agent-message", "openaiResponsesAgentMessages", func(payload *j.Object) (*j.Object, error) {
 		return lowering.LowerResponsesAgentMessages(payload, api.IsCodexAudioReference)
 	})
-	standaloneToolStage = loweringStage("standalone-tool-output", "openaiResponsesStandaloneToolOutput", lowering.LowerResponsesStandaloneToolOutputs)
-	customToolStage     = loweringStage("custom-tool", "openaiResponsesCustomTools", nil)
+	standaloneToolStage  = loweringStage(op, "standalone-tool-output", "openaiResponsesStandaloneToolOutput", lowering.LowerResponsesStandaloneToolOutputs)
+	countCustomToolStage = loweringStage(countOp, "custom-tool", "openaiResponsesCustomTools", nil)
+	customToolStage      = loweringStage(op, "custom-tool", "openaiResponsesCustomTools", nil)
 )
 var shapeStage = p.MustStep(p.StepDef{Name: baseName + ":shape-request", Request: p.Edge{Needs: modelPayload.With(c.Candidate.Required(), core.Action.Required()), Provides: payloadSpec},
 	Execute: func(_ context.Context, req p.Record, s *p.StepScope) (p.Record, error) {

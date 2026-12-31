@@ -91,13 +91,13 @@ Individual refreshes have no dedicated timeout. The dial layer and upstream dete
 
 | Symbol | Value |
 |---|---|
-| `MODEL_CATALOG_REVISION` | 46 |
+| `MODEL_CATALOG_REVISION` | 50 |
 | `AUTOMATIC_REFRESH_INTERVAL_MS` | 600000 |
 | `MAX_STORED_MODEL_ERROR_LENGTH` | 16384 |
 
 `isModelsCacheDue(cache, now, requiresNetwork)` returns true if the revision differs from the current one (even if greater) or `fetchedAt` is null. Otherwise return false for local catalogs and `now - fetchedAt >= 600000` for catalogs requiring network access.
 
-The revision identifies the format of the persisted model cache. Both implementations use revision 46. This value covers only the cache format. The [migration ledger](gateway-repo-migrations.md) tracks the database schema separately.
+The revision identifies the format of the persisted model cache. This value covers only the cache format. The [migration ledger](gateway-repo-migrations.md) tracks the database schema separately.
 
 `storedModelErrorMessage(message)` takes the first 16383 code units and appends `…` when the input exceeds 16384 code units. This may split a surrogate pair. SQLite writes convert lone surrogates to U+FFFD.
 
@@ -134,7 +134,9 @@ Step 3 precedes step 4, so a catalog with an error that is not yet due yields `n
 
 When no network access is required, step 6 uses `localOnlyModelsFetcher` without creating a fetcher. Calling it immediately fails with `Unexpected network fetch while refreshing a local-only upstream catalog`.
 
-`getModels` receives `(record, {fetcher, repo: createUpstreamRuntimeRepo(repo), manualModels})`. Spread the awaited result into an array in step 7. A non-iterable such as `undefined` or `{data: []}` raises `TypeError: (intermediate value) is not iterable`. Record the failure and leave the catalog intact.
+Manual and post-save refreshes evaluate the active registration's `modelRefreshPluginRequirements` before discovery. A failure stops discovery even in eager mode. In lazy mode, lease the current upstream kind with its other contribution requirements. If activation is needed to discover the hook, lease the kind first.
+
+`getModels` receives `(record, {fetcher, repo: createUpstreamRuntimeRepo(repo), manualModels, signal})`. The manual refresh signal reflects cancellation of the request. Spread the awaited result into an array in step 7. A non-iterable such as `undefined` or `{data: []}` raises `TypeError: (intermediate value) is not iterable`. Record the failure and leave the catalog intact.
 
 **Failure in steps 6 or 7**
 
@@ -143,7 +145,7 @@ When no network access is required, step 6 uses `localOnlyModelsFetcher` without
 3. If recording itself fails, throw `AggregateError([original error, recording error], modelsRefreshErrorMessage(original error))`.
 4. Rethrow the original error.
 
-**Success**. After `tagModelEntries`, call `publishModelsRefresh({id, version, revision: 46, fetchedAt: current time, models})`. Return the corresponding result below.
+**Success**. After `tagModelEntries`, call `publishModelsRefresh({id, version, revision: MODEL_CATALOG_REVISION, fetchedAt: current time, models})`. Return the corresponding result below.
 
 - Successful publication yields `{kind: "discovered", entries, publication: "published", version: new version}`.
 - A version change yields `{kind: "discovered", entries, publication: "lost-race"}`.

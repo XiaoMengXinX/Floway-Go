@@ -60,7 +60,7 @@ var encodeOpenAIEmbeddingsResponseStage = common.NewEncodeProtocolResponseStage(
 	Name: "gateway:openai-embeddings:encode-protocol-response", WrapNonJSON: common.WrapNonJSONAPIError,
 })
 
-var OpenAIEmbeddingsRoute = common.DefineHTTPRoute(pipeline.MustCompose(pipeline.PipelineDef{
+var OpenAIEmbeddingsRoute = common.DefineRoutedHTTP(pipeline.PipelineDef{
 	Name:    "gateway:openai-embeddings",
 	Spaces:  []*pipeline.Space{common.GatewaySpace, core.UpstreamSpace, core.OpenAIEmbeddings.Space()},
 	Request: common.InboundHTTPRequest, Response: common.InboundHTTPResponse,
@@ -89,4 +89,4 @@ var OpenAIEmbeddingsRoute = common.DefineHTTPRoute(pipeline.MustCompose(pipeline
 		}),
 		common.NewDispatchUpstreamStage(core.OpenAIEmbeddings, common.DispatchUpstreamOptions{UnsupportedUpstreamError: common.OpenAIUnsupportedUpstreamError(core.OpenAIEmbeddings)}),
 	},
-}), common.RenderOpenAIHostError)
+}, common.RenderOpenAIHostError)

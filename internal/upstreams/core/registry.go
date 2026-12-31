@@ -16,7 +16,8 @@ type Registration struct {
 	OptionDefaultsForRecord func(upstream *shared.UpstreamRecord) shared.Options
 	CatalogMode             shared.UpstreamCatalogMode
 	// RequiresNetworkForModels, if set, overrides what follows from CatalogMode.
-	RequiresNetworkForModels func(upstream *shared.UpstreamRecord) bool
+	RequiresNetworkForModels       func(upstream *shared.UpstreamRecord) bool
+	ModelRefreshPluginRequirements func(*shared.UpstreamRecord) (map[string][]string, error)
 	// SameRemoteConnection reports whether two versions of an upstream refer to
 	// the same remote service. If nil, they never do.
 	SameRemoteConnection func(previous, next *shared.UpstreamRecord) (bool, error)

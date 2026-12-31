@@ -7,6 +7,7 @@ import (
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/catalog"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dial"
+	plugins "github.com/XiaoMengXinX/Floway-Go/internal/gateway/plugins/runtime"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/repo"
 	"github.com/XiaoMengXinX/Floway-Go/internal/httpx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
@@ -86,8 +87,20 @@ func (r *Runner) ScheduleModelsCacheRefreshes(ctx context.Context, location *str
 			}
 		})
 	}
+	refresh := *r.refresh
+	if r.jobs != nil && r.jobs.manager.LazyActivation() {
+		refresh.WithModelPlugins = func(ctx context.Context, requirements plugins.Requirements, work func(context.Context) error) error {
+			_, err := r.jobs.manager.WithPluginLease(ctx, requirements, func() (plugins.Repository, plugins.FileStore) { return plugins.FromRepo(r.db), r.jobs.files }, func() (any, error) { return nil, work(ctx) })
+			return err
+		}
+		if with == nil {
+			with = func(ctx context.Context, kind string, work func(context.Context) error) error {
+				return refresh.WithModelPlugins(ctx, plugins.Requirements{"upstreams": {kind}}, work)
+			}
+		}
+	}
 	if with != nil {
-		submit(func(ctx context.Context) error { return r.refresh.RefreshAllUpstreamModels(ctx, location, with, nil) })
+		submit(func(ctx context.Context) error { return refresh.RefreshAllUpstreamModels(ctx, location, with, nil) })
 		return nil
 	}
 	return r.scheduleModels(ctx, location, submit)
