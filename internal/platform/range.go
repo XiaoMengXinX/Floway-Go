@@ -27,7 +27,7 @@ func ValidateByteRange(offset, length int64) error {
 	return nil
 }
 
-func GetRange(ctx context.Context, store FileStore, key string, offset, length int64) ([]byte, error) {
+func GetRange(ctx context.Context, store jsonx.BlobStore, key string, offset, length int64) ([]byte, error) {
 	if s, ok := store.(RangedFileStore); ok {
 		return s.GetRange(ctx, key, offset, length)
 	}
@@ -42,7 +42,7 @@ func GetRange(ctx context.Context, store FileStore, key string, offset, length i
 	return data[min(offset, end):end], nil
 }
 
-func GetStreamRange(ctx context.Context, store FileStore, key string, offset, length int64) (io.ReadCloser, error) {
+func GetStreamRange(ctx context.Context, store jsonx.BlobStore, key string, offset, length int64) (io.ReadCloser, error) {
 	if s, ok := store.(RangedFileStore); ok {
 		return s.GetStreamRange(ctx, key, offset, length)
 	}

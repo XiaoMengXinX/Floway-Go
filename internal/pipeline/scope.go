@@ -120,6 +120,16 @@ type StageScope struct{ Scope }
 func newStageScope(state *scopeState) *StageScope         { return &StageScope{Scope{state}} }
 func (s *StageScope) child(state *scopeState) *StageScope { return newStageScope(state) }
 
+// HasSpace reports whether this stage or its enclosing root uses the vocabulary.
+func (s *StageScope) HasSpace(space *Space) bool {
+	return slices.Contains(s.state.stage.pipeline.spaces, space) || s.state.stage.compiled.HasSpace(space)
+}
+
+// HasSpace reports whether the root request uses the vocabulary.
+func (c *Compiled) HasSpace(space *Space) bool {
+	return slices.Contains(c.root.spaces, space)
+}
+
 // Services returns the effective services of this stage. See [ServicesOf].
 func (s *StageScope) Services() any { return s.state.stage.services }
 
@@ -201,7 +211,7 @@ func (s *StepScope) NextWithOptions(req Record, options CallOptions) *Call {
 		next := stage.entry
 		next.index++
 		next.request = req
-		if err := next.overrideServices(stage.node, options.Services); err != nil {
+		if err := next.overrideServices(stage.node, options); err != nil {
 			return entry{}, err
 		}
 		return resolveEntry(next), nil
@@ -257,7 +267,7 @@ func (s *BranchScope) ToWithOptions(key string, req Record, options CallOptions)
 		}
 		next := stage.entry
 		next.pipeline, next.index, next.request = target, 0, req.Project(target.request)
-		if err := next.overrideServices(stage.node, options.Services); err != nil {
+		if err := next.overrideServices(stage.node, options); err != nil {
 			return entry{}, err
 		}
 		return resolveEntry(next), nil

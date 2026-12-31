@@ -260,9 +260,13 @@ func (w *wireBody) Close() error {
 
 // CaptureStream is the body of a captured request.
 type CaptureStream struct {
+	source io.ReadCloser
 	tee    *requestTee
 	opened bool
 }
+
+// NewCaptureStream wraps a standalone upload supplied by a plugin.
+func NewCaptureStream(r io.ReadCloser) *CaptureStream { return &CaptureStream{source: r} }
 
 // Open returns the content of the body. It must be called only once.
 //
@@ -274,6 +278,9 @@ type CaptureStream struct {
 //
 // If it is called later, the body is read from its source once more.
 func (s *CaptureStream) Open() io.ReadCloser {
+	if s.source != nil {
+		return s.source
+	}
 	s.tee.mu.Lock()
 	s.opened = true
 	s.tee.mu.Unlock()

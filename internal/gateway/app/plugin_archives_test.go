@@ -81,7 +81,7 @@ func (c archiveClient) request(t *testing.T, method, path string, data []byte, s
 	}
 }
 
-func (c archiveClient) install(t *testing.T, name, kind, id string, status int) archiveReport {
+func (c archiveClient) install(t *testing.T, name, kind, id string, status int, inUse ...string) archiveReport {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join(c.dir, name+".flwplg"))
 	if err != nil {
@@ -90,8 +90,16 @@ func (c archiveClient) install(t *testing.T, name, kind, id string, status int) 
 	var report archiveReport
 	c.request(t, "POST", "/api/plugins", data, status, "", &report)
 	owner, ok := core.Registry.PluginOwner(kind)
-	if !ok || owner != id || report.ID != id || report.Status != "active" || report.ServerStatus != "active" || report.WebStatus != "compatible" || report.Diagnostics == nil || len(report.Diagnostics) != 0 || report.InUse == nil || (status == 201 && len(report.InUse) != 0) {
+	if !ok || owner != id || report.ID != id || report.Status != "active" || report.ServerStatus != "active" || report.WebStatus != "compatible" || report.Diagnostics == nil || report.InUse == nil || (status == 201 && len(report.InUse) != len(inUse)) {
 		t.Fatalf("%s owner %q, report %+v", kind, owner, report)
+	}
+	for i, id := range inUse {
+		if report.InUse[i].ResourceID != id || report.InUse[i].ContributionID != kind {
+			t.Fatal(report.InUse)
+		}
+	}
+	if len(report.Diagnostics) != 0 {
+		t.Errorf("%s: unexpected diagnostics: %s", kind, report.Diagnostics)
 	}
 	return report
 }
@@ -133,12 +141,13 @@ func TestPluginArchives(t *testing.T) {
 			run(t, archiveClient{newPluginFixture(t, j.NewArray()), dir})
 		})
 	}
-	test("builtin", func(t *testing.T, c archiveClient) {
-		for _, kind := range []string{"azure", "chatgpt", "claude-code", "copilot", "custom", "kimi-code", "ollama", "vertex"} {
+	for _, kind := range []string{"azure", "chatgpt", "claude-code", "copilot", "custom", "kimi-code", "ollama", "vertex"} {
+		test("builtin/"+kind, func(t *testing.T, c archiveClient) {
 			c.install(t, "builtin/"+kind, kind, "floway.builtin."+kind, 201)
+			runBuiltinRequest(t, kind)
 			c.removeBuiltin(t, kind)
-		}
-	})
+		})
+	}
 	test("coexistence", func(t *testing.T, c archiveClient) {
 		for _, kind := range []string{"custom", "copilot"} {
 			c.install(t, "builtin/"+kind, kind, "floway.builtin."+kind, 201)

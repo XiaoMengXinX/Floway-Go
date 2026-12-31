@@ -148,9 +148,13 @@ func registryResponse(res *core.ModelsResponse) *jsonx.Object {
 	return object("status", res.Status, "headers", headerArray(res.Headers), "body", res.Body)
 }
 
-func registryFetcher(fn any) httpx.Fetcher {
+func registryFetcher(fn any) httpx.Fetcher { return bridgeFetcher(fn, false) }
+func bridgeFetcher(fn any, withSignal bool) httpx.Fetcher {
 	return func(ctx context.Context, url string, init httpx.FetchInit) (*httpx.Response, error) {
 		opts := object("method", init.Method, "headers", linesArray(init.Headers))
+		if withSignal {
+			opts.Set("signal", signalBinding(ctx))
+		}
 		if init.Body != nil {
 			body, err := httpx.ReadReplayableBody(ctx, init.Body)
 			if err != nil {
@@ -158,8 +162,11 @@ func registryFetcher(fn any) httpx.Fetcher {
 			}
 			opts.Set("body", body)
 		}
-		if init.Redirect == httpx.RedirectManual {
+		switch init.Redirect {
+		case httpx.RedirectManual:
 			opts.Set("redirect", "manual")
+		case httpx.RedirectError:
+			opts.Set("redirect", "error")
 		}
 		v, err := Call(ctx, fn, jsonx.Undefined, url, opts)
 		if err != nil {
@@ -344,7 +351,9 @@ const up=go.up;
 for(const key of ["register","replaceAllForTesting","setPluginOverlay"])up.registry[key].retain=true;
 function registryFetcher(fetcher){
  return async(url,init)=>{
-  const res=await fetcher(url,init);
+  const signal=init.signal&&watchSignal(init.signal);
+  const res=await fetcher(url,signal?{...init,signal}:init);
+  if(signal?.aborted){await res.body?.cancel(signal.reason);throw signal.reason}
   const head={status:res.status,statusText:res.statusText,url:res.url,redirected:res.redirected,headers:[...res.headers]};
   if(!res.body)return head;
   const it=iterateReadableStream(res.body);

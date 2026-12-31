@@ -75,25 +75,7 @@ func contentHasher(_ context.Context, a []any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	incremental := object(
-		"create", callback(func(_ context.Context, a []any) (any, error) {
-			var cp resp.HashCheckpoint
-			if len(a) > 0 {
-				cp = checkpoint(a[0])
-			}
-			s := h.NewStream(cp)
-			return object("writeBytes", callback(func(_ context.Context, a []any) (any, error) { return jsonx.Undefined, s.WriteBytes(a[0].([]byte)) }),
-				"writeUtf8", callback(func(_ context.Context, a []any) (any, error) { return jsonx.Undefined, s.WriteBytes([]byte(str(a[0]))) }),
-				"writeBlob", callback(func(_ context.Context, a []any) (any, error) {
-					return jsonx.Undefined, s.WriteBlob(blobRef(asObject(a[0])))
-				}),
-				"writeCheckpoint", callback(func(_ context.Context, a []any) (any, error) {
-					return jsonx.Undefined, s.WriteCheckpoint(checkpoint(a[0]))
-				}),
-				"checkpoint", callback(func(context.Context, []any) (any, error) { return goHandle{s.Checkpoint()}, nil }),
-				"finalize", callback(func(context.Context, []any) (any, error) { return s.Finalize(), nil })), nil
-		}),
-		"finalize", callback(func(_ context.Context, a []any) (any, error) { return h.Finalize(checkpoint(a[0])), nil }))
+	incremental := incrementalHasher(h)
 	return object("incrementalHasher", incremental,
 		"hashValue", callback(func(_ context.Context, a []any) (any, error) { return h.HashValue(a[0]) }),
 		"assertSameItem", callback(func(_ context.Context, a []any) (any, error) {
@@ -178,3 +160,25 @@ Object.assign(responses,{
  async *normalizeOpenAIResponsesStreamEvents(frames,opts={}){yield* toIterator(fromIterator(frames),go.responses.normalize)}
 });
 `
+
+func incrementalHasher(h resp.Hasher) *jsonx.Object {
+	return object(
+		"create", callback(func(_ context.Context, a []any) (any, error) {
+			var cp resp.HashCheckpoint
+			if len(a) > 0 {
+				cp = checkpoint(a[0])
+			}
+			s := h.NewStream(cp)
+			return object("writeBytes", callback(func(_ context.Context, a []any) (any, error) { return jsonx.Undefined, s.WriteBytes(a[0].([]byte)) }),
+				"writeUtf8", callback(func(_ context.Context, a []any) (any, error) { return jsonx.Undefined, s.WriteBytes([]byte(str(a[0]))) }),
+				"writeBlob", callback(func(_ context.Context, a []any) (any, error) {
+					return jsonx.Undefined, s.WriteBlob(blobRef(asObject(a[0])))
+				}),
+				"writeCheckpoint", callback(func(_ context.Context, a []any) (any, error) {
+					return jsonx.Undefined, s.WriteCheckpoint(checkpoint(a[0]))
+				}),
+				"checkpoint", callback(func(context.Context, []any) (any, error) { return goHandle{s.Checkpoint()}, nil }),
+				"finalize", callback(func(context.Context, []any) (any, error) { return s.Finalize(), nil })), nil
+		}),
+		"finalize", callback(func(_ context.Context, a []any) (any, error) { return h.Finalize(checkpoint(a[0])), nil }))
+}

@@ -371,6 +371,7 @@ type PipelineDef struct {
 
 // Pipeline is a composed but not yet checked pipeline.
 type Pipeline struct {
+	spaces            []*Space
 	name              string
 	request, response Spec
 	steps             []*Step
@@ -400,7 +401,7 @@ func Compose(def PipelineDef) (*Pipeline, error) {
 	if len(def.Stages) == 0 {
 		return nil, fmt.Errorf(`Pipeline "%s" stages must be a non-empty array ending with a terminal, bound branch, or pipeline`, def.Name)
 	}
-	p := &Pipeline{name: def.Name, request: request, response: response}
+	p := &Pipeline{name: def.Name, spaces: slices.Clone(def.Spaces), request: request, response: response}
 	last := len(def.Stages) - 1
 	for i, stage := range def.Stages[:last] {
 		switch stage := present(stage).(type) {

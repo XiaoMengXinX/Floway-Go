@@ -375,6 +375,12 @@ func fetcher(f httpx.Fetcher) any {
 		init := a[1].(*jsonx.Object)
 		ctx := a[2].(goHandle).value.(context.Context)
 		opts := httpx.FetchInit{Method: str(init.Field("method"))}
+		switch init.Field("redirect") {
+		case "manual":
+			opts.Redirect = httpx.RedirectManual
+		case "error":
+			opts.Redirect = httpx.RedirectError
+		}
 		h, _ := init.Array("headers")
 		for _, v := range h.All() {
 			p := v.(*jsonx.Array)

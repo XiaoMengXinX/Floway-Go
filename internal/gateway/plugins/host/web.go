@@ -762,7 +762,7 @@ for(const ctor of [Request,Response])Object.defineProperties(ctor.prototype,Obje
 function makeFetcher(f){return async(input,init)=>{
  const req=new Request(input,init),signal=req.signal;
  signal.throwIfAborted();
- const options={method:req.method,headers:[...req.headers],body:null};
+ const options={method:req.method,headers:[...req.headers],redirect:req.redirect,body:null};
  if(req.body){
   const reader=req.body.getReader();
   const abort=()=>reader.cancel(signal.reason).catch(()=>{});

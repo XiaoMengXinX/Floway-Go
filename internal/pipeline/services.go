@@ -19,6 +19,9 @@ type RunCallOptions struct {
 type CallOptions struct {
 	Signal   context.Context
 	Services map[string]any
+	// ServiceSnapshot supplies a typed overlay already merged by the host.
+	// Like Services, it is local to one subtree and requires a provides marker.
+	ServiceSnapshot any
 	// ParentAbortPending marks a synchronous child started before the JS
 	// parent delivers a queued abort. It only affects AbortSinceStart.
 	ParentAbortPending bool
@@ -64,12 +67,17 @@ func normalizeStageServices(raw any, label string) (bool, error) {
 	return fields.Field("provides") == Service(), nil
 }
 
-func (e *entry) overrideServices(node *stageNode, overrides map[string]any) error {
-	if overrides == nil {
+func (e *entry) overrideServices(node *stageNode, options CallOptions) error {
+	overrides := options.Services
+	if overrides == nil && options.ServiceSnapshot == nil {
 		return nil
 	}
 	if !node.providesServices {
 		return fmt.Errorf("Stage %q cannot override services without declaring services.provides", node.name)
+	}
+	if options.ServiceSnapshot != nil {
+		e.services = options.ServiceSnapshot
+		return nil
 	}
 	switch base := e.services.(type) {
 	case *jsonx.Object:

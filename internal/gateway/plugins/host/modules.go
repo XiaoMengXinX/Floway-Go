@@ -36,13 +36,12 @@ func nativeSchema(s zodx.Schema) callback {
 		return object("value", result.Value, "issues", issues), nil
 	}
 }
-func bindings() *jsonx.Object {
-	started := time.Now()
+func bindings(origin time.Time) *jsonx.Object {
 	// Only synchronous bindings access this map, under the realm lock.
 	timers := make(map[int]*time.Timer)
 	return object(
 		"now", callback(func(context.Context, []any) (any, error) {
-			return float64(time.Since(started)) / float64(time.Millisecond), nil
+			return float64(time.Since(origin)) / float64(time.Millisecond), nil
 		}),
 		"os", runtime.GOOS,
 		"webp", platform.WebPQuality, "profiles", profiles(),

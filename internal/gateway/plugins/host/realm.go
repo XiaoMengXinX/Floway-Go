@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"runtime"
 	"sync"
+	"time"
 	"weak"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
@@ -16,6 +17,7 @@ import (
 )
 
 type realm struct {
+	origin   time.Time
 	mu       sync.Mutex
 	vm       *js.VM
 	dispatch js.Value
@@ -41,7 +43,7 @@ func newRealm() (*realm, error) {
 	if err != nil {
 		return nil, err
 	}
-	r := &realm{vm: vm, sources: map[string]string{}, pending: map[int]chan outcome{}, funcs: map[int]callback{}, handles: map[int]any{}, refs: map[int]weak.Pointer[Reference]{}}
+	r := &realm{origin: time.Now(), vm: vm, sources: map[string]string{}, pending: map[int]chan outcome{}, funcs: map[int]callback{}, handles: map[int]any{}, refs: map[int]weak.Pointer[Reference]{}}
 	vm.SetWTF8(true)
 	// QuickJS counts TLS stack slots, with more than one slot per JS call.
 	// The Node fixtures recurse past 5000 calls before stack exhaustion.
@@ -110,12 +112,43 @@ func (r *realm) run(ctx context.Context, op string, args ...any) (any, error) {
 	}
 }
 
+func rejection(err error) []byte {
+	return []byte(`["a",false,["error","Error",` + jsonx.Quote(err.Error()) + `]]`)
+}
+
+// The caller holds the realm lock. Handles allocated before an encoding
+// failure never reach JS, so its finalizers cannot release them.
+func (r *realm) encodeArgs(args any) (data []byte, err error) {
+	first := r.serial + 1
+	defer func() {
+		if cause := recover(); cause != nil {
+			err = fmt.Errorf("%v", cause)
+		}
+		if err != nil {
+			for id := first; id <= r.serial; id++ {
+				delete(r.handles, id)
+				delete(r.funcs, id)
+			}
+			for key, id := range r.imports {
+				if id >= first {
+					delete(r.imports, key)
+				}
+			}
+		}
+	}()
+	return jsonx.Encode(r.encode(args))
+}
+
 func (r *realm) turn(ctx context.Context, id int, op string, args any) error {
 	r.current = ctx
 	defer func() { r.current = nil }()
-	encoded, err := jsonx.Encode(r.encode(args))
+	encoded, err := r.encodeArgs(args)
 	if err != nil {
-		return err
+		if op != "resolve" {
+			return err
+		}
+		// Reject only the JS promise that owns this callback result.
+		encoded = rejection(err)
 	}
 	dead := r.released
 	r.released = nil
@@ -141,7 +174,7 @@ func (r *realm) turn(ctx context.Context, id int, op string, args any) error {
 func (r *realm) receive(args []any) (any, error) {
 	action, id := args[0].(string), args[1].(int)
 	if action == "init" {
-		b, e := jsonx.Encode(r.encode(bindings()))
+		b, e := jsonx.Encode(r.encode(bindings(r.origin)))
 		return string(b), e
 	}
 	if action == "release" {
@@ -187,8 +220,11 @@ func (r *realm) receive(args []any) (any, error) {
 			return nil, nil
 		}
 		result, err := invoke(&callbackContext{ctx, r}, fn, params)
-		b, err := jsonx.Encode(jsonx.NewArray(err == nil, r.encode(returned(result, err))))
-		return string(b), err
+		b, encodeErr := r.encodeArgs([]any{err == nil, returned(result, err)})
+		if encodeErr != nil {
+			b = rejection(encodeErr)
+		}
+		return string(b), nil
 	}
 	return nil, errors.New("Unknown bridge action")
 }
@@ -201,7 +237,7 @@ type callbackContext struct {
 }
 
 func (r *realm) direct(args ...any) (any, error) {
-	encoded, err := jsonx.Encode(r.encode(args))
+	encoded, err := r.encodeArgs(args)
 	if err != nil {
 		return nil, err
 	}

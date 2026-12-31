@@ -84,6 +84,9 @@ async function wsConnectOnStream(stream,init){
  init.signal?.throwIfAborted();
  const s=await go.transport("connect",streamAdapter(stream),{...init,headers:[...init.headers??[]]});
  if(s.rejected)throw new WebSocketUpgradeRejectedError(s.rejected);
+ return socketConnection(s)
+}
+function socketConnection(s){
  return {readable:readBody(s),responseHeaders:s.responseHeaders,get isOpen(){return s.isOpen()},get closeInfo(){return s.info()},closed:s.closed(),
   async sendText(v,opts={}){opts.signal?.throwIfAborted();return s.sendText(typeof v==="string"?v:await new Response(H.isReplayableBody(v)?v.open():v).text())},
   async sendBinary(v,opts={}){opts.signal?.throwIfAborted();return s.sendBinary(v)},

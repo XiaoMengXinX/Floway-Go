@@ -31,6 +31,8 @@ function pack(v,seen=new Set(),retain=false,plain=false){
  if(typeof v==="function")return ["fn",hold(v)];
  if(v===null||typeof v!=="object"&&typeof v!=="symbol")return v;
  if(values.has(v))return ["native",values.get(v)];
+ if(v instanceof StageRef)return ["ref",hold(v.value)];
+ if(v instanceof CarriedField)return ["carried",pack(v.value,seen),pack(v.items,seen)];
  if(isLazyText(v))return ["lazy",pack(v.chunks,seen)];
  if(secrets.has(v))return ["secret",secrets.get(v)];
  if(JSON.isRawJSON(v))return ["raw",v.rawJSON];
@@ -38,7 +40,7 @@ function pack(v,seen=new Set(),retain=false,plain=false){
  if(seen.has(v))return ["ref",hold(v)];
  seen.add(v);
  if(v instanceof Error){
-  const e=["err",hold(v),v.name,v.message,v.stack,errorStreams(v)];
+  const e=[isFailoverTransportError(v)?"transportError":"err",hold(v),v.name,v.message,v.stack,errorStreams(v)];
   if("cause" in v)e.push(pack(v.cause,seen));
   return e
  }
@@ -163,6 +165,19 @@ function unpack(a,updates){
   updates?.push([handle,target]);
   return target
  }
+ case "requestRef":{
+  const body=unpack(a[1]);requestRefs.add(body);return body
+ }
+ case "requestBody":return nativeRequestBody(a[1],unpack(a[2]));
+ case "services":return gatewayServices(unpack(a[1]),unpack(a[2]));
+ case "aggregate":return new AggregateError(unpack(a[2]),a[1],a[3]==null?{}:{cause:unpack(a[3])});
+ case "transport":{
+  const cause=unpack(a[3]);
+  if(a[1]==="HttpTransportError")return new H.HttpTransportError(cause,a[2]);
+  const e=new Error(a[2],cause==null?{}:{cause});
+  e.name=a[1];e[H.HTTP_TRANSPORT_FAILURE]=true;
+  return Object.assign(e,unpack(a[4]))
+ }
  case "error":{const e=new (globalThis[a[1]]??Error)(a[2]);if(e.name!==a[1])e.name=a[1];return e}
  case "ns":return modules[a[1]];
  case "import":return hostImport(a[1]);
@@ -184,12 +199,12 @@ function unpack(a,updates){
   const fn=a[2]?async function(...args){
    return new Promise((resolve,reject)=>{
     const token=++serial;waiting.set(token,[reject,resolve]);
-    native("async",id,stringify(pack(args)),token)
+    try{native("async",id,stringify(pack(args)),token)}catch(e){waiting.delete(token);reject(e)}
    })
   }:function(...args){
-   const [ok,v]=parse(native("call",id,stringify(ref?packRefs(args):pack(args,new Set(),fn.retain))));
-   if(!ok)throw unpack(v);
-   return unpack(v)
+   const [ok,v]=unpack(parse(native("call",id,stringify(ref?packRefs(args):pack(args,new Set(),fn.retain)))));
+   if(!ok)throw v;
+   return v
   };
   finalizers.register(fn,id);
   return fn
@@ -413,6 +428,11 @@ const actions={
 return function(id,op,input,dead){
  if(dead)for(const handle of dead)refs.delete(handle);
  if(op==="ticks")return drainTicks();
+ if(op==="resolve"){
+  const [reject,resolve]=waiting.get(id);waiting.delete(id);
+  try{const [ok,value]=unpack(parse(input));(ok?resolve:reject)(value)}catch(e){reject(e)}
+  return
+ }
  const updates=[],args=unpack(parse(input),updates);
  // Return mutations of plain hook inputs with the result of the same turn.
  const finish=v=>{
@@ -422,7 +442,6 @@ return function(id,op,input,dead){
   return ["updated",v,...updates.map(([h,x])=>[pack(h),packStored(x,true)])]
  };
  if(op==="direct"){try{return stringify([true,finish(actions.sync(...args))])}catch(e){return "[false,"+thrownJSON(e)+"]"}}
- if(op==="resolve"){const pair=waiting.get(id);waiting.delete(id);pair[+args[0]](args[1]);return}
  // Encoding can throw after the promise settles. Complete the pending Go call in either case.
  const reply=v=>{
   let payload;

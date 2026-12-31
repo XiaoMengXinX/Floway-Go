@@ -3,19 +3,24 @@ package host
 import (
 	"context"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"math"
 	"reflect"
 	"runtime"
 	"strconv"
 	"sync"
+	"time"
 	"weak"
 
 	plugins "github.com/XiaoMengXinX/Floway-Go/internal/gateway/plugins/runtime"
+	"github.com/XiaoMengXinX/Floway-Go/internal/httpx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
-	"github.com/XiaoMengXinX/Floway-Go/internal/translate/rerank"
+	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/common"
+	"github.com/XiaoMengXinX/Floway-Go/internal/proxy"
 	"github.com/XiaoMengXinX/Floway-Go/internal/translate/roundtrip"
+	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core"
 )
 
 // Keep JS identity outside the payload inspected by pipeline resource assertions.
@@ -128,8 +133,14 @@ func (r *realm) encode(v any) any {
 			a.Append(r.encode(v))
 		}
 		return a
-	case *rerank.Request:
-		return r.encode(rerankRequestValue(x))
+	case dialTime:
+		return r.encode(float64(time.Time(x).Sub(r.origin)) / float64(time.Millisecond))
+	case common.HTTPRequestBody:
+		return r.encodeRequestBody(x)
+	case *common.StreamError:
+		return r.encode(streamErrorValue(x))
+	case *core.TransportFailure:
+		return r.encode(failureValue(x))
 	case repoStore:
 		return tag("store", r.encode(goHandle{x.store}), r.encode(x.methods))
 	case mapEntries:
@@ -187,6 +198,14 @@ func (r *realm) encode(v any) any {
 			x(o)
 			return jsonx.Undefined, nil
 		}, false)
+	case childServices:
+		return tag("services", r.encode(serviceBindingsFor(x.source)), r.encode(goHandle{x.source}))
+	case nativeServices:
+		native := x.source.Upstreams()
+		if ref := retainedRef(native); ref != nil && ref.realm == r {
+			return r.encode(ref)
+		}
+		return tag("services", r.encode(serviceBindingsFor(x.source)), r.encode(RegistrationCallback(func(value any) { retain(native, value.(*Reference)) })))
 	case fetchCallback:
 		return tag("fetch", r.bind(callback(x), true))
 	case callback:
@@ -201,12 +220,32 @@ func (r *realm) encode(v any) any {
 				return r.encode(ref)
 			}
 		}
+		if aggregate, ok := x.(*httpx.AggregateError); ok {
+			members := tag("a")
+			for _, member := range aggregate.Errors {
+				members.Append(r.encode(member))
+			}
+			return tag("aggregate", x.Error(), members, r.encode(aggregate.Cause))
+		}
 		name := "Error"
 		if e, ok := x.(interface{ ErrorName() string }); ok {
 			name = e.ErrorName()
 		}
+		if httpx.IsFailoverTransportError(x) {
+			fields := jsonx.NewObject()
+			switch e := x.(type) {
+			case *core.OAuthRefreshTimeoutError:
+				fields.Set("timeoutMs", e.TimeoutMs)
+			case *proxy.DialError:
+				fields.Set("stage", string(e.Stage))
+			}
+			return tag("transport", name, x.Error(), r.encode(errors.Unwrap(x)), r.encode(fields))
+		}
 		return tag("error", name, x.Error())
 	default:
+		if wire, ok := stageWireValue(v); ok {
+			return r.encode(wire)
+		}
 		panic(fmt.Sprintf("unsupported plugin bridge value %T", v))
 	}
 }
@@ -282,6 +321,8 @@ func (r *realm) decode(v any) any {
 			return encodedText(r.run(context.Background(), "encodeStored", ref, inputs))
 		}))
 		return obj
+	case "carried":
+		return carriedField{r.decode(a.At(1)), asArray(r.decode(a.At(2))).Items()}
 	case "native":
 		return r.handles[integer(a.At(1))]
 	case "secret":
@@ -294,8 +335,8 @@ func (r *realm) decode(v any) any {
 		return &Function{r.ref(integer(a.At(1)))}
 	case "recordError":
 		return &recordError{message: str(a.At(1)), cause: str(a.At(2))}
-	case "err":
-		e := &Exception{Name: str(a.At(2)), Message: str(a.At(3)), Stack: str(a.At(4))}
+	case "err", "transportError":
+		e := &Exception{transport: a.At(0) == "transportError", Name: str(a.At(2)), Message: str(a.At(3)), Stack: str(a.At(4))}
 		retain(e, r.ref(integer(a.At(1))))
 		for _, stream := range asArray(a.At(5)).Items() {
 			e.streams = append(e.streams, r.decode(stream))
