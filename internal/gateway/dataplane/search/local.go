@@ -3,7 +3,6 @@ package search
 import (
 	"context"
 	"errors"
-	"strings"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/common"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/websearch"
@@ -71,44 +70,14 @@ func localStage(createSession func(context.Context, *websearch.Service, websearc
 				options.ResponseLength = length
 			}
 			session := createSession(ctx, services.LocalWebSearch, options)
-			batch, err := websearch.StartBatchFetch(ctx, parsed, session)
-			if err != nil {
-				return pipeline.Record{}, err
+			output, err := session.ExecuteAlphaCommands(ctx, parsed.Ops)
+			if ctx.Err() != nil {
+				return pipeline.NewRecord(core.Response.Of(core.AbortedErrorResult(ctx, err))), nil
 			}
-			output, err := executeOperations(ctx, parsed.Ops, session, batch)
 			if err != nil {
 				return pipeline.Record{}, err
 			}
 			return jsonOKResponse(output), nil
 		},
 	})
-}
-
-func executeOperations(ctx context.Context, ops []websearch.Operation, session *websearch.Session, batch *jsonx.Object) (string, error) {
-	type completion struct {
-		index int
-		text  string
-		err   error
-	}
-	// Each operation can finish and record usage after another one has failed.
-	done := make(chan completion, len(ops))
-	// Start operations in command order without waiting for their results.
-	started := make(chan struct{})
-	for i, op := range ops {
-		go func() {
-			started <- struct{}{}
-			text, err := websearch.ExecuteOperationToText(ctx, op, session, batch)
-			done <- completion{i, text, err}
-		}()
-		<-started
-	}
-	parts := make([]string, len(ops))
-	for range ops {
-		value := <-done
-		if value.err != nil {
-			return "", value.err
-		}
-		parts[value.index] = value.text
-	}
-	return strings.Join(parts, "\n\n"), nil
 }

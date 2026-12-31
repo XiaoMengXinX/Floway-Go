@@ -19,6 +19,18 @@ page cache separates indexed-only and live results. An explicit empty tool
 allow-list denies all destinations; a returned redirect destination is
 checked before its content is made available or cached.
 
+Alpha Search and the hosted Responses shim now consume typed execution
+outcomes rather than interpreting backend diagnostics as successful results.
+Each operation has a stable identity and an ok, skipped, or failed outcome.
+Failures retain configuration, batch, or operation scope; blocked/zero-limit
+operations are skipped before configuration resolution or usage accounting.
+Unexpected failures propagate, and cancellation stops dispatch rather than
+rendering a fabricated success. Page cache identity includes indexed-only
+mode, byte cap, and requested URL, and redirects are checked on reuse.
+Null command values are ignored; empty batches still receive the applicable
+schema diagnostic. Hosted Responses mixed image diagnostics depend on the
+actual image command, not merely the advertised image capability.
+
 Contents — [1. Vector format](#1-vector-format), [2. Dependencies](#2-dependencies), [3. types.ts](#3-typests), [4. Utilities](#4-utilities), [5. backends/shared.ts](#5-backendssharedts), [6. HTTP transport conventions](#6-http-transport-conventions), [7. Tavily](#7-tavily), [8. Microsoft Web IQ](#8-microsoft-web-iq), [9. Jina](#9-jina), [10. backend.ts](#10-backendts), [11. config.ts](#11-configts), [12. Usage recording](#12-usage-recording), [13. service.ts](#13-servicets), [14. operations.ts parsing](#14-operationsts-parsing), [15. operations.ts IR and text](#15-operationsts-ir-and-text), [16. operations.ts execution](#16-operationsts-execution), [17. Date.parse](#17-dateparse), [18. Platform behavior](#18-platform-behavior)
 
 ## 1. Vector format

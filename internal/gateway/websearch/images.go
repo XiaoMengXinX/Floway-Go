@@ -37,9 +37,15 @@ func runOneImageQuery(ctx context.Context, op Operation, req *j.Object, s *Sessi
 		return imageQueryFailure(op.Query, backendMessage(result)), nil
 	}
 
+	return renderImageRows(op.Query, array(result.Field("images")), s), nil
+}
+func renderImageRows(query string, images *j.Array, s *Session) queryResult {
 	var sections []string
-	out.images = j.NewArray()
-	for _, v := range array(result.Field("images")).All() {
+	out := queryResult{imageOutput: imageQueryHeader(query), images: j.NewArray()}
+	if s.IncludeSearchActionSources {
+		out.sources = j.NewArray()
+	}
+	for _, v := range images.All() {
 		row := object(v)
 		asset := stringField(row, "imageUrl")
 		page := stringField(row, "sourceUrl")
@@ -70,7 +76,7 @@ func runOneImageQuery(ctx context.Context, op Operation, req *j.Object, s *Sessi
 	} else {
 		out.imageOutput += strings.Join(sections, "\n\n")
 	}
-	return out, nil
+	return out
 }
 
 // Keep exact model feedback in replay, separately from structured public
@@ -82,7 +88,9 @@ func renderQueryBatch(ops []Operation, rows []queryResult, sources *j.Array) *j.
 		row := rows[i]
 		queries = append(queries, op.Query)
 		if op.Kind == "image-search" {
-			imageSections = append(imageSections, row.imageOutput)
+			if row.imageOutput != "" {
+				imageSections = append(imageSections, row.imageOutput)
+			}
 			images.Append(row.images.Items()...)
 		} else {
 			textQueries = append(textQueries, op.Query)

@@ -182,7 +182,7 @@ func ParseWebSearchOperations(commands *j.Object) ParsedOperations {
 	parsed := ParsedOperations{Kind: "ops"}
 	for _, key := range supportedKeys {
 		v := commands.Field(key)
-		if v == j.Undefined {
+		if v == nil || v == j.Undefined {
 			continue
 		}
 		a := array(v)
@@ -195,7 +195,7 @@ func ParseWebSearchOperations(commands *j.Object) ParsedOperations {
 		}
 	}
 	for key, v := range commands.All() {
-		if key == supportedScalarCommand || slices.Contains(supportedKeys, key) {
+		if v == nil || v == j.Undefined || key == supportedScalarCommand || slices.Contains(supportedKeys, key) {
 			continue
 		}
 		count := 1

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"sync"
 
 	gwruntime "github.com/XiaoMengXinX/Floway-Go/internal/gateway/runtime"
 	ws "github.com/XiaoMengXinX/Floway-Go/internal/gateway/websearch"
@@ -362,7 +361,6 @@ type hostedSearch struct {
 	raw      *j.Object
 	results  bool
 	session  *ws.Session
-	mu       sync.Mutex
 }
 
 func (s *hostedSearch) executeAlphaSearchViaSubRequest(r *hostedRound, commands, action *j.Object) (*j.Object, error) {
@@ -450,6 +448,52 @@ func settleSlot(r *hostedRound, action *j.Object, run func() (*j.Object, error))
 		return result
 	}
 }
+
+// hostedCommandDiagnostic validates the local operation grouping before
+// dispatch. Invalid singleton commands are projected from their attempted
+// operation, not their argument-field name.
+func hostedCommandDiagnostic(tool *j.Object, name string, ops []ws.Operation) *j.Object {
+	image := hostedSearchTypeEnabled(tool, "image")
+	if len(ops) == 0 {
+		fields := "search_query[], open[], find[]"
+		if image {
+			fields = "search_query[], image_query[], open[], find[]"
+		}
+		return ws.SchemaErrorIR("malformed shim call arguments", "Malformed arguments", "Error: arguments must be a JSON object with sub-property arrays ("+fields+").")
+	}
+	for _, op := range ops {
+		kind, field := "", ""
+		switch op.Kind {
+		case "search":
+			kind, field = "text", "search_query"
+		case "image-search":
+			kind, field = "image", "image_query"
+		case "wrong-type":
+			switch op.SubProperty {
+			case "search_query":
+				kind, field = "text", "search_query"
+			case "image_query":
+				kind, field = "image", "image_query"
+			}
+		}
+		if kind != "" && !hostedSearchTypeEnabled(tool, kind) {
+			return ws.SchemaErrorIR(field, "Disabled search type", "Error: "+field+" is not enabled by search_content_types.")
+		}
+	}
+	if len(ops) > 1 && slices.ContainsFunc(ops, func(op ws.Operation) bool {
+		return (op.Kind != "search" && op.Kind != "image-search") || op.Error != ""
+	}) {
+		guidance := "Multiple `search_query` entries are fine (they collapse into one search). For `open`/`find`, or any mix of kinds, split into one call per `open[]` entry, `find[]` entry, or `search_query[]` batch."
+		if slices.ContainsFunc(ops, func(op ws.Operation) bool {
+			return op.Kind == "image-search" || op.Kind == "wrong-type" && op.SubProperty == "image_query"
+		}) {
+			guidance = "Batch search_query and image_query together. Send each open or find entry in a separate call."
+		}
+		return ws.SchemaErrorIR("ambiguous shim call", "Ambiguous tool call", "Error: ambiguous `"+name+"` tool call — each function_call maps to one web_search_call. "+guidance)
+	}
+	return nil
+}
+
 func (s *hostedSearch) planShimSlot(r *hostedRound, name string, commands *j.Object) *hostedSlot {
 	parsed := ws.ParseWebSearchOperations(commands)
 	action := derivePlannedWebSearchAction(parsed, commands)
@@ -462,7 +506,7 @@ func (s *hostedSearch) planShimSlot(r *hostedRound, name string, commands *j.Obj
 			return ws.SchemaErrorIR("tool budget exhausted", "Tool call budget exhausted", "Web search iteration limit (30) reached. Further web_search calls in this response will return this same error. Summarize what you have already learned, and continue the task using other available tools (shell, file inspection, prior knowledge) or directly answer based on what you've gathered."), nil
 		}
 		if len(parsed.Ops) == 0 {
-			return ws.SchemaErrorIR("malformed shim call arguments", "Malformed arguments", "Error: arguments must be a JSON object with sub-property arrays (search_query[], open[], find[])."), nil
+			return hostedCommandDiagnostic(s.raw, name, parsed.Ops), nil
 		}
 		config, err := r.services.LocalWebSearch.LoadConfig(r.ctx)
 		if err != nil {
@@ -474,59 +518,14 @@ func (s *hostedSearch) planShimSlot(r *hostedRound, name string, commands *j.Obj
 		if supportErr != nil {
 			return ws.UnsupportedLocalWebSearchFeatureIR(derivePlannedWebSearchAction(ws.ParsedOperations{}, commands), supportErr.Error()), nil
 		}
-		for _, op := range parsed.Ops {
-			kind, field := "", ""
-			switch op.Kind {
-			case "search":
-				kind, field = "text", "search_query"
-			case "image-search":
-				kind, field = "image", "image_query"
-			case "wrong-type":
-				switch op.SubProperty {
-				case "search_query":
-					kind, field = "text", "search_query"
-				case "image_query":
-					kind, field = "image", "image_query"
-				}
-			}
-			if kind != "" && !hostedSearchTypeEnabled(s.raw, kind) {
-				return ws.SchemaErrorIR(field, "Disabled search type", "Error: "+field+" is not enabled by search_content_types."), nil
-			}
-			if op.Kind == "image-search" && op.Error != "" {
-				return ws.SchemaErrorIR("image_query", "Missing argument", op.Error), nil
-			}
+		if diagnostic := hostedCommandDiagnostic(s.raw, name, parsed.Ops); diagnostic != nil {
+			return diagnostic, nil
 		}
 		session := *s.session
 		if ws.IsSearchResponseLength(commands.Field("response_length")) {
 			session.ResponseLength = str(commands, "response_length")
 		}
-		if len(parsed.Ops) > 1 {
-			if slices.ContainsFunc(parsed.Ops, func(op ws.Operation) bool {
-				return (op.Kind != "search" && op.Kind != "image-search") || op.Error != ""
-			}) {
-				return ws.SchemaErrorIR("ambiguous shim call", "Ambiguous tool call", "Error: ambiguous `"+name+"` tool call — each function_call maps to one web_search_call. Multiple `search_query` entries are fine (they collapse into one search). For `open`/`find`, or any mix of kinds, split into one call per `open[]` entry, `find[]` entry, or `search_query[]` batch."), nil
-			}
-			return ws.RunBackendSearchMulti(r.ctx, parsed.Ops, &session)
-		}
-		// A single operation uses at most one URL. Keep I/O outside the cache lock.
-		url := parsed.Ops[0].URL
-		cacheKey := session.PageCacheKey(url)
-		session.PageCache = j.NewInsertionOrderedObject()
-		if url != "" {
-			s.mu.Lock()
-			session.PageCache.Set(cacheKey, s.session.PageCache.Field(cacheKey))
-			s.mu.Unlock()
-		}
-		batch, err := ws.StartBatchFetch(r.ctx, parsed, &session)
-		if err != nil {
-			return nil, err
-		}
-		if cached, ok := session.PageCache.Get(cacheKey); ok {
-			s.mu.Lock()
-			s.session.PageCache.Set(cacheKey, cached)
-			s.mu.Unlock()
-		}
-		return ws.ExecuteOperationToIR(r.ctx, parsed.Ops[0], &session, batch)
+		return session.ExecuteHostedCommands(r.ctx, parsed.Ops)
 	})
 	slot := &hostedSlot{id: synthesizeWebSearchCallID(), kind: "web_search_call", activity: "searching"}
 	slot.run = func(func(*j.Object)) hostedOutcome {

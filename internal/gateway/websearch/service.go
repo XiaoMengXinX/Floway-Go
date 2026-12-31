@@ -191,11 +191,12 @@ type SessionOptions struct {
 
 type Session struct {
 	SessionOptions
-	GetBackend func(context.Context) (*ConfiguredBackend, error)
-	PageCache  *j.Object
-	service    *Service
+	GetBackend     func(context.Context) (*ConfiguredBackend, error)
+	PageCache      *j.Object
+	service        *Service
+	executionCache *executionPageCache
 }
 
 func (s *Service) CreateSession(options SessionOptions) *Session {
-	return &Session{SessionOptions: options, GetBackend: s.ResolveBackend, PageCache: j.NewInsertionOrderedObject(), service: s}
+	return &Session{SessionOptions: options, GetBackend: s.ResolveBackend, PageCache: j.NewInsertionOrderedObject(), service: s, executionCache: &executionPageCache{pages: make(map[executionCacheKey]SearchPage)}}
 }
