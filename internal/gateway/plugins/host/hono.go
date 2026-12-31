@@ -1,10 +1,6 @@
 package host
 
 const honoSource = `
-function honoFormType(type){
- const mime=type?.split(";",1)[0].trim().toLowerCase();
- return mime==="multipart/form-data"||mime==="application/x-www-form-urlencoded"
-}
 const {Context,Hono}=bundleh;
 Object.assign(modules.hono,{Context,Hono});
 Object.assign(modules["hono/client"],bundleh.client);
@@ -37,6 +33,9 @@ class ActionApp{
  }
 }
 Object.assign(modules["@floway-dev/gateway-runtime"],{
+ zValidator:(target,schema)=>bundleh.zValidator(target,schema,(result,c)=>{
+  if(!result.success)return c.json({error:result.error.issues[0]?.message??"Invalid input"},400)
+ }),
  getRuntimeLocation:go.location,userFromContext:c=>c.get("user"),sessionIdFromContext:c=>c.get("sessionId"),
  authMethodFromContext:c=>c.get("authMethod"),clientSettingsFromContext:c=>c.get("clientSettings"),
  apiKeyFromContext:c=>{if(!c.get("apiKey"))throw new Error("apiKeyFromContext: no API key on this request; this route must be reached via API-key auth");return c.get("apiKey")}

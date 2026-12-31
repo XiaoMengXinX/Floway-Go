@@ -3,7 +3,13 @@
 QuickJS loads these bundles once per process. The Go build embeds them directly.
 Use the exact `zod` and `hono` versions in `package/package.json` from the SDK
 tarball pinned by `web/release.json`. The client entry comes from the same Hono
-package. Keep function names intact for the host export inventory.
+package. Bundle `@hono/zod-validator` with Hono so both use the same
+`HTTPException` constructor. The validator version follows the
+[gateway validation spec](../../../../../docs/spec/zod-behavior.md).
+Keep function names intact for the host export inventory. The URLPattern adapter
+uses the CommonJS build of `urlpattern-polyfill`. Two local corrections in
+10.1.0 restore the `wss` default port and preserve `__proto__` as a named
+capture. Check both replacements when updating the package.
 
 To reproduce the bundles, run the following from this directory with Node 26 and npm.
 
@@ -15,9 +21,9 @@ To reproduce the bundles, run the following from this directory with Node 26 and
   trap 'rm -rf "$work"' EXIT
   cd "$work"
   npm install --ignore-scripts --no-audit --no-fund --no-save --package-lock=false \
-    zod@4.6.7 hono@5.0.3 rolldown@1.4.0
+    zod@4.6.7 hono@5.0.3 @hono/zod-validator@0.9.1 urlpattern-polyfill@10.1.0 rolldown@1.4.0
   echo 'export * from "zod"; export {default} from "zod";' > z.mjs
-  echo 'export * from "hono";export * as client from "hono/client";' > h.mjs
+  echo 'export * from "hono";export * as client from "hono/client";export {HTTPException} from "hono/http-exception";export {zValidator} from "@hono/zod-validator";' > h.mjs
   for pkg in zod hono; do
     entry=$(printf '%.1s' "$pkg")
     version=$(node -p "require('./node_modules/$pkg/package.json').version")
@@ -27,9 +33,20 @@ To reproduce the bundles, run the following from this directory with Node 26 and
       --platform browser --keepNames --minify --file "$dir/$pkg.js"
     cp "node_modules/$pkg/LICENSE" "$dir/LICENSE"
   done
+  dir="$dest/urlpattern-polyfill-10.1.0"
+  mkdir -p "$dir"
+  sed -e 's/case"wws"/case"wss"/' \
+      -e 's/s\[c\]=h/Object.defineProperty(s,c,{value:h,enumerable:true,configurable:true,writable:true})/' \
+      node_modules/urlpattern-polyfill/dist/urlpattern.cjs > "$dir/urlpattern.cjs"
+  tr -d '\r' < node_modules/urlpattern-polyfill/LICENSE > "$dir/LICENSE"
 )
 ```
 
+The validator package declares MIT licensing in its package metadata and README.
+Keep the [middleware license](https://github.com/honojs/middleware/blob/main/LICENSE)
+in `hono-zod-validator-0.9.1/` alongside the Hono bundle.
+
 On upgrades, update the embed paths in `../third_party.go` and the license entries
 in the repository's `NOTICE`. Verify `TestServerImport`, `TestPluginSchemaComposition`,
-`TestPluginCreate` and the plugin route and archive tests against the new SDK.
+`TestPluginCreate`, `TestZValidatorTargets`, `TestWebURLPattern` and the plugin
+route and archive tests against the new SDK.

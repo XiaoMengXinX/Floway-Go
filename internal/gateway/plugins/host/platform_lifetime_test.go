@@ -33,7 +33,7 @@ func TestHostReleasesTimersAndSignals(t *testing.T) {
 	})
 }
 
-func collectSignalCycles(t *testing.T, r *realm) {
+func collectHostCycles(t *testing.T, r *realm) {
 	t.Helper()
 	for range 2 {
 		_, err := r.run(t.Context(), "inspect", nil, `()=>{for(let i=0;i<40000;i++){const a={};a.self=a}}`)
@@ -76,7 +76,7 @@ func TestAbortSignalAnyLifetime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	collectSignalCycles(t, r)
+	collectHostCycles(t, r)
 	got, err := r.run(t.Context(), "inspect", state, `({refs})=>{
  const counts={};
  for(const [key,ref] of refs)if(ref.deref())counts[key]=(counts[key]??0)+1;
@@ -104,7 +104,7 @@ func TestAbortSignalAnyListeners(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	collectSignalCycles(t, r)
+	collectHostCycles(t, r)
 	got, err := r.run(t.Context(), "inspect", state, `({common,events,reason,source,held})=>{
  if(source.deref())events.push("source retained");
  const nested=AbortSignal.any([held]);

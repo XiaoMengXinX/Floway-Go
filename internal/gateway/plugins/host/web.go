@@ -42,7 +42,7 @@ func webBindings() *jsonx.Object {
 		}))
 }
 
-const webSource = `
+var webSource = `
 const web=go.web;
 function webGlobals(bindings){
  for(const [name,value] of Object.entries(bindings)){
@@ -234,9 +234,9 @@ function webEventHandler(ctor,type){
   }
  })
 }
-let abortSignal;
+let abortSignal,listenForAbort;
 class AbortSignal extends EventTarget{
- #reason;#link;#dependents;
+ #reason;#link;#dependents;#abortListeners;
  static #released=new FinalizationRegistry(ref=>AbortSignal.#unlink(ref.deref()));
  static #unlink(link){
   if(!link)return;
@@ -268,6 +268,15 @@ class AbortSignal extends EventTarget{
  static {observeAbortSignal=(target,active)=>{
   if(#link in target&&target.#link)target.#link.observed=active?target:undefined
  }}
+ static {listenForAbort=(signal,callback)=>{
+  const listeners=signal.#abortListeners??=new Set();
+  function remove(){
+   listeners.delete(listener);signal.removeEventListener("abort",listener)
+  }
+  function listener(){remove();callback()}
+  listeners.add(listener);signal.addEventListener("abort",listener);
+  return remove
+ }}
  static {abortSignal=(source,reason)=>{
   if(source.#reason!==undefined)return;
   // All dependent reasons are observable during the source event.
@@ -283,7 +292,9 @@ class AbortSignal extends EventTarget{
    signals.push(signal)
   }
   for(const signal of signals){
-   const event=new Event("abort");eventStates.get(event).trusted=true;signal.dispatchEvent(event)
+   const event=new Event("abort");eventStates.get(event).trusted=true;signal.dispatchEvent(event);
+   // Internal listeners still run when a public listener stops propagation.
+   for(const listener of signal.#abortListeners??[])listener()
   }
  }}
 }
@@ -301,12 +312,20 @@ webMembers(AbortSignal.prototype,["aborted"]);
 class TextEncoder{
  get encoding(){return "utf-8"}
  encode(s=""){return web.encode(String(s))}
- encodeInto(s,target){let read=0,written=0;for(const c of s){const b=this.encode(c);if(b.length+written>target.length)break;target.set(b,written);written+=b.length;read+=c.length}return {read,written}}
+ encodeInto(s,target){
+  if(typedArrayName.call(target)!=="Uint8Array")throw nodeArgument("dest","an instance of Uint8Array",target);
+  let read=0,written=0;
+  for(const c of s){
+   const b=this.encode(c);if(b.length+written>target.length)break;
+   target.set(b,written);written+=b.length;read+=c.length
+  }
+  return {read,written}
+ }
 }
 const bytes=v=>typeof v==="string"?web.encode(v):ArrayBuffer.isView(v)?new Uint8Array(v.buffer,v.byteOffset,v.byteLength):new Uint8Array(v);
 const concat=parts=>{const out=new Uint8Array(parts.reduce((n,b)=>n+b.length,0));let offset=0;for(const b of parts){out.set(b,offset);offset+=b.length}return out};
 class TextDecoder{
- #encoding;#fatal;#ignoreBOM;#tail;#bomSeen;
+ #state;#encoding;#fatal;#ignoreBOM;#tail;#bomSeen;
  constructor(label="utf-8",opts={}){
   label=label.trim().toLowerCase();this.#encoding=web.label(label);if(!this.#encoding)throw new RangeError('The "'+label+'" encoding is not supported');
   this.#fatal=!!opts.fatal;this.#ignoreBOM=!!opts.ignoreBOM;this.#tail=new Uint8Array()
@@ -342,13 +361,15 @@ class TextDecoder{
      !(typeof SharedArrayBuffer!=="undefined"&&v instanceof SharedArrayBuffer))throw this.#inputError(v,stream);
   const input=bytes(v),data=this.#tail.length?concat([this.#tail,input]):input;
   let result;
-  try{result=web.decode(data,this.#fatal,this.#encoding,stream)}
-  catch(e){
+  try{
+   result=this.#state?web.decode(data,this.#fatal,this.#encoding,stream,this.#state):web.decode(data,this.#fatal,this.#encoding,stream)
+  }catch(e){
    this.#tail=new Uint8Array();
-   if(!stream)this.#bomSeen=false;
+   if(!stream){this.#bomSeen=false;this.#state=undefined}
    if(e instanceof TypeError)e.code="ERR_ENCODING_INVALID_ENCODED_DATA";
    throw e
   }
+  this.#state=stream?this.#state??result.state:undefined;
   this.#tail=result.tail;const skip=this.#ignoreBOM||this.#bomSeen;
   this.#bomSeen=stream&&(this.#bomSeen||result.text.length>0);
   return skip?result.text:result.text.replace(/^\uFEFF/,"")
@@ -398,11 +419,18 @@ function replacePair(items,key,value){
   for(let n=items.length-1;n>i;n--)if(items[n][0]===key)items.splice(n,1)
  }
 }
-const searchItems=new WeakMap(),searchUpdates=new WeakMap();
-function updateSearch(params){
- searchUpdates.get(params)?.(params.toString())
+const searchItems=new WeakMap();
+let bindSearch;
+function requireSearchArgs(count,required=1){
+ if(count>=required)return;
+ const message=required===1?'The "name" argument must be specified':'The "name" and "value" arguments must be specified';
+ throw Object.assign(new TypeError(message),{code:"ERR_MISSING_ARGS"})
 }
 class URLSearchParams{
+ // QuickJS retains a WeakMap key if its value closes over the owning URL.
+ #update;
+ static {bindSearch=(params,update)=>{params.#update=update}}
+ #changed(){this.#update?.(this.toString())}
  constructor(init=""){
   searchItems.set(this,[]);
   if(init===null||typeof init!=="object"&&typeof init!=="function"){
@@ -411,19 +439,48 @@ class URLSearchParams{
     const i=pair.indexOf("=");
     if(i<0)this.append(dec(pair),"");else this.append(dec(pair.slice(0,i)),dec(pair.slice(i+1)))
    }
-  }else for(const [k,v] of init[Symbol.iterator]?init:Object.entries(init))this.append(k,v)
+  }else if(init[Symbol.iterator]==null){
+   for(const [k,v] of Object.entries(init))this.append(k,v)
+  }else{
+   if(typeof init[Symbol.iterator]!=="function")throw Object.assign(new TypeError("Query pairs must be iterable"),{code:"ERR_ARG_NOT_ITERABLE"});
+   for(const pair of init){
+    const tuple=[];
+    if(Object(pair)===pair&&typeof pair[Symbol.iterator]==="function"){
+     for(const v of pair){tuple.push(v);if(tuple.length>2)break}
+    }
+    if(tuple.length!==2)throw Object.assign(new TypeError("Each query pair must be an iterable [name, value] tuple"),{code:"ERR_INVALID_TUPLE"});
+    this.append(tuple[0],tuple[1])
+   }
+  }
  }
  get size(){return searchItems.get(this).length}
- append(k,v){searchItems.get(this).push([paramString(k),paramString(v)]);updateSearch(this)}
- delete(k,v){
-  k=paramString(k);if(v!==undefined)v=paramString(v);
-  searchItems.set(this,searchItems.get(this).filter(([a,b])=>a!==k||v!==undefined&&b!==v));updateSearch(this)
+ append(k,v){
+  requireSearchArgs(arguments.length,2);
+  searchItems.get(this).push([paramString(k),paramString(v)]);this.#changed()
  }
- getAll(k){k=paramString(k);return searchItems.get(this).filter(([a])=>a===k).map(([,v])=>v)}
- get(k){return this.getAll(k)[0]??null}
- has(k,v){const values=this.getAll(k);return v===undefined?!!values.length:values.includes(paramString(v))}
- set(k,v){replacePair(searchItems.get(this),paramString(k),paramString(v));updateSearch(this)}
- sort(){searchItems.get(this).sort(([a],[b])=>a<b?-1:a>b?1:0);updateSearch(this)}
+ delete(k,v=undefined){
+  requireSearchArgs(arguments.length);
+  k=paramString(k);if(v!==undefined)v=paramString(v);
+  searchItems.set(this,searchItems.get(this).filter(([a,b])=>a!==k||v!==undefined&&b!==v));this.#changed()
+ }
+ getAll(k){
+  requireSearchArgs(arguments.length);
+  k=paramString(k);return searchItems.get(this).filter(([a])=>a===k).map(([,v])=>v)
+ }
+ get(k){
+  requireSearchArgs(arguments.length);
+  k=paramString(k);return searchItems.get(this).find(([a])=>a===k)?.[1]??null
+ }
+ has(k,v=undefined){
+  requireSearchArgs(arguments.length);
+  k=paramString(k);if(v!==undefined)v=paramString(v);
+  return searchItems.get(this).some(([a,b])=>a===k&&(v===undefined||b===v))
+ }
+ set(k,v){
+  requireSearchArgs(arguments.length,2);
+  replacePair(searchItems.get(this),paramString(k),paramString(v));this.#changed()
+ }
+ sort(){searchItems.get(this).sort(([a],[b])=>a<b?-1:a>b?1:0);this.#changed()}
  toString(){return searchItems.get(this).map(([k,v])=>enc(k)+"="+enc(v)).join("&")}
 }
 pairMethods(URLSearchParams,x=>searchItems.get(x));
@@ -431,14 +488,20 @@ class URL{
  #url;#params;
  constructor(s,base){
   this.#url=web.url(String(s),base===undefined?base:String(base));
-  this.#params=new URLSearchParams(this.search);
-  searchUpdates.set(this.#params,query=>{this.#url=web.url(this.href,undefined,"search",query)})
  }
  get href(){return this.#url.href}
  set href(value){this.#url=web.url(String(value));this.#syncParams()}
  get origin(){return this.#url.origin}
- get searchParams(){return this.#params}
- #syncParams(){searchItems.set(this.#params,searchItems.get(new URLSearchParams(this.search)))}
+ get searchParams(){
+  if(!this.#params){
+   this.#params=new URLSearchParams(this.#url.search);
+   bindSearch(this.#params,query=>{this.#url=web.url(this.#url.href,undefined,"search",query)})
+  }
+  return this.#params
+ }
+ #syncParams(){
+  if(this.#params)searchItems.set(this.#params,searchItems.get(new URLSearchParams(this.#url.search)))
+ }
  static {
   for(const key of ["protocol","username","password","host","hostname","port","pathname","search","hash"]){
    Object.defineProperty(this.prototype,key,{enumerable:true,configurable:true,
@@ -468,6 +531,7 @@ function headerName(key,op,count){
  if(!httpToken.test(name))throw new TypeError('Headers.'+op+': "'+name+'" is an invalid header name.');
  return name.toLowerCase()
 }
+const immutableHeaders=new WeakSet();
 class Headers{
  #values=new Map();#pairs;
  static {pairMethods(this,x=>x.#pairs??=[...x.#values.keys()].sort().flatMap(k=>
@@ -489,15 +553,19 @@ class Headers{
    this.append(entry[0],entry[1]);i++
   }
  }
+ #willChange(){
+  if(immutableHeaders.has(this))throw new TypeError("immutable");
+  this.#pairs=undefined
+ }
  #line(k,v,op){
   k=headerName(k,op);v=byteString(v).replace(/^[\t\n\r ]+|[\t\n\r ]+$/g,"");
   if(/[\r\n\0]/.test(v))throw new TypeError('Headers.'+op+': "'+v+'" is an invalid header value.');
-  this.#pairs=undefined;return [k,v]
+  this.#willChange();return [k,v]
  }
  append(k,v){[k,v]=this.#line(k,v,"append");if(!this.#values.has(k))this.#values.set(k,[]);this.#values.get(k).push(v)}
  set(k,v){[k,v]=this.#line(k,v,"set");this.#values.set(k,[v])}
- get(k){return this.#values.get(headerName(k,"get",arguments.length))?.join(", ")??null}
- delete(k){this.#values.delete(headerName(k,"delete",arguments.length));this.#pairs=undefined}
+ get(k){k=headerName(k,"get",arguments.length);return this.#values.get(k)?.join(k==="cookie"?"; ":", ")??null}
+ delete(k){k=headerName(k,"delete",arguments.length);this.#willChange();this.#values.delete(k)}
  has(k){return this.#values.has(headerName(k,"has",arguments.length))}
  getSetCookie(){return [...this.#values.get("set-cookie")??[]]}
 }
@@ -617,7 +685,13 @@ const bodyMethods={
  async arrayBuffer(){return (await this.bytes()).buffer},
  async text(){return new TextDecoder().decode(await this.bytes())},
  async json(){return JSON.parse(await this.text())},
- async blob(){return new Blob([await this.bytes()],{type:this.headers.get("content-type")??""})},
+ async blob(){
+  const data=await this.bytes(),type=this.headers.get("content-type")??"";
+  const essence=type.split(";",1)[0].replace(/[ \t]+$/,"");
+  const parts=essence.split("/");
+  const valid=essence!=="*/*"&&parts.length===2&&parts.every(part=>httpToken.test(part));
+  return new Blob([data],{type:valid?type:""})
+ },
  async formData(){
   const data=new FormData(),type=this.headers.get("content-type")??"";
   const mime=type.split(";",1)[0].trim().toLowerCase();
@@ -625,7 +699,10 @@ const bodyMethods={
    for(const [k,v,t,b] of web.decodeForm(type,await this.bytes()))data.append(k,b?new File([b],v,{type:t}):v)
   }else if(mime==="application/x-www-form-urlencoded"){
    for(const [k,v] of new URLSearchParams(await this.text()))data.append(k,v)
-  }else throw new TypeError('Content-Type was not one of "multipart/form-data" or "application/x-www-form-urlencoded".');
+  }else{
+   await this.bytes();
+   throw new TypeError('Content-Type was not one of "multipart/form-data" or "application/x-www-form-urlencoded".')
+  }
   return data
  }
 }
@@ -643,6 +720,7 @@ class Request{
   credentials:["same-origin","omit","include"],
   duplex:["half"],
   mode:["cors","same-origin","no-cors"],
+  priority:["high","low","auto"],
   redirect:["follow","manual","error"],
   referrerPolicy:["","no-referrer","no-referrer-when-downgrade","same-origin","origin","strict-origin","origin-when-cross-origin","strict-origin-when-cross-origin","unsafe-url"]
  };
@@ -651,10 +729,16 @@ class Request{
   for(const key of ["body","cache","credentials","dispatcher","duplex","headers","integrity","keepalive","method","mode","priority","redirect","referrer","referrerPolicy","signal","window"]){
    const value=input?.[key];
    if(value===undefined)continue;
+   if(key==="headers"){init.headers=new Headers(value);continue}
+   if(key==="signal"&&value!==null&&!(value instanceof AbortSignal))throw new TypeError("RequestInit: Expected signal to be an instance of AbortSignal.");
    const choices=Request.#enums[key];
    if(choices||key==="integrity"||key==="referrer"){
+    if(key==="priority"&&typeof value==="symbol")throw new TypeError("undefined: undefined.priority is a symbol, which cannot be converted to a DOMString.");
     const s="".concat(value);
-    if(choices&&!choices.includes(s))throw new TypeError("Invalid Request "+key+": "+s);
+    if(choices&&!choices.includes(s)){
+     if(key==="priority")throw new TypeError("undefined: "+s+" is not an accepted type. Expected one of high, low, auto.");
+     throw new TypeError("Invalid Request "+key+": "+s)
+    }
     init[key]=s
    }else init[key]=key==="method"?byteString(value):value
   }
@@ -667,6 +751,7 @@ class Request{
   const url=source?.url??String(input),u=URL.parse(url);
   if(!u)throw new TypeError("Failed to parse URL from "+url);
   if(u.username||u.password)throw new TypeError("Request cannot be constructed from a URL that includes credentials: "+url);
+  if(init.window!=null)throw new TypeError("'window' option 'client' must be null");
   this.#url=u.href;this.#method=init.method===undefined?source?.method??"GET":requestMethod(init.method);
   const previous=source?.#options;
   const inheritReferrer=source&&Object.keys(init).length===0;
@@ -689,7 +774,7 @@ class Request{
   this.#streamBody=init.body==null?source?.#streamBody??false:init.body instanceof ReadableStream||typeof init.body[Symbol.asyncIterator]==="function";
   if(this.#streamBody&&this.mode==="no-cors")throw new TypeError("Unsupported stream body in no-cors mode");
   if(init.body!=null&&this.#streamBody&&this.keepalive)throw new TypeError("keepalive");
-  const headers=new Headers(init.headers??source?.headers);
+  const headers=init.headers??new Headers(source?.headers);
   let body=cloning?cloneBody(source,"unusable"):init.body??source?.body;
   if(body!=null&&["GET","HEAD"].includes(this.method))throw new TypeError("Request with GET/HEAD method cannot have body.");
   if(init.body!=null&&this.#streamBody&&init.duplex===undefined)throw new TypeError("RequestInit: duplex option is required when sending a body.");
@@ -726,12 +811,23 @@ class Request{
  get referrerPolicy(){return this.#options.referrerPolicy}
  clone(){return new Request(this,hostToken)}
 }
+function immutableResponse(response){
+ immutableHeaders.add(response.headers);
+ return response
+}
+let responseFromFetch;
 class Response{
- #status;#statusText;#url;#type="default";#redirected;
- constructor(body=null,init={}){
+ #status;#statusText;#url="";#type="default";#redirected=false;
+ static {responseFromFetch=(body,init)=>{
+  const r=new Response(body,init);
+  r.#type="basic";r.#url=init.url;r.#redirected=init.redirected;
+  return immutableResponse(r)
+ }}
+ constructor(body=null,init){
+  init??={};
   this.#status=Number(init.status??200);
   const {statusText=""}=init;
-  this.#statusText=byteString(statusText);this.#url=init.url??"";this.#redirected=!!init.redirected;
+  this.#statusText=byteString(statusText);
   if(!(this.status>=200&&this.status<=599))throw new RangeError('init["status"] must be in the range of 200 to 599, inclusive.');
   if(/[\x00-\x08\x0a-\x1f\x7f]/.test(this.statusText))throw new TypeError("Invalid statusText");
   if(body!=null&&[204,205,304].includes(this.status))throw new TypeError("Response constructor: Invalid response status code "+this.status);
@@ -745,24 +841,27 @@ class Response{
  get ok(){return this.status>=200&&this.status<300}
  clone(){
   if(this.type==="error")return Response.error();
-  return new Response(cloneBody(this,"Response.clone: Body has already been consumed."),this)
+  const body=cloneBody(this,"Response.clone: Body has already been consumed.");
+  if(this.#type==="basic")return responseFromFetch(body,this);
+  const copy=new Response(body,this);
+  return immutableHeaders.has(this.headers)?immutableResponse(copy):copy
  }
  static json(v,init={}){
   if(!arguments.length)throw new TypeError("Response.json: 1 argument required, but 0 found.");
   const body=JSON.stringify(v);
   if(body===undefined)throw new TypeError("Value is not JSON serializable");
-  const h=new Headers(init.headers);
+  const h=new Headers(init?.headers);
   if(!h.has("content-type"))h.set("content-type","application/json");
-  return new Response(body,{...init,headers:h})
+  return new Response(body,{headers:h,status:init?.status,statusText:init?.statusText})
  }
  static redirect(url,status=302){
   url=String(url);status=Math.trunc(status)%65536||0;
   const parsed=URL.parse(url);
   if(!parsed)throw new TypeError("Failed to parse URL from "+url);
   if(![301,302,303,307,308].includes(status))throw new RangeError("Invalid status code "+status);
-  return new Response(null,{status,headers:{location:parsed.href}})
+  return immutableResponse(new Response(null,{status,headers:{location:parsed.href}}))
  }
- static error(){const r=new Response();r.#type="error";r.#status=0;return r}
+ static error(){const r=new Response();r.#type="error";r.#status=0;return immutableResponse(r)}
 }
 for(const ctor of [Request,Response])Object.defineProperties(ctor.prototype,Object.getOwnPropertyDescriptors(bodyMethods));
 function makeFetcher(f){return async(input,init)=>{
@@ -781,7 +880,7 @@ function makeFetcher(f){return async(input,init)=>{
  try{
   const r=await raceSignal(f(req.url,options,context),signal);
   signal.throwIfAborted();
-  const response=new Response(readBody(r.reader,signal,cancel),r);
+  const response=responseFromFetch(readBody(r.reader,signal,cancel),r);
   if(!r.reader)cancel();
   return response
  }catch(e){cancel();throw e}
@@ -913,99 +1012,40 @@ JSON.stringify=new Proxy(stringify,{apply(fn,self,[value,replacer,space]){
 }});
 JSON.parse=function(text,reviver){try{return parse(text,reviver)}catch(e){go.parse(String(text));throw e}};
 
-function parsePatternURL(pattern){
- const result={};
- let rest=pattern;
- const hashIndex=rest.indexOf("#");
- if(hashIndex>=0){result.hash=rest.slice(hashIndex+1);rest=rest.slice(0,hashIndex)}
- const queryIndex=rest.indexOf("?");
- if(queryIndex>=0){result.search=rest.slice(queryIndex+1);rest=rest.slice(0,queryIndex)}
- if(rest&&hashIndex>=0&&queryIndex<0)result.search="";
- const scheme=/^([a-zA-Z][a-zA-Z0-9+.-]*):\/\//.exec(rest);
- if(scheme){
-  result.protocol=scheme[1];rest=rest.slice(scheme[0].length);
-  const slash=rest.indexOf("/");
-  let authority=slash<0?rest:rest.slice(0,slash);
-  if(slash>=0)result.pathname=rest.slice(slash);
-  else if(result.search!==undefined)result.pathname="/";
-  const at=authority.lastIndexOf("@");
-  if(at>=0){const userinfo=authority.slice(0,at);authority=authority.slice(at+1);const colon=userinfo.indexOf(":");if(colon>=0){result.username=userinfo.slice(0,colon);result.password=userinfo.slice(colon+1)}else{result.username=userinfo;result.password=""}}else{result.username="*";result.password="*"}
-  const colon=authority.lastIndexOf(":");
-  if(colon>0&&authority.indexOf("]")<colon&&!/[a-zA-Z_$]/.test(authority.charAt(colon+1))){result.hostname=authority.slice(0,colon);result.port=authority.slice(colon+1)}
-  else{result.hostname=authority;result.port=""}
- }else if(rest||!pattern)result.pathname=rest;
- return result
-}
-const patternKeys=["protocol","username","password","hostname","port","pathname","search","hash"];
-function patternValues(url){
- return {protocol:url.protocol.slice(0,-1),username:url.username,password:url.password,hostname:url.hostname,port:url.port,pathname:url.pathname,search:url.search.slice(1),hash:url.hash.slice(1)}
-}
-function escapePattern(value){return value.replace(/[+*?:{}()\\]/g,"\\$&")}
-function resolvePatternPath(path,base){
- if(!path.startsWith("/"))path=escapePattern(base.pathname.slice(0,base.pathname.lastIndexOf("/")+1))+path;
- if(/[\\?#]/.test(path))return path;
- return new URL("/."+path,base).pathname
-}
-class URLPattern{
- #components={hasRegExpGroups:false};
- #compiled={};
- static {
-  for(const key of [...patternKeys,"hasRegExpGroups"]){
-   Object.defineProperty(this.prototype,key,{enumerable:true,get(){return this.#components[key]}})
+const URLPattern=(()=>{
+ const module={};
+` + urlPatternSource + `
+ const Pattern=module.exports.URLPattern;
+ // Web IDL reads each dictionary member once, in lexicographic order.
+ function patternInput(input,construct=false){
+  if(typeof input==="string")return input;
+  if(input!=null&&Object(input)!==input){
+   const msg=construct?"Input must be an object or a string":"URLPattern input needs to be a string or an object";
+   throw Object.assign(new TypeError(msg),{code:"ERR_INVALID_ARG_TYPE"})
   }
+  const init={};
+  for(const key of ["baseURL","hash","hostname","password","pathname","port","protocol","search","username"]){
+   const value=input?.[key];
+   if(typeof value==="string")init[key]=value
+  }
+  return init
  }
- constructor(input={},baseURL,options={}){
-  if(typeof baseURL==="object"&&baseURL!==null){options=baseURL;baseURL=undefined}
-  if(typeof input==="string"){
-   input=parsePatternURL(input);
-   if(input.protocol===undefined&&baseURL===undefined)throw new TypeError("Failed to construct URLPattern")
-  }else{
-   if(!input||typeof input!=="object"||baseURL!==undefined)throw new TypeError("Failed to construct URLPattern");
-   baseURL=input.baseURL
-  }
-  const base=baseURL===undefined?null:new URL(baseURL);
-  const components=this.#components;
-  let inherited=base&&patternValues(base);
-  for(const key of patternKeys){
-   const value=input[key];
-   if(key==="username"||key==="password")components[key]=value===undefined?"*":String(value);
-   else if(value===undefined)components[key]=inherited?escapePattern(inherited[key]):"*";
-   else{
-    inherited=null;
-    components[key]=key==="pathname"&&base?.pathname.startsWith("/")?resolvePatternPath(String(value),base):String(value)
-   }
-  }
-  components.protocol=components.protocol.replace(/:$/,"").toLowerCase();
-  components.search=components.search.replace(/^\?/,"");
-  components.hash=components.hash.replace(/^#/,"");
-  if(!components.hostname.includes(":"))components.hostname=components.hostname.toLowerCase();
-  if(components.port===({http:"80",https:"443",ws:"80",wss:"443",ftp:"21"})[components.protocol])components.port="";
-  for(const key of patternKeys){
-   const value=components[key];const names=[];let wildcard=0,src="^";
-   for(let i=0;i<value.length;){
-    const ch=value[i];
-    if(ch==="*"){names.push(String(wildcard++));src+="(.*)";i++}
-    else if(ch===":"){let j=i+1;while(j<value.length&&/[A-Za-z0-9_$]/.test(value[j]))j++;const name=value.slice(i+1,j);if(!name){src+=":";i++;continue}names.push(name);if(key==="pathname")src+="([^/]+)";else if(key==="hostname")src+="([^.]+)";else if(key==="protocol"||key==="port")src+="([^:]+)";else src+="(.+?)";i=j}
-    else{if(ch==="\\"&&i+1<value.length)i++;src+=value[i].replace(/[.*+?^${}()|[\]\\]/g,"\\$&");i++}
-   }
-   src+="$";this.#compiled[key]={regexp:new RegExp(src,options.ignoreCase?"i":""),names};
-  }
+ function URLPattern(input={},...args){
+  if(!new.target)throw new TypeError("Class constructor URLPattern cannot be invoked without 'new'");
+  return Reflect.construct(Pattern,[patternInput(input,true),...args],new.target)
  }
- exec(input,baseURL){
-  let url;
-  try{if(typeof input==="string")url=baseURL!==undefined?new URL(input,baseURL):new URL(input);else if(input instanceof URL)url=input;else return null}catch{return null}
-  const values=patternValues(url);
-  const result=Object.create(null);
-  result.inputs=baseURL===undefined?[input]:[input,baseURL];
-  for(const key of patternKeys){
-   const {regexp,names}=this.#compiled[key],match=regexp.exec(values[key]);
-   if(!match)return null;
-   result[key]={input:values[key],groups:Object.fromEntries(names.map((name,i)=>[name,match[i+1]]))}
-  }
-  return result
+ URLPattern.prototype=Pattern.prototype;
+ URLPattern.prototype.constructor=URLPattern;
+ const {exec,test}=Pattern.prototype;
+ Object.assign(URLPattern.prototype,{
+  exec(input={},...args){return exec.call(this,patternInput(input),...args)},
+  test(input={},...args){return test.call(this,patternInput(input),...args)}
+ });
+ for(const [key,d] of Object.entries(Object.getOwnPropertyDescriptors(URLPattern.prototype))){
+  if(d.get)Object.defineProperty(URLPattern.prototype,key,{enumerable:true,configurable:false})
  }
- test(input,baseURL){return this.exec(input,baseURL)!==null}
-}
+ return URLPattern
+})();
 
 const socketStates=new WeakMap();
 function socketState(socket){

@@ -36,19 +36,13 @@ class Buffer extends Uint8Array{
  }
  static alloc(size,fill=0,encoding){
   const b=Buffer.allocUnsafe(size);
-  if(!b.length||!fill)return b;
-  const pattern=typeof fill==="string"?Buffer.from(fill,encoding):fill;
-  if(!(pattern instanceof Uint8Array))return b.fill(pattern);
-  if(!pattern.length){
-   const received=typeof fill==="string"?"'"+fill+"'":Buffer.isBuffer(fill)?"<Buffer >":"Uint8Array(0) []";
-   throw Object.assign(new TypeError("The argument 'value' is invalid. Received "+received),{code:"ERR_INVALID_ARG_VALUE"})
-  }
-  b.set(pattern.subarray(0,b.length));
-  for(let n=pattern.length;n<b.length;n*=2)b.copyWithin(n,0,n);
-  return b
+  return !b.length||fill===0?b:b.fill(fill,0,b.length,encoding)
  }
  static from(v,encoding,byteLength){
-  if(typeof v!=="string")return new Buffer(v,encoding,byteLength);
+  if(typeof v!=="string"){
+   if(v?.type==="Buffer"&&v.length===undefined&&Array.isArray(v.data))v=v.data;
+   return new Buffer(v,encoding,byteLength)
+  }
   const enc=typeof encoding==="string"&&encoding?bufferEncoding(encoding):"utf8";
   switch(enc){
   case "base64":case "base64url":{
@@ -73,7 +67,27 @@ class Buffer extends Uint8Array{
   default:throw unknownEncoding(encoding)
   }
  }
- static concat(parts){return new Buffer(concat(parts))}
+ static concat(parts,totalLength){
+  if(!Array.isArray(parts))throw nodeArgument("list","an instance of Array",parts);
+  if(!parts.length)return new Buffer(0);
+  if(totalLength!==undefined)bufferNumber("length",totalLength);
+  let length=0;
+  for(let i=0;i<parts.length;i++){
+   const part=parts[i];
+   bufferView("list["+i+"]",part);
+   length+=part.length
+  }
+  const out=new Buffer(totalLength??length);
+  let offset=0;
+  for(const part of parts){
+   const remaining=out.length-offset;
+   if(!remaining)break;
+   if(part.length>remaining){out.set(part.subarray(0,remaining),offset);break}
+   out.set(part,offset);
+   offset+=part.length
+  }
+  return out
+ }
  static byteLength(value,enc){
   if(ArrayBuffer.isView(value))return value.byteLength;
   if(typeof value!=="string")return Buffer.from(value).byteLength;
@@ -88,6 +102,32 @@ class Buffer extends Uint8Array{
  static compare(a,b){
   bufferView("buf1",a);bufferView("buf2",b);
   return compareBytes(a,b)
+ }
+ slice(start,end){return this.subarray(start,end)}
+ fill(value,offset,end,encoding){
+  const isString=typeof value==="string";
+  if(offset===undefined||(isString&&typeof offset==="string")){
+   encoding=offset;offset=0;end=this.length
+  }else if(isString&&typeof end==="string"){
+   encoding=end;end=this.length
+  }else if(end===undefined)end=this.length;
+  if(isString&&encoding!=null){
+   if(typeof encoding!=="string")throw nodeArgument("encoding","of type string",encoding);
+   if(encoding&&!bufferEncoding(encoding))throw unknownEncoding(encoding)
+  }
+  bufferNumber("offset",offset);bufferNumber("end",end,this.length);
+  if(end<=offset)return this;
+  if(!isString&&!(value instanceof Uint8Array))return super.fill(value,offset,end);
+  if(value==="")return super.fill(0,offset,end);
+  const pattern=isString?Buffer.from(value,encoding):value;
+  if(!pattern.length){
+   const received=isString?"'"+value+"'":Buffer.isBuffer(value)?"<Buffer >":"Uint8Array(0) []";
+   throw Object.assign(new TypeError("The argument 'value' is invalid. Received "+received),{code:"ERR_INVALID_ARG_VALUE"})
+  }
+  const target=this.subarray(offset,end);
+  target.set(pattern.subarray(0,target.length));
+  for(let n=pattern.length;n<target.length;n*=2)target.copyWithin(n,0,n);
+  return this
  }
  equals(other){
   bufferView("otherBuffer",other);
@@ -106,15 +146,22 @@ class Buffer extends Uint8Array{
   if(offset<0||offset>=this.length)throw nodeRange("offset",">= 0 and <= "+(this.length-1),offset);
   return this[offset]
  }
+ includes(value,offset,encoding){return this.indexOf(value,offset,encoding)!==-1}
  indexOf(value,offset=0,encoding){
   if(typeof offset==="string"){encoding=offset;offset=0}
   if(typeof value==="number")return super.indexOf(value&255,offset);
-  if(typeof value==="string")value=Buffer.from(value,encoding);
+  if(typeof value==="string"){
+   if(encoding==="")throw unknownEncoding(encoding);
+   value=Buffer.from(value,encoding)
+  }
   if(!(value instanceof Uint8Array))throw nodeArgument("value","one of type number or string or an instance of Buffer or Uint8Array",value);
+  const wide=bufferEncoding(encoding)==="utf16le";
+  if(wide&&value.length===1)return -1;
+  const length=wide?this.length-this.length%2:this.length;
   offset=Math.trunc(+offset)||0;
-  if(offset<0)offset=Math.max(this.length+offset,0);
-  if(!value.length)return Math.min(this.length,offset);
-  const wide=bufferEncoding(encoding)==="utf16le",end=this.length-value.length;
+  if(offset<0)offset=Math.max(length+offset,0);
+  if(!value.length)return Math.min(length,offset);
+  const end=length-value.length;
   for(let i=offset;i<=end;i++){
    i=super.indexOf(value[0],i);
    if(i<0||i>end)break;

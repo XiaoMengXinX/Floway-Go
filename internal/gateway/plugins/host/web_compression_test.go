@@ -14,9 +14,7 @@ import (
 
 func TestWebCompressionStream(t *testing.T) {
 	r := testRealm(t)
-	for _, tc := range []struct{ name, body string }{
-		{"incremental", `
- for(const format of formats){
+	const incremental = `
   const stream=new CompressionStream(format),w=stream.writable.getWriter();
   const data=new Uint8Array(196608);
   let x=1;
@@ -38,8 +36,11 @@ func TestWebCompressionStream(t *testing.T) {
   await first.promise;
   check(encoded>32768&&decoded>0,format+" before close: "+[encoded,decoded]);
   await w.close();await consume;
-  check(decoded===data.length,format+" length: "+decoded)
- }`},
+  check(decoded===data.length,format+" length: "+decoded)`
+	for _, tc := range []struct{ name, body string }{
+		{"incremental/gzip", `const format="gzip";` + incremental},
+		{"incremental/deflate", `const format="deflate";` + incremental},
+		{"incremental/deflate-raw", `const format="deflate-raw";` + incremental},
 		{"split", `
  for(const [format,parts] of Object.entries(samples)){
   const stream=new DecompressionStream(format),w=stream.writable.getWriter(),r=stream.readable.getReader();
@@ -100,6 +101,27 @@ func TestWebCompressionStream(t *testing.T) {
    for(const e of errors)check(e instanceof TypeError&&e.code===code,format+" "+code+" got "+e+" "+e?.code)
   }
  }`},
+		{"closing", `
+ for(const C of [CompressionStream,DecompressionStream]){
+  const stream=new C("gzip"),writer=stream.writable.getWriter();
+  await writer.write(C===CompressionStream?new TextEncoder().encode("hello world!"):Uint8Array.fromHex(samples.gzip.join("")));
+  const close=writer.close(),abort=writer.abort(new Error("late abort"));
+  const body=C===CompressionStream?stream.readable.pipeThrough(new DecompressionStream("gzip")):stream.readable;
+  const [text]=await Promise.all([new Response(body).text(),close,abort,writer.closed]);
+  check(text==="hello world!","lost output on "+C.name)
+ }`},
+		{"lateAbort", `
+ const data=new Uint8Array(1<<20);
+ data[0]=17;data[data.length-1]=42;
+ const compressed=await new Response(ReadableStream.from([data]).pipeThrough(new CompressionStream("gzip"))).arrayBuffer();
+ const stream=new DecompressionStream("gzip"),writer=stream.writable.getWriter();
+ await writer.write(new Uint8Array(compressed));
+ let closed=false;
+ const close=writer.close().then(()=>{closed=true});
+ await turn();check(!closed,"expected backpressure");
+ const abort=writer.abort(new Error("late abort"));
+ const [bytes]=await Promise.all([new Response(stream.readable).bytes(),close,abort,writer.closed]);
+ check(bytes.length===data.length&&bytes[0]===17&&bytes.at(-1)===42,"truncated decompressed body")`},
 		{"cancel", `
  for(const C of [CompressionStream,DecompressionStream]){
   const stream=new C("gzip"),w=stream.writable.getWriter(),r=stream.readable.getReader();

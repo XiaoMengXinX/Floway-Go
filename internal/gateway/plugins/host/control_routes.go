@@ -11,40 +11,15 @@ import (
 
 const controlRoutesSource = `
 const controlApps=new WeakMap();
-class ControlHTTPException extends Error{
- constructor(status,message){super(message);this.status=status}
- getResponse(){return new Response(this.message,{status:this.status})}
-}
 function controlCause(value){
  if(value instanceof Error)return {name:value.name,message:value.message,stack:value.stack,cause:controlCause(value.cause)};
  try{JSON.stringify(value);return value}catch{return String(value)}
 }
 function controlError(e,c){
- if(e instanceof ControlHTTPException)return c.json({error:e.message},e.status);
+ if(e instanceof bundleh.HTTPException)return c.json({error:e.message},e.status);
  console.error(e);
  return c.json({error:{type:"internal_error",name:e.name,message:e.message,stack:e.stack,cause:controlCause(e.cause),method:c.req.method,path:c.req.path}},500)
 }
-modules["@floway-dev/gateway-runtime"].zValidator=(target,schema)=>async(c,next)=>{
- let input=Object.create(null);
- if(target==="param")input=c.req.param();
- else if(target==="header"){
-  const names=new Map(Object.keys(schema.shape??{}).map(k=>[k.toLowerCase(),k]));
-  for(const [key,value] of Object.entries(c.req.header()))input[names.get(key)??key]=value
- }else if(target==="query"){
-  for(const [k,values] of Object.entries(c.req.queries()))if(k)input[k]=values.length===1?values[0]:values
- }else if(target==="json"||target==="form"){
-  const type=c.req.header("content-type")??"";
-  if(type.replace(/"(?:\\.|[^"\\])*"/g,"").includes(","))throw new ControlHTTPException(400,"Invalid Content-Type");
-  if(target==="json"&&/^application\/([\w.-]+\+)?json$/i.test(type.split(";")[0].trim())){
-   try{input=await c.req.json()}catch{throw new ControlHTTPException(400,"Malformed JSON in request body")}
-  }else if(target==="form"&&honoFormType(type)){
-   try{input=await c.req.parseBody({all:true})}catch(e){throw new ControlHTTPException(400,"Malformed FormData request. "+e.message)}
-  }
- }
- const r=await schema.safeParseAsync(input);
- if(!r.success)return c.json({error:r.error.issues[0]?.message??"Invalid input"},400);
- c.req.addValidatedData(target,r.data);await next()
-};
 
 function bindControlRoutes({id,declared,register}){
  let registered=false;

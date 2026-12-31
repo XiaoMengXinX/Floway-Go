@@ -161,7 +161,7 @@ func TestControlRoutesValidation(t *testing.T) {
  app.post("/headers",zValidator("header",z.object({"X-Region":z.string()})),c=>c.json(c.req.valid("header")));
  app.post("/validated",zValidator("json",z.any()),c=>c.json(c.req.valid("json")));
  app.post("/raw",async c=>c.json(await c.req.json()));
- app.post("/items/:id",zValidator("param",z.object({id:z.string()})),zValidator("header",z.any()),zValidator("query",z.any()),zValidator("cookie",z.any()),async c=>{
+ app.post("/items/:id",zValidator("param",z.object({id:z.string()})),zValidator("header",z.looseObject({})),zValidator("query",z.any()),zValidator("cookie",z.any()),async c=>{
   const headers=c.req.valid("header");
   return c.json([c.req.valid("param"),headers["x-field"],headers.cookie,c.req.valid("query"),c.req.valid("cookie"),c.req.raw.bodyUsed,await c.req.json()])
  });
