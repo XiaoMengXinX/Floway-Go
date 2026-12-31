@@ -1,6 +1,6 @@
 # gateway-repo-migrations: SQLite migrations
 
-These specifications cover the migration runner, the ledger, and the schema and data transformations for all 128 migrations.
+These specifications cover the migration runner, the ledger, and the schema and data transformations for the ported migrations through 0131.
 
 | File | Contents |
 |---|---|
@@ -11,6 +11,7 @@ These specifications cover the migration runner, the ledger, and the schema and 
 | [Migration 0126](#migration-0126) | `0126_external_identities.sql` |
 | [Migration 0127](#migration-0127) | `0127_rename_inbound_pack_owner_kind.sql` |
 | [Migration 0128](#migration-0128) | `0128_passkeys_and_site_public_origin.sql` |
+| [Migration 0131](#migration-0131) | `0131_unify_chatgpt_quota_metric_labels.sql` |
 
 Dependencies: `SqlDatabase` (`libs/platform`, provides `exec` and `prepare(...).bind(...).run()/all()`) and `createNodeSqliteDatabase` (`platforms/node`, opens the database).
 
@@ -38,6 +39,10 @@ Apply the following changes in order. All tables use ordinary rowids, no column 
 2. Rebuild `single_sign_on_settings` through `single_sign_on_settings_next` with the columns and constraints from migration 0126 except `public_origin`. Copy all remaining values verbatim. An empty table stays empty.
 3. Create `passkeys` with `id TEXT PRIMARY KEY, user_id INTEGER, name TEXT, public_key TEXT, counter INTEGER, device_type TEXT, backed_up INTEGER, transports_json TEXT, aaguid TEXT, created_at TEXT, last_used_at TEXT`. All fields after the ID are required except last use. Require a name length of 1 to 64, a nonnegative counter, device type `singleDevice` or `multiDevice`, and backed-up status 0 or 1. Create `idx_passkeys_user_id` on `user_id`.
 4. Create `passkey_challenges` with `id TEXT PRIMARY KEY, kind TEXT, user_id INTEGER, challenge TEXT, rp_id TEXT, origin TEXT, expires_at TEXT, created_at TEXT`. All fields after the ID are required except user ID. Require kind `registration` or `authentication`. Create `idx_passkey_challenges_expires` on `expires_at`.
+
+## Migration 0131
+
+Canonicalizes historical ChatGPT-only `quota.window.used_percent` samples whose text limit is empty or premium and whose window is numeric. Replaces the limit with codex, retaining the remaining label JSON and the newest sample in each minute bucket. Existing canonical samples win equal timestamps; for competing legacy samples with equal timestamps the lexically greater original label JSON wins. Removes only the selected legacy rows. Other providers, unknown upstream IDs, metric names, named limits, and nonnumeric windows remain unchanged. No table structure changes. Older versions can write the legacy series again, but cannot restore the original labels of migrated samples.
 
 ## Compatibility requirements
 
@@ -90,7 +95,7 @@ Errors come directly from SQLite, e.g. `near "NOT": syntax error`. Startup waits
 
 ### Filenames
 
-The 128 files are numbered `0001` through `0128`. Numbers `0012` and `0095` are absent. Both `0011` and `0025` have two files each, sorted by full filename:
+The 129 files are numbered `0001` through `0131`. Numbers `0012`, `0095`, `0129`, and `0130` are absent in this partial port. Both `0011` and `0025` have two files each, sorted by full filename:
 
 - `0011_drop_models_cache_v2.sql` precedes `0011_usage_cost_snapshot.sql`
 - `0025_drop_messages_count_tokens.sql` precedes `0025_responses_item_metadata.sql`

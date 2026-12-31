@@ -285,7 +285,7 @@ func controlEvents(ctx context.Context, repo *c.RuntimeRepo, id any, log *p.Logg
 					return true, err
 				}
 				ref := AccountRef{repo, upstreamID, id}
-				return true, ref.detachQuota(ctx, detach, log, snapshot, "ChatGPT WebSocket quota snapshot persistence failed")
+				return true, ref.detachQuota(ctx, detach, log, snapshot, "ChatGPT WebSocket quota snapshot persistence failed", nil)
 			case "codex.response.metadata", "responsesapi.websocket_timing":
 				return true, nil
 			}

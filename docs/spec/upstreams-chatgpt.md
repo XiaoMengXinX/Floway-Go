@@ -110,7 +110,7 @@ Write functions return the original state reference when no write is needed, all
 
 ## 5. shared/upstream-metrics.ts
 
-`chatgptMetrics(snapshot)` processes primary then secondary. If both used percent and window minutes exist and the latter is positive, emit `quota.window.used_percent` with label `{limit: active_limit ?? "", window_seconds: minutes * 60}`. If `credits_balance` exists, also emit an unlabeled `credits.balance`.
+`chatgptMetrics(snapshot, metricLimit?)` processes primary then secondary. If both used percent and window minutes exist and the latter is positive, emit `quota.window.used_percent` with label `{limit: metricLimit ?? active_limit ?? "codex", window_seconds: minutes * 60}`. If `credits_balance` exists, also emit an unlabeled `credits.balance`.
 
 `resolveUpstreamMetricDisplay({name, labels}, options)`:
 
@@ -260,10 +260,10 @@ Times outside the Date range throw `RangeError` with message `Invalid time value
 | `chatgptQuotaActiveLimitKey(snapshot)` | Trim `active_limit`. If empty or `isUnsafeObjectKey`, use `CHATGPT_QUOTA_UNKNOWN_ACTIVE_LIMIT` (`unknown`) |
 | `getChatGPTQuota(repo, upstreamId, accountId)` | Null if the upstream, account, or readings are missing. Otherwise each bucket is `projectChatGPTQuota(data)`. Readings never expire |
 | `projectChatGPTQuota(snapshot)` | Return unchanged if `ratelimited_until` is absent. Otherwise remove it and recompute from the windows |
-| `putChatGPTQuota(repo, upstreamId, accountId, snapshot)` | Replace the corresponding bucket with `{fetchedAt: Date.parse(observed_at), data}`, preserving other buckets, then write metrics. A missing account throws `Error` with message `putChatGPTQuota: ChatGPT account {id} not found in upstream {upstreamId}` |
+| `putChatGPTQuota(repo, upstreamId, accountId, snapshot, metricLimit?)` | Replace the corresponding bucket with `{fetchedAt: Date.parse(observed_at), data}`, preserving other buckets, then write metrics using the optional series-label override. A missing account throws `Error` with message `putChatGPTQuota: ChatGPT account {id} not found in upstream {upstreamId}` |
 | `clearChatGPTQuota(…)` | Set `quotaSnapshot` to null, skipping the write if already null. For a missing account the message starts with `clearChatGPTQuota:` |
 
-Quota readings serve only for display. The data plane never rejects requests based on quota.
+Quota readings serve only for display. The data plane never rejects requests based on quota. HTTP `x-codex-*` readings always record window metrics under `codex` even when the active-limit snapshot names a different bucket. Named WebSocket and scheduled usage snapshots retain their own labels; an unnamed WebSocket snapshot defaults to `codex` for metrics while retaining the `unknown` storage key.
 
 ## 11. rate-limit-resets.ts
 

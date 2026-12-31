@@ -243,7 +243,7 @@ func (a AccountRef) GetQuota(ctx context.Context) (*j.Object, error) {
 	return out, nil
 }
 
-func (a AccountRef) PutQuota(ctx context.Context, snapshot *j.Object) error {
+func (a AccountRef) PutQuota(ctx context.Context, snapshot *j.Object, metricLimit *string) error {
 	key, err := ActiveLimitKey(snapshot)
 	if err != nil {
 		return err
@@ -261,7 +261,7 @@ func (a AccountRef) PutQuota(ctx context.Context, snapshot *j.Object) error {
 	if err != nil {
 		return err
 	}
-	return core.RecordUpstreamMetrics(ctx, a.Repo, a.UpstreamID, shared.Metrics(snapshot), ms)
+	return core.RecordUpstreamMetrics(ctx, a.Repo, a.UpstreamID, shared.Metrics(snapshot, metricLimit), ms)
 }
 
 func (a AccountRef) ClearQuota(ctx context.Context) error {

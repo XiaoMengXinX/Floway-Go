@@ -198,7 +198,11 @@ func (f *fixture) invoke(ctx context.Context, c *t.Case) (any, error) {
 	case "persistChatGPTRefreshTokenRotation":
 		return j.Undefined, ref.PersistRotation(ctx, str(c, 2), arg(c, 3).Field("onMissing") == "throw")
 	case "putChatGPTQuota":
-		return j.Undefined, ref.PutQuota(ctx, arg(c, 2))
+		var metricLimit *string
+		if limit, ok := c.Arg(3).(string); ok {
+			metricLimit = &limit
+		}
+		return j.Undefined, ref.PutQuota(ctx, arg(c, 2), metricLimit)
 	case "getChatGPTQuota":
 		return ref.GetQuota(ctx)
 	case "clearChatGPTQuota":

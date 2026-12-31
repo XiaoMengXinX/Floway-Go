@@ -252,11 +252,11 @@ func authenticateRequest(ctx context.Context, req p.Record, scope *p.StepScope) 
 	}
 }
 
-func (a AccountRef) detachQuota(ctx context.Context, detach c.DetachFunc, logger *p.Logger, snapshot *j.Object, message string) error {
+func (a AccountRef) detachQuota(ctx context.Context, detach c.DetachFunc, logger *p.Logger, snapshot *j.Object, message string, metricLimit *string) error {
 	started := make(chan struct{})
 	err := detach(func() {
 		close(started)
-		if err := a.PutQuota(context.WithoutCancel(ctx), snapshot); err != nil {
+		if err := a.PutQuota(context.WithoutCancel(ctx), snapshot, metricLimit); err != nil {
 			logger.Warn(message, p.F("upstreamId", a.UpstreamID), p.F("accountId", a.AccountID), p.F("error", err.Error()))
 		}
 	})
@@ -301,7 +301,10 @@ var captureQuota = p.StepDef{
 				return p.Record{}, err
 			}
 			ref := AccountRef{c.ServicesOf(scope).Repo, up.ID, id}
-			if err := ref.detachQuota(ctx, c.DetachFrom(&scope.StageScope), scope.Log(), snapshot, "ChatGPT quota snapshot persistence failed"); err != nil {
+			// The x-codex-* windows belong to the default codex
+			// series even when the active-limit header names another bucket.
+			metricLimit := "codex"
+			if err := ref.detachQuota(ctx, c.DetachFrom(&scope.StageScope), scope.Log(), snapshot, "ChatGPT quota snapshot persistence failed", &metricLimit); err != nil {
 				return p.Record{}, err
 			}
 		}

@@ -100,7 +100,7 @@ Use `onMissing: "throw"` for terminal writes. The 503 for `token_invalidated` ca
 
 ## 4. capture-quota and check-image-plan
 
-`chatgptCaptureQuotaStage` (`chatgpt:capture-quota`) parses successful responses and `protocol` or `raw` responses with status 429 using `parseChatGPTQuotaHeaders(head.headers, {now, isRateLimited})`. If a reading exists, run `putChatGPTQuota` in the background. Return the original response. Parsing runs synchronously on the request path, so a reset time outside the Date range fails the entire request with `RangeError`.
+`chatgptCaptureQuotaStage` (`chatgpt:capture-quota`) parses successful responses and `protocol` or `raw` responses with status 429 using `parseChatGPTQuotaHeaders(head.headers, {now, isRateLimited})`. If a reading exists, run `putChatGPTQuota` in the background with the metric limit explicitly set to `codex`; the actual active-limit snapshot is unchanged. Return the original response. Parsing runs synchronously on the request path, so a reset time outside the Date range fails the entire request with `RangeError`.
 
 `detachChatGPTQuotaPersistence(detach, upstreamId, accountId, snapshot, message)` writes in the background and calls `log.warn(message, {upstreamId, accountId, error: text})` on failure without affecting the request. This stage uses message `ChatGPT quota snapshot persistence failed`.
 
@@ -230,7 +230,7 @@ A thrown error fails the stream with that error.
 The URL is `wss://chatgpt.com/backend-api/codex/responses`. Graceful interrupt is supported.
 
 - `parseChatGPTWebSocketMaxMessageBytes(handshake headers)` uses the first qualifying `x-codex-websocket-max-message-bytes` with a positive safe integer `Number.parseInt(trimmed, 10)`, or null if none qualifies.
-- `createChatGPTWebSocketControlEventHandler(upstreamId, accountId)` parses `codex.rate_limits` as quota and saves any reading in the background (failure message `ChatGPT WebSocket quota snapshot persistence failed`), consuming the frame. Consume `codex.response.metadata` and `responsesapi.websocket_timing` as well. Leave other frames unhandled.
+- `createChatGPTWebSocketControlEventHandler(upstreamId, accountId)` parses `codex.rate_limits` as quota and saves any reading in the background, retaining any named limit for metrics (defaulting unnamed readings to `codex`) (failure message `ChatGPT WebSocket quota snapshot persistence failed`), consuming the frame. Consume `codex.response.metadata` and `responsesapi.websocket_timing` as well. Leave other frames unhandled.
 
 Return the handshake response's `x-codex-*` header with the first turn's head for capture-quota to process. If the upgrade is rejected with 401, authenticate refreshes and retries. If the size limit is exceeded, use HTTP for this turn and retain the connection.
 

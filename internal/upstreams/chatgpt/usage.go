@@ -178,7 +178,7 @@ func RunScheduledTask(ctx context.Context, r *s.UpstreamRecord, task core.Schedu
 			return err
 		}
 		for _, snapshot := range snapshots {
-			if err := a.PutQuota(ctx, snapshot); err != nil {
+			if err := a.PutQuota(ctx, snapshot, nil); err != nil {
 				return err
 			}
 		}
