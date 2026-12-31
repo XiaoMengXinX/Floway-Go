@@ -141,6 +141,9 @@ var ClientSettingsOverridesBody = z.StrictObject(
 	z.F("streamItemSerialization", z.Enum(contracts.StreamItemSerializationValues...).ExactOptional()),
 	z.F("openaiResponsesPingKeepAlive", z.Boolean().ExactOptional()),
 	z.F("anthropicMessagesCacheTtl", z.Enum(contracts.AnthropicMessagesCacheTTLValues...).ExactOptional()),
+	z.F("openaiChatCompletionsReasoningTextField", z.Enum(contracts.OpenAIChatCompletionsReasoningTextFieldValues...).ExactOptional()),
+	z.F("openaiChatCompletionsRoundTripSidecar", z.Enum(contracts.OpenAIChatCompletionsRoundTripSidecarValues...).ExactOptional()),
+	z.F("openaiChatCompletionsNormalizeSameProtocolReasoning", z.Boolean().ExactOptional()),
 	z.F("codexAutoApprovalModels", codexAutoApprovalModelsSchema.ExactOptional()),
 ).Transform(func(v j.Value) (j.Value, error) {
 	// Keep the input Number representation, including negative zero.

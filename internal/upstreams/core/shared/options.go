@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
@@ -27,7 +28,8 @@ const (
 	NumberOption  OptionKind = "number"
 	StringOption  OptionKind = "string"
 	// PresetOrStringOption takes {"preset": one of Presets} or {"value": text}.
-	PresetOrStringOption OptionKind = "presetOrString"
+	PresetOrStringOption   OptionKind = "presetOrString"
+	BudgetThresholdsOption OptionKind = "budgetThresholds"
 )
 
 // OptionSpec describes an option. Fields after Group apply to some kinds only.
@@ -40,7 +42,16 @@ type OptionSpec struct {
 	Presets              []string // presetOrString
 	Integer              bool     // number
 	Min, Max             *float64 // number
-	MinLength, MaxLength *int     // string, presetOrString; in UTF-16 code units
+	IntegerRange         *OptionIntegerRange
+	MinLength, MaxLength *int // string, presetOrString; in UTF-16 code units
+}
+
+type OptionIntegerRange struct {
+	Min, Max int
+}
+
+func DefaultBudgetToEffortThresholds() *jsonx.Object {
+	return jsonx.NewObject(jsonx.M("lowMax", jsonx.Int(2048)), jsonx.M("mediumMax", jsonx.Int(8192)), jsonx.M("highMax", jsonx.Int(32768)))
 }
 
 func booleanOption(id, group string) OptionSpec {
@@ -53,14 +64,27 @@ func enumOption(id, group string, values ...string) OptionSpec {
 
 // UpstreamOptionSpecs is the catalog of options. Defaults depend on the vendor.
 var UpstreamOptionSpecs = []OptionSpec{
-	enumOption("vendorDialect", "general", "standard", "deepseek", "qwen", "mistral"),
 	enumOption("usageCachedTokensAccounting", "general", "auto", "exclusive"),
+	enumOption("usageReasoningTokensAccounting", "general", "auto", "inclusive", "exclusive"),
 	booleanOption("stripPromptCacheKey", "general"),
+	booleanOption("forceBreakPrefixCache", "general"),
 	enumOption("onClientDisconnect", "general", "cancel", "complete"),
 	enumOption("instructionRole", "messagesAndTools", "preserve", "system", "developer", "user"),
 	enumOption("inlineSystem", "messagesAndTools", "keep", "rewrite-disallowed", "rewrite-all"),
+	booleanOption("mergeConsecutiveSameRole", "messagesAndTools"),
 	booleanOption("emptyToolsToolChoiceNone", "messagesAndTools"),
+	{ID: "minMaxTokens", Kind: NumberOption, Group: "messagesAndTools", Integer: true, Min: new(0.0), Max: new(1000000.0)},
+	{ID: "budgetToEffortThresholds", Kind: BudgetThresholdsOption, Group: "messagesAndTools", Min: new(1.0), Max: new(10000000.0)},
+	enumOption("openaiChatCompletionsTargetProtocol", "openaiChatCompletions", "auto", "anthropicMessages", "openaiResponses", "geminiGenerateContent"),
+	enumOption("openaiChatCompletionsMaxTokensParam", "openaiChatCompletions", "max_completion_tokens", "max_tokens"),
+	enumOption("openaiChatCompletionsDisableThinkingStyle", "openaiChatCompletions", "effort-none", "deepseek-thinking-disabled", "qwen-enable-thinking-false"),
+	booleanOption("openaiChatCompletionsContinuousUsageStats", "openaiChatCompletions"),
+	enumOption("openaiChatCompletionsJsonSchemaFallback", "openaiChatCompletions", "native", "downgrade-json-object"),
+	enumOption("openaiChatCompletionsStrictFieldWhitelist", "openaiChatCompletions", "none", "mistral"),
+	enumOption("openaiChatCompletionsToolResultMedia", "openaiChatCompletions", "hoist-to-user", "inline"),
 	enumOption("openaiChatCompletionsCustomTools", "openaiChatCompletions", "native", "shim"),
+	enumOption("openaiResponsesTargetProtocol", "openaiResponses", "auto", "anthropicMessages", "openaiChatCompletions", "geminiGenerateContent"),
+	enumOption("openaiResponsesDisableThinkingStyle", "openaiResponses", "effort-none", "enable-thinking-false"),
 	enumOption("openaiResponsesCompaction", "openaiResponses", "native", "native-decrypt", "shim"),
 	enumOption("openaiResponsesWebSearch", "openaiResponses", "native", "shim"),
 	enumOption("openaiResponsesImageGeneration", "openaiResponses", "native", "shim"),
@@ -72,8 +96,11 @@ var UpstreamOptionSpecs = []OptionSpec{
 	enumOption("openaiResponsesStore", "openaiResponses", "preserve", "force-false"),
 	{ID: "openaiResponsesPersistentEffort", Kind: PresetOrStringOption, Group: "openaiResponses",
 		Presets: []string{"off", "default", "highest"}, MinLength: new(1)},
+	enumOption("anthropicMessagesTargetProtocol", "anthropicMessages", "auto", "openaiResponses", "openaiChatCompletions", "geminiGenerateContent"),
 	enumOption("anthropicMessagesWebSearch", "anthropicMessages", "native", "shim"),
 	booleanOption("anthropicMessagesStripBillingAttribution", "anthropicMessages"),
+	{ID: "anthropicMessagesFallbackMaxTokens", Kind: PresetOrStringOption, Group: "anthropicMessages", Presets: []string{"auto"}, IntegerRange: &OptionIntegerRange{Min: 1, Max: 1000000}},
+	enumOption("geminiGenerateContentTargetProtocol", "geminiGenerateContent", "auto", "openaiChatCompletions", "anthropicMessages", "openaiResponses"),
 	enumOption("geminiGenerateContentWebSearch", "geminiGenerateContent", "native", "shim"),
 	enumOption("geminiGenerateContentUrlContext", "geminiGenerateContent", "native", "shim"),
 }
@@ -102,7 +129,8 @@ func DescribeOptionValueError(spec OptionSpec, value jsonx.Value) string {
 			return "must be one of " + strings.Join(spec.Values, ", ")
 		}
 	case NumberOption:
-		if jsonx.IsRawNumber(value) {
+		boundedInteger := spec.Integer && spec.Min != nil && spec.Max != nil
+		if jsonx.IsRawNumber(value) && !boundedInteger {
 			return "must be a finite number"
 		}
 		number, ok := jsonx.ReadFinite(value)
@@ -111,6 +139,16 @@ func DescribeOptionValueError(spec OptionSpec, value jsonx.Value) string {
 			return "must be a finite number"
 		case spec.Integer && number != math.Trunc(number):
 			return "must be an integer"
+		}
+		if boundedInteger && jsonx.IsRawNumber(value) {
+			// Bounded integer fields are ordinary JSON numbers even when their
+			// original token uses an exponent or decimal point. Do not rely on
+			// rounded float64 for fractional raw tokens.
+			if _, exact := jsonx.ReadSafeInteger(value); !exact {
+				return "must be an integer"
+			}
+		}
+		switch {
 		case spec.Min != nil && number < *spec.Min:
 			return "must be >= " + jsonx.FormatFloat(*spec.Min)
 		case spec.Max != nil && number > *spec.Max:
@@ -122,6 +160,30 @@ func DescribeOptionValueError(spec OptionSpec, value jsonx.Value) string {
 			return "must be a string"
 		}
 		return spec.lengthError(text, text)
+	case BudgetThresholdsOption:
+		record, ok := value.(*jsonx.Object)
+		if !ok || record == nil {
+			return "must be { lowMax, mediumMax, highMax }"
+		}
+		if record.Len() != 3 || !record.Has("lowMax") || !record.Has("mediumMax") || !record.Has("highMax") {
+			return "must have exact keys lowMax, mediumMax, and highMax"
+		}
+		if spec.Min == nil || spec.Max == nil {
+			return "must have valid budget threshold bounds"
+		}
+		values := make([]float64, 0, 3)
+		for _, key := range []string{"lowMax", "mediumMax", "highMax"} {
+			raw := record.Field(key)
+			integer, valid := jsonx.ReadSafeInteger(raw)
+			n := float64(integer)
+			if !valid || n < *spec.Min || n > *spec.Max {
+				return fmt.Sprintf("%s must be an integer between %s and %s", key, jsonx.FormatFloat(*spec.Min), jsonx.FormatFloat(*spec.Max))
+			}
+			values = append(values, n)
+		}
+		if values[0] >= values[1] || values[1] >= values[2] {
+			return "must satisfy lowMax < mediumMax < highMax"
+		}
 	case PresetOrStringOption:
 		object, _ := value.(*jsonx.Object)
 		if object.Len() == 1 {
@@ -135,6 +197,14 @@ func DescribeOptionValueError(spec OptionSpec, value jsonx.Value) string {
 				text, ok := raw.(string)
 				if !ok {
 					return "value must be a string"
+				}
+				if spec.IntegerRange != nil {
+					trimmed := jsonx.Trim(text)
+					n, err := strconv.Atoi(trimmed)
+					if err != nil || strconv.Itoa(n) != trimmed || n < spec.IntegerRange.Min || n > spec.IntegerRange.Max {
+						return fmt.Sprintf("value must be an integer between %d and %d", spec.IntegerRange.Min, spec.IntegerRange.Max)
+					}
+					return ""
 				}
 				if reason := spec.lengthError(jsonx.Trim(text), text); reason != "" {
 					return "value " + reason
@@ -186,7 +256,27 @@ func ValidateOptionOverridesRecord(value jsonx.Value, messages OptionOverrideMes
 	if unknown != nil {
 		return nil, errors.New(messages.UnknownIDs(unknown))
 	}
-	return sortedMembers(overrides), nil
+	canonical := sortedMembers(overrides)
+	for id, value := range canonical.All() {
+		spec := UpstreamOptionSpecs[slices.Index(UpstreamOptionIDs, id)]
+		switch {
+		case spec.Kind == NumberOption && spec.Integer && spec.Min != nil && spec.Max != nil:
+			integer, _ := jsonx.ReadSafeInteger(value)
+			canonical.Set(id, jsonx.Int(integer))
+		case spec.Kind == BudgetThresholdsOption:
+			record := value.(*jsonx.Object)
+			low, _ := jsonx.ReadSafeInteger(record.Field("lowMax"))
+			medium, _ := jsonx.ReadSafeInteger(record.Field("mediumMax"))
+			high, _ := jsonx.ReadSafeInteger(record.Field("highMax"))
+			canonical.Set(id, jsonx.NewObject(jsonx.M("lowMax", jsonx.Int(low)), jsonx.M("mediumMax", jsonx.Int(medium)), jsonx.M("highMax", jsonx.Int(high))))
+		case spec.IntegerRange != nil:
+			record := value.(*jsonx.Object)
+			if text, ok := record.String("value"); ok {
+				record.Set("value", jsonx.Trim(text))
+			}
+		}
+	}
+	return canonical, nil
 }
 
 // sortedMembers returns a deep copy of object with its keys in code unit order.

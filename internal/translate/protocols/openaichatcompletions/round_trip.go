@@ -43,6 +43,24 @@ func (recognition) Inspect(value any) ([]roundtrip.Carrier, error) {
 			return copy, nil
 		}})
 	}
+	if data, ok := turn.String("reasoning_opaque"); ok {
+		result = append(result, roundtrip.Carrier{Data: data, WithoutSidecar: func() (any, error) {
+			return turn.ShallowCopyWithout("reasoning_opaque"), nil
+		}})
+	}
+	blocks, _ := turn.Array("thinking_blocks")
+	for i, raw := range blocks.All() {
+		block := object(raw)
+		data, ok := block.String("data")
+		if !ok || block.Field("type") != "redacted_thinking" {
+			continue
+		}
+		result = append(result, roundtrip.Carrier{Data: data, WithoutSidecar: func() (any, error) {
+			copy := turn.ShallowCopy()
+			copy.Set("thinking_blocks", jsonx.NewArray(slices.Concat(blocks.Items()[:i], blocks.Items()[i+1:])...))
+			return copy, nil
+		}})
+	}
 	return result, nil
 }
 

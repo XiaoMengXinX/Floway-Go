@@ -22,6 +22,9 @@ func ShapeRequestPayload(payload, options *j.Object) *j.Object {
 	opts, _ := jsvalue.OwnProperties(payload.Field("stream_options"))
 	opts = opts.ShallowCopy()
 	opts.Set("include_usage", true)
+	if options.Field("openaiChatCompletionsContinuousUsageStats") == true {
+		opts.Set("continuous_usage_stats", true)
+	}
 	out.Set("stream_options", opts)
 	if tools, ok := payload.Array("tools"); ok && tools.Len() == 0 && options.Field("emptyToolsToolChoiceNone") == true {
 		out.Set("tool_choice", "none")
@@ -30,6 +33,64 @@ func ShapeRequestPayload(payload, options *j.Object) *j.Object {
 		out.Delete("prompt_cache_key")
 	}
 	return out
+}
+
+// applyJSONSchemaFallback preserves the schema contract in a system instruction
+// before compatibility rewrites message roles.
+func applyJSONSchemaFallback(payload, options *j.Object) (*j.Object, error) {
+	format := child(payload, "response_format")
+	if options.Field("openaiChatCompletionsJsonSchemaFallback") != "downgrade-json-object" || format.Field("type") != "json_schema" {
+		return payload, nil
+	}
+	instruction := "Respond with a valid JSON object."
+	if schema := child(child(format, "json_schema"), "schema"); schema != nil {
+		encoded, err := j.Encode(schema)
+		if err != nil {
+			return nil, err
+		}
+		instruction = "Respond with a valid JSON object conforming to this JSON Schema:\n```json\n" + string(encoded) + "\n```"
+	}
+	msgs, err := jsMapArray(payload.Field("messages"), "payload.messages")
+	if err != nil {
+		return nil, err
+	}
+	messages := j.NewArray(j.NewObject(j.M("role", "system"), j.M("content", instruction)))
+	messages.Append(msgs.Items()...)
+	out := payload.ShallowCopy()
+	out.Set("response_format", j.NewObject(j.M("type", "json_object")))
+	out.Set("messages", messages)
+	return out, nil
+}
+func applyDisableThinkingStyle(payload, options *j.Object) *j.Object {
+	if payload.Field("reasoning_effort") != "none" {
+		return payload
+	}
+	switch options.Field("openaiChatCompletionsDisableThinkingStyle") {
+	case "deepseek-thinking-disabled":
+		out := payload.ShallowCopyWithout("reasoning_effort")
+		out.Set("thinking", j.NewObject(j.M("type", "disabled")))
+		return out
+	case "qwen-enable-thinking-false":
+		return NormalizeVendorQwenOutbound(payload)
+	}
+	return payload
+}
+func applyMaxTokensParam(payload, options *j.Object) *j.Object {
+	value := payload.Field("max_completion_tokens")
+	if options.Field("openaiChatCompletionsMaxTokensParam") != "max_tokens" || value == j.Undefined {
+		return payload
+	}
+	out := payload.ShallowCopyWithout("max_completion_tokens")
+	if previous := payload.Field("max_tokens"); previous == nil || previous == j.Undefined {
+		out.Set("max_tokens", value)
+	}
+	return out
+}
+func applyStrictFieldWhitelist(payload, options *j.Object) (*j.Object, error) {
+	if options.Field("openaiChatCompletionsStrictFieldWhitelist") != "mistral" {
+		return payload, nil
+	}
+	return narrowMistralFields(payload, false)
 }
 
 func ApplyRoleCompatibility(payload, options *j.Object) (*j.Object, error) {
@@ -331,8 +392,12 @@ func narrowMistralTool(v any) any {
 }
 
 func NormalizeVendorMistralOutbound(payload *j.Object) (*j.Object, error) {
+	return narrowMistralFields(payload, true)
+}
+
+func narrowMistralFields(payload *j.Object, legacyTokenMapping bool) (*j.Object, error) {
 	out := pickAllowed(payload, mistralRequestFields)
-	if out.Field("max_tokens") == j.Undefined {
+	if legacyTokenMapping && out.Field("max_tokens") == j.Undefined {
 		out.Set("max_tokens", payload.Field("max_completion_tokens"))
 	}
 	messages, err := jsMapArray(payload.Field("messages"), "payload.messages")

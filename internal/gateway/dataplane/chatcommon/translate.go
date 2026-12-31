@@ -42,10 +42,30 @@ func ExecutePairwiseTranslation(o PairwiseTranslationOptions) (p.Record, error) 
 	if number, ok := limitValue.(j.Number); ok {
 		maxTokens = j.Float(number.Float64())
 	}
-	trip, err := o.Translate(o.Scope.Context(), o.Payload, composition.Options{
+	modelOptions, _ := o.Model.Field("options").(*j.Object)
+	thresholds, _ := modelOptions.Object("budgetToEffortThresholds")
+	opts := composition.Options{
 		SidecarCodec: factory.CodecFor(TranslatedAssistantTurn), FileStore: services.FileStore,
 		FallbackModel: text(o.Model, "id"), FallbackMaxOutputTokens: maxTokens, FallbackMaxOutputTokensSet: limitValue != j.Undefined,
-	})
+		BudgetToEffort: thresholds, InlineChatToolMedia: modelOptions.Field("openaiChatCompletionsToolResultMedia") == "inline",
+	}
+	if o.TargetAPI == core.AnthropicMessages {
+		fallback, _ := modelOptions.Object("anthropicMessagesFallbackMaxTokens")
+		if raw, ok := fallback.String("value"); ok {
+			if number, err := j.Parse(raw); err == nil {
+				if n, valid := j.ReadSafeInteger(number); valid && n > 0 {
+					opts.FallbackMaxOutputTokens = number
+					opts.FallbackMaxOutputTokensSet = true
+				}
+			}
+		}
+	}
+	if o.SourceAPI == core.OpenAIChatCompletions && services.Auth != nil && services.Auth.ClientSettings != nil {
+		settings := services.Auth.ClientSettings
+		opts.ChatReasoningTextField = settings.OpenAIChatCompletionsReasoningTextField.Value
+		opts.ChatSidecarCarrier = settings.OpenAIChatCompletionsRoundTripSidecar.Value
+	}
+	trip, err := o.Translate(o.Scope.Context(), o.Payload, opts)
 	if input, ok := errors.AsType[*translation.InputError](err); ok {
 		return p.NewRecord(core.Response.Of(o.RenderInputError(input))), nil
 	}
@@ -59,6 +79,9 @@ func ExecutePairwiseTranslation(o PairwiseTranslationOptions) (p.Record, error) 
 	r := core.Response.Get(target)
 	api := string(o.TargetAPI)
 	if !r.OK() {
+		if o.SourceAPI == o.TargetAPI {
+			return target, nil
+		}
 		translated, err := common.TranslateUpstreamError(core.OperationErrorOf(r), common.TranslateErrorOptions{TargetAPI: api, TranslateError: trip.Error})
 		if err != nil {
 			return p.Record{}, err

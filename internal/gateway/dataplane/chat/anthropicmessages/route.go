@@ -85,7 +85,7 @@ func newRoute(op core.ProtocolOp, targets map[core.ProtocolOp]*p.Pipeline, searc
 			if op == count {
 				return up.SupportsTextOutput(c.Model) && chat.PickTokenCountTarget(c.Upstream.Kind, c.Model, generate) != ""
 			}
-			return up.SupportsTextOutput(c.Model) && picker.CanServe(child(c.Model, "endpoints"))
+			return up.SupportsTextOutput(c.Model) && picker.CanServe(c.Model)
 		},
 		MissingModelError: missingModel, UnsupportedModelError: unsupportedModel(path),
 	}), chat.NewUnwrapAffinityStage(op, chat.UnwrapAffinityOptions{
@@ -140,7 +140,7 @@ func routeTarget(op core.ProtocolOp, picker chat.TargetPicker, ops []core.Protoc
 				api = chat.PickTokenCountTarget(core.Upstream.Get(req).Kind, model, generate)
 			} else {
 				var err error
-				api, err = picker.Pick(child(model, "endpoints"))
+				api, err = picker.Pick(model)
 				if err != nil {
 					return p.Record{}, err
 				}

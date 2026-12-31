@@ -123,6 +123,9 @@ var shapeStage = p.MustStep(p.StepDef{Name: baseName + ":shape-request", Request
 		}
 		payload = emptyToolsChoice(payload, opts)
 		payload = stripPromptCacheKey(payload, opts)
+		payload = chat.PrefixCacheBreak(payload, opts, op)
+		payload = roleCompatibility(nullUnresolvedNamespace(payload, opts), opts)
+		payload = chat.MergeConsecutiveMessages(payload, opts, op)
 		if rules := c.Candidate.Get(req).Rules; rules != nil {
 			next, err := chat.ApplyRulesToOpenAIResponses(payload, rules)
 			if err != nil {
@@ -130,7 +133,7 @@ var shapeStage = p.MustStep(p.StepDef{Name: baseName + ":shape-request", Request
 			}
 			payload = next
 		}
-		payload = applyModelCompatibility(payload, opts)
+		payload = normalizeQwen(chat.ApplyMinMaxTokens(payload, opts, op), opts)
 		if core.Action.Get(req) == core.ActionCompact {
 			if payload.Has("store") || payload.Has("stream") {
 				payload = without(payload, "store", "stream")
@@ -153,7 +156,9 @@ var normalizeUsageStage = p.MustStep(p.StepDef{Name: baseName + ":normalize-usag
 		model := core.RequestModel.Get(req)
 		exclusive := obj(model, "options").Field("usageCachedTokensAccounting") == "exclusive"
 		identity := core.Upstream.Get(req).ID + "/" + str(model, "id")
-		return nextEvents(s, req, func(e *j.Object) (*j.Object, error) { return rewriteUsage(e, exclusive, identity) })
+		return nextEvents(s, req, func(e *j.Object) (*j.Object, error) {
+			return rewriteUsage(e, exclusive, identity, str(obj(model, "options"), "usageReasoningTokensAccounting"))
+		})
 	}})
 var Target = p.MustCompose(p.PipelineDef{Name: baseName + ":target", Spaces: spaces, Request: chat.ChatOpenAIResponsesTargetRequest, Response: c.GatewayCoreResponse, Stages: []p.Stage{
 	agentMessageStage, standaloneToolStage, customToolStage,

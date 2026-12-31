@@ -130,6 +130,58 @@ func stageValue(record p.Record) any {
 	return recordObject(record)
 }
 
+// Only native gateway model fields cross the legacy SDK option boundary.
+// Other fields, services, continuation custody and native handles remain intact.
+func stagePluginValue(record p.Record, mode recordMode) (any, error) {
+	value := stageValue(record)
+	if mode != gatewayRecord {
+		return value, nil
+	}
+	if obj, ok := value.(*jsonx.Object); ok {
+		if model, ok := obj.Object("model"); ok {
+			projected, err := legacyModels([]shared.Model{model})
+			if err != nil {
+				return nil, err
+			}
+			obj.Set("model", projected[0])
+		}
+	}
+	return value, nil
+}
+
+func legacyStageInput(value any, mode recordMode, original p.Record) (any, error) {
+	if mode != gatewayRecord {
+		return value, nil
+	}
+	record, ok := value.(*jsonx.Object)
+	if !ok {
+		return value, nil
+	}
+	model, ok := record.Object("model")
+	if !ok {
+		return value, nil
+	}
+	copy := record.ShallowCopy()
+	if v, ok := original.Get("model"); ok {
+		if orig, ok := v.(*jsonx.Object); ok {
+			projected, err := legacyModels([]shared.Model{orig})
+			if err != nil {
+				return nil, err
+			}
+			if jsonx.Equal(projected[0], model) {
+				copy.Set("model", goHandle{p.F("model", orig)})
+				return copy, nil
+			}
+		}
+	}
+	converted, err := atomicPluginModels(jsonx.NewArray(model), true)
+	if err != nil {
+		return nil, err
+	}
+	copy.Set("model", converted[0])
+	return copy, nil
+}
+
 func (mode recordMode) record(v any, input p.Record) p.Record {
 	if v == nil || v == jsonx.Undefined {
 		return p.NullishRecord(v)
@@ -194,20 +246,31 @@ func (f stageFunc) execute(ctx context.Context, req p.Record, scope *p.StageScop
 		}
 		s.Set("to", targets)
 	}
-	result, err := Call(context.WithoutCancel(ctx), f.fn, jsonx.Undefined, stageValue(req), s)
+	input, err := stagePluginValue(req, mode)
+	if err != nil {
+		return p.Record{}, err
+	}
+	result, err := Call(context.WithoutCancel(ctx), f.fn, jsonx.Undefined, input, s)
+	if err != nil {
+		return p.Record{}, err
+	}
+	result, err = legacyStageInput(result, mode, req)
 	if err != nil {
 		return p.Record{}, err
 	}
 	return mode.record(result, req), nil
 }
 
-func callObject(c *p.Call, preserve bool) *jsonx.Object {
+func callObject(c *p.Call, preserve bool, mode recordMode) *jsonx.Object {
 	return object("call", c, "wait", asyncCallback(func(_ context.Context, _ []any) (any, error) {
 		out, err := c.Wait()
 		if err != nil {
 			return nil, err
 		}
-		value := stageValue(out)
+		value, err := stagePluginValue(out, mode)
+		if err != nil {
+			return nil, err
+		}
 		if !preserve {
 			return value, nil
 		}
@@ -243,7 +306,7 @@ func (s *callSignal) AfterFunc(f func()) func() bool {
 	}
 }
 
-func launchCall(ctx context.Context, raw any, preserve bool, launch func(p.CallOptions) *p.Call) (any, error) {
+func launchCall(ctx context.Context, raw any, preserve bool, mode recordMode, launch func(p.CallOptions) *p.Call) (any, error) {
 	o := asObject(raw)
 	options := p.CallOptions{ParentAbortPending: o.Field("parentAbortPending") == true}
 	var notify RegistrationCallback
@@ -278,7 +341,7 @@ func launchCall(ctx context.Context, raw any, preserve bool, launch func(p.CallO
 	if err := c.StartErr(); err != nil {
 		return nil, err
 	}
-	out := callObject(c, preserve)
+	out := callObject(c, preserve, mode)
 	if notify != nil {
 		out.Set("abort", notify)
 	}
@@ -287,7 +350,11 @@ func launchCall(ctx context.Context, raw any, preserve bool, launch func(p.CallO
 
 func startCall(start func(p.Record, p.CallOptions) *p.Call, orig p.Record, mode recordMode) callback {
 	return func(ctx context.Context, a []any) (any, error) {
-		in := mode.record(a[0], p.Record{})
+		input, err := legacyStageInput(a[0], mode, orig)
+		if err != nil {
+			return nil, err
+		}
+		in := mode.record(input, p.Record{})
 		var preserved []p.Field
 		for _, key := range stringsOf(asArray(a[1])) {
 			value, _ := orig.Get(key)
@@ -296,7 +363,7 @@ func startCall(start func(p.Record, p.CallOptions) *p.Call, orig p.Record, mode 
 		if len(preserved) != 0 {
 			in = in.With(preserved...)
 		}
-		return launchCall(ctx, a[2], true, func(options p.CallOptions) *p.Call {
+		return launchCall(ctx, a[2], true, mode, func(options p.CallOptions) *p.Call {
 			return start(in, options)
 		})
 	}
@@ -375,8 +442,12 @@ func scopeFunctions(s *p.Scope, stage *p.StageScope) *jsonx.Object {
 		if svc == jsonx.Undefined {
 			svc = jsonx.NewObject()
 		}
-		return launchCall(ctx, a[3], false, func(options p.CallOptions) *p.Call {
-			return s.RunWithOptions(graph, mode.record(a[1], p.Record{}), svc, p.RunCallOptions{
+		input, err := legacyStageInput(a[1], mode, p.Record{})
+		if err != nil {
+			return nil, err
+		}
+		return launchCall(ctx, a[3], false, mode, func(options p.CallOptions) *p.Call {
+			return s.RunWithOptions(graph, mode.record(input, p.Record{}), svc, p.RunCallOptions{
 				Signal: options.Signal, ParentAbortPending: options.ParentAbortPending,
 			})
 		})

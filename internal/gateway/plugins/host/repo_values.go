@@ -16,6 +16,9 @@ import (
 // The repository uses typed records where the SDK uses plain objects.
 // Bind a specific method value, never a method name supplied by JS.
 func repoMethod(method any) asyncCallback {
+	return repoMethodProjected(method, func(v any) (any, error) { return repoValue(v), nil })
+}
+func repoMethodProjected(method any, project func(any) (any, error)) asyncCallback {
 	f := reflect.ValueOf(method)
 	t := f.Type()
 	return func(ctx context.Context, args []any) (any, error) {
@@ -38,14 +41,16 @@ func repoMethod(method any) asyncCallback {
 		if len(out) == 1 {
 			return jsonx.Undefined, nil
 		}
-		return repoValue(out[0].Interface()), nil
+		return project(out[0].Interface())
 	}
 }
 
 // An equality predicate on an integer key cannot match a fractional JS number.
 // Keep the miss result specific to the operation and never substitute another ID.
 func repoMatch(method any, miss any, path ...string) asyncCallback {
-	invoke := repoMethod(method)
+	return matchRepoMethod(repoMethod(method), miss, path...)
+}
+func matchRepoMethod(invoke asyncCallback, miss any, path ...string) asyncCallback {
 	return func(ctx context.Context, args []any) (any, error) {
 		var key any
 		if len(args) > 0 {
@@ -235,6 +240,25 @@ func readRepoValue(ctx context.Context, dst reflect.Value, v any) error {
 			}
 		default:
 			return jsonx.TypeErrorf("Invalid repository argument for %s", dst.Type())
+		}
+	}
+	// Only these known SDK row types carry model option envelopes.
+	switch x := dst.Addr().Interface().(type) {
+	case *repo.UpstreamModelEntry:
+		if x.Model != nil {
+			models, err := atomicPluginModels(jsonx.NewArray(x.Model), true)
+			if err != nil {
+				return err
+			}
+			x.Model = models[0]
+		}
+	case *repo.ManualModelRow:
+		if raw, ok := x.ConfigJSON.(string); ok {
+			converted, err := rewriteLegacyOptionEnvelope(raw, map[string]bool{"optionOverrides": false})
+			if err != nil {
+				return err
+			}
+			x.ConfigJSON = converted
 		}
 	}
 	return nil

@@ -259,3 +259,23 @@ func TestAudioRoutes(t *testing.T) {
 		})
 	}
 }
+
+func TestAudioRouteProtocolOverride(t *testing.T) {
+	model := mustObject(`{"id":"mixed","limits":{"max_context_window_tokens":1024},"generation":{"modalities":{"input":["text","audio"]}},"endpoints":{"anthropicMessages":{},"geminiGenerateContent":{}},"options":{"openaiResponsesTargetProtocol":"geminiGenerateContent"}}`)
+	for _, source := range []bool{false, true} {
+		t.Run(map[bool]string{false: "public", true: "contribution"}[source], func(t *testing.T) {
+			var sources []ModelSource
+			if source {
+				sources = []ModelSource{{Endpoints: object(model, "endpoints"), Generation: object(model, "generation"), Options: object(model, "options")}}
+			}
+			entry, err := SynthesizeCatalogEntry(model, nil, Capabilities{ClientVersion: "0.145.0", AudioInput: true}, nil, sources)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := jsonx.Encode(entry.Field("input_modalities"))
+			if err != nil || string(got) != `["text","audio"]` {
+				t.Fatalf("input_modalities=%s err=%v", got, err)
+			}
+		})
+	}
+}

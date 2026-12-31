@@ -137,7 +137,7 @@ func applyModelCompatibility(payload, opts *j.Object) *j.Object {
 }
 
 func normalizeQwen(payload, opts *j.Object) *j.Object {
-	if opts.Field("vendorDialect") == "qwen" && obj(payload, "reasoning").Field("effort") == "none" {
+	if opts.Field("openaiResponsesDisableThinkingStyle") == "enable-thinking-false" && obj(payload, "reasoning").Field("effort") == "none" {
 		out := without(payload, "reasoning")
 		out.Set("enable_thinking", false)
 		return out

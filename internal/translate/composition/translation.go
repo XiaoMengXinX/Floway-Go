@@ -65,7 +65,11 @@ type TargetRequest struct {
 
 // Options parameterize a translation.
 type Options struct {
-	SidecarCodec roundtrip.SidecarCodec
+	SidecarCodec           roundtrip.SidecarCodec
+	BudgetToEffort         *jsonx.Object
+	InlineChatToolMedia    bool
+	ChatReasoningTextField string
+	ChatSidecarCarrier     string
 	// FileStore resolves LazyText. It may be nil if there is none.
 	FileStore jsonx.BlobStore
 	// FallbackMaxOutputTokens is the output limit of the upstream model, for

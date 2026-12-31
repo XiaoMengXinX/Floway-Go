@@ -153,13 +153,16 @@ var countShapeStage = p.MustStep(p.StepDef{
 			}
 		}
 		payload = stripPromptCacheKey(emptyToolsChoice(payload, opts), opts)
+		payload = chat.PrefixCacheBreak(payload, opts, op)
+		payload = roleCompatibility(nullUnresolvedNamespace(payload, opts), opts)
+		payload = chat.MergeConsecutiveMessages(payload, opts, op)
 		if rules := c.Candidate.Get(req).Rules; rules != nil {
 			payload, err = chat.ApplyRulesToOpenAIResponses(payload, without(rules, "serviceTier"))
 			if err != nil {
 				return p.Record{}, err
 			}
 		}
-		payload = applyModelCompatibility(payload, opts)
+		payload = normalizeQwen(chat.ApplyMinMaxTokens(payload, opts, op), opts)
 		return nextPayload(s, req, without(payload, "store", "stream"))
 	},
 })

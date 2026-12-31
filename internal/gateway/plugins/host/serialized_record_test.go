@@ -29,7 +29,7 @@ func TestExportIsolatedRealms(t *testing.T) {
 	}
 	a, b := registration(), registration()
 	row := func(reg *Reference, id string) *exportCall {
-		return &exportCall{reg, record(&shared.UpstreamRecord{ID: id}), nil}
+		return &exportCall{reg: reg, record: record(&shared.UpstreamRecord{ID: id})}
 	}
 	serialize := func(second, third string) ([]jsonx.Value, error) {
 		rows := []jsonx.Value{row(a, "a"), row(b, second), row(a, third)}

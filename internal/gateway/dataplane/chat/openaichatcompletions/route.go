@@ -83,6 +83,7 @@ var ParseHTTPStage = p.MustStep(p.StepDef{
 var TargetPicker = chat.ChatTargetPicker([]core.ProtocolOp{op, core.AnthropicMessages, core.OpenAIResponses, core.GeminiGenerateContent})
 
 var translators = map[core.ProtocolOp]composition.Translator{
+	op:                         protocols.RouteOpenAIChatCompletionsViaOpenAIChatCompletions,
 	core.AnthropicMessages:     protocols.RouteOpenAIChatCompletionsViaAnthropicMessages,
 	core.OpenAIResponses:       protocols.RouteOpenAIChatCompletionsViaOpenAIResponses,
 	core.GeminiGenerateContent: protocols.RouteOpenAIChatCompletionsViaGeminiGenerateContent,
@@ -91,18 +92,20 @@ var translators = map[core.ProtocolOp]composition.Translator{
 var RouteTargetStage = p.MustBranch(p.BranchDef{
 	Name: prefix + ":route-target", Request: p.Spec{core.RequestModel.Required(), core.Payload.Required()}, ShortCircuit: common.GatewayCoreResponse,
 	Edges: []p.BranchEdge{
-		{Name: "self"},
+		{Name: "self", Request: p.Edge{Provides: p.Spec{core.Payload.Required()}}, Response: common.TranslatedResponseEdge()},
 		{Name: string(core.AnthropicMessages), Request: p.Edge{Provides: p.Spec{core.Payload.Required(), core.AnthropicBeta.Required()}}, Response: common.TranslatedResponseEdge()},
 		{Name: string(core.OpenAIResponses), Request: p.Edge{Provides: p.Spec{core.Payload.Required(), core.Action.Required()}}, Response: common.TranslatedResponseEdge()},
 		{Name: string(core.GeminiGenerateContent), Request: p.Edge{Provides: p.Spec{core.Payload.Required()}}, Response: common.TranslatedResponseEdge()},
 	},
 	Execute: func(_ context.Context, req p.Record, scope *p.BranchScope) (p.Record, error) {
 		model := core.RequestModel.Get(req)
-		target, err := TargetPicker.Pick(child(model, "endpoints"))
+		target, err := TargetPicker.Pick(model)
 		if err != nil {
 			return p.Record{}, err
 		}
-		if target == op {
+		auth := p.ServicesOf[*common.GatewayServices](scope).Auth
+		normalize := auth != nil && auth.ClientSettings != nil && auth.ClientSettings.OpenAIChatCompletionsNormalizeSameProtocolReasoning.Value
+		if target == op && !normalize {
 			return scope.To("self", req).Wait()
 		}
 		payload := core.ObjectPayload.Get(req).ShallowCopy()
@@ -117,6 +120,9 @@ var RouteTargetStage = p.MustBranch(p.BranchDef{
 					next = next.With(core.AnthropicBeta.Of([]string{}))
 				case core.OpenAIResponses:
 					next = next.With(core.Action.Of(core.ActionGenerate))
+				}
+				if target == op {
+					return scope.To("self", next).Wait()
 				}
 				return scope.To(string(target), next).Wait()
 			},
@@ -156,7 +162,7 @@ func NewRoute(targets map[core.ProtocolOp]*p.Pipeline) common.GatewayHTTPRoute {
 			common.NewResolveCandidatesStage(common.ResolveCandidatesOptions{
 				Kind: shared.Generation,
 				Supports: func(c catalog.ModelCandidate) bool {
-					return shared.SupportsTextOutput(c.Model) && TargetPicker.CanServe(child(c.Model, "endpoints"))
+					return shared.SupportsTextOutput(c.Model) && TargetPicker.CanServe(c.Model)
 				},
 				MissingModelError: MissingModelError, UnsupportedModelError: UnsupportedModelError,
 			}),

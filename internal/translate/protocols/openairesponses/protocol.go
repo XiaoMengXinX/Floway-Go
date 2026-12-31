@@ -103,7 +103,8 @@ func restoredCalls(turn *ir.Restored) ([]composition.RestoredCall[struct{}], err
 	return result, nil
 }
 
-func (target) Write(h ir.Header, turns []ir.Turn, _ composition.Options) (composition.TargetRequest, error) {
+func (target) Write(h ir.Header, turns []ir.Turn, options composition.Options) (composition.TargetRequest, error) {
+	h = composition.WithBudgetEffort(h, options.BudgetToEffort)
 	assigned, err := composition.AssignCallIDs(turns, composition.CallIDOptions[struct{}]{RestoredCalls: restoredCalls, MaxGeneratedLength: new(maxCallIDLength)})
 	if err != nil {
 		return composition.TargetRequest{}, err

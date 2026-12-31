@@ -90,7 +90,7 @@ func (c *writeChoice) write(r ir.Write) error {
 	text := r.Value.(string)
 	switch {
 	case len(path) == 6 && (path[4] == "summary" || path[4] == "content"):
-		return c.text("reasoning_text", text, r.FragmentIDs)
+		return c.text(c.writer.reasoningField(), text, r.FragmentIDs)
 	case len(path) == 7 && path[6] == "text":
 		return c.text("content", text, r.FragmentIDs)
 	case len(path) == 7 && path[6] == "refusal":

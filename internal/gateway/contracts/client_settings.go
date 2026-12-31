@@ -37,7 +37,9 @@ var (
 	// StreamItemSerializationValues lists the values of StreamItemSerialization.
 	StreamItemSerializationValues = []string{"auto", "always"}
 	// AnthropicMessagesCacheTTLValues lists the values of AnthropicMessagesCacheTTL.
-	AnthropicMessagesCacheTTLValues = []string{"off", "5m", "1h"}
+	AnthropicMessagesCacheTTLValues               = []string{"off", "5m", "1h"}
+	OpenAIChatCompletionsReasoningTextFieldValues = []string{"reasoning_text", "reasoning_content", "reasoning"}
+	OpenAIChatCompletionsRoundTripSidecarValues   = []string{"reasoning_details", "reasoning_opaque", "thinking_blocks", "off"}
 )
 
 // Bounds of a retention other than 0, which has to be a multiple of the step.
@@ -117,13 +119,16 @@ func SelectCodexAutoApprovalModel(ctx context.Context, slugs, patterns []string)
 // ClientSettingsOverrides are the settings made in one scope. Nil fields are
 // inherited.
 type ClientSettingsOverrides struct {
-	RandomizeUpstreams              *bool
-	OpenAIResponsesRetentionSeconds *int64
-	EarlyStreamResponse             *EarlyStreamOverride
-	StreamItemSerialization         *string // see StreamItemSerializationValues
-	OpenAIResponsesPingKeepAlive    *bool
-	AnthropicMessagesCacheTTL       *string  // see AnthropicMessagesCacheTTLValues
-	CodexAutoApprovalModels         []string // patterns; not nil if empty but set
+	OpenAIChatCompletionsNormalizeSameProtocolReasoning *bool
+	OpenAIChatCompletionsRoundTripSidecar               *string
+	OpenAIChatCompletionsReasoningTextField             *string
+	RandomizeUpstreams                                  *bool
+	OpenAIResponsesRetentionSeconds                     *int64
+	EarlyStreamResponse                                 *EarlyStreamOverride
+	StreamItemSerialization                             *string // see StreamItemSerializationValues
+	OpenAIResponsesPingKeepAlive                        *bool
+	AnthropicMessagesCacheTTL                           *string  // see AnthropicMessagesCacheTTLValues
+	CodexAutoApprovalModels                             []string // patterns; not nil if empty but set
 }
 
 // EarlyStreamOverride is a setting for all protocols or, if PerProtocol is not
@@ -187,6 +192,9 @@ func (o ClientSettingsOverrides) Object() *jsonx.Object {
 	set(object, "streamItemSerialization", o.StreamItemSerialization, func(v string) jsonx.Value { return v })
 	set(object, "openaiResponsesPingKeepAlive", o.OpenAIResponsesPingKeepAlive, func(v bool) jsonx.Value { return v })
 	set(object, "anthropicMessagesCacheTtl", o.AnthropicMessagesCacheTTL, func(v string) jsonx.Value { return v })
+	set(object, "openaiChatCompletionsReasoningTextField", o.OpenAIChatCompletionsReasoningTextField, func(v string) jsonx.Value { return v })
+	set(object, "openaiChatCompletionsRoundTripSidecar", o.OpenAIChatCompletionsRoundTripSidecar, func(v string) jsonx.Value { return v })
+	set(object, "openaiChatCompletionsNormalizeSameProtocolReasoning", o.OpenAIChatCompletionsNormalizeSameProtocolReasoning, func(v bool) jsonx.Value { return v })
 	if o.CodexAutoApprovalModels != nil {
 		object.Set("codexAutoApprovalModels", stringArray(o.CodexAutoApprovalModels))
 	}
@@ -219,7 +227,8 @@ func (o ClientSettingsOverrides) Serialize() (text string, ok bool) {
 
 var clientSettingsKeys = []string{
 	"randomizeUpstreams", "openaiResponsesRetentionSeconds", "earlyStreamResponse", "streamItemSerialization",
-	"openaiResponsesPingKeepAlive", "anthropicMessagesCacheTtl", "codexAutoApprovalModels",
+	"openaiResponsesPingKeepAlive", "anthropicMessagesCacheTtl",
+	"openaiChatCompletionsReasoningTextField", "openaiChatCompletionsRoundTripSidecar", "openaiChatCompletionsNormalizeSameProtocolReasoning", "codexAutoApprovalModels",
 }
 
 func settingsError(path, format string, args ...any) error {
@@ -271,6 +280,12 @@ func ParseClientSettingsOverrides(value jsonx.Value) (ClientSettingsOverrides, e
 			o.OpenAIResponsesPingKeepAlive, err = parseBoolean(raw, path)
 		case "anthropicMessagesCacheTtl":
 			o.AnthropicMessagesCacheTTL, err = parseChoice(raw, path, AnthropicMessagesCacheTTLValues)
+		case "openaiChatCompletionsReasoningTextField":
+			o.OpenAIChatCompletionsReasoningTextField, err = parseChoice(raw, path, OpenAIChatCompletionsReasoningTextFieldValues)
+		case "openaiChatCompletionsRoundTripSidecar":
+			o.OpenAIChatCompletionsRoundTripSidecar, err = parseChoice(raw, path, OpenAIChatCompletionsRoundTripSidecarValues)
+		case "openaiChatCompletionsNormalizeSameProtocolReasoning":
+			o.OpenAIChatCompletionsNormalizeSameProtocolReasoning, err = parseBoolean(raw, path)
 		case "codexAutoApprovalModels":
 			o.CodexAutoApprovalModels, err = parsePatterns(raw, path)
 		}
@@ -372,13 +387,16 @@ type Sourced[T any] struct {
 
 // ClientSettings are the settings in effect for a request.
 type ClientSettings struct {
-	RandomizeUpstreams              Sourced[bool]
-	OpenAIResponsesRetentionSeconds Sourced[int64]
-	EarlyStreamResponse             EarlyStreamSetting
-	StreamItemSerialization         Sourced[string]
-	OpenAIResponsesPingKeepAlive    Sourced[bool]
-	AnthropicMessagesCacheTTL       Sourced[string]
-	CodexAutoApprovalModels         Sourced[[]string]
+	OpenAIChatCompletionsNormalizeSameProtocolReasoning Sourced[bool]
+	OpenAIChatCompletionsRoundTripSidecar               Sourced[string]
+	OpenAIChatCompletionsReasoningTextField             Sourced[string]
+	RandomizeUpstreams                                  Sourced[bool]
+	OpenAIResponsesRetentionSeconds                     Sourced[int64]
+	EarlyStreamResponse                                 EarlyStreamSetting
+	StreamItemSerialization                             Sourced[string]
+	OpenAIResponsesPingKeepAlive                        Sourced[bool]
+	AnthropicMessagesCacheTTL                           Sourced[string]
+	CodexAutoApprovalModels                             Sourced[[]string]
 }
 
 // EarlyStreamSetting is a setting with a value for every protocol.
@@ -393,13 +411,16 @@ type EarlyStreamSetting struct {
 
 func defaultClientSettings() ClientSettings {
 	return ClientSettings{
-		RandomizeUpstreams:              Sourced[bool]{false, DefaultScope},
-		OpenAIResponsesRetentionSeconds: Sourced[int64]{0, DefaultScope},
-		EarlyStreamResponse:             uniformEarlyStream(false, DefaultScope),
-		StreamItemSerialization:         Sourced[string]{"auto", DefaultScope},
-		OpenAIResponsesPingKeepAlive:    Sourced[bool]{false, DefaultScope},
-		AnthropicMessagesCacheTTL:       Sourced[string]{"off", DefaultScope},
-		CodexAutoApprovalModels:         Sourced[[]string]{[]string{}, DefaultScope},
+		OpenAIChatCompletionsNormalizeSameProtocolReasoning: Sourced[bool]{false, DefaultScope},
+		OpenAIChatCompletionsRoundTripSidecar:               Sourced[string]{"reasoning_details", DefaultScope},
+		OpenAIChatCompletionsReasoningTextField:             Sourced[string]{"reasoning_text", DefaultScope},
+		RandomizeUpstreams:                                  Sourced[bool]{false, DefaultScope},
+		OpenAIResponsesRetentionSeconds:                     Sourced[int64]{0, DefaultScope},
+		EarlyStreamResponse:                                 uniformEarlyStream(false, DefaultScope),
+		StreamItemSerialization:                             Sourced[string]{"auto", DefaultScope},
+		OpenAIResponsesPingKeepAlive:                        Sourced[bool]{false, DefaultScope},
+		AnthropicMessagesCacheTTL:                           Sourced[string]{"off", DefaultScope},
+		CodexAutoApprovalModels:                             Sourced[[]string]{[]string{}, DefaultScope},
 	}
 }
 
@@ -447,6 +468,9 @@ func ResolveClientSettings(global, user, key *ClientSettingsOverrides) ClientSet
 		settings.StreamItemSerialization.apply(layer.StreamItemSerialization, scope)
 		settings.OpenAIResponsesPingKeepAlive.apply(layer.OpenAIResponsesPingKeepAlive, scope)
 		settings.AnthropicMessagesCacheTTL.apply(layer.AnthropicMessagesCacheTTL, scope)
+		settings.OpenAIChatCompletionsReasoningTextField.apply(layer.OpenAIChatCompletionsReasoningTextField, scope)
+		settings.OpenAIChatCompletionsRoundTripSidecar.apply(layer.OpenAIChatCompletionsRoundTripSidecar, scope)
+		settings.OpenAIChatCompletionsNormalizeSameProtocolReasoning.apply(layer.OpenAIChatCompletionsNormalizeSameProtocolReasoning, scope)
 		if layer.CodexAutoApprovalModels != nil {
 			settings.CodexAutoApprovalModels.apply(&layer.CodexAutoApprovalModels, scope)
 		}
@@ -478,6 +502,9 @@ func (s ClientSettings) Object() *jsonx.Object {
 		jsonx.M("openaiResponsesPingKeepAlive",
 			sourced(s.OpenAIResponsesPingKeepAlive.Value, s.OpenAIResponsesPingKeepAlive.Source)),
 		jsonx.M("anthropicMessagesCacheTtl", sourced(s.AnthropicMessagesCacheTTL.Value, s.AnthropicMessagesCacheTTL.Source)),
+		jsonx.M("openaiChatCompletionsReasoningTextField", sourced(s.OpenAIChatCompletionsReasoningTextField.Value, s.OpenAIChatCompletionsReasoningTextField.Source)),
+		jsonx.M("openaiChatCompletionsRoundTripSidecar", sourced(s.OpenAIChatCompletionsRoundTripSidecar.Value, s.OpenAIChatCompletionsRoundTripSidecar.Source)),
+		jsonx.M("openaiChatCompletionsNormalizeSameProtocolReasoning", sourced(s.OpenAIChatCompletionsNormalizeSameProtocolReasoning.Value, s.OpenAIChatCompletionsNormalizeSameProtocolReasoning.Source)),
 		jsonx.M("codexAutoApprovalModels",
 			sourced(stringArray(s.CodexAutoApprovalModels.Value), s.CodexAutoApprovalModels.Source)),
 	)

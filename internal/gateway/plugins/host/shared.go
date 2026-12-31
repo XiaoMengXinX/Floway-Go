@@ -2,6 +2,7 @@ package host
 
 import (
 	"context"
+	"slices"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/upstreams/core/shared"
@@ -9,7 +10,11 @@ import (
 
 func optionSpecs() *jsonx.Object {
 	specs := jsonx.NewObject()
-	for _, s := range shared.UpstreamOptionSpecs {
+	for _, id := range shared.Epoch1UpstreamOptionIDs {
+		s := shared.OptionSpec{ID: "vendorDialect", Group: "general", Kind: shared.EnumOption, Values: []string{"standard", "deepseek", "qwen", "mistral"}}
+		if id != "vendorDialect" {
+			s = shared.UpstreamOptionSpecs[slices.Index(shared.UpstreamOptionIDs, id)]
+		}
 		o := object("kind", string(s.Kind))
 		if s.Values != nil {
 			o.Set("values", s.Values)
@@ -24,6 +29,9 @@ func optionSpecs() *jsonx.Object {
 		set(o, "maxLength", s.MaxLength)
 		set(o, "min", s.Min)
 		set(o, "max", s.Max)
+		if s.IntegerRange != nil {
+			o.Set("integerRange", object("min", s.IntegerRange.Min, "max", s.IntegerRange.Max))
+		}
 		o.Set("group", s.Group)
 		specs.Set(s.ID, o)
 	}
@@ -45,6 +53,13 @@ func optionSpec(o *jsonx.Object) shared.OptionSpec {
 		v := int(n)
 		spec.MaxLength = &v
 	}
+	if bounds, ok := o.Object("integerRange"); ok {
+		min, minOK := jsonx.ReadSafeInteger(bounds.Field("min"))
+		max, maxOK := jsonx.ReadSafeInteger(bounds.Field("max"))
+		if minOK && maxOK {
+			spec.IntegerRange = &shared.OptionIntegerRange{Min: int(min), Max: int(max)}
+		}
+	}
 	return spec
 }
 func resolveOptions(_ context.Context, a []any) (any, error) {
@@ -54,8 +69,14 @@ func resolveOptions(_ context.Context, a []any) (any, error) {
 		layers = append(layers, shared.OptionLayer{Scope: textField(layer, "scope"), Overrides: obj(layer, "overrides")})
 	}
 	o := jsonx.NewObject()
-	for _, v := range shared.ResolveUpstreamOptionsWithSource(asObject(a[0]), layers...) {
-		o.Set(v.ID, object("source", v.Source, "value", v.Value))
+	for _, id := range shared.Epoch1UpstreamOptionIDs {
+		value, source := asObject(a[0]).Field(id), "default"
+		for _, layer := range layers {
+			if v, ok := layer.Overrides.Get(id); ok && v != jsonx.Undefined {
+				value, source = v, layer.Scope
+			}
+		}
+		o.Set(id, object("source", source, "value", value))
 	}
 	return o, nil
 }

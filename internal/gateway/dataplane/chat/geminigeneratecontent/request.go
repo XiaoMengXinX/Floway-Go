@@ -142,8 +142,8 @@ func findTarget(model, payload object) (core.ProtocolOp, error) {
 		if picker.CanServe(model) {
 			return picker.Pick(model)
 		}
-	} else if endpoints := field(model, "endpoints"); u.SupportsTextOutput(model) && chatPicker.CanServe(endpoints) {
-		return chatPicker.Pick(endpoints)
+	} else if u.SupportsTextOutput(model) && chatPicker.CanServe(model) {
+		return chatPicker.Pick(model)
 	}
 	return "", nil
 }
@@ -266,16 +266,18 @@ func applyRoles(payload, options object) (object, error) {
 var shapeStage = p.MustStep(p.StepDef{Name: prefix + "shape-request", Request: p.Edge{Needs: p.Spec{c.Candidate.Required(), core.RequestModel.Required(), core.Payload.Required()}, Provides: p.Spec{core.Payload.Required()}},
 	Execute: func(_ context.Context, r p.Record, s *p.StepScope) (p.Record, error) {
 		opts := field(core.RequestModel.Get(r), "options")
-		payload, err := applyRoles(normalizeTools(core.ObjectPayload.Get(r), opts), opts)
+		payload, err := applyRoles(cc.PrefixCacheBreak(normalizeTools(core.ObjectPayload.Get(r), opts), opts, op), opts)
 		if err != nil {
 			return p.Record{}, err
 		}
+		payload = cc.MergeConsecutiveMessages(payload, opts, op)
 		if rules := c.Candidate.Get(r).Rules; rules != nil {
 			payload, err = cc.ApplyRulesToGeminiGenerateContent(payload, rules)
 			if err != nil {
 				return p.Record{}, err
 			}
 		}
+		payload = cc.ApplyMinMaxTokens(payload, opts, op)
 		if payload != core.ObjectPayload.Get(r) {
 			r = r.With(core.Payload.Of(payload))
 		}

@@ -104,7 +104,7 @@ func bindings() *jsonx.Object {
 			"limitsSchema", nativeSchema(cp.LimitsSchema),
 			"modelPrefixSchema", nativeSchema(cp.ModelPrefixSchema),
 			"upstreamHueSchema", nativeSchema(cp.UpstreamHueSchema),
-			"optionOverridesSchema", nativeSchema(cp.OptionOverridesSchema),
+			"optionOverridesSchema", nativeSchema(epoch1OptionOverridesSchema),
 			"disabledPublicModelIdsSchema", nativeSchema(cp.DisabledPublicModelIDsSchema),
 			"proxyFallbackListSchema", nativeSchema(cp.ProxyFallbackListSchema),
 			"recordOnlyBody", nativeSchema(cp.RecordOnlyBody),

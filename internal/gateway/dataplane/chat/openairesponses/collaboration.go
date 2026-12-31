@@ -537,7 +537,7 @@ func setOf(names []string) nameSet {
 	return s
 }
 func rewriteCollaboration(payload, model *j.Object) (*collaborationPlan, error) {
-	targetAPI, err := TargetPicker.Pick(obj(model, "endpoints"))
+	targetAPI, err := TargetPicker.Pick(model)
 	if err != nil {
 		return nil, err
 	}

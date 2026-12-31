@@ -82,7 +82,11 @@ func readRecord(o *jsonx.Object) (*shared.UpstreamRecord, error) {
 	u.CreatedAt, _ = o.String("createdAt")
 	u.UpdatedAt, _ = o.String("updatedAt")
 	u.Enabled, _ = o.Bool("enabled")
-	u.OptionOverrides, _ = o.Object("optionOverrides")
+	options, _ := o.Object("optionOverrides")
+	u.OptionOverrides, err = atomicPluginOptions(options, false)
+	if err != nil {
+		return nil, err
+	}
 	u.SortOrder, _ = jsonx.ReadFinite(o.Field("sortOrder"))
 	u.UsageRefreshIntervalMinutes, _ = jsonx.ReadFinite(o.Field("usageRefreshIntervalMinutes"))
 	u.Hue, _ = jsonx.ReadFinite(o.Field("hue"))
@@ -148,16 +152,24 @@ func normalizeConfig(fn, receiver any, u *shared.UpstreamRecord) (any, error) {
 	if !ok {
 		return nil, jsonx.TypeErrorf("%s is not a function", fn)
 	}
-	return storedHook(f, receiver, record(u))
+	input, err := legacyRecord(u)
+	if err != nil {
+		return nil, err
+	}
+	return storedHook(f, receiver, input)
 }
 
 func serializeBlueprint(o, base *jsonx.Object) (*jsonx.Object, error) {
-	v, err := syncMethod(o, "serializeBlueprint", base)
+	projected, err := legacyBase(base)
+	if err != nil {
+		return nil, err
+	}
+	v, err := syncMethod(o, "serializeBlueprint", projected)
 	if err != nil {
 		return nil, err
 	}
 	if obj, ok := v.(*jsonx.Object); ok {
-		return obj, nil
+		return atomicRecordOptions(obj)
 	}
 	return nil, jsonx.TypeErrorf("serializeBlueprint() must return an object")
 }
@@ -177,7 +189,11 @@ func Registration(raw *jsonx.Object) (*cp.Registration, error) {
 	}
 	kind, _ := raw.String("kind")
 	rt, _ := raw.Object("runtime")
-	defaults, _ := rt.Object("defaultOptions")
+	legacyDefaults, _ := rt.Object("defaultOptions")
+	defaults, err := atomicPluginOptions(legacyDefaults, true)
+	if err != nil {
+		return nil, err
+	}
 	mode, _ := rt.String("catalogMode")
 	runtime := &core.Registration{Kind: kind, DefaultOptions: defaults, CatalogMode: shared.UpstreamCatalogMode(mode), Pipelines: map[core.ProtocolOp]*pipeline.Pipeline{}}
 	pipes, _ := rt.Object("pipelines")
@@ -212,7 +228,11 @@ func Registration(raw *jsonx.Object) (*cp.Registration, error) {
 	}
 	if raw.Field("mergeConfigPatch") != jsonx.Undefined {
 		reg.MergeConfigPatch = func(existing, patch any) (any, error) {
-			return registrationMethod(raw, "mergeConfigPatch", record(existing.(*shared.UpstreamRecord)), patch)
+			input, err := legacyRecord(existing.(*shared.UpstreamRecord))
+			if err != nil {
+				return nil, err
+			}
+			return registrationMethod(raw, "mergeConfigPatch", input, patch)
 		}
 	}
 	if raw.Field("validateCreateState") != jsonx.Undefined {
@@ -240,7 +260,11 @@ func Registration(raw *jsonx.Object) (*cp.Registration, error) {
 			if asMethod {
 				receiver = raw
 			}
-			return manualModelsInput(context.Background(), validator, receiver, v)
+			input, err := legacyManualValue(v)
+			if err != nil {
+				return cp.ManualModelsInput{}, err
+			}
+			return manualModelsInput(context.Background(), validator, receiver, input)
 		}
 		reg.ValidateManualModels = func(v any) ([]shared.ModelConfig, error) {
 			manual, err := reg.ValidateManualModelsInput(v, true)
@@ -264,7 +288,11 @@ func Registration(raw *jsonx.Object) (*cp.Registration, error) {
 			if _, ok := raw.Field("projectResponse").(*Function); !ok {
 				return nil, jsonx.TypeErrorf("registration.projectResponse is not a function")
 			}
-			v, err := method(ctx, raw, "projectResponse", record(u), object("includeQuota", quota))
+			input, err := legacyRecord(u)
+			if err != nil {
+				return nil, err
+			}
+			v, err := method(ctx, raw, "projectResponse", input, object("includeQuota", quota))
 			o, _ := v.(*jsonx.Object)
 			return o, err
 		}
@@ -272,7 +300,12 @@ func Registration(raw *jsonx.Object) (*cp.Registration, error) {
 	if ref := retainedRef(raw); ref != nil {
 		reg.SerializeDashboard = dashboardSerializer(ref)
 		reg.PrepareExport = func(u *shared.UpstreamRecord, manual []jsonx.Value) jsonx.Value {
-			return &exportCall{ref, record(u), manual}
+			input, err := legacyRecord(u)
+			if err != nil {
+				return &exportCall{reg: ref, err: err}
+			}
+			models, err := legacyManualValues(manual)
+			return &exportCall{reg: ref, record: input, manual: models, err: err}
 		}
 	}
 	if hasHook(raw, "createRoutes") {
@@ -283,7 +316,15 @@ func Registration(raw *jsonx.Object) (*cp.Registration, error) {
 		if !ok {
 			return nil, jsonx.TypeErrorf("registration.getModels is not a function")
 		}
-		v, err := f.realm.run(ctx, "getModels", f, rt, record(u), object("fetcher", modelsFetcher(req), "repo", runtimeRepo(req.Repo), "manualModels", req.ManualModels))
+		input, err := legacyRecord(u)
+		if err != nil {
+			return nil, err
+		}
+		manual, err := legacyModels(req.ManualModels)
+		if err != nil {
+			return nil, err
+		}
+		v, err := f.realm.run(ctx, "getModels", f, rt, input, object("fetcher", modelsFetcher(req), "repo", runtimeRepo(req.Repo), "manualModels", manual))
 		if e, ok := err.(*Exception); ok && e.Name == "UpstreamModelsUnavailableError" {
 			ref := retainedRef(e)
 			if ref == nil {
@@ -297,7 +338,10 @@ func Registration(raw *jsonx.Object) (*cp.Registration, error) {
 				return nil, core.NewModelsUnavailableError(modelsResponse(o.Field("httpResponse")), e.Cause, modelsResponse(o.Field("displayResponse")))
 			}
 		}
-		return modelList(v), err
+		if err != nil {
+			return nil, err
+		}
+		return atomicPluginModels(v, true)
 	}
 	if hasHook(rt, "projectManualModels") {
 		runtime.ProjectManualModels = func(u *shared.UpstreamRecord, manual []shared.ModelConfig) ([]shared.Model, error) {
@@ -306,18 +350,27 @@ func Registration(raw *jsonx.Object) (*cp.Registration, error) {
 	}
 	if hasHook(rt, "optionDefaultsForRecord") {
 		runtime.OptionDefaultsForRecord = func(u *shared.UpstreamRecord) shared.Options {
-			o, _ := hookResult(syncMethod(rt, "optionDefaultsForRecord", record(u))).(*jsonx.Object)
-			return o
+			optRecord := hookResult(legacyRecord(u))
+			o, _ := hookResult(syncMethod(rt, "optionDefaultsForRecord", optRecord)).(*jsonx.Object)
+			return hookResult(atomicPluginOptions(o, true))
 		}
 	}
 	if f := rt.Field("requiresNetworkForModels"); jsvalue.Truthy(f) {
 		runtime.RequiresNetworkForModels = func(u *shared.UpstreamRecord) bool {
-			return jsvalue.Truthy(hookResult(syncMethod(rt, "requiresNetworkForModels", record(u))))
+			return jsvalue.Truthy(hookResult(syncMethod(rt, "requiresNetworkForModels", hookResult(legacyRecord(u)))))
 		}
 	}
 	if hasHook(rt, "sameRemoteConnection") {
 		runtime.SameRemoteConnection = func(a, b *shared.UpstreamRecord) (bool, error) {
-			v, e := syncMethod(rt, "sameRemoteConnection", record(a), record(b))
+			previous, err := legacyRecord(a)
+			if err != nil {
+				return false, err
+			}
+			next, err := legacyRecord(b)
+			if err != nil {
+				return false, err
+			}
+			v, e := syncMethod(rt, "sameRemoteConnection", previous, next)
 			return jsvalue.Truthy(v), e
 		}
 	}
@@ -334,7 +387,11 @@ func Registration(raw *jsonx.Object) (*cp.Registration, error) {
 				f, err := task.Fetcher(ctx, input)
 				return fetcher(f), err
 			})
-			_, err := Call(ctx, f, jsonx.Undefined, record(u), object("repo", runtimeRepo(task.Repo), "fetcher", makeFetcher))
+			input, err := legacyRecord(u)
+			if err != nil {
+				return err
+			}
+			_, err = Call(ctx, f, jsonx.Undefined, input, object("repo", runtimeRepo(task.Repo), "fetcher", makeFetcher))
 			return err
 		}
 	}
@@ -362,8 +419,22 @@ func projectManualModels(rt *jsonx.Object, u *shared.UpstreamRecord, manual any)
 	if !ok {
 		return nil, jsonx.TypeErrorf("%s is not a function", rt.Field("projectManualModels"))
 	}
-	v, err := manualJSON(context.Background(), f.Reference, "projectManual", rt, record(u), manual)
-	return modelList(v), err
+	input, err := legacyRecord(u)
+	if err != nil {
+		return nil, err
+	}
+	if models, ok := manual.([]shared.ModelConfig); ok {
+		converted, err := legacyModels(models)
+		if err != nil {
+			return nil, err
+		}
+		manual = converted
+	}
+	v, err := manualJSON(context.Background(), f.Reference, "projectManual", rt, input, manual)
+	if err != nil {
+		return nil, err
+	}
+	return modelList(v), nil
 }
 
 func runtimeRepo(repo *core.RuntimeRepo) *jsonx.Object {
@@ -376,7 +447,10 @@ func runtimeRepo(repo *core.RuntimeRepo) *jsonx.Object {
 			if err != nil || u == nil {
 				return nil, err
 			}
-			v := record(&u.UpstreamRecord)
+			v, err := legacyRecord(&u.UpstreamRecord)
+			if err != nil {
+				return nil, err
+			}
 			v.Set("version", u.Version)
 			return v, nil
 		}),

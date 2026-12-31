@@ -93,7 +93,15 @@ func manualJSON(ctx context.Context, ref *Reference, action string, args ...any)
 		rows := value.(*jsonx.Array)
 		for i, row := range rows.All() {
 			pair := row.(*jsonx.Array)
-			model, err := repo.ProjectedModel(pair.At(0).(*jsonx.Object), pair.At(1))
+			payload := pair.At(1)
+			if raw, ok := payload.(string); ok {
+				converted, err := rewriteLegacyOptionEnvelope(raw, legacyModelOptionEnvelope)
+				if err != nil {
+					return nil, err
+				}
+				payload = converted
+			}
+			model, err := repo.ProjectedModel(pair.At(0).(*jsonx.Object), payload)
 			if err != nil {
 				return nil, err
 			}
@@ -107,7 +115,22 @@ func manualJSON(ctx context.Context, ref *Reference, action string, args ...any)
 // StoredManualModels snapshots the input at comparison time, before projection.
 func StoredManualModels(ctx context.Context, manual cp.ManualModelsInput) (jsonx.Value, error) {
 	if ref := manualRef(manual); ref != nil {
-		return manualJSON(ctx, ref, "manualConfig")
+		value, err := manualJSON(ctx, ref, "manualConfig")
+		if err != nil {
+			return nil, err
+		}
+		if models, ok := value.(*jsonx.Array); ok {
+			converted, err := atomicPluginModels(models, false)
+			if err != nil {
+				return nil, err
+			}
+			out := jsonx.NewArray()
+			for _, model := range converted {
+				out.Append(model)
+			}
+			return out, nil
+		}
+		return value, nil
 	}
 	a := jsonx.NewArray()
 	for _, m := range manual.Models {
@@ -128,7 +151,19 @@ func ManualModelsForWrite(ctx context.Context, manual cp.ManualModelsInput) ([]r
 	}
 	var rows []repo.ManualModelRow
 	err = readRepoValue(ctx, reflect.ValueOf(&rows).Elem(), value)
-	return rows, err
+	if err != nil {
+		return nil, err
+	}
+	for i := range rows {
+		if raw, ok := rows[i].ConfigJSON.(string); ok {
+			converted, err := rewriteLegacyOptionEnvelope(raw, map[string]bool{"optionOverrides": false})
+			if err != nil {
+				return nil, err
+			}
+			rows[i].ConfigJSON = converted
+		}
+	}
+	return rows, nil
 }
 
 func HasManualModels(ctx context.Context, manual cp.ManualModelsInput) (bool, error) {
@@ -193,7 +228,12 @@ func createRoutes(raw *jsonx.Object, d cp.RouteDeps) (http.Handler, error) {
 		if err != nil {
 			return nil, err
 		}
-		return storedRecord(stored), nil
+		legacy, err := legacyRecord(&stored.UpstreamRecord)
+		if err != nil {
+			return nil, err
+		}
+		legacy.Assign(StoredFields(stored))
+		return legacy, nil
 	})
 	check := asyncCallback(func(_ context.Context, a []any) (any, error) {
 		status, message := d.FullUpstreamActionError(a[0].(*jsonx.Object), str(a[1]))

@@ -50,6 +50,10 @@ func float(v any) *float64 {
 // overrides converts settings that have not been validated.
 func overrides(o *jsonx.Object) contracts.ClientSettingsOverrides {
 	result := contracts.ClientSettingsOverrides{
+		OpenAIChatCompletionsReasoningTextField:             pointer[string](o.Field("openaiChatCompletionsReasoningTextField")),
+		OpenAIChatCompletionsRoundTripSidecar:               pointer[string](o.Field("openaiChatCompletionsRoundTripSidecar")),
+		OpenAIChatCompletionsNormalizeSameProtocolReasoning: pointer[bool](o.Field("openaiChatCompletionsNormalizeSameProtocolReasoning")),
+
 		RandomizeUpstreams:           pointer[bool](o.Field("randomizeUpstreams")),
 		StreamItemSerialization:      pointer[string](o.Field("streamItemSerialization")),
 		OpenAIResponsesPingKeepAlive: pointer[bool](o.Field("openaiResponsesPingKeepAlive")),

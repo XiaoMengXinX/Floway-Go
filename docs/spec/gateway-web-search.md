@@ -43,6 +43,7 @@ policy before fetching it; a blocked redirect cannot become a URL-only
 fallback. Anthropic skips executed-search count for filtered operations and
 does not emit results after cancellation. Responses groups configuration
 failures once per hosted call and retains the existing signed replay path.
+
 Null command values are ignored; empty batches still receive the applicable
 schema diagnostic. Hosted Responses mixed image diagnostics depend on the
 actual image command, not merely the advertised image capability.

@@ -665,7 +665,7 @@ func TestCompactionNonObjectUsage(t *testing.T) {
 func TestUsageRawAliasMalformedEventAndLargeSum(t *testing.T) {
 	t.Parallel()
 	usage := hostedSchema(`{"input_tokens":2,"output_tokens":3,"input_tokens_details":{"cache_creation_input_tokens":1.0}}`)
-	normalized, err := normalizeUsage(usage, false, "up/model")
+	normalized, err := normalizeUsage(usage, false, "up/model", "auto")
 	mustOK(t, err)
 	details := obj(normalized, "input_tokens_details")
 	if details.Has("cache_creation_input_tokens") {
@@ -675,7 +675,7 @@ func TestUsageRawAliasMalformedEventAndLargeSum(t *testing.T) {
 		t.Fatalf("cache_write_tokens = %s", got)
 	}
 	event := hostedSchema(`{"type":"response.completed","response":null}`)
-	_, err = rewriteUsage(event, false, "up/model")
+	_, err = rewriteUsage(event, false, "up/model", "auto")
 	var typeError *j.TypeError
 	if !errors.As(err, &typeError) || err.Error() != "Cannot read properties of null (reading 'usage')" {
 		t.Fatalf("malformed response error = %v", err)
@@ -686,7 +686,7 @@ func TestUsageRawAliasMalformedEventAndLargeSum(t *testing.T) {
 		`{"type":"response.completed","response":5}`,
 	} {
 		ev := hostedSchema(text)
-		out, err := rewriteUsage(ev, false, "up/model")
+		out, err := rewriteUsage(ev, false, "up/model", "auto")
 		if err != nil || out != ev {
 			t.Errorf("%s: out=%v err=%v", text, out, err)
 		}

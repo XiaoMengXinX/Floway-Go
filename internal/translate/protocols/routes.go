@@ -10,6 +10,7 @@ import (
 )
 
 var (
+	RouteOpenAIChatCompletionsViaOpenAIChatCompletions = composition.Compose(openaichatcompletions.Source, openaichatcompletions.Target)
 	RouteAnthropicMessagesViaGeminiGenerateContent     = composition.Compose(anthropicmessages.Source, geminigeneratecontent.Target)
 	RouteAnthropicMessagesViaOpenAIChatCompletions     = composition.Compose(anthropicmessages.SourceForChatCompletions, openaichatcompletions.Target)
 	RouteAnthropicMessagesViaOpenAIResponses           = composition.Compose(anthropicmessages.Source, openairesponses.Target)

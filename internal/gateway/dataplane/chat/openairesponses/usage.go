@@ -186,7 +186,7 @@ func (t *completenessTracker) Observe(e *j.Object) {
 	t.complete = t.complete || api.IsTerminalEvent(e) || api.IsErrorEvent(e)
 }
 func (t *completenessTracker) IsComplete() bool { return t.complete }
-func normalizeUsage(u *j.Object, exclusive bool, identity string) (*j.Object, error) {
+func normalizeUsage(u *j.Object, exclusive bool, identity, reasoningAccounting string) (*j.Object, error) {
 	d := obj(u, "input_tokens_details")
 	if v := d.Field("cache_creation_input_tokens"); v != j.Undefined {
 		d = without(d, "cache_creation_input_tokens")
@@ -214,12 +214,12 @@ func normalizeUsage(u *j.Object, exclusive bool, identity string) (*j.Object, er
 			return nil, err
 		}
 		if fold {
-			return with(u, "input_tokens", j.Float(input+read+write)), nil
+			u = with(u, "input_tokens", j.Float(input+read+write))
 		}
 	}
-	return u, nil
+	return chat.FoldReasoningUsage(u, "input_tokens", "output_tokens", "output_tokens_details", reasoningAccounting, identity)
 }
-func rewriteUsage(e *j.Object, exclusive bool, identity string) (*j.Object, error) {
+func rewriteUsage(e *j.Object, exclusive bool, identity, reasoningAccounting string) (*j.Object, error) {
 	if !e.Has("response") {
 		return e, nil
 	}
@@ -234,7 +234,7 @@ func rewriteUsage(e *j.Object, exclusive bool, identity string) (*j.Object, erro
 	if !ok || u == nil {
 		return e, nil
 	}
-	n, err := normalizeUsage(u, exclusive, identity)
+	n, err := normalizeUsage(u, exclusive, identity, reasoningAccounting)
 	if err != nil {
 		return nil, err
 	}

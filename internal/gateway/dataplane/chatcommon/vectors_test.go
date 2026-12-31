@@ -124,8 +124,8 @@ func testMisc(c *tv.Case) {
 func TestTargetAndOverlay(t *testing.T) {
 	t.Parallel()
 	picker := ChatTargetPicker([]core.ProtocolOp{core.AnthropicMessages, core.OpenAIResponses})
-	endpoints := obj(t, `{"anthropicMessages":{},"openaiResponses":true}`)
-	if k, err := picker.Pick(endpoints); err != nil || k != core.AnthropicMessages || !picker.CanServe(endpoints) {
+	model := obj(t, `{"endpoints":{"anthropicMessages":{},"openaiResponses":true}}`)
+	if k, err := picker.Pick(model); err != nil || k != core.AnthropicMessages || !picker.CanServe(model) {
 		t.Fatal(k, err)
 	}
 	if _, err := picker.Pick(nil); err == nil || picker.CanServe(nil) || err.Error() != "chatTargetPicker.pick called on a candidate the picker rejects — filter via canServe first" {

@@ -223,7 +223,7 @@ func searchStage(op core.ProtocolOp, picker chat.TargetPicker, provider searchPr
 			api = chat.PickTokenCountTarget(core.Upstream.Get(req).Kind, model, generate)
 		} else {
 			var err error
-			api, err = picker.Pick(child(model, "endpoints"))
+			api, err = picker.Pick(model)
 			if err != nil {
 				return p.Record{}, err
 			}

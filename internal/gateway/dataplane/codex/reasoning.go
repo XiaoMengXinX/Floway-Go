@@ -11,6 +11,7 @@ import (
 type ModelSource struct {
 	UpstreamModelID           string
 	Endpoints                 shared.Endpoints
+	Options                   shared.Options
 	Generation                shared.GenerationInfo
 	SupportsDisabledReasoning *bool
 	PersistentEffort          *jsonx.Object

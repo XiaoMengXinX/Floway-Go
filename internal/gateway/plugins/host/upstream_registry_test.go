@@ -34,6 +34,10 @@ func TestRegistryCustomRuntime(t *testing.T) {
 		t.Fatalf("default options identity: %v, err %v", identity, err)
 	}
 	const dir = "../../../upstreams/custom/testdata/vectors/"
+	// These three methods expose the pinned epoch1 SDK contract, not the
+	// current native option schema. Retain the original a142e50 expectations
+	// independently rather than deriving them through the projection.
+	const epoch1Dir = "testdata/epoch1-custom-options/"
 	for method, file := range map[string]string{
 		"optionDefaultsForRecord":  "customUpstreamRegistration.optionDefaultsForRecord",
 		"requiresNetworkForModels": "customUpstreamRegistration.requiresNetworkForModels",
@@ -45,7 +49,11 @@ func TestRegistryCustomRuntime(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			testvec.RunFile(t, dir+file+".json", testvec.Options{}, func(c *testvec.Case) {
+			fixtureDir := dir
+			if method == "optionDefaultsForRecord" || method == "projectManualModels" {
+				fixtureDir = epoch1Dir
+			}
+			testvec.RunFile(t, fixtureDir+file+".json", testvec.Options{}, func(c *testvec.Case) {
 				v, err := CallSync(c.Context(), &Function{fn.(*Reference)}, nil, module, method, c.Args())
 				c.Check(v, err)
 			})
@@ -71,7 +79,7 @@ func TestRegistryCustomRuntime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	testvec.RunFile(t, dir+"customUpstreamRegistration.getModels.json", testvec.Options{}, func(c *testvec.Case) {
+	testvec.RunFile(t, epoch1Dir+"customUpstreamRegistration.getModels.json", testvec.Options{}, func(c *testvec.Case) {
 		v, err := Call(c.Context(), &Function{fn.(*Reference)}, nil, module, c.Arg(0), c.Arg(1), c.Arg(2))
 		if err != nil {
 			c.Fatal(err)

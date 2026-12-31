@@ -56,7 +56,7 @@ var hostedToolRegistrations = []struct {
 
 func prepareHostedToolsRequest(ctx context.Context, req p.Record, services *common.GatewayServices) (*hostedRequest, *j.Object, error) {
 	model := core.RequestModel.Get(req)
-	target, err := TargetPicker.Pick(obj(model, "endpoints"))
+	target, err := TargetPicker.Pick(model)
 	if err != nil {
 		return nil, nil, err
 	}

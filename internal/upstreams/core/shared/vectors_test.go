@@ -86,6 +86,18 @@ func fromSpec(spec shared.OptionSpec) *jsonx.Object {
 	if spec.Presets != nil {
 		o.Set("presets", testvec.Normalize(spec.Presets))
 	}
+	if spec.Integer {
+		o.Set("integer", true)
+	}
+	if spec.Min != nil {
+		o.Set("min", jsonx.Float(*spec.Min))
+	}
+	if spec.Max != nil {
+		o.Set("max", jsonx.Float(*spec.Max))
+	}
+	if spec.IntegerRange != nil {
+		o.Set("integerRange", jsonx.NewObject(jsonx.M("min", jsonx.Int(int64(spec.IntegerRange.Min))), jsonx.M("max", jsonx.Int(int64(spec.IntegerRange.Max)))))
+	}
 	if spec.MinLength != nil {
 		o.Set("minLength", jsonx.Int(int64(*spec.MinLength)))
 	}
@@ -110,6 +122,11 @@ func toSpec(o *jsonx.Object) shared.OptionSpec {
 		return nil
 	}
 	spec.Min, spec.Max = number("min"), number("max")
+	if bounds, ok := o.Object("integerRange"); ok {
+		min, _ := jsonx.ReadSafeInteger(bounds.Field("min"))
+		max, _ := jsonx.ReadSafeInteger(bounds.Field("max"))
+		spec.IntegerRange = &shared.OptionIntegerRange{Min: int(min), Max: int(max)}
+	}
 	spec.MinLength, spec.MaxLength = length("minLength"), length("maxLength")
 	return spec
 }

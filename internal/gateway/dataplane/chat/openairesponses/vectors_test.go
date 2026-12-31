@@ -124,12 +124,13 @@ func pureVector(name string, c *tv.Case) (any, error) {
 		}
 		return nil, nil
 	case "openaiResponsesTargetPicker":
-		target, err := TargetPicker.Pick(x)
+		model := j.NewObject(j.M("endpoints", x))
+		target, err := TargetPicker.Pick(model)
 		var value any = string(target)
 		if err != nil {
 			value = vectorError(err)
 		}
-		return j.NewArray(TargetPicker.CanServe(x), value), nil
+		return j.NewArray(TargetPicker.CanServe(model), value), nil
 	case "readChatGPTSupportsDisabledReasoning":
 		v, err := upstreammeta.ReadChatGPTSupportsDisabledReasoning(asString(a), b)
 		if v == nil {
@@ -153,7 +154,7 @@ func pureVector(name string, c *tv.Case) (any, error) {
 		}
 		return out, err
 	case "rewriteOpenAIResponsesInboundUsageEvent":
-		return rewriteUsage(x, b == true, asString(z))
+		return rewriteUsage(x, b == true, asString(z), "auto")
 	case "completeUsage":
 		return completeUsage(x), nil
 	case "completeResponseResource":

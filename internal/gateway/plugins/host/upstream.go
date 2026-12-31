@@ -66,14 +66,26 @@ func builtinRuntime(ctx context.Context, a []any) (any, error) {
 			pipelines.Set(string(op), p)
 		}
 	}
-	rt := object("kind", reg.Kind, "defaultOptions", reg.DefaultOptions, "catalogMode", string(reg.CatalogMode), "pipelines", pipelines)
+	projectOptions := legacyPluginOptions
+	defaults, err := projectOptions(reg.DefaultOptions, true)
+	if err != nil {
+		return nil, err
+	}
+	rt := object("kind", reg.Kind, "defaultOptions", orderedLegacyCatalog(defaults), "catalogMode", string(reg.CatalogMode), "pipelines", pipelines)
 	if reg.OptionDefaultsForRecord != nil {
 		rt.Set("optionDefaultsForRecord", recordHook(func(_ context.Context, u *shared.UpstreamRecord, _ any) (any, error) {
 			options, err := core.CallHook(reg.OptionDefaultsForRecord, u)
 			if options == reg.DefaultOptions && err == nil {
 				return jsonx.Undefined, nil
 			}
-			return options, err
+			if err != nil {
+				return nil, err
+			}
+			projected, err := projectOptions(options, true)
+			if err != nil {
+				return nil, err
+			}
+			return orderedLegacyCatalog(projected), nil
 		}))
 	}
 	if reg.RequiresNetworkForModels != nil {
@@ -92,7 +104,15 @@ func builtinRuntime(ctx context.Context, a []any) (any, error) {
 	}
 	if reg.ProjectManualModels != nil {
 		rt.Set("projectManualModels", recordHook(func(_ context.Context, u *shared.UpstreamRecord, manual any) (any, error) {
-			return reg.ProjectManualModels(u, modelList(manual))
+			models, err := atomicPluginModels(manual, false)
+			if err != nil {
+				return nil, err
+			}
+			found, err := reg.ProjectManualModels(u, models)
+			if err != nil {
+				return nil, err
+			}
+			return legacyModelsProjected(found, projectOptions)
 		}))
 	}
 	// Vertex projects the manual catalog before constructing the promise.
@@ -100,13 +120,20 @@ func builtinRuntime(ctx context.Context, a []any) (any, error) {
 	if reg.GetModels != nil {
 		getModels := recordHook(func(ctx context.Context, u *shared.UpstreamRecord, input any) (any, error) {
 			o := asObject(input)
+			manual, err := atomicPluginModels(o.Field("manualModels"), false)
+			if err != nil {
+				return nil, err
+			}
 			models, err := reg.GetModels(ctx, u, core.ModelsRequest{
-				Fetcher: registryFetcher(o.Field("fetcher")), Repo: registryRepo(o), ManualModels: modelList(o.Field("manualModels")),
+				Fetcher: registryFetcher(o.Field("fetcher")), Repo: registryRepo(o), ManualModels: manual,
 			})
 			if e, ok := err.(*core.ModelsUnavailableError); ok {
 				return object("httpResponse", registryResponse(e.HTTPResponse), "displayResponse", registryResponse(e.DisplayResponse), "cause", e.Cause), nil
 			}
-			return models, err
+			if err != nil {
+				return nil, err
+			}
+			return legacyModelsProjected(models, projectOptions)
 		})
 		if syncModels {
 			rt.Set("getModels", getModels)
@@ -261,13 +288,13 @@ func runtimeRegistry() *jsonx.Object {
 		"clearPluginOverlay", callback(func(_ context.Context, a []any) (any, error) { return core.Registry.ClearPluginOverlay(str(a[0])) }))
 }
 func upstreamBindings() *jsonx.Object {
-	return object("registry", runtimeRegistry(), "direct", shared.DirectFallbackIDs, "ids", shared.UpstreamOptionIDs,
+	return object("registry", runtimeRegistry(), "direct", shared.DirectFallbackIDs, "ids", shared.Epoch1UpstreamOptionIDs,
 		"kind", callback(func(_ context.Context, a []any) (any, error) {
 			return string(shared.KindForEndpoints(asObject(a[0]))), nil
 		}),
 		"modelID", callback(func(_ context.Context, a []any) (any, error) { return shared.PublicModelID(asObject(a[0])), nil }),
 		"effective", callback(func(_ context.Context, a []any) (any, error) {
-			return shared.ResolveEffectiveOptions(asObject(a[0]), modelList(a[1])...), nil
+			return shared.ResolveEpoch1EffectiveOptions(asObject(a[0]), modelList(a[1])...), nil
 		}),
 		"assertKind", callback(func(_ context.Context, a []any) (any, error) {
 			return jsonx.Undefined, shared.AssertUpstreamKind(str(a[0]))
@@ -285,8 +312,8 @@ func upstreamBindings() *jsonx.Object {
 		}),
 		"hue", callback(func(_ context.Context, a []any) (any, error) { return shared.NormalizeUpstreamHue(a[0]) }),
 		"models", callback(func(_ context.Context, a []any) (any, error) { return shared.ModelsField(a[0], str(a[1])) }),
-		"options", callback(func(_ context.Context, a []any) (any, error) { return shared.NormalizeOptionOverrides(a[0]) }),
-		"wire", callback(func(_ context.Context, a []any) (any, error) { return shared.ParseOptionOverridesWire(a[0]) }),
+		"options", callback(func(_ context.Context, a []any) (any, error) { return shared.NormalizeEpoch1OptionOverrides(a[0]) }),
+		"wire", callback(func(_ context.Context, a []any) (any, error) { return shared.ParseEpoch1OptionOverridesWire(a[0]) }),
 		"target", callback(func(_ context.Context, a []any) (any, error) {
 			var path, protocol string
 			if a[0] == "decision" {
