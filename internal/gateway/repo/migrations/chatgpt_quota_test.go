@@ -6,7 +6,7 @@ import (
 )
 
 func TestChatGPTQuotaLabelMigration(t *testing.T) {
-	db := databaseAt(t, "0130_plugin_scheduled_jobs.sql")
+	db := databaseAt(t, "0128_passkeys_and_site_public_origin.sql")
 	for _, provider := range []struct{ id, kind string }{{"chat", "chatgpt"}, {"other", "custom"}} {
 		if _, err := db.Exec("INSERT INTO upstreams (id, kind, name, created_at, updated_at, config_json, hue) VALUES (?, ?, ?, '', '', '{}', 0)", provider.id, provider.kind, provider.id); err != nil {
 			t.Fatal(err)
