@@ -198,6 +198,9 @@ func Registration(raw *jsonx.Object) (*cp.Registration, error) {
 		if !ok {
 			return nil, errors.New("Invalid schema for field " + k)
 		}
+		if field, ok := s.(*Schema); ok && field.exactOptional {
+			s = zodx.ExactOptional(field)
+		}
 		reg.CreateBodyFields = append(reg.CreateBodyFields, zodx.F(k, s))
 	}
 	reg.NormalizeConfig = func(u *shared.UpstreamRecord) (any, error) {

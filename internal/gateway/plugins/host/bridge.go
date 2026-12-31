@@ -46,7 +46,7 @@ function pack(v,seen=new Set(),retain=false,plain=false){
   return e
  }
  if(v instanceof SidecarTaggedValue)return ["tagged",v.tag,pack(v.value,seen)];
- if(v instanceof ZodType)return ["schema",hold(v),v.optionalInput];
+ if(v instanceof ZodType)return ["schema",hold(v),v.optionalInput,v.type==="exactOptional"];
  if(Array.isArray(v)){
   const result=["a",...Array.from(v,x=>pack(x,seen,retain,plain))];
   seen.delete(v);

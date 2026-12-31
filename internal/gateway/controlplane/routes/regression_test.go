@@ -156,6 +156,46 @@ func hostAction(t *testing.T, appCode string) *cp.Registration {
 	return hostRegistration(t, source)
 }
 
+func TestPluginCreateExactOptional(t *testing.T) {
+	reg := hostRegistration(t, `export default h => ({setup(c) {
+  const {z} = h("zod");
+  c.registerUpstream({kind:"demo", runtime:{}, createBodyFields:{
+    config:z.object({apiKey:z.string()}),
+    state:z.object({count:z.number()}).nullable().exactOptional(),
+    refresh:z.boolean().default(true)
+  }});
+}})`)
+	registry, err := cp.NewRegistry(reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := j.NewObject(j.M("name", "Demo"), j.M("kind", reg.Kind), j.M("hue", j.Int(5)))
+	if _, err := cp.ValidateCreateUpstreamBody(t.Context(), registry, body); err == nil {
+		t.Fatal("accepted missing config")
+	}
+	body.Set("config", j.NewObject(j.M("apiKey", "test")))
+	parsed, err := cp.ValidateCreateUpstreamBody(t.Context(), registry, body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if parsed.Has("state") || parsed.Field("refresh") != true {
+		t.Fatal("missing state must stay absent and defaults must run")
+	}
+	for _, state := range []any{nil, j.NewObject(j.M("count", j.Int(1)))} {
+		body.Define("state", state)
+		parsed, err = cp.ValidateCreateUpstreamBody(t.Context(), registry, body)
+		if err != nil || !parsed.Has("state") {
+			t.Fatalf("state %v: %v", state, err)
+		}
+	}
+	for _, state := range []any{j.Undefined, false, j.NewObject()} {
+		body.Define("state", state)
+		if _, err = cp.ValidateCreateUpstreamBody(t.Context(), registry, body); err == nil {
+			t.Errorf("accepted invalid state %T %v", state, state)
+		}
+	}
+}
+
 func TestPluginModelCacheDecision(t *testing.T) {
 	for _, tc := range []struct {
 		name, mode, hook string

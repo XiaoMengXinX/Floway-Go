@@ -10,7 +10,8 @@ import (
 // Schema exposes the plugin's original parser as a field of a Go Zod object.
 type Schema struct {
 	*Reference
-	optional bool
+	optional      bool
+	exactOptional bool
 }
 
 func (s *Schema) Optional() bool { return s.optional }
