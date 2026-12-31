@@ -19,14 +19,30 @@ page cache separates indexed-only and live results. An explicit empty tool
 allow-list denies all destinations; a returned redirect destination is
 checked before its content is made available or cached.
 
-Alpha Search and the hosted Responses shim now consume typed execution
-outcomes rather than interpreting backend diagnostics as successful results.
-Each operation has a stable identity and an ok, skipped, or failed outcome.
-Failures retain configuration, batch, or operation scope; blocked/zero-limit
-operations are skipped before configuration resolution or usage accounting.
-Unexpected failures propagate, and cancellation stops dispatch rather than
-rendering a fabricated success. Page cache identity includes indexed-only
-mode, byte cap, and requested URL, and redirects are checked on reuse.
+### Shared execution IR
+
+Local Alpha Search, Responses hosted search, Anthropic native-tool shims, and
+Gemini search/URL context consume ordered operation outcomes independently of
+wire-specific tool identifiers and replay formats. Each valid operation has
+a local numeric ID; invalid command diagnostics retain their positions without
+becoming execution operations.
+
+The status of each outcome is `ok`, `skipped`, or `failed`. Failure scope
+distinguishes unavailable configuration, page-batch errors, and individual
+operation errors, each with a code and optional message. A successful empty
+query differs from a skipped operation. An empty allowed-domain intersection
+or zero image limit skips before backend resolution and usage recording.
+Page operations preserve original and returned URLs and share a tool-session
+cache keyed by indexed-only mode, byte limit, and original URL. A cached
+redirect destination is checked against current filters. Unexpected execution
+errors and cancellation propagate instead of fabricating backend failures.
+
+Gemini URL context renders batch failures separately from per-URL failures.
+Gemini image downloads check every redirect against the original search
+policy before fetching it; a blocked redirect cannot become a URL-only
+fallback. Anthropic skips executed-search count for filtered operations and
+does not emit results after cancellation. Responses groups configuration
+failures once per hosted call and retains the existing signed replay path.
 Null command values are ignored; empty batches still receive the applicable
 schema diagnostic. Hosted Responses mixed image diagnostics depend on the
 actual image command, not merely the advertised image capability.

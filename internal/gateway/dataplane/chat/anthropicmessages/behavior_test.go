@@ -2,6 +2,7 @@ package anthropicmessages
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"sync"
 	"testing"
@@ -92,7 +93,7 @@ func TestSearchBackpressureAndCancellation(t *testing.T) {
 		backend := &blockedSearch{f, make(chan context.Context, 1), make(chan struct{})}
 		stage := searchStage(generate, generatePicker, func(*common.GatewayServices) searchService { return backend })
 		items := j.NewArray(blockStart(0, fields("type", "tool_use", "id", "toolu_1", "name", "web_search")),
-			fields("type", "content_block_delta", "index", j.Int(0), "delta", fields("type", "input_json_delta", "partial_json", "{\"query\":\"cats\"}")), blockStop(0))
+			fields("type", "content_block_delta", "index", j.Int(0), "delta", fields("type", "input_json_delta", "partial_json", "{\"query\":\"cats\"}")), blockStop(0), fields("type", "ping"))
 		tail := p.MustTerminal(p.TerminalDef{Name: "tools", Response: common.GatewayCoreResponse, Execute: func(_ context.Context, _ p.Record, s *p.StageScope) (p.Record, error) {
 			return f.reply(s, fields("items", items), 0)
 		}})
@@ -121,14 +122,16 @@ func TestSearchBackpressureAndCancellation(t *testing.T) {
 		backendCtx := <-backend.entered
 		f.cancel(context.Canceled)
 		synctest.Wait()
-		if backendCtx.Err() != nil {
-			t.Error("client abort interrupted search")
+		if backendCtx.Err() == nil {
+			t.Error("client abort did not cancel search")
 		}
 		close(backend.release)
 		item, ok, err := read.Wait()
-		check(t, err)
-		if !ok || child(item.Value, "content_block").Field("type") != "web_search_tool_result" {
-			t.Error("lost completed search result")
+		if ok {
+			t.Errorf("emitted an event after cancellation: %v", item.Value)
+		}
+		if err != nil && !errors.Is(err, context.Canceled) {
+			t.Fatal(err)
 		}
 		check(t, reader.Discard())
 		check(t, h.Cancel(call))
@@ -140,9 +143,9 @@ func TestSearchBackpressureAndCancellation(t *testing.T) {
 func TestNestedDeferredSearches(t *testing.T) {
 	state := searchStream{searchState: searchState{mode: "active"}, blocks: map[int64]*searchBlock{}}
 	var seen []string
-	state.search = func(_ context.Context, req *j.Object) (*j.Object, error) {
+	state.search = func(_ context.Context, req *j.Object) (websearch.SearchOutcome, error) {
 		seen = append(seen, str(req, "query"))
-		return fields("type", "ok", "results", j.NewArray()), nil
+		return websearch.SearchOutcome{Status: websearch.SearchOK, Kind: "search"}, nil
 	}
 	var indices []int
 	send := func(e *j.Object) {
@@ -228,9 +231,9 @@ func TestSearchStartInputAndDeltaPrecedence(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			state := searchStream{searchState: searchState{mode: "active"}, blocks: map[int64]*searchBlock{}}
 			var queries []string
-			state.search = func(_ context.Context, req *j.Object) (*j.Object, error) {
+			state.search = func(_ context.Context, req *j.Object) (websearch.SearchOutcome, error) {
 				queries = append(queries, str(req, "query"))
-				return fields("type", "ok", "results", j.NewArray()), nil
+				return websearch.SearchOutcome{Status: websearch.SearchOK, Kind: "search"}, nil
 			}
 			var result *j.Object
 			send := func(e *j.Object) {
@@ -253,5 +256,14 @@ func TestSearchStartInputAndDeltaPrecedence(t *testing.T) {
 				t.Fatalf("invalid delta must not dispatch: got queries %q, result=%s", queries, protocol.JSONText(result))
 			}
 		})
+	}
+}
+
+func TestCanceledSearchDoesNotFlushDeferredEvents(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	state := searchStream{deferred: []*j.Object{fields("type", "ping")}}
+	if err := state.accept(ctx, fields("type", "ping"), func(item p.Result[*j.Object]) { t.Fatalf("event after cancel: %v", item.Value) }); err != nil {
+		t.Fatal(err)
 	}
 }

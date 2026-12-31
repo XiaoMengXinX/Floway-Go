@@ -204,7 +204,7 @@ type searchProvider func(*common.GatewayServices) searchService
 
 func localSearch(s *common.GatewayServices) searchService { return s.LocalWebSearch }
 
-type searchFunc func(context.Context, *j.Object) (*j.Object, error)
+type searchFunc func(context.Context, *j.Object) (websearch.SearchOutcome, error)
 
 func searchStage(op core.ProtocolOp, picker chat.TargetPicker, provider searchProvider) *p.Step {
 	def := p.StepDef{
@@ -260,8 +260,28 @@ func searchStage(op core.ProtocolOp, picker chat.TargetPicker, provider searchPr
 				}
 				return p.NewRecord(core.Response.Of(common.ProtocolError(500, internalPayload(shared.ToInternalDebugError(errors.New(msg))), nil))), nil
 			}
-			search = func(ctx context.Context, q *j.Object) (*j.Object, error) {
-				return service.Search(context.WithoutCancel(ctx), backend, services.Auth.APIKey.ID, q)
+			var session *websearch.Session
+			if real, ok := service.(*websearch.Service); ok {
+				session = real.CreateSession(websearch.SessionOptions{APIKeyID: services.Auth.APIKey.ID})
+			}
+			search = func(ctx context.Context, q *j.Object) (websearch.SearchOutcome, error) {
+				op := websearch.SearchOperation{ID: 0, Kind: "search", Query: str(q, "query")}
+				request := websearch.SearchRequestIR{Operations: []websearch.SearchOperation{op}, Filters: state.filters}
+				if session != nil {
+					result, err := session.Execute(ctx, request)
+					if err != nil {
+						return websearch.SearchOutcome{}, err
+					}
+					return result.Require(0, 0)
+				}
+				if websearch.SearchQuerySkipped(op, request) {
+					return websearch.SearchOutcome{OperationID: 0, Kind: "search", Status: websearch.SearchSkipped}, nil
+				}
+				raw, err := service.Search(ctx, backend, services.Auth.APIKey.ID, q)
+				if err != nil {
+					return websearch.SearchOutcome{}, err
+				}
+				return websearch.QueryOutcomeFromBackend(op, raw), nil
 			}
 		}
 		return wrapResponse(s.Next(req), func(stream chat.EventStream) (chat.EventStream, error) {

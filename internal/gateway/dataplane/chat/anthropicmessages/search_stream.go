@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	chat "github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/chatcommon"
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/websearch"
 	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	p "github.com/XiaoMengXinX/Floway-Go/internal/pipeline"
 	wire "github.com/XiaoMengXinX/Floway-Go/internal/protocols/anthropicmessages"
@@ -93,13 +94,13 @@ func errorResult(id, code string) *j.Object {
 	return toolResult(id, j.NewObject(j.M("type", "web_search_tool_result_error"), j.M("error_code", code)))
 }
 
-func backendResult(result *j.Object, id string) (*j.Object, error) {
-	if result.Field("type") == "error" {
-		return errorResult(id, str(result, "errorCode")), nil
+func backendResult(result websearch.SearchOutcome, id string) (*j.Object, error) {
+	if result.Status == websearch.SearchFailed {
+		return errorResult(id, result.Error.Code), nil
 	}
 	content := j.NewArray()
-	for _, v := range array(result.Field("results")).Items() {
-		r, err := nativeResult(object(v))
+	for _, hit := range result.Hits {
+		r, err := nativeResult(hit.Object())
 		if err != nil {
 			return nil, err
 		}
@@ -139,17 +140,25 @@ func (s *searchStream) execute(ctx context.Context, id, query string) (*j.Object
 	case j.UTF16Len(query) > maxQueryLength:
 		return errorResult(id, "query_too_long"), nil
 	}
-	s.executed++
 	q := j.NewObject(j.M("query", query))
 	q.Assign(s.filters)
 	result, err := s.search(ctx, q)
+	if ctx.Err() != nil {
+		return nil, nil
+	}
 	if err != nil {
-		return errorResult(id, "unavailable"), nil
+		return nil, err
+	}
+	if result.Status != websearch.SearchSkipped {
+		s.executed++
 	}
 	return backendResult(result, id)
 }
 
 func (s *searchStream) stopSearch(ctx context.Context, b *searchBlock, y p.Yield[*j.Object]) error {
+	if ctx.Err() != nil {
+		return nil
+	}
 	q := b.initialQuery
 	if b.hasInputDelta {
 		v, _ := j.Parse(b.input.String())
@@ -157,13 +166,25 @@ func (s *searchStream) stopSearch(ctx context.Context, b *searchBlock, y p.Yield
 	}
 	s.intercepted++
 	y.Ok(blockStart(b.index, serverUse(b.id, q)))
+	if ctx.Err() != nil {
+		return nil
+	}
 	y.Ok(blockStop(b.index))
+	if ctx.Err() != nil {
+		return nil
+	}
 	result, err := s.execute(ctx, b.id, q)
 	if err != nil {
 		return err
 	}
+	if result == nil || ctx.Err() != nil {
+		return nil
+	}
 	result.Delete("caller")
 	y.Ok(blockStart(b.index+1, result))
+	if ctx.Err() != nil {
+		return nil
+	}
 	y.Ok(blockStop(b.index + 1))
 	s.offset++
 	s.active = nil
@@ -295,17 +316,20 @@ func (s *searchStream) handle(ctx context.Context, e *j.Object, y p.Yield[*j.Obj
 }
 
 func (s *searchStream) accept(ctx context.Context, e *j.Object, y p.Yield[*j.Object]) error {
+	if ctx.Err() != nil {
+		return nil
+	}
 	if err := s.handle(ctx, e, y); err != nil {
 		return err
 	}
-	if s.active != nil {
+	if ctx.Err() != nil || s.active != nil {
 		return nil
 	}
 	// A deferred search may close during replay. Its queue precedes the
 	// unprocessed tail, including deltas for blocks still waiting to open.
 	queue := s.deferred
 	s.deferred = nil
-	for len(queue) > 0 {
+	for len(queue) > 0 && ctx.Err() == nil {
 		e := queue[0]
 		queue = queue[1:]
 		if err := s.handle(ctx, e, y); err != nil {
@@ -330,7 +354,13 @@ func rewriteSearchStream(scope *p.StageScope, source chat.EventStream, state sea
 		}
 		defer reader.Discard()
 		s := searchStream{searchState: state, search: search, blocks: map[int64]*searchBlock{}}
-		for item, err := range reader.All() {
+		if ctx.Err() != nil {
+			return nil
+		}
+		for item, err := range reader.AllContext(ctx) {
+			if ctx.Err() != nil {
+				return nil
+			}
 			if err != nil {
 				return err
 			}
@@ -342,6 +372,9 @@ func rewriteSearchStream(scope *p.StageScope, source chat.EventStream, state sea
 			}
 			if err := s.accept(ctx, item.Value, y); err != nil {
 				return err
+			}
+			if ctx.Err() != nil {
+				return nil
 			}
 		}
 		if !s.failed && ctx.Err() == nil && (s.active != nil || len(s.deferred) > 0) {

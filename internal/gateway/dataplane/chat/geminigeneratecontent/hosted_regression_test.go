@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	c "github.com/XiaoMengXinX/Floway-Go/internal/gateway/dataplane/common"
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/websearch"
 	j "github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 )
 
@@ -135,5 +137,25 @@ func TestGoogleSearchTypeSelectors(t *testing.T) {
 				t.Fatalf("enabled=%v, msg=%q", enabled, msg)
 			}
 		})
+	}
+}
+
+func TestBlockedImageRedirectNeverEntersGroundingFallback(t *testing.T) {
+	r := toolRunner{fetch: func() c.ExternalImageFetcher {
+		return func(_ context.Context, url string) (c.ExternalImageFetchResult, error) {
+			if strings.Contains(url, "blocked") {
+				return c.ExternalImageFetchResult{Type: "invalid-redirect", Reason: "blocked-location"}, nil
+			}
+			return c.ExternalImageFetchResult{Type: "http-error", Status: 404}, nil
+		}
+	}}
+	data := []websearch.SearchOutcome{{OperationID: 0, Kind: "image-search", Status: websearch.SearchOK, Images: []websearch.SearchImage{{ImageURL: "https://allowed.test/blocked"}, {ImageURL: "https://allowed.test/fallback"}}}}
+	chunks := j.NewArray()
+	response, parts, err := r.imageResults(t.Context(), j.NewArray("q"), data, chunks)
+	if err != nil || parts.Len() != 0 || chunks.Len() != 1 || arr(response, "retrieved_images").Len() != 1 {
+		t.Fatal(response, parts, chunks, err)
+	}
+	if strings.Contains(quoted(response), "blocked") || !strings.Contains(quoted(response), "fallback") {
+		t.Fatal(quoted(response))
 	}
 }
