@@ -103,3 +103,37 @@ func TestSearchOptionOrder(t *testing.T) {
 		t.Fatal(msg, quoted(options))
 	}
 }
+
+func TestGoogleSearchTypeSelectors(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		config     object
+		web, image bool
+		badField   string
+	}{
+		{"missing defaults to text", fields(), true, false, ""},
+		{"null selector container", fields("searchTypes", nil), true, false, ""},
+		{"both fields null", fields("searchTypes", fields("webSearch", nil, "imageSearch", nil)), true, false, ""},
+		{"only image", fields("searchTypes", fields("webSearch", nil, "imageSearch", fields())), false, true, ""},
+		{"only web", fields("searchTypes", fields("webSearch", fields(), "imageSearch", nil)), true, false, ""},
+		{"explicit both", fields("searchTypes", fields("webSearch", fields(), "imageSearch", fields())), true, true, ""},
+		{"boolean web", fields("searchTypes", fields("webSearch", false)), false, false, ".webSearch"},
+		{"array image", fields("searchTypes", fields("imageSearch", j.NewArray())), false, false, ".imageSearch"},
+		{"string container", fields("searchTypes", "web"), false, false, "container"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			enabled, _, msg := searchConfig(j.NewArray(fields("googleSearch", tc.config)), nil)
+			if tc.badField != "" {
+				path := "tools[0].googleSearch.searchTypes"
+				if tc.badField != "container" {
+					path += tc.badField
+				}
+				if msg != path+" must be an object." {
+					t.Fatalf("unexpected validation: %q", msg)
+				}
+			} else if msg != "" || enabled[webType] != tc.web || enabled[imageType] != tc.image {
+				t.Fatalf("enabled=%v, msg=%q", enabled, msg)
+			}
+		})
+	}
+}

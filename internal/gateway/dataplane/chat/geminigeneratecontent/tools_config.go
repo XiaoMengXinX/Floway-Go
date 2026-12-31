@@ -140,8 +140,15 @@ func searchConfig(tools *j.Array, retrieval object) (enabled map[string]bool, op
 				if types == nil {
 					return nil, nil, path + ".searchTypes must be an object."
 				}
-				if has(types, "webSearch") || has(types, "imageSearch") {
-					web, image = has(types, "webSearch"), has(types, "imageSearch")
+				for _, key := range []string{"webSearch", "imageSearch"} {
+					value := types.Field(key)
+					if value != nil && value != j.Undefined && as(value) == nil {
+						return nil, nil, path + ".searchTypes." + key + " must be an object."
+					}
+				}
+				hasWeb, hasImage := field(types, "webSearch") != nil, field(types, "imageSearch") != nil
+				if hasWeb || hasImage {
+					web, image = hasWeb, hasImage
 				}
 			}
 			if has(config, "excludeDomains") && config.Field("excludeDomains") != nil {

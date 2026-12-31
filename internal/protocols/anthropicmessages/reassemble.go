@@ -16,6 +16,8 @@ var knownMessageKeys = []string{
 	"id", "type", "role", "content", "model", "stop_reason", "stop_details", "stop_sequence", "usage",
 }
 
+var knownMessageDeltaEventKeys = append(slices.Clone(knownMessageKeys), "delta")
+
 // EventAccumulator reassembles the events of a stream into a response. An event
 // that fails may have been applied in part; later ones are still accepted.
 type EventAccumulator struct {
@@ -128,6 +130,9 @@ func (a *EventAccumulator) updateMessage(event *jsonx.Object) error {
 	if sequence, ok := delta.Get("stop_sequence"); ok {
 		a.stopSeq = sequence
 	}
+	deltaProperties, _ := jsvalue.OwnProperties(event.Field("delta"))
+	common.CaptureExtras(deltaProperties, knownMessageKeys, a.extras)
+	common.CaptureExtras(event, knownMessageDeltaEventKeys, a.extras)
 	if !a.started {
 		return errors.New("Messages message_delta arrived before message_start")
 	}

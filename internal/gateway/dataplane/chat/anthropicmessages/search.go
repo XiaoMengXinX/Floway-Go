@@ -31,7 +31,12 @@ type searchState struct {
 }
 
 func nativeTool(t *j.Object) bool {
-	return t.Field("type") == "web_search_20250305" || t.Field("type") == "web_search_20260209"
+	switch t.Field("type") {
+	case "web_search_20250305", "web_search_20260209", "web_search_20260318":
+		return true
+	default:
+		return false
+	}
 }
 
 func validateTools(tools *j.Array) (searchState, string) {

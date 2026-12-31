@@ -109,10 +109,11 @@ func backendResult(result *j.Object, id string) (*j.Object, error) {
 }
 
 type searchBlock struct {
-	index    int64
-	kind, id string
-	excluded bool
-	input    strings.Builder
+	index                   int64
+	kind, id                string
+	initialQuery            string
+	excluded, hasInputDelta bool
+	input                   strings.Builder
 }
 
 type searchStream struct {
@@ -149,8 +150,11 @@ func (s *searchStream) execute(ctx context.Context, id, query string) (*j.Object
 }
 
 func (s *searchStream) stopSearch(ctx context.Context, b *searchBlock, y p.Yield[*j.Object]) error {
-	v, _ := j.Parse(b.input.String())
-	q := j.Trim(str(object(v), "query"))
+	q := b.initialQuery
+	if b.hasInputDelta {
+		v, _ := j.Parse(b.input.String())
+		q = j.Trim(str(object(v), "query"))
+	}
 	s.intercepted++
 	y.Ok(blockStart(b.index, serverUse(b.id, q)))
 	y.Ok(blockStop(b.index))
@@ -223,6 +227,7 @@ func (s *searchStream) handle(ctx context.Context, e *j.Object, y p.Yield[*j.Obj
 			if block.Field("name") == searchName {
 				switch s.mode {
 				case "active":
+					b.initialQuery = j.Trim(str(child(block, "input"), "query"))
 					s.active = b
 					return nil
 				case "excluded":
@@ -266,6 +271,7 @@ func (s *searchStream) handle(ctx context.Context, e *j.Object, y p.Yield[*j.Obj
 			if b == s.active {
 				d := child(e, "delta")
 				if d.Field("type") == "input_json_delta" {
+					b.hasInputDelta = true
 					b.input.WriteString(str(d, "partial_json"))
 				}
 				return nil

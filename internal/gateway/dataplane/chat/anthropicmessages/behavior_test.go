@@ -202,3 +202,56 @@ func TestSignatureEventOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestSearch20260318Tool(t *testing.T) {
+	const version = "web_search_20260318"
+	payload := fields("tools", j.NewArray(fields("type", version)), "messages", j.NewArray())
+	out, state, msg, err := prepareSearch(payload)
+	check(t, err)
+	if msg != "" || state.mode != "active" || state.version != version || array(out.Field("tools")).At(0) != searchTool {
+		t.Fatalf("unexpected search preparation: state=%+v, msg=%q, payload=%s", state, msg, protocol.JSONText(out))
+	}
+}
+
+func TestSearchStartInputAndDeltaPrecedence(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		deltas []string
+		want   string
+	}{
+		{"start only", nil, "initial"},
+		{"split delta", []string{`{"query":`, `"replacement"}`}, "replacement"},
+		{"invalid delta", []string{`not JSON`}, ""},
+		{"empty delta", []string{""}, ""},
+		{"delta missing query", []string{`{}`}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			state := searchStream{searchState: searchState{mode: "active"}, blocks: map[int64]*searchBlock{}}
+			var queries []string
+			state.search = func(_ context.Context, req *j.Object) (*j.Object, error) {
+				queries = append(queries, str(req, "query"))
+				return fields("type", "ok", "results", j.NewArray()), nil
+			}
+			var result *j.Object
+			send := func(e *j.Object) {
+				check(t, state.accept(t.Context(), e, func(item p.Result[*j.Object]) {
+					if block := child(item.Value, "content_block"); block.Field("type") == "web_search_tool_result" {
+						result = block
+					}
+				}))
+			}
+			send(blockStart(0, fields("type", "tool_use", "name", "web_search", "id", "toolu_1", "input", fields("query", " initial "))))
+			for _, delta := range tc.deltas {
+				send(fields("type", "content_block_delta", "index", j.Int(0), "delta", fields("type", "input_json_delta", "partial_json", delta)))
+			}
+			send(blockStop(0))
+			if tc.want != "" {
+				if !slices.Equal(queries, []string{tc.want}) || result == nil {
+					t.Fatalf("got queries %q; result=%s", queries, protocol.JSONText(result))
+				}
+			} else if len(queries) != 0 || child(result, "content").Field("error_code") != "invalid_tool_input" {
+				t.Fatalf("invalid delta must not dispatch: got queries %q, result=%s", queries, protocol.JSONText(result))
+			}
+		})
+	}
+}
