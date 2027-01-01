@@ -1,6 +1,6 @@
 # Plugin manifest and host contract
 
-This document describes the shared rules at `2bee5e76`. The [archive manager](gateway-plugins-manager.md) handles installation and stored reports. The [host](gateway-plugins-host.md) provides runtime imports.
+These rules apply to the epoch 2 Plugin SDK pinned in [web/release.json](../../web/release.json). The [archive manager](gateway-plugins-manager.md) handles installation and stored reports. The [host](gateway-plugins-host.md) provides runtime imports.
 
 ## Manifest
 

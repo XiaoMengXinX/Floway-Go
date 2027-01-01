@@ -1,6 +1,6 @@
 # Host interface for gateway plugins
 
-This document describes the upstream host contract. The Go server executes plugin code in QuickJS. Check [runtime differences](../known-quirks.md#other-runtime-differences) before relying on Node or browser APIs.
+This document describes the upstream host contract. The Go server executes plugin code in QuickJS. Check [plugin host compatibility](../known-quirks.md#plugin-host) before relying on Node or browser APIs.
 
 ## Pipeline stages
 

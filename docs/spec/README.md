@@ -1,6 +1,6 @@
 # Behavior specifications
 
-These documents describe the observable behavior of [Floway at `2bee5e76`](https://github.com/Menci/Floway/tree/2bee5e76ba2d8bb149f3b35cc4e2414f0cae98b6). References to TypeScript symbols, Node.js, V8, Sharp and other upstream libraries identify the source of a contract. For the current Go dependencies and deployment requirements, see [Architecture](../architecture.md) and [Configuration](../configuration.md). See [Compatibility notes](../known-quirks.md) for differences observed in the port.
+These specifications describe the observable behavior of [Menci/Floway](https://github.com/Menci/Floway) at the revision pinned by the `commit` field in [web/release.json](../../web/release.json). References to TypeScript symbols, Node.js, V8, Sharp and other upstream libraries identify the source of a contract. For the current Go dependencies and deployment requirements, see [Architecture](../architecture.md) and [Configuration](../configuration.md). See [Compatibility notes](../known-quirks.md) for differences observed in the port.
 
 ## Where to start
 

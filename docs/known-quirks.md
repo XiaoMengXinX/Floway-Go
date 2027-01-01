@@ -1,6 +1,6 @@
 # Compatibility notes
 
-The reference is [Menci/Floway at `d4213c62`](https://github.com/Menci/Floway/commit/d4213c62acebdc783852b89d41d097f01964391a). These notes separate observable differences in the Go port from known behaviors in that reference.
+These notes distinguish differences in the Go port from behavior shared with [Menci/Floway](https://github.com/Menci/Floway) at the revision pinned in [web/release.json](../web/release.json).
 
 ## Local compatibility patches
 
@@ -9,7 +9,9 @@ The reference is [Menci/Floway at `d4213c62`](https://github.com/Menci/Floway/co
 
 ## Strict vector comparisons
 
-The 2026-12-31 replay on macOS arm64 with Go 1.27.4 matched 56,209 of 56,220 distinct golden cases for `2bee5e76`, including the local expectations above. The eleven failing cases below retain the reference expectations. They cause `go test ./...` to return a nonzero status. The count covers [recorded inputs](spec/README.md#golden-vectors) only.
+On 2027-01-01, Floway-Go `4d2556d` matched 56,209 of 56,220 distinct golden cases for [Menci/Floway `d4213c62`](https://github.com/Menci/Floway/commit/d4213c62acebdc783852b89d41d097f01964391a) on macOS arm64 with Go 1.27.4 and `CGO_ENABLED=0`. The count includes the local expectations above and covers only [recorded inputs](spec/README.md#golden-vectors). Each case counts once per vector file and array index, even when several tests run it.
+
+The eleven failing cases below retain the reference expectations. They cause `go test ./...` to return a nonzero status.
 
 | Package | Cases | Observable difference |
 |---|---:|---|

@@ -273,7 +273,7 @@ In `handleInterruptMessage(message)` all error frames carry the message's `event
 
 ### 4.5 `websocket/lib/stream.ts`
 
-`UTF8_ENCODER` counts bytes. `emitWsJson(ctx, value, eventId?, dump?)` serializes and calls `ctx.emit`. A false return indicates a closed connection. On success call `dump?.recordSentPayloadBytes(utf8Length)`. `emitWsError(ctx, status, error, eventId?, dump?, retryAfter?)` sends `buildWsErrorFrame`. All turn frames carry the `event_id` from `response.create`, except `response.interrupt.accepted`, which carries the interrupt message's `event_id`.
+`UTF8_ENCODER` counts bytes. `emitWsJson(ctx, value, eventId?, dump?)` serializes and calls `ctx.emit`. A false return indicates a closed connection and sets `stoppedByDownstream` during stream delivery. On success call `dump?.recordSentPayloadBytes(utf8Length)`. `emitWsError(ctx, status, error, eventId?, dump?, retryAfter?)` sends `buildWsErrorFrame`. All turn frames carry the `event_id` from `response.create`, except `response.interrupt.accepted`, which carries the interrupt message's `event_id`.
 
 The `deliverWebSocketTurnStream` loop uses `createStreamKeepAliveWaiter` for keepalive (15 seconds).
 
@@ -298,9 +298,19 @@ After the loop, clear the timer and apply the following rules.
 - **Terminal event received**. If interrupted, first send any pending `interrupt.accepted`. Then send the renumbered terminal event.
 - **Error events only**. Do not synthesize a terminal event.
 
-On exception, finish as `stoppedByDownstream` if the connection has aborted. Otherwise call `failTurn(500, serverErrorEnvelope(error))` and `dump?.failed(error)`. Once streaming begins, errors always use status 500.
+On exception, finish as `stoppedByDownstream` if the connection has aborted. Otherwise call `failTurn(500, serverErrorEnvelope(error))` and `dump?.failed(error)`.
 
-In finally, release keepalive and timers, clear `requestInterrupt` and `cancelUpstream` and tear down. A stream exception, `sawSourceFailure`, `stoppedByDownstream` or lack of normal completion marks the turn failed. On failure call `evictPreviousSnapshot()` and, unless there was a stream exception, `dump?.failed('responses ws turn failed (stopped=<bool>, source-failed=<bool>)')`. Return archive status 500 on failure and 200 otherwise.
+In `finally`, release keepalive and timers, clear `requestInterrupt` and `cancelUpstream`, and tear down. A stream exception, `sawSourceFailure`, `stoppedByDownstream` or lack of normal completion marks the turn failed. Call `evictPreviousSnapshot()` on every failed turn.
+
+The archive status describes delivery of this turn. The upstream WebSocket exchange can have a different status.
+
+| Delivery outcome | Archive status |
+|---|---:|
+| Successful completion | 200 |
+| `stoppedByDownstream` is true, the gateway [retained the upstream attempt](gateway-disconnect.md#attempt-lifetime), and `sawSourceFailure` is false | 499 |
+| All other failures, including a downstream stop without retention | 500 |
+
+For a 500 without a stream exception, call `dump?.failed('responses ws turn failed (stopped=<bool>, source-failed=<bool>)')`. The retained stop skips this diagnostic.
 
 #### Interrupt state machine
 
