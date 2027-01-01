@@ -81,13 +81,19 @@ func catalogEntries(listing catalog.ModelListingCatalog) (*jsonx.Array, error) {
 
 func publicList(entries *jsonx.Array) *jsonx.Object {
 	data := jsonx.NewArray()
-	for _, entry := range entries.All() {
-		data.Append(object(entry.(*jsonx.Object), "model"))
+	for _, v := range entries.All() {
+		data.Append(v.(*jsonx.Object).Field("model"))
+	}
+	idAt := func(i int) any {
+		entry := entries.At(i).(*jsonx.Object)
+		if id, ok := entry.Get("id"); ok {
+			return id
+		}
+		return object(entry, "model").Field("id")
 	}
 	var first, last any
 	if data.Len() > 0 {
-		first = data.At(0).(*jsonx.Object).Field("id")
-		last = data.At(data.Len() - 1).(*jsonx.Object).Field("id")
+		first, last = idAt(0), idAt(data.Len()-1)
 	}
 	return jsonx.NewObject(jsonx.M("object", "list"), jsonx.M("has_more", false), jsonx.M("first_id", first), jsonx.M("last_id", last), jsonx.M("data", data))
 }

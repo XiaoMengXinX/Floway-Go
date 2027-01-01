@@ -9,6 +9,20 @@ import (
 func TestWebPipeLifecycle(t *testing.T) {
 	r := testRealm(t)
 	for _, tc := range []struct{ name, body string }{
+		{"closingDestination", `
+ for(const closed of [false,true])for(const highWaterMark of [0,3])for(const count of [1,3]){
+  const gateClose=gate(),dst=new WritableStream({close(){return gateClose.promise}},{highWaterMark});
+  const closing=dst.close();
+  if(closed){gateClose.resolve();await closing}
+  const src=new ReadableStream({start(c){for(let i=1;i<=count;i++)c.enqueue(i);c.close()}});
+  const result=await src.pipeTo(dst,{preventCancel:true}).catch(e=>e);
+  if(count===1&&highWaterMark)check(result===undefined,"source finished on first read");
+  else check(result?.message==="Invalid state: Destination WritableStream is closed","pipe error: "+result);
+  check(!src.locked&&!dst.locked,"released pipe locks");
+  const rest=await Array.fromAsync(src);
+  check(rest.join()===[1,2,3].slice(highWaterMark?1:0,count).join(),"remaining chunks: "+rest);
+  gateClose.resolve();await closing
+ }`},
 		{"stopWhileErroring", `
  for(const signal of [true,false]){
   const ac=new AbortController(),write=gate(),started=gate();
@@ -22,6 +36,14 @@ func TestWebPipeLifecycle(t *testing.T) {
   check(!src.locked&&!dst.locked&&canceled===(signal?other:undefined),"stop during erroring");
   write.resolve()
  }`},
+		{"sizeDuringAbort", `
+ let ctrl,calls=0;
+ const pending=gate(),started=gate();
+ const dst=new WritableStream({write(v,c){ctrl=c;started.resolve();return pending.promise}},{size(){return ++calls}});
+ const w=dst.getWriter(),first=w.write(1);await started.promise;
+ const abort=w.abort(reason);
+ await rejects(w.write(2),reason);ctrl.error(other);await rejects(w.write(3),reason);
+ check(calls===3,"size during pending abort");pending.resolve();await first;await abort`},
 		{"sizeFailure", `
  const src=new ReadableStream({start(c){for(let i=0;i<100;i++)c.enqueue(i);c.close()}});
  const dst=new WritableStream({},{highWaterMark:3,size(){throw reason}});

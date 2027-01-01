@@ -15,7 +15,6 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/common"
 	"golang.org/x/net/http/httpguts"
-	"golang.org/x/text/encoding"
 	"golang.org/x/text/encoding/charmap"
 	"golang.org/x/text/encoding/htmlindex"
 	"golang.org/x/text/encoding/unicode"
@@ -46,6 +45,9 @@ func decodeText(_ context.Context, a []any) (any, error) {
 		}
 		return object("text", text.String(), "tail", []byte{}), nil
 	}
+	if label == "iso-2022-jp" {
+		return decodeISO2022JP(a, data)
+	}
 	enc, err := htmlindex.Get(label)
 	if err != nil {
 		return nil, err
@@ -63,14 +65,7 @@ func decodeText(_ context.Context, a []any) (any, error) {
 		atEOF = true
 	}
 	out := make([]byte, 4*len(src)+4)
-	// ISO-2022-JP carries a shift mode even between complete characters.
-	var decoder *encoding.Decoder
-	active := len(a) > 4
-	if active {
-		decoder = a[4].(goHandle).value.(*encoding.Decoder)
-	} else {
-		decoder = enc.NewDecoder()
-	}
+	decoder := enc.NewDecoder()
 	n, read, err := decoder.Transform(out, src, atEOF)
 	if err != nil && err != transform.ErrShortSrc {
 		return nil, err
@@ -81,11 +76,7 @@ func decodeText(_ context.Context, a []any) (any, error) {
 			return nil, jsonx.TypeErrorf("The encoded data was not valid for encoding %s", label)
 		}
 	}
-	result := object("text", string(out[:n]), "tail", data[read:])
-	if !active && !atEOF && label == "iso-2022-jp" {
-		result.Set("state", goHandle{decoder})
-	}
-	return result, nil
+	return object("text", string(out[:n]), "tail", data[read:]), nil
 }
 
 func encodeForm(ctx context.Context, a []any) (any, error) {

@@ -14,22 +14,30 @@ import (
 )
 
 func streamReader(ctx context.Context, body io.ReadCloser) *jsonx.Object {
-	return sizedStreamReader(ctx, body, 32*1024)
+	return sizedStreamReader(ctx, body, 32*1024, 0)
 }
 
-func sizedStreamReader(ctx context.Context, body io.ReadCloser, chunkSize int) *jsonx.Object {
+func sizedStreamReader(ctx context.Context, body io.ReadCloser, chunkSize int, remaining int64) *jsonx.Object {
 	if body == nil {
 		return nil
+	}
+	size := chunkSize
+	if remaining > 0 && remaining < int64(size) {
+		size = int(remaining)
 	}
 	closeBody := sync.OnceValue(body.Close)
 	stop := context.AfterFunc(ctx, func() { _ = closeBody() })
 	var terminal error
 	return object("read", asyncCallback(func(_ context.Context, _ []any) (any, error) {
 		if terminal == nil {
-			buf := make([]byte, chunkSize)
+			buf := make([]byte, size)
 			n, err := body.Read(buf)
 			terminal = err
 			if n > 0 {
+				remaining -= int64(n)
+				if remaining < 0 {
+					size = chunkSize
+				}
 				return buf[:n], nil
 			}
 		}
@@ -108,7 +116,7 @@ func blobBindings(files jsonx.BlobStore) *jsonx.Object {
 		if err != nil || r == nil {
 			return nil, err
 		}
-		return sizedStreamReader(ctx, r, 64*1024), nil
+		return sizedStreamReader(ctx, r, 64*1024, 0), nil
 	}))
 }
 func storage(s bytesStore) *jsonx.Object {

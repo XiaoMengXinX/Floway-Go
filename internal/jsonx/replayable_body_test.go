@@ -464,3 +464,55 @@ func TestReplayableBodyDataWithEOF(t *testing.T) {
 		}
 	}
 }
+
+func TestReplayableBodySegmentBoundaries(t *testing.T) {
+	first := strings.Repeat("a", 16384-2)
+	second := strings.Repeat("界", 16384-3)
+	large := strings.Repeat("\n", 32768)
+	ref := jsonx.BlobRef{FileKey: "data", Encoding: jsonx.BlobUTF8, RawByteLength: 2, TextByteLength: 2, JSONEscapedByteLength: 2}
+	value := jsonx.NewArray(first, second, jsonx.NewText(jsonx.InlineChunk("x"), jsonx.BlobChunk(ref), jsonx.InlineChunk(large)))
+	want := []string{`["` + first, `","` + second, `","x`, "ab", strings.Repeat(`\n`, 32768), `"]`}
+	body, err := jsonx.NewReplayableBody(value, new(finalDataStore))
+	if err != nil {
+		t.Fatal(err)
+	}
+	value.Set(0, nil)
+	if length := int64(len(strings.Join(want, ""))); body.ContentLength() != length {
+		t.Fatalf("ContentLength = %d, want %d", body.ContentLength(), length)
+	}
+	buf := make([]byte, body.ContentLength())
+	for range 2 {
+		stream, err := body.Open(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, part := range want {
+			n, err := stream.Read(buf)
+			if err != nil || string(buf[:n]) != part {
+				t.Fatalf("segment %d: got %d bytes, %v; want %d matching bytes", i, n, err, len(part))
+			}
+		}
+		if n, err := stream.Read(buf); n != 0 || err != io.EOF {
+			t.Fatalf("after last segment: got %d bytes, %v", n, err)
+		}
+		stream.Close()
+	}
+}
+
+func BenchmarkReplayableBodyMessages(b *testing.B) {
+	for _, count := range []int{4, 1024} {
+		messages := jsonx.NewArray()
+		for range count {
+			messages.Append(jsonx.NewObject(jsonx.M("role", "user"), jsonx.M("content", strings.Repeat("Hello, world! ", 70))))
+		}
+		value := jsonx.NewObject(jsonx.M("messages", messages), jsonx.M("stream", true))
+		b.Run(fmt.Sprint(count), func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				if _, err := jsonx.NewReplayableBody(value, nil); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}

@@ -31,6 +31,8 @@ type realm struct {
 	refs     map[int]weak.Pointer[Reference]
 	released []int
 	current  context.Context
+
+	routeRequests uint64
 }
 type outcome struct {
 	value any
@@ -149,6 +151,15 @@ func (r *realm) turn(ctx context.Context, id int, op string, args any) error {
 		}
 		// Reject only the JS promise that owns this callback result.
 		encoded = rejection(err)
+	}
+	// Request callbacks can take several collections to release. Bound the gap
+	// between collections at request boundaries, never on each streamed chunk.
+	// QuickJS restores its adaptive threshold after the next collection.
+	if op == "request" || op == "modelsCatalog" {
+		r.routeRequests++
+		if r.routeRequests%128 == 0 {
+			r.vm.SetGCThreshold(0)
+		}
 	}
 	dead := r.released
 	r.released = nil

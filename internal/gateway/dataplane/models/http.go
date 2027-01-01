@@ -48,8 +48,8 @@ func toClaudeCodeCatalog(list *jsonx.Object) *jsonx.Object {
 			first = id
 		}
 		last = id
-		created, ok := m.String("created_at")
-		if !ok {
+		created := m.Field("created_at")
+		if created == jsonx.Undefined {
 			created = "1970-01-01T00:00:00Z"
 		}
 		input, _ := limits.Get("max_context_window_tokens")
@@ -105,7 +105,7 @@ func gatewayURL(r *http.Request) (string, error) {
 // ReaderProvider resolves the catalog reader when a handler needs model data.
 type ReaderProvider func() (catalog.Reader, error)
 
-func loadModels(r *http.Request, loadReader ReaderProvider, hooks []Hook) (*jsonx.Array, http.Handler, error) {
+func loadModels(r *http.Request, loadReader ReaderProvider, hooks []Hook, output host.CatalogOutput) (*jsonx.Array, http.Handler, error) {
 	load := func() (*jsonx.Array, error) {
 		reader, err := loadReader()
 		if err != nil {
@@ -122,7 +122,7 @@ func loadModels(r *http.Request, loadReader ReaderProvider, hooks []Hook) (*json
 		return catalogEntries(listing)
 	}
 	if len(hooks) > 0 {
-		entries, response, err := host.RunModelsCatalog(r, hooks, load)
+		entries, response, err := host.RunModelsCatalog(r, hooks, output, load)
 		if err != nil || entries != nil || response != nil {
 			return entries, response, err
 		}
@@ -175,7 +175,20 @@ func ServeModelsWithProvider(w http.ResponseWriter, r *http.Request, loadReader 
 	ua := r.UserAgent()
 	gemini := IsGeminiClient(r.Header)
 	configurable := IsPiUserAgent(ua) || IsOmpUserAgent(ua)
-	entries, custom, err := loadModels(r, loadReader, registeredHooks(registry))
+	output := host.CatalogJSON
+	switch {
+	case gemini:
+		output = host.CatalogGemini
+	case codex.IsCodexUserAgent(ua):
+		output = host.CatalogCodex
+	case configurable:
+		output = host.CatalogAgent
+	case isTypeSafeUserAgent(ua):
+		output = host.CatalogTypeSafe
+	case isClaudeCodeUserAgent(ua):
+		output = host.CatalogClaude
+	}
+	entries, custom, err := loadModels(r, loadReader, registeredHooks(registry), output)
 	if custom != nil {
 		custom.ServeHTTP(w, r)
 		return nil
@@ -187,7 +200,7 @@ func ServeModelsWithProvider(w http.ResponseWriter, r *http.Request, loadReader 
 		return writeGemini(w, r, jsonx.NewObject(jsonx.M("models", loadGeminiModels(entries))))
 	}
 	var list *jsonx.Object
-	if err == nil && codex.IsCodexUserAgent(ua) {
+	if err == nil && output == host.CatalogCodex {
 		list, err = codexModels(r.Context(), ua, entries)
 	} else if err == nil {
 		endpoint, provider := "", "floway"

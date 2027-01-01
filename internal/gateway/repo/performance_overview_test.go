@@ -112,3 +112,29 @@ func BenchmarkPerformanceOverviewHistograms(b *testing.B) {
 		})
 	}
 }
+
+func TestPerformanceOverviewMergedHours(t *testing.T) {
+	db := overviewDatabase(t)
+	store := New(db, Options{}).Performance
+	execStoredRow(t, db, `INSERT INTO performance_summary(hour,key_id,model,upstream,operation,requests,ttft_samples_ok) VALUES
+ ('2026-01-01T00','k','m','u','chat',1,1),('2026-01-01T01','k','m','u','chat',2,2)`)
+	execStoredRow(t, db, `INSERT INTO performance_buckets(hour,key_id,model,upstream,operation,metric,lower,upper,count)
+ SELECT hour,key_id,model,upstream,operation,'ttft_ms',0,100,requests FROM performance_summary`)
+	q := PerformanceOverviewQuery{OverviewScope: OverviewScope{Start: "2026-01-01T00", End: "2026-01-02T00", IsAdmin: true}, GroupBy: "model", BucketForHour: func(h string) (string, error) { return h, nil }}
+	hourly, err := store.QueryOverview(t.Context(), q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q.BucketForHour = func(string) (string, error) { return "day", nil }
+	daily, err := store.QueryOverview(t.Context(), q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(hourly.Series) != 2 || len(daily.Series) != 1 || !reflect.DeepEqual(hourly.Axes, daily.Axes) {
+		t.Fatalf("hourly=%+v daily=%+v", hourly, daily)
+	}
+	row := daily.Series[0]
+	if row.Requests != 3 || row.TTFTMSP50 == nil || *row.TTFTMSP50 != 50 {
+		t.Fatalf("merged histogram: %+v", row)
+	}
+}

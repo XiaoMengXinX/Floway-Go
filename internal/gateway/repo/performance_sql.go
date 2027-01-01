@@ -43,9 +43,13 @@ func coordinateSQL(left, right, dimensions string) string {
 
 const performanceCubeDimensions = "key_id,user_id,owned,model,upstream,operation,runtime_location"
 
-const groupingSQL = usageGroupingCases + `
- WHEN 'operation' THEN operation
- WHEN 'runtimeLocation' THEN runtime_location END`
+var groupingSQL = func() string {
+	var cases []string
+	for _, axis := range performanceAxes[1:] {
+		cases = append(cases, "WHEN '"+axis+"' THEN "+overviewGroupSQL(axis))
+	}
+	return "CASE grouping " + strings.Join(cases, " ") + " END"
+}()
 
 const performanceFiltersSQL = overviewFiltersSQL + ` AND
  (json_array_length(?17)=0 OR operation IN (SELECT value FROM json_each(?17))) AND
@@ -59,12 +63,11 @@ const summaryAggregateSQL = `SELECT 'summary' AS part, bucket,axis,grp,min(first
  CAST(sum(neutral) AS TEXT) AS neutral,NULL AS metric,NULL AS lower,NULL AS upper,NULL AS count
  FROM coordinates WHERE grp IS NOT NULL GROUP BY bucket,axis,grp`
 
-var histogramAggregateSQL = `SELECT 'histogram',c.bucket,c.axis,c.grp,NULL,NULL,NULL,NULL,NULL,NULL,NULL,
- b.metric,b.lower,b.upper,CAST(sum(b.count) AS TEXT)
- FROM coordinates c JOIN histogram b ON ` + coordinateSQL("c", "b", "mapped,"+performanceCubeDimensions) + `
- WHERE c.grp IS NOT NULL GROUP BY c.bucket,c.axis,c.grp,b.metric,b.lower,b.upper`
+const histogramAggregateSQL = `SELECT 'histogram',bucket,axis,grp,NULL,NULL,NULL,NULL,NULL,NULL,NULL,
+ metric,lower,upper,CAST(sum(count) AS TEXT)
+ FROM histogram_coordinates WHERE grp IS NOT NULL GROUP BY bucket,axis,grp,metric,lower,upper`
 
-const facetRowsSQL = `SELECT 'facet',facet_bucket,grouping,` + groupingSQL + ` AS facet,min(hour),max(hour),
+var facetRowsSQL = `SELECT 'facet',facet_bucket,grouping,` + groupingSQL + ` AS facet,min(hour),max(hour),
  NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL
  FROM visible CROSS JOIN (SELECT value AS grouping FROM json_each(?19))
  WHERE facet IS NOT NULL GROUP BY facet_bucket,grouping,facet`
@@ -87,7 +90,7 @@ const overviewTotalAxesSQL = `json_each(CASE WHEN EXISTS (
 
 // performanceSQL builds both views from one snapshot. Overview supplies a
 // caller-defined map of hours, while slices use the bucket expression directly.
-func performanceSQL(scoped bool, sliceBucket string, totalsOnly bool) string {
+func performanceSQL(scoped bool, sliceBucket string, totalsOnly, hourly bool) string {
 	axes := "json_each(?11)"
 	if totalsOnly {
 		axes = overviewTotalAxesSQL
@@ -106,13 +109,20 @@ func performanceSQL(scoped bool, sliceBucket string, totalsOnly bool) string {
 		hours, hourJoin = "", ""
 		missing = ""
 	}
+	// When each hour maps to itself, the bucket primary key already makes
+	// these histogram coordinates unique. The outer sum still combines axes.
+	samples := "sum(b.count)"
+	grouping := " GROUP BY mapped,f.key_id,user_id,owned,f.model,f.upstream,f.operation,f.runtime_location,b.metric,b.lower,b.upper"
+	if hourly {
+		samples, grouping = "b.count", ""
+	}
 	return "WITH " + hours + bucketSettings + `,
  ranged AS (
  SELECT t.*,k.user_id,k.user_id IS ?7 AS owned,` + mapped + ` AS mapped
  FROM performance_summary t LEFT JOIN api_keys k ON k.id=t.key_id CROSS JOIN settings` + hourJoin + `
  WHERE ` + scopedRange("t", scoped) + `),
- visible AS (SELECT *,` + facetBucket + ` AS facet_bucket FROM ranged WHERE ` + visibilitySQL("user_id", "upstream") + `),
- axes AS (SELECT value AS axis,CASE WHEN value='series' THEN ?12 ELSE value END AS grouping FROM ` + axes + `),
+ visible AS MATERIALIZED (SELECT *,` + facetBucket + ` AS facet_bucket FROM ranged WHERE ` + visibilitySQL("user_id", "upstream") + `),
+ axes AS MATERIALIZED (SELECT value AS axis,CASE WHEN value='series' THEN ?12 ELSE value END AS grouping FROM ` + axes + `),
  filtered AS MATERIALIZED (SELECT * FROM visible WHERE ` + performanceFiltersSQL + `),
  cube AS (
  SELECT mapped, ` + performanceCubeDimensions + `, min(hour) AS first_hour,max(hour) AS last_hour,
@@ -120,11 +130,12 @@ func performanceSQL(scoped bool, sliceBucket string, totalsOnly bool) string {
  sum(ttft_samples_ok) AS ttft_samples_ok,sum(tpot_samples) AS tpot_samples,sum(neutral) AS neutral
  FROM filtered GROUP BY mapped,` + performanceCubeDimensions + `),
  histogram AS (
- SELECT mapped,f.key_id,user_id,owned,f.model,f.upstream,f.operation,f.runtime_location,b.metric,b.lower,b.upper,sum(b.count) AS count
- FROM filtered f JOIN performance_buckets b ON ` + coordinateSQL("f", "b", performanceDimensions) + `
- GROUP BY mapped,f.key_id,user_id,owned,f.model,f.upstream,f.operation,f.runtime_location,b.metric,b.lower,b.upper),
+ SELECT mapped,f.key_id,user_id,owned,f.model,f.upstream,f.operation,f.runtime_location,b.metric,b.lower,b.upper,` + samples + ` AS count
+ FROM filtered f JOIN performance_buckets b ON ` + coordinateSQL("f", "b", performanceDimensions) + grouping + `),
  coordinates AS (
- SELECT cube.*, ` + bucket + ` AS bucket,axis,` + groupingSQL + ` AS grp FROM cube CROSS JOIN axes)
+ SELECT cube.*, ` + bucket + ` AS bucket,axis,` + groupingSQL + ` AS grp FROM cube CROSS JOIN axes),
+ histogram_coordinates AS (
+ SELECT histogram.*, ` + bucket + ` AS bucket,axis,` + groupingSQL + ` AS grp FROM histogram CROSS JOIN axes)
  ` + summaryAggregateSQL + " UNION ALL " + histogramAggregateSQL + " UNION ALL " + facetRowsSQL + `
  UNION ALL SELECT 'orphan',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL
  WHERE EXISTS(SELECT 1 FROM performance_buckets b LEFT JOIN api_keys k ON k.id=b.key_id WHERE ` + scopedRange("b", scoped) + `
@@ -142,7 +153,7 @@ type performanceRow struct {
 	count                    *string
 }
 
-func (s *PerformanceStore) aggregate(ctx context.Context, query string, args []any, scope OverviewScope, axes []string, groupBy string, f contracts.PerformanceOverviewFilters, facets bool) ([]performanceRow, error) {
+func (s *PerformanceStore) aggregate(ctx context.Context, query string, args []any, scope OverviewScope, axes []string, groupBy string, f contracts.PerformanceOverviewFilters, facets bool) ([]*performanceRow, error) {
 	ops := make([]string, len(f.Operations))
 	for i, op := range f.Operations {
 		ops[i] = string(op)
@@ -153,10 +164,10 @@ func (s *PerformanceStore) aggregate(ctx context.Context, query string, args []a
 	}
 	args = append(args, scope.args()...)
 	args = append(args, jsonArray(axes), groupBy, jsonArray(f.KeyIDs), jsonArray(f.UserIDs), jsonArray(f.Models), jsonArray(f.Upstreams), jsonArray(ops), jsonArray(f.RuntimeLocations), jsonArray(dimensions))
-	return queryAll(ctx, s.database, func(scan scanFunc) (performanceRow, error) {
+	return queryAll(ctx, s.database, func(scan scanFunc) (*performanceRow, error) {
 		var r performanceRow
 		err := scan(&r.part, &r.bucket, &r.axis, &r.group, &r.first, &r.last, &r.counts[0], &r.counts[1], &r.counts[2], &r.counts[3], &r.counts[4], &r.metric, &r.lower, &r.upper, &r.count)
-		return r, err
+		return &r, err
 	}, query, args...)
 }
 
@@ -171,7 +182,7 @@ func (s *PerformanceStore) overviewAggregate(ctx context.Context, q PerformanceO
 		return nil, err
 	}
 	mapping := jsonx.NewObject()
-	sql := performanceSQL(scoped, "", totalsOnly)
+	hourly := true
 	for {
 		for _, hour := range hours {
 			if mapping.Has(hour) {
@@ -181,8 +192,10 @@ func (s *PerformanceStore) overviewAggregate(ctx context.Context, q PerformanceO
 			if err != nil {
 				return nil, err
 			}
+			hourly = hourly && key == hour
 			mapping.Set(hour, key)
 		}
+		sql := performanceSQL(scoped, "", totalsOnly, hourly)
 		rows, err := s.aggregate(ctx, sql, []any{0, 0, 0, encodeJSON(mapping)}, q.OverviewScope, performanceAxes, q.GroupBy, q.Filters, true)
 		if err != nil {
 			return nil, err

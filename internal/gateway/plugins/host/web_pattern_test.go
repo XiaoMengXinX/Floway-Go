@@ -46,6 +46,10 @@ func TestURLPatternMatches(t *testing.T) {
 	ctx := t.Context()
 	got, err := testRealm(t).run(ctx, "inspect", nil, `()=>{
  const match=(pathname,url)=>new URLPattern({pathname}).test(url);
+ const init={pathname:"/a?x#b"};
+ const literal=new URLPattern().exec(init);
+ if(literal.pathname.input!=="/a%3Fx%23b"||literal.inputs[0].pathname!==init.pathname||match("/a",init))throw Error("dictionary delimiters");
+ if(!match("//foo/x",{pathname:"//foo/x"}))throw Error("dictionary leading slashes");
  const secure=new URLPattern("wss://e.com:443/a");
  if(!secure.test("wss://e.com/a")||!new URLPattern({protocol:"wss",port:"443"}).test("wss://e.com/"))throw Error("wss port");
  const key=new URLPattern({pathname:"/:__proto__",port:8080});
@@ -69,6 +73,78 @@ func TestURLPatternMatches(t *testing.T) {
 	}
 	if got != `[true,true,false,true,true,true,"a","b.txt","TypeError"]` {
 		t.Fatal(got)
+	}
+}
+
+func TestURLPatternCompilation(t *testing.T) {
+	_, err := testRealm(t).run(t.Context(), "inspect", nil, `() => {
+ const check=(ok,label)=>{if(!ok)throw Error(label)};
+ class Route extends URLPattern {}
+ const reads=[];
+ const init=new Proxy({pathname:"/A/:id([0-9]+)"},{get(target,key){reads.push(key);return target[key]}});
+ const options={get ignoreCase(){reads.push("ignoreCase");return 1}};
+ const first=new Route(init,options),second=new Route(init,options);
+ const keys="baseURL,hash,hostname,password,pathname,port,protocol,search,username,ignoreCase";
+ check(String(reads)===keys+","+keys,"getter order");
+ check(first!==second&&second instanceof Route&&second.hasRegExpGroups,"instance");
+ first.extra=1;
+ const url="https://example.org/a/42";
+ const result=first.exec(url);
+ result.pathname.groups.id="other";
+ check(!("extra" in second)&&second.exec(url).pathname.groups.id==="42","isolated captures");
+ const strict=new URLPattern(init);
+ check(!strict.test(url)&&strict.test("https://example.org/A/42")&&first.test(url),"ignoreCase");
+ for(const protocol of ["data","https","data"]){
+  const pattern=new URLPattern({protocol,pathname:":part"});
+  check(pattern.test({protocol,pathname:"a/b"})===(protocol==="data"),"path delimiter")
+ }
+ const sentinel=Error("getter");
+ for(const fn of [()=>new Route(init,{get ignoreCase(){throw sentinel}}),
+  ()=>first.exec({get pathname(){throw sentinel}}),()=>first.test({get pathname(){throw sentinel}})]){
+  let thrown;
+  try{fn()}catch(e){thrown=e}
+  check(thrown===sentinel,"getter error")
+ }
+ return true
+}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestURLPatternResult(t *testing.T) {
+	_, err := testRealm(t).run(t.Context(), "inspect", nil, `() => {
+ const check=(ok,label)=>{if(!ok)throw Error(label)};
+ const pattern=new URLPattern();
+ const input="https://u:p@[::1]:8443//foo/bar??x##z";
+ const result=pattern.exec(input);
+ check(Object.getPrototypeOf(result)===null&&Object.keys(result).join()==="hash,hostname,inputs,password,pathname,port,protocol,search,username","result shape");
+ check(result.inputs[0]===input,"original input");
+ for(const [key,value] of Object.entries({protocol:"https",username:"u",password:"p",hostname:"[::1]",port:"8443",pathname:"//foo/bar",search:"?x",hash:"#z"})){
+  const part=result[key];
+  check(Object.keys(part).join()==="groups,input"&&part.input===value&&part.groups[0]===value,key)
+ }
+ const optional=new URLPattern({pathname:"/a/:id?"}).exec("https://x/a");
+ check(Object.hasOwn(optional.pathname.groups,"id")&&optional.pathname.groups.id===undefined,"optional group");
+ check(!pattern.test("bad")&&pattern.exec("bad")===null,"invalid URL");
+ for(const [fn,code] of [
+  [()=>new URLPattern("/relative"),"ERR_INVALID_URL_PATTERN"],
+  [()=>new URLPattern({pathname:"/:x/:x"}),"ERR_INVALID_URL_PATTERN"],
+  [()=>new URLPattern({},""),"ERR_INVALID_URL_PATTERN"],
+  [()=>new URLPattern("https://x",42),"ERR_INVALID_ARG_TYPE"],
+  [()=>new URLPattern("/a","https://x",42),"ERR_INVALID_ARG_TYPE"],
+  [()=>pattern.test(input,{}),"ERR_INVALID_ARG_TYPE"],
+  [()=>pattern.exec({},""),"ERR_OPERATION_FAILED"],
+  [()=>pattern.test({},"https://x"),"ERR_OPERATION_FAILED"]
+ ]){
+  let error;
+  try{fn()}catch(e){error=e}
+  check(error instanceof TypeError&&error.code===code,String(fn))
+ }
+ return true
+}`)
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 

@@ -9,6 +9,33 @@ import (
 func TestWebStreamBYOB(t *testing.T) {
 	r := testRealm(t)
 	for _, tc := range []struct{ name, body string }{
+		{"replacementView", `
+ let c;
+ const r=new ReadableStream({type:"bytes",start(ctrl){c=ctrl}}).getReader({mode:"byob"});
+ const pending=r.read(new Uint16Array(new ArrayBuffer(12),2,4),{min:2});
+ const req=c.byobRequest;
+ for(const v of [new Uint8Array(12),new Uint8Array(new ArrayBuffer(10),2,4),new Uint8Array(new ArrayBuffer(12),2,10)]){
+  let error;try{req.respondWithNewView(v)}catch(e){error=e}
+  check(error instanceof RangeError&&error.code==="ERR_INVALID_ARG_VALUE"&&v.byteLength&&req.view,"invalid replacement")
+ }
+ const buffer=req.view.buffer.transfer();
+ new Uint8Array(buffer,2,3).set([1,2,3]);
+ req.respondWithNewView(new DataView(buffer,2,3));
+ const next=c.byobRequest;
+ check(!buffer.byteLength&&req.view===null&&next.view.byteOffset===5,"transferred prefix");
+ next.view.set([4,5]);next.respondWithNewView(next.view.subarray(0,2));
+ const item=await pending;
+ check(!item.done&&item.value instanceof Uint16Array&&item.value.byteOffset===2&&new Uint8Array(item.value.buffer,2,4).join()==="1,2,3,4","returned elements");
+ check((await r.read(new Uint8Array(2))).value.join()==="5","retained trailing byte");
+ const end=r.read(new Uint8Array(4)),last=c.byobRequest;
+ c.close();last.respondWithNewView(last.view.subarray(0,0));
+ check((await end).done&&last.view===null,"closed replacement")`},
+		{"autoReplacement", `
+ const reader=new ReadableStream({type:"bytes",autoAllocateChunkSize:4,pull(c){
+  const req=c.byobRequest,view=Uint8Array.of(1,2,3,4);
+  req.respondWithNewView(view);c.close()
+ }}).getReader();
+ check((await reader.read()).value.join()==="1,2,3,4"&&(await reader.read()).done,"full allocation")`},
 		{"minimum", `
  let n=0;
  const reader=new ReadableStream({type:"bytes",pull(c){

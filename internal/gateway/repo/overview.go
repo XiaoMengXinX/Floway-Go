@@ -103,12 +103,22 @@ func (b OverviewBucket) sql(column string) string {
 	}
 }
 
-const usageGroupingCases = `CASE grouping
- WHEN 'none' THEN 'all'
- WHEN 'keyId' THEN CASE WHEN owned THEN key_id END
- WHEN 'userId' THEN CAST(user_id AS TEXT)
- WHEN 'model' THEN model
- WHEN 'upstream' THEN upstream`
+func overviewGroupSQL(axis string) string {
+	switch axis {
+	case "none":
+		return "'all'"
+	case "keyId":
+		return "CASE WHEN owned THEN key_id END"
+	case "userId":
+		return "CAST(user_id AS TEXT)"
+	case "model", "upstream", "operation":
+		return axis
+	case "runtimeLocation":
+		return "runtime_location"
+	default:
+		panic("unknown overview axis: " + axis)
+	}
+}
 
 const overviewFiltersSQL = `
  (json_array_length(?13)=0 OR key_id IN (SELECT value FROM json_each(?13))) AND

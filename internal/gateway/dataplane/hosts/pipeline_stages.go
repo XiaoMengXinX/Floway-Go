@@ -37,6 +37,7 @@ func (o *inboundOffload) rawBody(host *pipeline.Host, r *http.Request) (*pipelin
 		return nil, nil
 	}
 	body := r.Body
+	remaining := r.ContentLength
 	var stopped atomic.Bool
 	o.stop = sync.OnceFunc(func() {
 		stopped.Store(true)
@@ -44,13 +45,21 @@ func (o *inboundOffload) rawBody(host *pipeline.Host, r *http.Request) (*pipelin
 	})
 	stream, err := pipeline.NewStream(&host.Scope, pipeline.StreamOptions{OnDisposeUnopened: func() func() error { o.stop(); return nil }}, func(ctx context.Context, _ *pipeline.Scope, y pipeline.Yield[[]byte]) error {
 		defer o.stop()
+		size := int(readSize)
+		if remaining > 0 && remaining < int64(size) {
+			size = int(remaining)
+		}
 		for !stopped.Load() && ctx.Err() == nil {
-			buf := make([]byte, readSize)
+			buf := make([]byte, size)
 			n, err := body.Read(buf)
 			if stopped.Load() {
 				return nil
 			}
 			if n > 0 {
+				remaining -= int64(n)
+				if remaining < 0 {
+					size = int(readSize)
+				}
 				y.Ok(buf[:n])
 			}
 			if err != nil {

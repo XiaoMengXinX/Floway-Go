@@ -40,7 +40,7 @@ func TestModelsCatalogTransform(t *testing.T) {
 			t.Fatal(err)
 		}
 		hook := ModelsCatalogHook{ID: "p:a", PluginID: "p", Setup: object(), Transform: &Function{fn.(*Reference)}}
-		entries, response, err := RunModelsCatalog(r, []ModelsCatalogHook{hook}, sampleCatalog)
+		entries, response, err := RunModelsCatalog(r, []ModelsCatalogHook{hook}, CatalogJSON, sampleCatalog)
 		if tc.err != "" {
 			if ex, ok := err.(*Exception); !ok || ex.Name != "Error" || ex.Message != tc.err {
 				t.Fatalf("%s: %v", tc.expr, err)
@@ -73,7 +73,7 @@ func TestModelsCatalogScratchArray(t *testing.T) {
 	}
 	hook := ModelsCatalogHook{ID: "p:a", PluginID: "p", Setup: object(), Transform: &Function{fn.(*Reference)}}
 	for range 2 {
-		_, _, err = RunModelsCatalog(req, []ModelsCatalogHook{hook, hook}, func() (*jsonx.Array, error) { return jsonx.NewArray(), nil })
+		_, _, err = RunModelsCatalog(req, []ModelsCatalogHook{hook, hook}, CatalogJSON, func() (*jsonx.Array, error) { return jsonx.NewArray(), nil })
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -97,7 +97,7 @@ func TestModelsCatalogFormatterErrors(t *testing.T) {
 			t.Fatal(err)
 		}
 		hook := ModelsCatalogHook{ID: "p:f", PluginID: "p", Setup: object(), Formatter: f}
-		_, _, err = RunModelsCatalog(req, []ModelsCatalogHook{hook}, func() (*jsonx.Array, error) { return jsonx.NewArray(), nil })
+		_, _, err = RunModelsCatalog(req, []ModelsCatalogHook{hook}, CatalogJSON, func() (*jsonx.Array, error) { return jsonx.NewArray(), nil })
 		if ex, ok := err.(*Exception); !ok || ex.Name != "Error" || ex.Message != tc.want {
 			t.Fatalf("%#v", err)
 		}
@@ -158,9 +158,124 @@ func TestModelsCatalogIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	req := httptest.NewRequestWithContext(ctx, http.MethodGet, "https://example.test/models", nil)
-	_, response, err := RunModelsCatalog(req, hooks, sampleCatalog)
+	_, response, err := RunModelsCatalog(req, hooks, CatalogJSON, sampleCatalog)
 	if err != nil {
 		t.Fatal(err)
 	}
 	response.ServeHTTP(httptest.NewRecorder(), req)
+}
+
+func TestModelsCatalogDefaultTransformJSON(t *testing.T) {
+	runtime := testRealm(t)
+	ctx := gw.WithAuth(t.Context(), gw.AuthVars{User: &repo.User{}, APIKey: &repo.APIKey{}})
+	fn, err := runtime.run(ctx, "evaluate", `entries=>entries.map(e=>{
+ const entry={...e,toJSON(){throw Error("unexpected entry serialization")}};
+ entry.contributions=e.contributions.map(c=>({...c,entry}));
+ entry.model={...e.model,created_at:new Date(0),
+  toJSON(index){return {...this,index}},
+  key:{toJSON(k){return k}},self:{value:42,toJSON(){return this}},
+  single:{toJSON(){return {value:1,toJSON(){throw Error("repeated toJSON")}}}}
+ };
+ return entry
+})`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequestWithContext(ctx, http.MethodGet, "https://example.test/models", nil)
+	hook := ModelsCatalogHook{ID: "p:date", PluginID: "p", Setup: object(), Transform: &Function{fn.(*Reference)}}
+	entries, _, err := RunModelsCatalog(req, []ModelsCatalogHook{hook}, CatalogJSON, sampleCatalog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	model := entries.At(0).(*jsonx.Object).Field("model").(*jsonx.Object)
+	if got := model.Field("created_at"); got != "1970-01-01T00:00:00.000Z" {
+		t.Fatalf("created_at = %#v", got)
+	}
+
+	if model.Field("index") != "0" || model.Field("key") != "key" || obj(model, "self").Field("value") != jsonx.Int(42) || obj(model, "single").Field("value") != jsonx.Int(1) {
+		t.Fatalf("toJSON: %v", model)
+	}
+}
+
+func TestModelsCatalogSharedSubtrees(t *testing.T) {
+	runtime := testRealm(t)
+	ctx := gw.WithAuth(t.Context(), gw.AuthVars{User: &repo.User{}, APIKey: &repo.APIKey{}})
+	req := httptest.NewRequestWithContext(ctx, http.MethodGet, "https://example.test/models", nil)
+	entries, _ := sampleCatalog()
+	first := entries.At(0).(*jsonx.Object)
+	a := obj(first, "model")
+	cs, _ := first.Array("contributions")
+	source := obj(asObject(cs.At(0)), "model")
+	reasoning := object("modes", jsonx.NewArray("auto"))
+	source.Set("generation", object("reasoning", reasoning))
+	a.Set("generation", object("reasoning", reasoning, "image_detail_original", false))
+	price := object("rate", jsonx.Float(0.5))
+	source.Set("pricing", price)
+	a.Set("pricing", price)
+	alias := entries.At(1).(*jsonx.Object)
+	obj(alias, "model").Set("pricing", price)
+	obj(alias, "model").Set("generation", object("image_detail_original", true))
+	cs, _ = alias.Array("contributions")
+	other := obj(asObject(cs.At(1)), "model")
+	other.Set("upstreamModelId", source.Field("upstreamModelId"))
+	other.Set("pricing", price.ShallowCopy())
+	prefixed := a.ShallowCopy()
+	prefixed.Set("id", "p/sample")
+	entries.Append(object("model", prefixed, "contributions", jsonx.NewArray(cs.At(0))))
+	fn, err := runtime.run(ctx, "evaluate", `entries=>{
+ const [a,alias]=entries,src=a.contributions[0].model,other=alias.contributions[1].model;
+ if(src.generation===a.model.generation||src.generation.reasoning!==a.model.generation.reasoning||
+    a.model.generation.image_detail_original!==false||alias.model.generation.image_detail_original!==true)throw Error("model projection");
+ if(src.pricing!==a.model.pricing||src.pricing===other.pricing||other.pricing.rate!==0.5)throw Error("price identity");
+ for(const {model} of entries)model.pricing.rate*=2;
+ if(src.pricing.rate!==4||other.pricing.rate!==0.5)throw Error("shared rates");
+ return entries
+}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hook := ModelsCatalogHook{ID: "p:price", PluginID: "p", Transform: &Function{fn.(*Reference)}}
+	out, _, err := RunModelsCatalog(req, []ModelsCatalogHook{hook}, CatalogJSON, func() (*jsonx.Array, error) { return entries, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range out.All() {
+		if obj(obj(asObject(v), "model"), "pricing").Field("rate") != jsonx.Int(4) {
+			t.Fatal("incorrect public price")
+		}
+	}
+}
+
+func TestModelsCatalogClientFields(t *testing.T) {
+	runtime := testRealm(t)
+	ctx := gw.WithAuth(t.Context(), gw.AuthVars{User: &repo.User{}, APIKey: &repo.APIKey{}})
+	req := httptest.NewRequestWithContext(ctx, http.MethodGet, "https://example.test/models", nil)
+	fn, err := runtime.run(ctx, "evaluate", `entries=>entries.map(({model,contributions})=>({
+ model:{...model,aliasedFrom:undefined,extra:1n,get privateField(){throw Error("private field")},toJSON(){throw Error("unexpected model serialization")}},
+ contributions:contributions.map(c=>({...c,extra:1n,upstream:{...c.upstream,kind:"chatgpt",extra:1n},
+  model:{...c.model,extra:1n,upstreamData:{extra:1n,supportsDisabledReasoning:true}}}))
+}))`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hook := ModelsCatalogHook{ID: "p:project", PluginID: "p", Transform: &Function{fn.(*Reference)}}
+	for _, output := range []CatalogOutput{CatalogAgent, CatalogCodex, CatalogClaude, CatalogTypeSafe, CatalogGemini} {
+		out, _, err := RunModelsCatalog(req, []ModelsCatalogHook{hook}, output, sampleCatalog)
+		if err != nil {
+			t.Fatalf("%s: %v", output, err)
+		}
+		entry := asObject(out.At(0))
+		if obj(entry, "model").Field("display_name") != "Sample" {
+			t.Fatalf("%s: %v", output, entry)
+		}
+		if output == CatalogCodex {
+			if obj(entry, "model").Has("aliasedFrom") {
+				t.Fatal("cleared alias still present")
+			}
+			src := obj(asObject(array(entry, "contributions").At(0)), "model")
+			if src.Field("upstreamModelId") != "upstream" || obj(src, "upstreamData").Field("supportsDisabledReasoning") != true {
+				t.Fatal(src)
+			}
+		}
+	}
 }

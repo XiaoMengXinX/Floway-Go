@@ -58,3 +58,21 @@ func TestWebStructuredClone(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestWebCloneViewBounds(t *testing.T) {
+	_, err := testRealm(t).run(t.Context(), "inspect", nil, `()=>{
+ for(const C of [Uint16Array,DataView]){
+  const b=new ArrayBuffer(8,{maxByteLength:16}),v=new C(b,2,2);
+  b.resize(0);
+  let err;try{structuredClone(v,{transfer:[b]})}catch(e){err=e}
+  if(err?.name!=="DataCloneError"||b.detached)throw Error(C.name+" out of bounds "+err);
+  b.resize(8);
+  for(const name of ["buffer","byteOffset","length","byteLength"])Object.defineProperty(v,name,{get(){throw Error(name)}});
+  const copy=structuredClone(v);
+  if(copy.byteOffset!==2||copy.byteLength!==(C===DataView?2:4))throw Error(C.name+" view bounds")
+ }
+}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+}

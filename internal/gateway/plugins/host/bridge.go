@@ -146,7 +146,7 @@ function packRefs(args){
  return ["a",...args.map(v=>v!==null&&(typeof v==="object"||typeof v==="function"||typeof v==="bigint")?["ref",hold(v)]:pack(v))]
 }
 const finalizers=new FinalizationRegistry(id=>native("release",id));
-function unpack(a,updates){
+function unpack(a,updates,nodes){
  if(!Array.isArray(a))return a;
  switch(a[0]){
  case "pluginStorage":return pluginStorage(a[1],unpack(a[2]));
@@ -155,9 +155,12 @@ function unpack(a,updates){
  case "lazy":return createLazyText(unpack(a[1]));
  case "raw":return JSON.rawJSON(a[1]);
  case "bytes":return Uint8Array.fromHex(a[1]);
- case "a":return a.slice(1).map(x=>unpack(x,updates));
+ case "catalog":return unpack(a[1],updates,[]);
+ case "catalogRef":return nodes[a[1]];
+ case "catalogNode":return nodes[a[1]]=unpack(a[2],updates,nodes);
+ case "a":return a.slice(1).map(x=>unpack(x,updates,nodes));
  case "o":{
-  const o={};for(let i=1;i<a.length;i+=2)Object.defineProperty(o,a[i],{value:unpack(a[i+1],updates),writable:true,enumerable:true,configurable:true});
+  const o={};for(let i=1;i<a.length;i+=2)Object.defineProperty(o,a[i],{value:unpack(a[i+1],updates,nodes),writable:true,enumerable:true,configurable:true});
   return o
  }
  case "tagged":return new SidecarTaggedValue(a[1],unpack(a[2]));
