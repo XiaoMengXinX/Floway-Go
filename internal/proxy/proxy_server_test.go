@@ -553,7 +553,7 @@ func newREALITYTestServer(shortID []byte) *realityTestServer {
 	if err != nil {
 		panic(err)
 	}
-	return &realityTestServer{key: key, shortID: shortID, suite: 0x1301, scheme: 0x0804}
+	return &realityTestServer{key: key, shortID: shortID, suite: 0x1301, scheme: signatureEd25519}
 }
 
 // realityServerConn is the plaintext of the server side.
@@ -652,8 +652,10 @@ func (r *realityTestServer) accept(conn net.Conn) (*realityServerConn, error) {
 	}
 	sendCertificate := !r.omitCertificate && !r.certificateVerifyOnly
 	sendCertificateVerify := (!r.omitCertificate && !r.omitCertificateVerify) || r.certificateVerifyOnly
+	var private ed25519.PrivateKey
 	if sendCertificate {
-		leaf := r.leaf(authKey)
+		var leaf []byte
+		leaf, private = r.leaf(authKey)
 		if r.certificateDER != nil {
 			leaf = r.certificateDER
 		}
@@ -666,7 +668,12 @@ func (r *realityTestServer) accept(conn net.Conn) (*realityServerConn, error) {
 		add(messageCertificate, body.BytesOrPanic())
 	}
 	if sendCertificateVerify {
-		verifyBody := []byte{byte(r.scheme >> 8), byte(r.scheme), 0, 4, 'n', 'o', 'n', 'e'}
+		verifyBody := []byte{byte(r.scheme >> 8), byte(r.scheme), 0, 0}
+		if private != nil {
+			signature := ed25519.Sign(private, h.serverVerifyInput())
+			verifyBody[3] = byte(len(signature))
+			verifyBody = append(verifyBody, signature...)
+		}
 		if r.certificateVerifyBody != nil {
 			verifyBody = r.certificateVerifyBody
 		}
@@ -722,7 +729,7 @@ type discardStream struct{ httpx.DuplexStream }
 func (discardStream) Write(p []byte) (int, error) { return len(p), nil }
 
 // leaf returns a certificate with the proof of authKey as its signature.
-func (r *realityTestServer) leaf(authKey []byte) []byte {
+func (r *realityTestServer) leaf(authKey []byte) ([]byte, ed25519.PrivateKey) {
 	public, private, _ := ed25519.GenerateKey(rand.Reader)
 	leaf := bytes.Clone(issueCertificate(public, private).Certificate[0])
 	mac := hmac.New(sha512.New, authKey)
@@ -731,7 +738,7 @@ func (r *realityTestServer) leaf(authKey []byte) []byte {
 	if r.wrongHMAC {
 		leaf[len(leaf)-1] ^= 1
 	}
-	return leaf
+	return leaf, private
 }
 
 func acceptREALITY(server *realityTestServer, id string) func(net.Conn) (io.ReadWriter, error) {

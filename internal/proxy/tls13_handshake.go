@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"crypto/cipher"
+	"crypto/ed25519"
 	"crypto/hmac"
 	"crypto/sha256"
 	"crypto/sha512"
@@ -10,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"hash"
-	"slices"
 
 	"golang.org/x/crypto/chacha20poly1305"
 	"golang.org/x/crypto/cryptobyte"
@@ -38,6 +38,7 @@ type tls13Handshake struct {
 	clientSecret, serverSecret []byte // the current traffic secrets
 	leaf                       []byte // the certificate of the server
 	certificateRequested       bool
+	serverAuthenticated        bool
 }
 
 func (c *tlsClient) newTLS13Handshake(suiteID uint16, serverShare []byte) (tlsHandshake, error) {
@@ -88,8 +89,6 @@ func (h *tls13Handshake) useSecrets() (err error) {
 	return err
 }
 
-func (h *tls13Handshake) changeCipherSpec() error { return nil }
-
 func (h *tls13Handshake) handle(messageType byte, message []byte) error {
 	body := cryptobyte.String(message[messageHeaderBytes:])
 	switch messageType {
@@ -97,6 +96,9 @@ func (h *tls13Handshake) handle(messageType byte, message []byte) error {
 	case messageCertificateRequest:
 		h.certificateRequested = true
 	case messageCertificate:
+		if h.leaf != nil || h.serverAuthenticated {
+			return unexpectedMessage(messageType)
+		}
 		var context, list cryptobyte.String
 		ok := body.ReadUint8LengthPrefixed(&context) && body.ReadUint24LengthPrefixed(&list)
 		if ok {
@@ -111,12 +113,17 @@ func (h *tls13Handshake) handle(messageType byte, message []byte) error {
 			}
 		}
 	case messageCertificateVerify:
-		rejection, fatal := h.verifyServer(body)
-		if fatal != nil {
-			return fatal
+		if h.serverAuthenticated {
+			return unexpectedMessage(messageType)
 		}
-		h.rejection = rejection
+		if err := h.verifyServer(body); err != nil {
+			return err
+		}
+		h.serverAuthenticated = true
 	case messageFinished:
+		if !h.serverAuthenticated {
+			return handshakeError("REALITY: server authentication missing")
+		}
 		if !hmac.Equal(body, h.verifyData(h.serverSecret)) {
 			return errInvalidFinished
 		}
@@ -132,35 +139,49 @@ func (h *tls13Handshake) handle(messageType byte, message []byte) error {
 
 var errInvalidFinished = errors.New("TLS server sent an invalid Finished message")
 
-// verifyServer checks the certificate instead of the signature, which REALITY
-// does not use. The signature has to be of an offered type nevertheless.
-// fatal reports a malformed message, while rejection is why the certificate is
-// not acceptable.
-func (h *tls13Handshake) verifyServer(body cryptobyte.String) (rejection, fatal error) {
-	data := []byte(body)
-	if len(data) < 2 {
-		return fmt.Errorf("Unsupported signature algorithm '%s'", decimalBytesLabel(data, 2)), nil
-	}
-	scheme := binary.BigEndian.Uint16(data[:2])
-	if !slices.Contains(offeredSignatureSchemes, scheme) {
-		return fmt.Errorf("Unsupported signature algorithm '%s'", decimalBytesLabel(data[:2], 2)), nil
-	}
-	remaining := data[2:]
-	if len(remaining) < 2 {
-		return nil, jsonx.RangeErrorf("Offset is outside the bounds of the DataView")
-	}
-	signatureLen := int(binary.BigEndian.Uint16(remaining[:2]))
-	if len(remaining) < 2+signatureLen {
-		return nil, fmt.Errorf("Expected packet to have at least %d bytes, got %d", len(remaining)+2, len(remaining))
-	}
+const signatureEd25519 uint16 = 0x0807
+
+// serverVerifyInput constructs the TLS 1.3 server CertificateVerify input
+// (RFC 8446, section 4.4.3), using the transcript before CertificateVerify.
+func (h *tls13Handshake) serverVerifyInput() []byte {
+	const padding = "                                                                "
+	input := append([]byte(padding), "TLS 1.3, server CertificateVerify"...)
+	input = append(input, 0)
+	return append(input, hashSum(h.suite.newHash, h.transcript)...)
+}
+
+func (h *tls13Handshake) verifyServer(body cryptobyte.String) error {
 	if h.leaf == nil {
-		return nil, errors.New("No certificates received")
+		return errors.New("No certificates received")
 	}
 	spki, err := subjectPublicKeyInfo(h.leaf)
 	if err != nil {
-		return err, nil
+		return err
 	}
-	return verifyREALITYLeaf(h.hello.authKey, h.leaf, spki), nil
+	if err := verifyREALITYLeaf(h.hello.authKey, h.leaf, spki); err != nil {
+		return err
+	}
+	data := []byte(body)
+	if len(data) < 2 || binary.BigEndian.Uint16(data[:2]) != signatureEd25519 {
+		return fmt.Errorf("Unsupported signature algorithm '%s'", decimalBytesLabel(data, 2))
+	}
+	remaining := data[2:]
+	if len(remaining) < 2 {
+		return jsonx.RangeErrorf("Offset is outside the bounds of the DataView")
+	}
+	signatureLen := int(binary.BigEndian.Uint16(remaining[:2]))
+	signature := remaining[2:]
+	if len(signature) != signatureLen {
+		return malformedMessage(messageCertificateVerify)
+	}
+	publicKey, err := extractEd25519PublicKey(spki)
+	if err != nil {
+		return err
+	}
+	if !ed25519.Verify(ed25519.PublicKey(publicKey), h.serverVerifyInput(), signature) {
+		return errors.New("TLS server sent an invalid CertificateVerify signature")
+	}
+	return nil
 }
 
 // verifyData returns the content of a Finished message for the transcript so

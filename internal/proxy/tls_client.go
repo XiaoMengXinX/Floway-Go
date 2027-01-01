@@ -5,11 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sync"
 
 	"golang.org/x/crypto/cryptobyte"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/httpx"
-	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 )
 
 const (
@@ -18,11 +18,8 @@ const (
 	messageNewSessionTicket    byte = 4
 	messageEncryptedExtensions byte = 8
 	messageCertificate         byte = 11
-	messageServerKeyExchange   byte = 12
 	messageCertificateRequest  byte = 13
-	messageServerHelloDone     byte = 14
 	messageCertificateVerify   byte = 15
-	messageClientKeyExchange   byte = 16
 	messageFinished            byte = 20
 	messageKeyUpdate           byte = 24
 
@@ -41,7 +38,6 @@ func buildMessage(messageType byte, body func(b *cryptobyte.Builder)) ([]byte, e
 type tlsClient struct {
 	transport httpx.DuplexStream
 	hello     *realityHello
-	rand      io.Reader
 
 	storage []byte
 	input   []byte // the part of storage that is not processed yet
@@ -52,33 +48,22 @@ type tlsClient struct {
 	protocol   tlsHandshake // nil until the version is known
 	// done is set when the handshake is complete.
 	done bool
-	// rejection is why the certificate of the server is not acceptable.
-	rejection error
 }
 
 // tlsHandshake is the part of the handshake that depends on the version.
 type tlsHandshake interface {
 	// handle processes a message that follows the ServerHello.
 	handle(messageType byte, message []byte) error
-	changeCipherSpec() error
 	// handleLater processes a message that follows the handshake.
 	handleLater(messageType byte, message []byte) error
 }
 
-var (
-	errClosedByPeer = errors.New("TLS ended before handshake")
-	// errKeysGone is the outcome of using a connection that ended while its
-	// handshake went on.
-	errKeysGone = jsonx.TypeErrorf("Cannot read properties of undefined (reading 'clientEncKey')")
-)
+var errClosedByPeer = errors.New("TLS ended before handshake")
+var errTLSConnectionClosed = errors.New("TLS connection closed")
 
-// startREALITYTLS performs the handshake over transport.
-//
-// Records that have been received together are processed together. So if a
-// certificate is rejected and the end of the server's flight came along with
-// it, the handshake completes nevertheless, and only the first write fails.
-func startREALITYTLS(transport httpx.DuplexStream, hello *realityHello, rand io.Reader) (httpx.DuplexStream, error) {
-	c := &tlsClient{transport: transport, hello: hello, rand: rand, in: plainRecords{}, out: plainRecords{}}
+// startREALITYTLS authenticates the server before sending the client Finished.
+func startREALITYTLS(transport httpx.DuplexStream, hello *realityHello) (httpx.DuplexStream, error) {
+	c := &tlsClient{transport: transport, hello: hello, in: plainRecords{}, out: plainRecords{}}
 	if err := c.sendMessage(hello.message); err != nil {
 		return nil, err
 	}
@@ -89,9 +74,6 @@ func startREALITYTLS(transport httpx.DuplexStream, hello *realityHello, rand io.
 			return nil, err
 		}
 		err := c.processFlight()
-		if c.rejection != nil && !c.done {
-			return nil, c.rejection
-		}
 		if err == io.EOF {
 			return nil, errClosedByPeer
 		}
@@ -101,11 +83,6 @@ func startREALITYTLS(transport httpx.DuplexStream, hello *realityHello, rand io.
 	}
 	c.transcript, c.partial = nil, nil
 	stream := &tlsStream{relay: newRelay(), client: c}
-	if c.rejection != nil {
-		stream.writeErr = errKeysGone
-		stream.fail(c.rejection)
-		return stream, nil
-	}
 	go stream.forward()
 	return stream, nil
 }
@@ -119,7 +96,7 @@ func (c *tlsClient) receive() error {
 	buffered := copy(c.storage, c.input)
 	n, err := c.transport.Read(c.storage[buffered : buffered+readBufferBytes])
 	c.input = c.storage[:buffered+n]
-	if n > 0 {
+	if err == io.EOF && n > 0 {
 		return nil
 	}
 	return err
@@ -152,10 +129,7 @@ func (c *tlsClient) processFlight() error {
 		switch contentType {
 		case recordHandshake:
 			err = c.eachMessage(content, c.handleMessage)
-		case recordChangeCipherSpec:
-			if c.protocol != nil {
-				err = c.protocol.changeCipherSpec()
-			}
+		case recordChangeCipherSpec: // Dummy compatibility record.
 		case recordAlert:
 			err = alertError(content)
 		default:
@@ -249,15 +223,11 @@ func (c *tlsClient) handleServerHello(message []byte) error {
 		}
 	}
 	c.transcript = append(bytes.Clone(c.hello.message), message...)
-	var err error
-	switch version {
-	case versionTLS13:
-		c.protocol, err = c.newTLS13Handshake(suite, keyShare)
-	case versionTLS12:
-		c.protocol, err = c.newTLS12Handshake(suite, random)
-	default:
-		err = fmt.Errorf("unsupported TLS version 0x%04x", version)
+	if version != versionTLS13 {
+		return errors.New("Server selected an unsupported TLS version")
 	}
+	var err error
+	c.protocol, err = c.newTLS13Handshake(suite, keyShare)
 	return err
 }
 
@@ -324,8 +294,10 @@ func alertError(content []byte) error {
 // tlsStream is the plaintext of a connection whose handshake is complete.
 type tlsStream struct {
 	*relay
-	client   *tlsClient
-	writeErr error // of every write
+	client       *tlsClient
+	writeMu      sync.Mutex // serializes use of outbound record keys
+	writeErr     error      // first terminal write error; guarded by relay.mu
+	writeAborted bool       // transport abort has been requested; guarded by relay.mu
 }
 
 var _ httpx.DuplexStream = (*tlsStream)(nil)
@@ -345,9 +317,9 @@ func (s *tlsStream) fail(err error) {
 		return
 	}
 	if err == io.EOF {
-		s.client.transport.CloseWrite()
+		s.CloseWrite()
 	} else {
-		s.client.transport.AbortWrite(err)
+		s.AbortWrite(err)
 	}
 }
 
@@ -381,14 +353,66 @@ func (c *tlsClient) receiveData(put func([]byte) bool) error {
 	}
 }
 
-func (s *tlsStream) Write(p []byte) (int, error) {
+// writeFailure prefers the first receive failure to the latched write error.
+func (s *tlsStream) writeFailure() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.err != nil && s.err != io.EOF {
+		return s.err
+	}
 	if s.writeErr != nil {
-		return 0, s.writeErr
+		return s.writeErr
+	}
+	if s.err != nil {
+		return errTLSConnectionClosed
+	}
+	return nil
+}
+
+// stopWrite latches the first write error, while allowing a graceful close
+// to escalate to a transport abort if the receive half later fails.
+func (s *tlsStream) stopWrite(reason error, abort bool) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	wasOpen := s.writeErr == nil
+	if wasOpen {
+		s.writeErr = reason
+	}
+	if abort && !s.writeAborted {
+		s.writeAborted = true
+		return true
+	}
+	return wasOpen
+}
+
+func (s *tlsStream) Write(p []byte) (int, error) {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	if err := s.writeFailure(); err != nil {
+		return 0, err
 	}
 	written := 0
 	for written < len(p) {
+		if err := s.writeFailure(); err != nil {
+			return written, err
+		}
 		content := p[written:min(len(p), written+maxRecordContent)]
-		if _, err := s.client.transport.Write(s.client.out.seal(recordApplicationData, content)); err != nil {
+		record := s.client.out.seal(recordApplicationData, content)
+		if err := s.writeFailure(); err != nil {
+			return written, err
+		}
+		n, err := s.client.transport.Write(record)
+		if stopped := s.writeFailure(); stopped != nil {
+			if n == len(record) {
+				written += len(content)
+			}
+			return written, stopped
+		}
+		if err == nil && n != len(record) {
+			err = io.ErrShortWrite
+		}
+		if err != nil {
+			s.AbortWrite(err)
 			return written, err
 		}
 		written += len(content)
@@ -402,11 +426,23 @@ func (s *tlsStream) CancelRead(reason error) {
 	}
 	s.client.transport.CancelRead(reason)
 	if reason == nil {
-		s.client.transport.CloseWrite()
+		s.CloseWrite()
 	} else {
-		s.client.transport.AbortWrite(reason)
+		s.AbortWrite(reason)
 	}
 }
 
-func (s *tlsStream) CloseWrite()             { s.client.transport.CloseWrite() }
-func (s *tlsStream) AbortWrite(reason error) { s.client.transport.AbortWrite(reason) }
+func (s *tlsStream) CloseWrite() {
+	if s.stopWrite(errTLSConnectionClosed, false) {
+		s.client.transport.CloseWrite()
+	}
+}
+
+func (s *tlsStream) AbortWrite(reason error) {
+	if reason == nil {
+		reason = errTLSConnectionClosed
+	}
+	if s.stopWrite(reason, true) {
+		s.client.transport.AbortWrite(reason)
+	}
+}

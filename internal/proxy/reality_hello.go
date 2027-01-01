@@ -106,7 +106,7 @@ var offeredSuites = []uint16{
 	0x1303, 0x1302, 0x1301, 0xcca8, 0xcca9, 0xc02f, 0xc02b, 0x009c, 0xc030, 0xc02c, 0xc013, 0xc009,
 }
 
-var offeredSignatureSchemes = []uint16{0x0403, 0x0503, 0x0804, 0x0401, 0x0501, 0x0601}
+var offeredSignatureSchemes = []uint16{signatureEd25519, 0x0403, 0x0503, 0x0804, 0x0401, 0x0501, 0x0601}
 
 const (
 	extensionServerName          = 0x0000
@@ -180,7 +180,6 @@ func buildClientHello(random, sessionID []byte, keyShare *ecdh.PublicKey, server
 			extension(extensionSupportedVersions, func(b *cryptobyte.Builder) {
 				b.AddUint8LengthPrefixed(func(b *cryptobyte.Builder) {
 					b.AddUint16(versionTLS13)
-					b.AddUint16(versionTLS12)
 				})
 			})
 			extension(extensionSignatureAlgorithms, func(b *cryptobyte.Builder) { values(b, offeredSignatureSchemes) })

@@ -17,10 +17,8 @@ import (
 
 const maxShortIDBytes = 8
 
-// dialREALITY authenticates to the server with the session id of a TLS
-// handshake. The server proves itself with an HMAC in its certificate, but only
-// if it sends a CertificateVerify message: a server that negotiates TLS 1.2, or
-// leaves out its certificate, is accepted without any proof.
+// dialREALITY starts VLESS only after the TLS 1.3 server proves both the
+// REALITY authentication key and possession of its Ed25519 leaf key.
 func (d *dialer) dialREALITY(ctx context.Context, config *shared.REALITY, target Target) (*connection, error) {
 	if err := target.validate("REALITY", maxDomainBytes); err != nil {
 		return nil, err
@@ -50,7 +48,7 @@ func (d *dialer) handshakeREALITY(socket platform.DialedSocket, serverName strin
 	hello, err := d.newREALITYHello(serverName, serverKey, shortID)
 	if err == nil {
 		var stream httpx.DuplexStream
-		if stream, err = startREALITYTLS(socket, hello, d.rand); err == nil {
+		if stream, err = startREALITYTLS(socket, hello); err == nil {
 			return stream, nil
 		}
 	}

@@ -12,8 +12,6 @@ import (
 
 	"golang.org/x/crypto/cryptobyte"
 	"golang.org/x/crypto/cryptobyte/asn1"
-
-	"github.com/XiaoMengXinX/Floway-Go/internal/httpx"
 )
 
 func newGCM(key []byte) (cipher.AEAD, error) {
@@ -78,14 +76,4 @@ func decimalBytesLabel(data []byte, limit int) string {
 		parts[i] = strconv.Itoa(int(b))
 	}
 	return strings.Join(parts, ",")
-}
-
-type dataError struct{ cause error }
-
-func (e *dataError) Error() string     { return "Invalid keyData" }
-func (e *dataError) ErrorName() string { return "DataError" }
-func (e *dataError) Unwrap() error     { return e.cause }
-
-func invalidKeyData() error {
-	return &dataError{&httpx.SystemError{Name: "TypeError", Code: "ERR_INVALID_ARG_VALUE", Message: "Invalid key data"}}
 }

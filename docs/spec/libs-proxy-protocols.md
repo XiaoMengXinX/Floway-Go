@@ -1,6 +1,6 @@
 # libs/proxy protocol specification
 
-Covers `libs/proxy/runtime/src/protocols`, corresponding to `internal/proxy`. See [libs-proxy.md](libs-proxy.md) for shared functions, error stages, vector formats and reference defect IDs (D1 through D7).
+Covers `libs/proxy/runtime/src/protocols`, corresponding to `internal/proxy`. See [libs-proxy.md](libs-proxy.md) for shared functions, error stages, vector formats and reference defect IDs (D4 through D7).
 
 Multibyte integers are big-endian unless specified otherwise. A write means one transport write. Combine everything marked as a single write in the same operation.
 
@@ -289,8 +289,8 @@ Extensions appear in this order.
 | `0000` server_name | `<n+3:2> 00 <n:2> serverName`. Omit the entire extension for an IP serverName |
 | `000a` supported_groups | `0002 001d` |
 | `0023` session_ticket | Empty |
-| `002b` supported_versions | `04 0304 0303` |
-| `000d` signature_algorithms | `000c 0403 0503 0804 0401 0501 0601` |
+| `002b` supported_versions | `02 0304` |
+| `000d` signature_algorithms | `000e 0807 0403 0503 0804 0401 0501 0601` |
 | `002d` psk_key_exchange_modes | `02 00 01` |
 | `0033` key_share | `0024 001d 0020 <X25519 public key:32>` |
 
@@ -313,7 +313,7 @@ X25519 failure (including an all-zero shared secret) throws a `config` error wit
 
 The rest follows TLS 1.3 with support for `1301`, `1302` and `1303`. Key schedule, transcript, Finished verification and record format follow RFC 8446. Skip verification of the echoed session_id. Never send ChangeCipherSpec and ignore it on receipt. HelloRetryRequest is unsupported. Reply with an empty certificate when the server requests a client certificate. Split application data into 16380-byte records. On KeyUpdate update the receiving key without answering update requests. Ignore NewSessionTicket.
 
-On CertificateVerify call `verifyRealityLeaf(authKey, leafDer, leafSpki)` in place of certificate chain and signature verification.
+On CertificateVerify, call `verifyRealityLeaf(authKey, leafDer, leafSpki)` in place of certificate chain verification.
 
 1. `extractEd25519RawPubKey(spki)` requires exactly 44 SPKI bytes starting with `ED25519_SPKI_PREFIX`, i.e. `30 2a 30 05 06 03 2b 65 70 03 21 00`, and returns the final 32 bytes. Its errors `Ed25519 SPKI must be 44 bytes, got <n>` and `Ed25519 SPKI prefix mismatch at byte <i>` serve as causes for the first row below.
 2. Compare `HMAC-SHA512(authKey, public key)` with the final 64 bytes of the leaf certificate DER in constant time.
@@ -324,7 +324,7 @@ On CertificateVerify call `verifyRealityLeaf(authKey, leafDer, leafSpki)` in pla
 | DER shorter than 64 bytes | `REALITY: leaf cert DER is <n> bytes, cannot hold a 64-byte HMAC tag` |
 | Mismatch | `REALITY: server HMAC-SHA512 over leaf pubkey did not match cert signatureValue` |
 
-All use stage `proxy-handshake`. `REALITY: authKey not derived before CertificateVerify` and `REALITY: no leaf certificate` are internal checks at the same stage. The CertificateVerify signature contents go unchecked but the algorithm must be among the six listed in ClientHello (D2). See D1 for handshakes that skip this step and D3 for chunk boundary effects.
+All use stage `proxy-handshake`. A missing leaf at CertificateVerify is a TLS handshake error. Require signature scheme Ed25519 (0x0807) and verify the server CertificateVerify signature using the authenticated leaf key and the RFC 8446 server transcript context. Reject any failure before processing Finished or sending VLESS. This applies equally to coalesced and separately received records. The server must negotiate TLS 1.3 and present both Certificate and CertificateVerify.
 
 On handshake failure rethrow `ProxyDialError` unchanged. Wrap other errors as an `outer-tls` error with message `REALITY outer tls handshake failed` and cause. Common cause messages include `Fatal alert: <DESCRIPTION>` (e.g. `HANDSHAKE_FAILURE`), `TLS ended before handshake` (EOF), `Unsupported signature algorithm '<b1>,<b2>'` and the caller's abort reason.
 
@@ -334,11 +334,12 @@ On handshake failure rethrow `ProxyDialError` unchanged. Wrap other errors as an
 |---|---|
 | close_notify or transport EOF | End reads normally and close transport writes. Truncation produces no error |
 | Fatal alert | Report `Fatal alert: <DESCRIPTION>` on reads and abort transport writes |
-| Record decryption failure | Report the decryption error on reads and abort transport writes |
+| Record decryption failure | Report the first decryption error on reads and abort transport writes immediately |
 | Signal abort | Report the abort reason on reads, abort writes and cancel reads. With `dial` the internal signal no longer fires after dial returns, so only direct calls to `dialReality` expose this behavior |
 | Consumer cancels reads | Cancel transport reads. Abort writes for an Error reason, otherwise close normally |
 | Consumer closes writes | Close transport writes without sending close_notify |
 | Consumer aborts writes | Abort transport writes |
+| Write racing with close | Reject the pending write; preserve the first receive failure when present |
 
 ### Keys in vectors
 

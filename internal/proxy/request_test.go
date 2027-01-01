@@ -182,51 +182,6 @@ func TestREALITYServerNameEncoding(t *testing.T) {
 	}
 }
 
-func TestTLS12CertificateRequestFlight(t *testing.T) {
-	keyShare, err := ecdh.X25519().GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	serverKey, err := ecdh.X25519().GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	rec := &recorder{}
-	socket := newFakeSocket(context.Background(), rec)
-	client := &tlsClient{
-		transport: socket, rand: rand.Reader, in: plainRecords{}, out: plainRecords{},
-		hello: &realityHello{random: make([]byte, 32), keyShare: keyShare},
-	}
-	handshake := &tls12Handshake{
-		tlsClient: client, suite: tls12Suites[0xc02f], serverRandom: make([]byte, 32),
-		leaf: []byte{1}, serverShare: serverKey.PublicKey().Bytes(),
-	}
-	if err := handshake.handle(messageCertificateRequest, tlsHandshakeMessage(messageCertificateRequest, nil)); err != nil {
-		t.Fatal(err)
-	}
-	if err := handshake.answer(); err != nil {
-		t.Fatal(err)
-	}
-	var types []byte
-	for transcript := handshake.transcript; len(transcript) >= messageHeaderBytes; {
-		length := int(transcript[1])<<16 | int(transcript[2])<<8 | int(transcript[3])
-		types = append(types, transcript[0])
-		transcript = transcript[messageHeaderBytes+length:]
-	}
-	if want := []byte{messageCertificateRequest, messageClientKeyExchange, messageFinished}; !bytes.Equal(types, want) {
-		t.Errorf("transcript messages %v, want %v", types, want)
-	}
-	var wrote []byte
-	for _, event := range rec.take() {
-		if event.name == "clientWrite" {
-			wrote = append(wrote, event.value.([]byte)[0])
-		}
-	}
-	if !bytes.Equal(wrote, []byte{recordHandshake, recordChangeCipherSpec, recordHandshake}) {
-		t.Errorf("record types %v", wrote)
-	}
-}
-
 func TestSS2022UnknownMethod(t *testing.T) {
 	for _, test := range []struct {
 		name, psk, want string
