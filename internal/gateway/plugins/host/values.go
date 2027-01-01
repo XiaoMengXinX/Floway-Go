@@ -98,6 +98,8 @@ func (r *realm) encode(v any) any {
 			return tag("n", strconv.FormatFloat(n, 'g', -1, 64))
 		}
 		return x
+	case catalogGraph:
+		return r.encodeCatalog(x)
 	case *jsonx.Object:
 		if x == nil {
 			return nil
@@ -260,12 +262,20 @@ func (r *realm) encode(v any) any {
 }
 
 func (r *realm) encodeData(value any) any {
+	return encodeContainer(value, r.encode)
+}
+
+func encodeContainer(value any, encode func(any) any) any {
 	if a, ok := value.(*jsonx.Array); ok {
-		return r.encode(a.Items())
+		out := jsonx.NewArray("a")
+		for _, v := range a.All() {
+			out.Append(encode(v))
+		}
+		return out
 	}
 	out := jsonx.NewArray("o")
 	for k, v := range value.(*jsonx.Object).All() {
-		out.Append(k, r.encode(v))
+		out.Append(k, encode(v))
 	}
 	return out
 }
@@ -338,6 +348,11 @@ func (r *realm) decode(v any) any {
 		return pipeline.NewSecret(str(a.At(1)))
 	case "tagged":
 		return &roundtrip.TaggedValue{Tag: uint64(integer(a.At(1))), Value: r.decode(a.At(2))}
+	case "catalogPricing":
+		model := r.ref(integer(a.At(1)))
+		return object("toJSON", jsonx.ToJSONFunc(func(jsonx.Value, string) (jsonx.Value, error) {
+			return r.run(context.Background(), "catalogPricing", model)
+		}))
 	case "ref":
 		return r.ref(integer(a.At(1)))
 	case "fn":

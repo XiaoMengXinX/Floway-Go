@@ -1,6 +1,6 @@
 # Gateway benchmarks
 
-These measurements compare Floway-Go `d722303` with [Menci/Floway `44436f24`](https://github.com/Menci/Floway/commit/44436f24b20ab60ea4cb24fc394212dda6ae14d0) on an Apple M1 Pro running macOS arm64 on 2026-12-29. The Go build used Go 1.27.4 with `CGO_ENABLED=0`. The reference ran on Node.js 26.15.1.
+The first three sections compare Floway-Go `d722303` with [Menci/Floway `44436f24`](https://github.com/Menci/Floway/commit/44436f24b20ab60ea4cb24fc394212dda6ae14d0) on an Apple M1 Pro running macOS arm64 on 2026-12-29. The Go build used Go 1.27.4 with `CGO_ENABLED=0`. The reference ran on Node.js 26.15.1.
 
 ## Streaming chat
 
@@ -35,3 +35,25 @@ Node.js reported RSS through `process.memoryUsage()`. Go used the nearest one-se
 ## JSON parsing and serialization
 
 In a separate single-client test, each runtime parsed and re-encoded the same English chat payload, then checked the output bytes. Median time per operation over five rounds was 3.34 µs for Go 1P and 3.19 µs for Node.js at 4 KiB. At 1 MiB the times were 680.83 µs and 681.95 µs respectively. The gateway throughput advantage applies to the full request path.
+
+## Go revision comparison on 2027-01-01
+
+Floway-Go `36a575f` and `df97596` ran on the same Apple M1 Pro with Go 1.27.4 and `CGO_ENABLED=0`. Both used the streaming chat workload above. The two builds alternated order across three four-second rounds in fresh processes. Each column reports its own median. Allocated KiB per request divides the change in Go's `TotalAlloc` after warmup and through task drain by the number of successful requests. It includes test allocations.
+
+| Clients | Runtime | Revision | Requests/s | P50 (ms) | P99 (ms) | KiB allocated/request |
+|---:|---|---|---:|---:|---:|---:|
+| 1 | Go 1P | `36a575f` | 2,495 | 0.33 | 1.51 | 189.4 |
+| 1 | Go 1P | `df97596` | 2,831 | 0.31 | 1.30 | 125.5 |
+| 64 | Go 4P | `36a575f` | 4,600 | 12.31 | 39.78 | 190.8 |
+| 64 | Go 4P | `df97596` | 4,745 | 11.87 | 38.83 | 126.8 |
+| 256 | Go 4P | `36a575f` | 4,248 | 52.24 | 176.48 | 190.7 |
+| 256 | Go 4P | `df97596` | 4,573 | 49.05 | 162.62 | 126.9 |
+
+Each build also ran once for 60 seconds with 64 clients and 4P. RSS uses the same six samples as above. All requests in both tests passed validation and upstream call counts matched.
+
+| Revision | Completed requests | Requests/s | Median RSS (MiB) |
+|---|---:|---:|---:|
+| `36a575f` | 267,225 | 4,452 | 68.0 |
+| `df97596` | 279,984 | 4,665 | 68.3 |
+
+The December measurements used earlier revisions of both gateways. Compare builds within a run to limit the effect of changes in machine load. Node.js was measured only in December.

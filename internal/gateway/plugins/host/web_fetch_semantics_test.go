@@ -72,6 +72,15 @@ func TestWebFetchSemantics(t *testing.T) {
  const copy=fresh.clone();
  copy.headers.delete("x");
  check(fresh.headers.get("x")==="mutable","mutable clone")`},
+		{"urlEncodedBOM", `
+ const headers={"Content-Type":"application/x-www-form-urlencoded"};
+ for(const body of ["\uFEFFa=1&a=2&b=x+y","%EF%BB%BFa=1&a=2&b=x+y"]){
+  for(const r of [new Request(url,{method:"POST",headers,body}),new Response(body,{headers})]){
+   const data=await r.formData();
+   check(data.get("\uFEFFa")==="1"&&data.get("a")==="2"&&data.get("b")==="x y","preserve leading BOM")
+  }
+ }
+ check(await new Response("\uFEFFa=1").text()==="a=1","text decoder still consumes BOM")`},
 		{"formData", `
  for(const r of [new Request(url,{method:"POST",body:"a=b"}),new Response("a=b"),new Response()]){
   const error=await r.formData().catch(e=>e);
@@ -82,6 +91,37 @@ func TestWebFetchSemantics(t *testing.T) {
  const failure=new Error("read failed");
  const bad=new Response(new ReadableStream({pull(c){c.error(failure)}}));
  check(await bad.formData().catch(e=>e)===failure,"stream error precedes type error")`},
+		{"contentType", `
+ for(const [types,want] of [
+  [['Text/Plain ; Charset="UTF-8"; Format=Flowed; FORMAT=other'],"text/plain;charset=utf-8;format=flowed"],
+  [['application/example; title="A; B,C"; empty=""; ignored; x=a/b'],'application/example;title="a; b,c";empty="";x="a/b"'],
+  [['text/plain; title="a\\"b"'],'text/plain;title="a\\"b"'],
+  [["text/plain;charset=UTF-8","text/plain; format=fixed"],"text/plain;format=fixed;charset=utf-8"],
+  [["text/plain;charset=UTF-8","text/plain;charset=ascii"],"text/plain;charset=ascii"],
+  [["text/plain;charset=UTF-8","application/json","bad","*/*"],"application/json"]
+ ]){
+  const headers=types.map(type=>["Content-Type",type]);
+  for(const r of [new Request(url,{method:"POST",body:"x",headers}),new Response("x",{headers})]){
+   const blob=await r.blob();
+   check(blob.type===want,types+" => "+blob.type)
+  }
+ }`},
+		{"formContentType", `
+ const body='--B;1,2\r\nContent-Disposition: form-data; name="x"\r\n\r\nv\r\n--B;1,2--';
+ for(const params of ['boundary="B;1,2"; broken','Boundary="B;1,2"; boundary=wrong']){
+  const headers=[["Content-Type","text/plain"],["Content-Type","multipart/form-data; "+params]];
+  check((await new Response(body,{headers}).formData()).get("x")==="v",params)
+ }
+ const bareQuote={"Content-Type":'multipart/form-data; x=a"b; boundary=B'};
+ check((await new Response(body.replaceAll("B;1,2","B"),{headers:bareQuote}).formData()).get("x")==="v","bare quote before boundary")
+ const simpleBody=body.replaceAll("B;1,2","B");
+ for(const params of ["boundary =B","boundary= B","boundary=wrong; boundary=B"]){
+  const headers={"Content-Type":"multipart/form-data; "+params};
+  const error=await new Response(simpleBody,{headers}).formData().catch(e=>e);
+  check(error instanceof TypeError&&error.message==="Failed to parse body as FormData.",params)
+ }
+ const headers=[["Content-Type","multipart/form-data; boundary=B"],["Content-Type","application/x-www-form-urlencoded"]];
+ check((await new Response("x=v",{headers}).formData()).get("x")==="v","last form type")`},
 		{"blob", `
  for(const type of ["bad","text/","/plain","bad name/foo","a/b/c","*/*","Text/Plain;charset=UTF-8"]){
   const headers={"content-type":type};

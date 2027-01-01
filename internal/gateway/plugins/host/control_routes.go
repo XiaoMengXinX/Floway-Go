@@ -85,7 +85,7 @@ func (routes *ControlRoutes) Prepare(r *http.Request, auth *jsonx.Object) (http.
 	}
 	var reader *jsonx.Object
 	if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Body != http.NoBody {
-		reader = streamReader(ctx, r.Body)
+		reader = sizedStreamReader(ctx, r.Body, 32*1024, r.ContentLength)
 	}
 	path := "/"
 	if parts := strings.SplitN(gw.RequestPath(r), "/", 6); len(parts) == 6 {

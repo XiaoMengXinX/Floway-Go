@@ -7,9 +7,13 @@ package. Bundle `@hono/zod-validator` with Hono so both use the same
 `HTTPException` constructor. The validator version follows the
 [gateway validation spec](../../../../../docs/spec/zod-behavior.md).
 Keep function names intact for the host export inventory. The URLPattern adapter
-uses the CommonJS build of `urlpattern-polyfill`. Two local corrections in
-10.1.0 restore the `wss` default port and preserve `__proto__` as a named
-capture. Check both replacements when updating the package.
+uses the CommonJS build of `urlpattern-polyfill`. The [patch script](patch-urlpattern.mjs)
+restores the `wss` default port, preserves `__proto__` captures and assigns the
+Node constructor error code. String matches use the URL parser's components
+directly. Each realm keeps the last successful compilation per component
+(eight entries), keyed by source, encoder and case sensitivity. Instances
+clone the compiled RegExp and share the read-only parts and capture names.
+The script checks every replacement against the pinned source.
 
 To reproduce the bundles, run the following from this directory with Node 26 and npm.
 
@@ -35,9 +39,7 @@ To reproduce the bundles, run the following from this directory with Node 26 and
   done
   dir="$dest/urlpattern-polyfill-10.1.0"
   mkdir -p "$dir"
-  sed -e 's/case"wws"/case"wss"/' \
-      -e 's/s\[c\]=h/Object.defineProperty(s,c,{value:h,enumerable:true,configurable:true,writable:true})/' \
-      node_modules/urlpattern-polyfill/dist/urlpattern.cjs > "$dir/urlpattern.cjs"
+  node "$dest/patch-urlpattern.mjs" node_modules/urlpattern-polyfill/dist/urlpattern.cjs > "$dir/urlpattern.cjs"
   tr -d '\r' < node_modules/urlpattern-polyfill/LICENSE > "$dir/LICENSE"
 )
 ```

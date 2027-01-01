@@ -9,6 +9,18 @@ import (
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 )
 
+// CatalogOutput selects which transformed values cross the JS boundary.
+type CatalogOutput string
+
+const (
+	CatalogJSON     CatalogOutput = "json"
+	CatalogGemini   CatalogOutput = "gemini"
+	CatalogAgent    CatalogOutput = "agent"
+	CatalogTypeSafe CatalogOutput = "typesafe"
+	CatalogClaude   CatalogOutput = "claude"
+	CatalogCodex    CatalogOutput = "codex"
+)
+
 type ModelsCatalogHook struct {
 	PluginID, ID string
 	Order        float64
@@ -48,7 +60,66 @@ const modelsCatalogActions = `
   }
  },
  modelsFormatter:f=>pack({match:f.match,format:f.format}),
- modelsCatalog:async(load,hooks,user,apiKey,url,init,watch)=>{
+ catalogPricing:model=>{
+  const price=model.pricing;
+  return price?packRequestJSON(price,"pricing",new Set()):["u"]
+ },
+ modelsCatalog:async(load,hooks,user,apiKey,url,init,watch,output)=>{
+  // Built-in clients read fields from the transformed objects. A model's
+  // own toJSON belongs only to the default list.
+  function pick(value,keys){
+   const fields={};
+   for(const key of keys)if(key in value)fields[key]=value[key];
+   return fields
+  }
+  function tokenLimits(limits,keys){
+   const fields={};
+   for(const key of keys){
+    const value=limits[key];
+    if(value!==undefined)fields[key]=value
+   }
+   return fields
+  }
+  function codexSource({upstream,model}){
+   const source=pick(model,["upstreamModelId","display_name","kind","endpoints","options","generation"]);
+   if(upstream.kind==="chatgpt"){
+    const data=model.upstreamData;
+    if(data!=null)source.upstreamData=pick(Object(data),["supportsDisabledReasoning"])
+   }
+   return {upstream:pick(upstream,["id","kind","name","hue"]),model:source}
+  }
+  function projectCatalogEntry({model,contributions},output){
+   const {id,display_name}=model;
+   if(output==="typesafe"){
+    const created_at=model.created_at;
+    if(created_at!=null&&typeof created_at.slice!=="function")throw new TypeError("model.created_at?.slice is not a function");
+    return pack({model:{id,display_name,created_at:created_at?.slice(0,10)}})
+   }
+   const {limits}=model;
+   if(output==="claude"){
+    const fields={id,display_name,created_at:model.created_at??undefined,
+     limits:tokenLimits(limits,["max_context_window_tokens","max_output_tokens"])};
+    return ["o",0,"model",packRequestJSON(fields,"model",new Set())]
+   }
+   if(output==="gemini"){
+    const fields=pack({id,display_name,kind:model.kind,endpoints:model.endpoints,
+     limits:tokenLimits(limits,["max_context_window_tokens","max_prompt_tokens","max_output_tokens"])},new Set(),false,true);
+    // A filtered model or a different id must not trigger pricing getters.
+    if("pricing" in model){
+     const descriptor=Object.getOwnPropertyDescriptor(model,"pricing");
+     const price=descriptor&&"value" in descriptor?packData(descriptor.value):undefined;
+     fields.push("pricing",price??["catalogPricing",hold(model)])
+    }
+    return ["o",0,"model",fields]
+   }
+   const entry={model:pick(model,["id","display_name","kind","limits","endpoints","pricing","generation"])};
+   if(output==="codex"){
+    const alias=model.aliasedFrom;
+    if(alias!==undefined)entry.model.aliasedFrom=alias;
+    entry.contributions=contributions.map(codexSource)
+   }
+   return pack(entry,new Set(),false,true)
+  }
   const record=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
   const string=v=>typeof v==="string";
   const model=m=>record(m)&&string(m.id)&&string(m.kind)&&record(m.limits)&&record(m.endpoints)&&
@@ -95,14 +166,14 @@ const modelsCatalogActions = `
     data=["u"];
     return new Response(null)
    }
-   const {rows,sources}=await load();
+   let entries=await load();
    const upstreams=new Map();
-   for(const source of sources){
+   for(const entry of entries)for(const source of entry.contributions){
     const {id}=source.upstream;
     if(upstreams.has(id))source.upstream=upstreams.get(id);
     else upstreams.set(id,source.upstream)
    }
-   let entries=freeze(rows.map(([model,refs])=>({model,contributions:refs.map(i=>sources[i])})));
+   entries=freeze(entries);
    for(const hook of hooks){
     const transform=hook.transform;
     if(!transform)continue;
@@ -123,38 +194,49 @@ const modelsCatalogActions = `
     if(!(result instanceof Response))throw new Error('Models catalog formatter "'+selected.id+'" must return a Response');
     return result
    }
-   data=pack(entries,new Set(),false,true);
+   // Read pagination ids before any model serializer can mutate shared state.
+   data=["a"];
+   if(output==="json"){
+    const models=Array.from(entries,e=>e.model);
+    const first=models[0]?.id,last=models.at(-1)?.id;
+    for(let i=0;i<models.length;i++){
+     const item=["o",0,"model",packRequestJSON(models[i],String(i),new Set())];
+     if(i===0||i===models.length-1)item.push("id",i===0?first:last);
+     data.push(item)
+    }
+   }else{
+    for(const entry of entries)data.push(projectCatalogEntry(entry,output))
+   }
    return new Response(null)
   }},url,init,{},{},watch);
   return data??response
  },
 `
 
-// The bridge copies objects by value. Index shared contributions once so aliases
-// and their targets reference the same objects in the plugin realm.
-func catalogRows(entries *jsonx.Array) *jsonx.Object {
-	rows, sources := jsonx.NewArray(), jsonx.NewArray()
-	indices := make(map[*jsonx.Object]int)
-	for _, value := range entries.All() {
-		entry := value.(*jsonx.Object)
-		contributions, _ := entry.Array("contributions")
-		refs := jsonx.NewArray()
-		for _, v := range contributions.All() {
-			source := v.(*jsonx.Object)
-			i, ok := indices[source]
-			if !ok {
-				i = sources.Len()
-				indices[source] = i
-				sources.Append(source)
+// A catalog is a graph of shallow copies. Keep the original shared subtrees
+// within one load, including nested fields of otherwise distinct models.
+type catalogGraph struct{ entries *jsonx.Array }
+
+func (r *realm) encodeCatalog(graph catalogGraph) any {
+	indices := make(map[any]int)
+	var visit func(any) any
+	visit = func(v any) any {
+		switch v.(type) {
+		case *jsonx.Object, *jsonx.Array:
+			if id, ok := indices[v]; ok {
+				return jsonx.NewArray("catalogRef", num(id))
 			}
-			refs.Append(i)
+			id := len(indices)
+			indices[v] = id
+			return jsonx.NewArray("catalogNode", num(id), encodeContainer(v, visit))
+		default:
+			return r.encode(v)
 		}
-		rows.Append(jsonx.NewArray(entry.Field("model"), refs))
 	}
-	return object("rows", rows, "sources", sources)
+	return jsonx.NewArray("catalog", visit(graph.entries))
 }
 
-func RunModelsCatalog(r *http.Request, hooks []ModelsCatalogHook, load func() (*jsonx.Array, error)) (*jsonx.Array, http.Handler, error) {
+func RunModelsCatalog(r *http.Request, hooks []ModelsCatalogHook, output CatalogOutput, load func() (*jsonx.Array, error)) (*jsonx.Array, http.Handler, error) {
 	ctx := r.Context()
 	user, err := gw.UserFromContext(ctx)
 	if err != nil {
@@ -209,9 +291,9 @@ func RunModelsCatalog(r *http.Request, hooks []ModelsCatalogHook, load func() (*
 		if err != nil {
 			return nil, err
 		}
-		return catalogRows(entries), nil
+		return catalogGraph{entries}, nil
 	})
-	v, err := runtime.run(ctx, "modelsCatalog", loadEntries, handlers, u, k, url.String(), object("method", r.Method, "headers", headers), callback(abort.watch))
+	v, err := runtime.run(ctx, "modelsCatalog", loadEntries, handlers, u, k, url.String(), object("method", r.Method, "headers", headers), callback(abort.watch), string(output))
 	if data, ok := v.(*jsonx.Array); (ok || v == jsonx.Undefined) && err == nil {
 		abort.finish(ctx)
 		return data, nil, nil

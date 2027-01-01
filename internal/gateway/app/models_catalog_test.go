@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/catalog"
@@ -102,7 +103,23 @@ func TestModelsCatalogRequest(t *testing.T) {
  s.registerModelsTransform("demo:a",(entries,c)=>{
  if(!Object.isFrozen(entries)||!Object.isFrozen(entries[0])||!Object.isFrozen(entries[0].model)||!Object.isFrozen(entries[0].contributions)||Object.isFrozen(entries[0].model.limits))throw new Error("freeze depth");
  if(c.headers.has("x-mutation")||c.url.searchParams.has("mutation"))throw new Error("shared headers");
- return entries.map(e=>({...e,model:{...e.model,id:e.model.id+"!"}}))
+ return entries.map(e=>{
+  const model={...e.model,id:e.model.id+"!"};
+  switch(c.headers.get("x-format")){
+   case "rename": model.toJSON=()=>({id:"public/"+model.id});break;
+   case "omit": model.toJSON=()=>undefined;break;
+   case "date": model.created_at=new Date(0);break;
+   case "invalid-date": model.created_at=new Date(NaN);break;
+   case "limits": model.limits={max_prompt_tokens:undefined,max_context_window_tokens:512,max_output_tokens:undefined};break;
+   case "raw":
+    model.pricing={toJSON(key){return {key}}};
+    model.big=1n;
+    model.extra=model;
+    model.toJSON=()=>{throw Error("unexpected model serialization")};
+    break;
+  }
+  return {...e,model}
+ })
  });
  s.registerModelsTransform("demo:b",async(entries,c)=>{
  if(c.pluginId!=="demo"||c.user.id!==2||c.apiKey.id!=="k"||c.apiKey.upstreamIds!==null||"key" in c.apiKey||!(c.signal instanceof AbortSignal))throw new Error("unexpected context");
@@ -118,7 +135,7 @@ func TestModelsCatalogRequest(t *testing.T) {
  }
 
  matches(c){
- if(c.headers.get("x-format")==="bad-match")return Promise.resolve(true);
+ if(c.headers.get("x-format")==="bad-match"||c.url.pathname.includes("/models/"))return Promise.resolve(true);
  if(c.headers.get("x-format")==="bad-response")return true;
  return c.headers.get("x-format")==="custom"
  }
@@ -174,6 +191,33 @@ func TestModelsCatalogRequest(t *testing.T) {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 	for _, tc := range []struct {
+		mode, ua, want string
+		status         int
+	}{
+		{"rename", "", `"first_id":"sample!","last_id":"sample!","data":[{"id":"public/sample!"}]`, 200},
+		{"date", "typesafe-sdk/1", `model.created_at?.slice is not a function`, 502},
+		{"omit", "", `"first_id":"sample!","last_id":"sample!","data":[null]`, 200},
+		{"limits", "genai-js/1", `"inputTokenLimit":512`, 200},
+		{"limits", "claude-code/1", `"max_input_tokens":512,"max_tokens":null`, 200},
+		{"raw", "genai-js/1", `"baseModelId":"sample!"`, 200},
+		{"raw", "typesafe-sdk/1", `"description":"Sample"`, 200},
+		{"raw", "claude-code/1", `"display_name":"Sample"`, 200},
+		{"raw", "genai-js/1", `"pricing":{"key":"pricing"}`, 200},
+		{"invalid-date", "claude-code/1", `"created_at":null`, 200},
+		{"date", "claude-code/1", `"created_at":"1970-01-01T00:00:00.000Z"`, 200},
+	} {
+		r := httptest.NewRequestWithContext(ctx, http.MethodGet, "https://gateway.test/v1/models", nil)
+		r.Header.Set("X-Format", tc.mode)
+		r.Header.Set("User-Agent", tc.ua)
+		w := httptest.NewRecorder()
+		if err := models.ServeModelsWithProvider(w, r, func() (catalog.Reader, error) { return reader, nil }, registry); err != nil {
+			t.Fatal(err)
+		}
+		if w.Code != tc.status || !strings.Contains(w.Body.String(), tc.want) {
+			t.Errorf("%s %s: %d %s", tc.mode, tc.ua, w.Code, w.Body)
+		}
+	}
+	for _, tc := range []struct {
 		mode, message string
 		loads         int
 	}{
@@ -198,7 +242,7 @@ func TestModelsCatalogRequest(t *testing.T) {
 		}
 	}
 	r := httptest.NewRequestWithContext(ctx, http.MethodGet, "https://gateway.test/v1beta/models/sample!", nil)
-	r.Header.Set("X-Format", "bad-match")
+	r.Header.Set("X-Format", "raw")
 	w = httptest.NewRecorder()
 	if err := models.ServeGeminiModelInfoWithProvider(w, r, func() (catalog.Reader, error) { return reader, nil }, registry); err != nil {
 		t.Fatal(err)

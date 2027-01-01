@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/catalog"
+	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/plugins/host"
 	"github.com/XiaoMengXinX/Floway-Go/internal/gateway/runtime"
 	"github.com/XiaoMengXinX/Floway-Go/internal/jsonx"
 	"github.com/XiaoMengXinX/Floway-Go/internal/protocols/common"
@@ -79,7 +80,7 @@ func ServeGeminiModels(w http.ResponseWriter, r *http.Request, reader catalog.Re
 }
 
 func ServeGeminiModelsWithProvider(w http.ResponseWriter, r *http.Request, loadReader ReaderProvider) error {
-	entries, _, err := loadModels(r, loadReader, nil)
+	entries, _, err := loadModels(r, loadReader, nil, host.CatalogGemini)
 	if err != nil {
 		return geminiModelLoadError(w, r, err)
 	}
@@ -102,7 +103,7 @@ func ServeGeminiModelInfoWithProvider(w http.ResponseWriter, r *http.Request, lo
 			transforms = append(transforms, h)
 		}
 	}
-	entries, _, err := loadModels(r, loadReader, transforms)
+	entries, _, err := loadModels(r, loadReader, transforms, host.CatalogGemini)
 	if err != nil {
 		return geminiModelLoadError(w, r, err)
 	}

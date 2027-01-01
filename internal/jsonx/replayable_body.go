@@ -1,6 +1,7 @@
 package jsonx
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"errors"
@@ -81,6 +82,18 @@ func compileBody(v Value) (bodyPlan, error) {
 	e := encoder{
 		flushParts: true,
 		flush: func(buf []byte) ([]byte, error) {
+			// Reuse a full buffer across segments. At most three UTF-8 bytes
+			// per UTF-16 unit fit before the piece that triggers the flush.
+			// Let the plan own oversized pieces and small standalone buffers.
+			if cap(buf) >= flushUnits && cap(buf) <= 3*flushUnits {
+				if len(buf) >= flushUnits {
+					return buf[:0], add(bodySegment{encoded: bytes.Clone(buf)}, int64(len(buf)))
+				}
+				// A short tail or a prefix before a blob can pin the full buffer.
+				if len(buf) < cap(buf)/2 {
+					buf = bytes.Clone(buf)
+				}
+			}
 			return nil, add(bodySegment{encoded: buf}, int64(len(buf)))
 		},
 		large: func(text string) error {

@@ -156,13 +156,7 @@ for(const ctor of [MessagePort,BroadcastChannel]){
  webEventHandler(ctor,"message");
  webEventHandler(ctor,"messageerror")
 }
-class Performance extends EventTarget{
- #origin;
- constructor(token=undefined){super();checkConstructor(token);this.#origin=Date.now()-go.now()}
- get timeOrigin(){return this.#origin}
- now(){return go.now()}
-}
-const performance=new Performance(hostToken);
+` + userTimingSource + `
 function nodeRange(name,range,value){
  return Object.assign(new RangeError('The value of "'+name+'" is out of range. It must be '+range+'. Received '+value),{code:"ERR_OUT_OF_RANGE"})
 }
@@ -208,7 +202,7 @@ const process={version:"v26.15.1",versions:{node:"26.15.1"},platform:go.os==="wi
   switch(id.replace(/^node:/,"")){
   case "buffer":return {Buffer,File,Blob};
   case "process":return process;
-  case "perf_hooks":return {performance};
+  case "perf_hooks":return {performance,...timingClasses};
   case "util":return {TextEncoder,TextDecoder};
   case "stream/web":return {...streamTypes,TextDecoderStream,TextEncoderStream};
   case "timers":return {setTimeout,setImmediate,setInterval,clearTimeout,clearImmediate,clearInterval}
@@ -216,11 +210,11 @@ const process={version:"v26.15.1",versions:{node:"26.15.1"},platform:go.os==="wi
  }
 };
 process.removeListener=process.off;
-for(const ctor of [MessageEvent,MessagePort,MessageChannel,BroadcastChannel,Performance])webClass(ctor);
-webMembers(Navigator.prototype,["userAgent"]);
+for(const ctor of [MessageEvent,MessagePort,MessageChannel,BroadcastChannel])webClass(ctor);
+webMembers(Navigator.prototype,["hardwareConcurrency","language","languages","userAgent","platform"]);
 webTag(console,"console");
 Object.defineProperty(process,Symbol.toStringTag,{value:"process",writable:true});
-webGlobals({Performance,Navigator,process,Buffer,MessagePort,MessageEvent,MessageChannel,BroadcastChannel,console});
+webGlobals({Navigator,process,Buffer,MessagePort,MessageEvent,MessageChannel,BroadcastChannel,console});
 let currentPerformance=performance;
 Object.defineProperties(globalThis,{
  performance:{get:()=>currentPerformance,set:v=>{currentPerformance=v},enumerable:true,configurable:true},

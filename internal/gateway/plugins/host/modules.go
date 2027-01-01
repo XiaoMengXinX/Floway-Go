@@ -42,7 +42,7 @@ func bindings(origin time.Time) *jsonx.Object {
 		"now", callback(func(context.Context, []any) (any, error) {
 			return float64(time.Since(origin)) / float64(time.Millisecond), nil
 		}),
-		"os", runtime.GOOS,
+		"os", runtime.GOOS, "arch", runtime.GOARCH, "cpus", runtime.NumCPU(),
 		"webp", platform.WebPQuality, "profiles", profiles(),
 		"wasm", object("describe", callback(describeWasm), "instantiate", callback(instantiateWasm)),
 		"language", languageBindings(),

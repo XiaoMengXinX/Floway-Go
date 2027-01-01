@@ -100,7 +100,7 @@ func addFacet(values *contracts.PerformanceDimensionValues, axis, value string) 
 	return nil
 }
 
-func assemblePerformance(rows []performanceRow, slicesMode bool) (*performanceResult, error) {
+func assemblePerformance(rows []*performanceRow, slicesMode bool) (*performanceResult, error) {
 	result := &performanceResult{slices: map[any]*contracts.PerformanceQuerySlice{}}
 	index := map[performanceCoordinate]*performanceGroup{}
 	type boundary struct {
@@ -288,7 +288,7 @@ func (s *PerformanceStore) QuerySlices(ctx context.Context, q PerformanceSlicesQ
 	if q.IncludeTotals {
 		axes = append(axes, "none")
 	}
-	sql := performanceSQL(q.OwnedKeysOnly, q.bucketSQL("t.hour"), false)
+	sql := performanceSQL(q.OwnedKeysOnly, q.bucketSQL("t.hour"), false, q.Bucket.Hours == 1 && q.Bucket.Calendar == "")
 	rows, err := s.aggregate(ctx, sql, args, q.OverviewScope, axes, q.Dimension, q.Filters, q.IncludeFacets)
 	if err != nil {
 		return nil, err

@@ -9,6 +9,62 @@ import (
 func TestWebStreamLifecycle(t *testing.T) {
 	r := testRealm(t)
 	for _, tc := range []struct{ name, body string }{
+		{"reentrantSize", `
+ for(const started of [false,true])for(const action of ["close","release","abort","error"]){
+  let controller,writer,cleanup;
+  const writes=[],reason=new Error(action);
+  const stream=new WritableStream({start(c){controller=c},write(v){writes.push(v)}},{size(){
+   if(action==="close")cleanup=writer.close();
+   if(action==="release")writer.releaseLock();
+   if(action==="abort")cleanup=writer.abort(reason);
+   if(action==="error"){controller.error(reason);throw new Error("size")}
+   return 1
+  }});
+  writer=stream.getWriter();
+  if(started)await turn();
+  const error=await writer.write(1).catch(e=>e);
+  if(action==="close"||action==="release"){
+   const message=action==="close"?"WritableStream is closed":"Mismatched WritableStreams";
+   check(error?.code==="ERR_INVALID_STATE"&&error.message==="Invalid state: "+message,action+": "+error)
+  }else check(error===reason,"stored error: "+error);
+  await cleanup;
+  check(!writes.length,"unexpected write during "+action)
+ }
+ for(const queued of [true,false]){
+  let ctrl;
+  const src=new ReadableStream({start(c){ctrl=c}},{size(v){if(v===2)ctrl.close();return 1}});
+  if(queued)ctrl.enqueue(1);
+  ctrl.enqueue(2);
+  check((await Array.fromAsync(src)).join()===(queued?"1,2":""),"close in readable size")
+ }`},
+		{"reentrantCleanup", `
+ for(const action of ["abort","cancel","close"]){
+  const calls=[],reason=new Error("abort"),other=new Error("cancel");
+  let nested;
+  const t=new TransformStream({
+   cancel(e){calls.push(e);nested=e===other?w.abort(reason):r.cancel(other)},
+   flush(){calls.push("flush");nested=r.cancel(other)}
+  });
+  const w=t.writable.getWriter(),r=t.readable.getReader();
+  await turn();
+  if(action==="cancel"){
+   const cancel=r.cancel(other);
+   await Promise.all([rejects(cancel,reason),rejects(nested,reason),rejects(w.closed,reason)])
+  }else{
+   await (action==="abort"?w.abort(reason):w.close());
+   await nested
+  }
+  check(calls.length===1&&calls[0]===(action==="close"?"flush":action==="cancel"?other:reason),"cleanup: "+calls)
+ }`},
+		{"blockedAbortAndCancel", `
+ for(const fails of [false,true]){
+  const abort=new Error("abort"),cancel=new Error("cancel"),failure=new Error("cleanup");
+  const t=new TransformStream({cancel(e){check(e===cancel,"cleanup reason");if(fails)throw failure}});
+  const writer=t.writable.getWriter(),write=writer.write(1);
+  await turn();
+  const a=writer.abort(abort),c=t.readable.cancel(cancel);
+  await Promise.all([rejects(write,abort),rejects(writer.closed,abort),fails?rejects(a,failure):a,fails?rejects(c,failure):c])
+ }`},
 		{"cancel", `
  for(const active of [false,true]){
   let reason;
@@ -217,6 +273,21 @@ func TestWebStreamLifecycle(t *testing.T) {
  const s=new ReadableStream({start(c){c.enqueue(1)},cancel(){cancelled=true}});
  for await(const v of s){break}
  check(cancelled&&!s.locked,"iterator cleanup")`},
+		{"errorReleasesSize", `
+ const keep=[],refs=[];
+ async function iteration(end){
+  const bytes=new Uint8Array(32768);refs.push(new WeakRef(bytes));
+  let controller;
+  const stream=new ReadableStream({start(c){controller=c},pull(){if(end==="throwPull")throw Error("pull")}}, {size(){return bytes.byteLength}});
+  if(end==="error")controller.error(Error("source"));
+  else await stream.getReader().read().catch(()=>{});
+  keep.push(stream);
+ }
+ for(const end of ["error","throwPull"]){
+  for(let i=0;i<64;i++)await iteration(end);
+ }
+ for(let i=0;i<2;i++){for(let j=0;j<40000;j++){const a={};a.self=a}}
+ check(refs.every(ref=>!ref.deref()),"size closures retained")`},
 		{"gzip", `
  const stream=new CompressionStream("gzip"),writer=stream.writable.getWriter(),reader=stream.readable.getReader();
  let first;

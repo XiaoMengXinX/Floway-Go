@@ -22,6 +22,17 @@ type UsageOverviewQuery struct {
 
 var usageAxes = []string{"none", "keyId", "userId", "model", "upstream"}
 
+// Aggregate one dimension at a time so SQLite sorts only the rows of that
+// dimension. Materialize the filtered requests once for all five scans.
+var usageTotalsSQL = func() string {
+	var parts []string
+	for _, axis := range usageAxes {
+		parts = append(parts, `SELECT bucket,'`+axis+`' AS grouping,`+overviewGroupSQL(axis)+` AS grp,CAST(sum(requests) AS TEXT) AS total
+ FROM request_rows WHERE grp IS NOT NULL GROUP BY bucket,grp`)
+	}
+	return strings.Join(parts, " UNION ALL ")
+}()
+
 func (q UsageOverviewQuery) sql() string {
 	source := func(table, columns string) string {
 		return "SELECT t.hour,t.key_id,t.model,t.upstream,coalesce(k.user_id,?11) AS owner,k.user_id IS ?7 AS owned," +
@@ -33,13 +44,12 @@ func (q UsageOverviewQuery) sql() string {
 		source("usage", "t.rowid AS seq,t.metric,t.quantity,t.unit_price,NULL AS requests") + " UNION ALL " +
 		source("usage_requests", "t.rowid,NULL,NULL,NULL,t.requests") +
 		"), scoped AS (SELECT " + q.bucketSQL("hour") + ` AS bucket,hour,key_id,model,
- coalesce(?17||upstream,?18) AS upstream,owner AS user_id,owned,metric,quantity,unit_price,requests,seq
+ coalesce(?12||upstream,?17) AS upstream,owner AS user_id,owned,metric,quantity,unit_price,requests,seq
  FROM visible CROSS JOIN settings),
  selected AS (SELECT *,
 ` + overviewFiltersSQL + ` AS included FROM scoped),
- totals AS (SELECT bucket,grouping,` + usageGroupingCases + ` END AS grp,CAST(sum(requests) AS TEXT) AS total
- FROM selected CROSS JOIN (SELECT value AS grouping FROM json_each(?12))
- WHERE included AND requests IS NOT NULL AND grp IS NOT NULL GROUP BY bucket,grouping,grp)
+ request_rows AS MATERIALIZED (SELECT bucket,key_id,owned,user_id,model,upstream,requests FROM selected WHERE included AND requests IS NOT NULL),
+ totals AS (` + usageTotalsSQL + `)
  SELECT * FROM (SELECT bucket,hour,key_id,model,upstream,CAST(user_id AS TEXT),owned,metric,quantity,unit_price,included,NULL AS total,seq,NULL AS axis,NULL AS grp
  FROM selected UNION ALL SELECT bucket,'','','','','',0,NULL,NULL,NULL,0,total,NULL,grouping,grp FROM totals)
  ORDER BY total IS NOT NULL,seq,axis,grp`
@@ -332,9 +342,9 @@ func (s *UsageStore) QueryOverview(ctx context.Context, q UsageOverviewQuery) ([
 		return nil, err
 	}
 	args = append(args, q.OverviewScope.args()...)
-	args = append(args, contracts.TokenUsageUnattributedUserID, jsonArray(usageAxes),
+	args = append(args, contracts.TokenUsageUnattributedUserID, contracts.UsageUpstreamDimensionPrefix,
 		jsonArray(q.Filters.KeyIDs), jsonArray(q.Filters.UserIDs), jsonArray(q.Filters.Models), jsonArray(q.Filters.Upstreams),
-		contracts.UsageUpstreamDimensionPrefix, contracts.UsageWithoutUpstreamDimensionValue)
+		contracts.UsageWithoutUpstreamDimensionValue)
 	// Keep decimal aggregation outside the single connection. Scan already
 	// allocates each row, so buffer just its pointer until validation completes.
 	maxInteger, maxScale := 0, 0

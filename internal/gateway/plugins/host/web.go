@@ -31,6 +31,7 @@ func parseURL(_ context.Context, a []any) (any, error) {
 func webBindings() *jsonx.Object {
 	return object("url", callback(parseURL),
 		"encode", callback(func(_ context.Context, a []any) (any, error) { return []byte(jsonx.ToWellFormed(str(a[0]))), nil }),
+		"jisState", callback(func(context.Context, []any) (any, error) { return goHandle{&jisState{}}, nil }),
 		"decode", callback(decodeText), "label", callback(encodingLabel),
 		"compress", callback(compression), "encodeForm", callback(encodeForm), "decodeForm", callback(decodeForm),
 		"base64", callback(func(_ context.Context, a []any) (any, error) {
@@ -61,6 +62,16 @@ function webClass(ctor){
 }
 const hostToken=Symbol();
 class Navigator{
+ #languages;
+ get hardwareConcurrency(){return go.cpus}
+ get language(){return this.languages[0]}
+ get languages(){return this.#languages??=Object.freeze([new Intl.DateTimeFormat().resolvedOptions().locale])}
+ get platform(){
+  if(go.os==="darwin")return "MacIntel";
+  if(go.os==="windows")return "Win32";
+  const arch=({amd64:"x86_64",386:"i686"})[go.arch]??go.arch;
+  return go.os[0].toUpperCase()+go.os.slice(1)+" "+arch
+ }
  constructor(token=undefined){checkConstructor(token)}
  get userAgent(){return "Node.js/26"}
 }
@@ -362,6 +373,8 @@ class TextDecoder{
   const input=bytes(v),data=this.#tail.length?concat([this.#tail,input]):input;
   let result;
   try{
+   // A fatal chunk can change the active character set before it throws.
+   if(stream&&this.#encoding==="iso-2022-jp")this.#state??=web.jisState();
    result=this.#state?web.decode(data,this.#fatal,this.#encoding,stream,this.#state):web.decode(data,this.#fatal,this.#encoding,stream)
   }catch(e){
    this.#tail=new Uint8Array();
@@ -369,8 +382,10 @@ class TextDecoder{
    if(e instanceof TypeError)e.code="ERR_ENCODING_INVALID_ENCODED_DATA";
    throw e
   }
-  this.#state=stream?this.#state??result.state:undefined;
-  this.#tail=result.tail;const skip=this.#ignoreBOM||this.#bomSeen;
+  if(!stream)this.#state=undefined;
+  this.#tail=result.tail;
+  if(this.#encoding!=="utf-8"&&this.#encoding!=="utf-16le"&&this.#encoding!=="utf-16be")return result.text;
+  const skip=this.#ignoreBOM||this.#bomSeen;
   this.#bomSeen=stream&&(this.#bomSeen||result.text.length>0);
   return skip?result.text:result.text.replace(/^\uFEFF/,"")
  }
@@ -673,6 +688,44 @@ async function readBodyBytes(reader,signal){
   parts.push(b)
  }
 }
+function* mimeFields(value,separator){
+ let start=0,quoted=false;
+ for(let i=0;i<=value.length;i++){
+  if(i===value.length||!quoted&&value[i]===separator){
+   let end=i;
+   while(start<end&&(value[start]===" "||value[start]==="\t"))start++;
+   while(end>start&&(value[end-1]===" "||value[end-1]==="\t"))end--;
+   yield value.slice(start,end);
+   start=i+1
+  }else if(quoted&&value[i]==="\\"&&i+1<value.length)i++;
+  else if(value[i]==='"'&&(quoted||separator===","||value.indexOf("=",start)===i-1))quoted=!quoted
+ }
+}
+function bodyMime(headers){
+ let essence="",params,charset;
+ for(const item of mimeFields(headers.get("content-type")??"",",")){
+  const fields=mimeFields(item,";"),next=fields.next().value.toLowerCase(),parts=next.split("/");
+  if(next==="*/*"||parts.length!==2||!parts.every(part=>httpToken.test(part)))continue;
+  params=new Map();
+  for(const field of fields){
+   const eq=field.indexOf("=");
+   if(eq<1||eq===field.length-1)continue;
+   const name=field.slice(0,eq).toLowerCase();
+   if(!httpToken.test(name)||params.has(name))continue;
+   let value=field.slice(eq+1);
+   if(value[0]==='"')value=value.slice(1).replace(/\\(.)|".*$/g,(_,escaped)=>escaped??"");
+   if(!/[^\t\x20-\x7e\x80-\xff]/.test(value))params.set(name,value)
+  }
+  // Fetch carries the first charset across consecutive values of the same type.
+  if(next!==essence)charset=params.get("charset");
+  else if(charset!==undefined&&!params.has("charset"))params.set("charset",charset);
+  essence=next
+ }
+ return {essence,params}
+}
+function mimeValue(value){
+ return httpToken.test(value)?value:'"'+value.replace(/["\\]/g,"\\$&")+'"'
+}
 const bodyMethods={
  get headers(){return bodies.get(this).headers},
  get body(){return bodies.get(this).body},
@@ -686,21 +739,20 @@ const bodyMethods={
  async text(){return new TextDecoder().decode(await this.bytes())},
  async json(){return JSON.parse(await this.text())},
  async blob(){
-  const data=await this.bytes(),type=this.headers.get("content-type")??"";
-  const essence=type.split(";",1)[0].replace(/[ \t]+$/,"");
-  const parts=essence.split("/");
-  const valid=essence!=="*/*"&&parts.length===2&&parts.every(part=>httpToken.test(part));
-  return new Blob([data],{type:valid?type:""})
+  const data=await this.bytes(),{essence,params}=bodyMime(this.headers);
+  let type=essence;
+  if(params)for(const [name,value] of params)type+=";"+name+"="+mimeValue(value);
+  return new Blob([data],{type})
  },
  async formData(){
-  const data=new FormData(),type=this.headers.get("content-type")??"";
-  const mime=type.split(";",1)[0].trim().toLowerCase();
-  if(mime==="multipart/form-data"){
-   for(const [k,v,t,b] of web.decodeForm(type,await this.bytes()))data.append(k,b?new File([b],v,{type:t}):v)
-  }else if(mime==="application/x-www-form-urlencoded"){
-   for(const [k,v] of new URLSearchParams(await this.text()))data.append(k,v)
+  const bytes=await this.bytes(),{essence,params}=bodyMime(this.headers),data=new FormData();
+  if(essence==="multipart/form-data"){
+   const type=essence+";boundary="+mimeValue(params.get("boundary")??"");
+   for(const [k,v,t,b] of web.decodeForm(type,bytes))data.append(k,b?new File([b],v,{type:t}):v)
+  }else if(essence==="application/x-www-form-urlencoded"){
+   const text=new TextDecoder("utf-8",{ignoreBOM:true}).decode(bytes);
+   for(const [k,v] of new URLSearchParams(text))data.append(k,v)
   }else{
-   await this.bytes();
    throw new TypeError('Content-Type was not one of "multipart/form-data" or "application/x-www-form-urlencoded".')
   }
   return data
@@ -908,6 +960,21 @@ function checkTransfer(buffer){
  try{if(!bufferDetached(buffer))return}catch{}
  throw new DOMException("Invalid transfer","DataCloneError")
 }
+const typedPrototype=Object.getPrototypeOf(Uint8Array.prototype);
+const cloneViewGetters=[typedPrototype,DataView.prototype].map(proto=>
+ ["buffer","byteOffset",proto===typedPrototype?"length":"byteLength"].map(k=>
+  Function.prototype.call.bind(Object.getOwnPropertyDescriptor(proto,k).get)));
+const validateTypedArray=Function.prototype.call.bind(typedPrototype.values);
+function cloneView(v,clone){
+ const name=typedArrayName.call(v),[buffer,offset,length]=cloneViewGetters[name===undefined?1:0];
+ const source=buffer(v),copy=clone(source);
+ try{
+  // Out-of-bounds typed arrays report zero length, just like valid empty ones.
+  if(name!==undefined&&bufferResizable(source))validateTypedArray(v);
+  const C=name===undefined?DataView:globalThis[name];
+  return new C(copy,offset(v),length(v))
+ }catch{throw new DOMException("Invalid buffer view","DataCloneError")}
+}
 function cloneGraph(value,datePrototype,transfers){
  const seen=new Map();
  function clone(v){
@@ -923,10 +990,8 @@ function cloneGraph(value,datePrototype,transfers){
    else new Uint8Array(o).set(new Uint8Array(v))
   }else if(v instanceof Date||Object.getPrototypeOf(v)===hostDatePrototype)o=Object.setPrototypeOf(new Date(Date.prototype.getTime.call(v)),datePrototype);
   else if(v instanceof RegExp)o=new RegExp(v.source,v.flags);
-  else if(ArrayBuffer.isView(v)){
-   const buffer=clone(v.buffer);
-   o=v instanceof DataView?new DataView(buffer,v.byteOffset,v.byteLength):new globalThis[typedArrayName.call(v)](buffer,v.byteOffset,v.length)
-  }else if(v instanceof DOMException)o=new DOMException(v.message,v.name);
+  else if(ArrayBuffer.isView(v))o=cloneView(v,clone);
+  else if(v instanceof DOMException)o=new DOMException(v.message,v.name);
   else if(v instanceof Error){
    const name=v.name,C=[TypeError,RangeError,ReferenceError,SyntaxError,URIError,EvalError].find(c=>c.name===name)??Error;
    const message=Object.getOwnPropertyDescriptor(v,"message"),cause=Object.getOwnPropertyDescriptor(v,"cause");
@@ -1021,7 +1086,7 @@ const URLPattern=(()=>{
   if(typeof input==="string")return input;
   if(input!=null&&Object(input)!==input){
    const msg=construct?"Input must be an object or a string":"URLPattern input needs to be a string or an object";
-   throw Object.assign(new TypeError(msg),{code:"ERR_INVALID_ARG_TYPE"})
+   throw argumentError(msg)
   }
   const init={};
   for(const key of ["baseURL","hash","hostname","password","pathname","port","protocol","search","username"]){
@@ -1030,16 +1095,47 @@ const URLPattern=(()=>{
   }
   return init
  }
- function URLPattern(input={},...args){
+ function argumentError(message){
+  return Object.assign(new TypeError(message),{code:"ERR_INVALID_ARG_TYPE"})
+ }
+ function URLPattern(input={},base,options){
   if(!new.target)throw new TypeError("Class constructor URLPattern cannot be invoked without 'new'");
-  return Reflect.construct(Pattern,[patternInput(input,true),...args],new.target)
+  input=patternInput(input,true);
+  if(arguments.length>=3){
+   if(base!=null&&typeof base!=="string")throw argumentError("second argument must be a string");
+   if(options!=null&&Object(options)!==options)throw argumentError("options must be an object");
+   base??=""
+  }else if(typeof base!=="string"){
+   if(base!=null&&Object(base)!==base)throw argumentError("second argument must be a string or object");
+   options=base;base=undefined
+  }
+  const flags={ignoreCase:!!options?.ignoreCase};
+  return Reflect.construct(Pattern,base===undefined?[input,flags]:[input,base,flags],new.target)
  }
  URLPattern.prototype=Pattern.prototype;
  URLPattern.prototype.constructor=URLPattern;
  const {exec,test}=Pattern.prototype;
+ function match(pattern,method,input,base){
+  input=patternInput(input);
+  if(base!==undefined){
+   if(base===null)base="";
+   if(typeof base!=="string")throw argumentError("baseURL must be a string");
+   if(typeof input!=="string")throw Object.assign(new TypeError("Failed to "+method.name+" URLPattern"),{code:"ERR_OPERATION_FAILED"})
+  }
+  return method.call(pattern,input,base)
+ }
  Object.assign(URLPattern.prototype,{
-  exec(input={},...args){return exec.call(this,patternInput(input),...args)},
-  test(input={},...args){return test.call(this,patternInput(input),...args)}
+  exec(input={},base){
+   const result=match(this,exec,input,base);
+   if(!result)return result;
+   const out=Object.create(null);
+   for(const key of ["hash","hostname","inputs","password","pathname","port","protocol","search","username"]){
+    const value=result[key];
+    out[key]=key==="inputs"?value:{groups:value.groups,input:value.input}
+   }
+   return out
+  },
+  test(input={},base){return match(this,test,input,base)}
  });
  for(const [key,d] of Object.entries(Object.getOwnPropertyDescriptors(URLPattern.prototype))){
   if(d.get)Object.defineProperty(URLPattern.prototype,key,{enumerable:true,configurable:false})

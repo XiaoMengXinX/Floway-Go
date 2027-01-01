@@ -20,6 +20,47 @@ func TestWebCodecsNode(t *testing.T) {
  check(error instanceof TypeError&&error.code==="ERR_ENCODING_INVALID_ENCODED_DATA"&&
   error.message==="The encoded data was not valid for encoding iso-2022-jp","incomplete pair");
  check(d.decode(Uint8Array.of(36,34))==='$"',"reset after failed flush")`},
+		{"jisRoman", `
+ const d=new TextDecoder("iso-2022-jp",{fatal:true});
+ const feed=hex=>d.decode(Uint8Array.fromHex(hex),{stream:true});
+ check(feed("1b28")===""&&feed("4a5c")==="¥"&&feed("7e0a5c")==="‾\n¥","Roman across chunks");
+ check(feed("1b24425c")===""&&feed("7e")==="檣","JIS pair");
+ check(feed("1b28495c")==="ﾜ"&&feed("0d5c")==="\r\\","Katakana line break");
+ check(feed("1b28487e")==="‾"&&d.decode()===""&&feed("7e")==="~","Roman reset")`},
+		{"jisInvalid", `
+ for(const [hex,want] of [
+  ["1b28","�"],["1b2441","�"],["1b2428442422",'�$"'],["1b28585c","�(X\\"],
+  ["1b284a1b28425c","�\\"],["1b284a0e0f805c","���¥"],["1b2849206021","��｡"],
+  ["1b2442241b28425c","�\\"],["1b2442240a2422","�あ"],["1b2442802422","�あ"],
+  ["1b24427e7e2422","�あ"],["1b2442240e2422","��あ"]
+ ]){
+  const bytes=Uint8Array.fromHex(hex);
+  for(let i=0;i<=bytes.length;i++){
+   const d=new TextDecoder("iso-2022-jp");
+   const got=d.decode(bytes.subarray(0,i),{stream:true})+d.decode(bytes.subarray(i));
+   check(got===want,hex+" split "+i+": "+got)
+  }
+  let error;
+  try{new TextDecoder("iso-2022-jp",{fatal:true}).decode(bytes)}catch(e){error=e}
+  check(error?.code==="ERR_ENCODING_INVALID_ENCODED_DATA",hex+" fatal")
+ }`},
+		{"jisFirstError", `
+ const d=new TextDecoder("iso-2022-jp",{fatal:true});
+ let error;
+ try{d.decode(Uint8Array.fromHex("1b284a80"),{stream:true})}catch(e){error=e}
+ check(error?.code==="ERR_ENCODING_INVALID_ENCODED_DATA","first chunk error");
+ check(d.decode(Uint8Array.of(92,126))==="¥‾","recover in Roman mode");
+ check(d.decode(Uint8Array.of(92,126))==="\\~","reset after flush")`},
+		{"jisEscapeReplay", `
+ for(const fatal of [false,true]){
+  const d=new TextDecoder("iso-2022-jp",{fatal});
+  const feed=hex=>d.decode(Uint8Array.fromHex(hex),{stream:true});
+  check(feed("1b284a1b2428")===""&&feed("")==="","pending escape");
+  let error;
+  try{feed("58")}catch(e){error=e}
+  check(error?.code==="ERR_ENCODING_INVALID_ENCODED_DATA","invalid escape replay");
+  check(feed("5c7e")===(fatal?"$(¥‾":"(¥‾"),"buffered bytes after error")
+ }`},
 		{"splitUTF16", `
  const d=new TextDecoder("utf-16le",{fatal:true});
  const feed=hex=>d.decode(Uint8Array.fromHex(hex),{stream:true});
