@@ -5,7 +5,7 @@
 
 Floway-Go是面向编程助手和API客户端的自托管LLM网关。它提供Web管理面板，通过兼容OpenAI、Anthropic和Gemini的API接入ChatGPT、GitHub Copilot、Claude Code、Kimi Code、Azure、Vertex AI、Ollama及自定义HTTP服务。
 
-服务端采用Go独立重写，移植基准为[Menci/Floway](https://github.com/Menci/Floway)的[`2bee5e76`](https://github.com/Menci/Floway/commit/2bee5e76ba2d8bb149f3b35cc4e2414f0cae98b6)。Dashboard和Plugin SDK[锁定到同一版本](web/release.json)。
+服务端采用Go独立重写，移植基准为[Menci/Floway](https://github.com/Menci/Floway)的[`d4213c62`](https://github.com/Menci/Floway/commit/d4213c62acebdc783852b89d41d097f01964391a)。Dashboard和Plugin SDK[锁定到同一版本](web/release.json)。
 
 ## 性能
 

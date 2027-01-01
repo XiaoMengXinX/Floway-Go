@@ -1,6 +1,6 @@
 # Compatibility notes
 
-The reference is [Menci/Floway at `2bee5e76`](https://github.com/Menci/Floway/commit/2bee5e76ba2d8bb149f3b35cc4e2414f0cae98b6). These notes separate observable differences in the Go port from known behaviors in that reference.
+The reference is [Menci/Floway at `d4213c62`](https://github.com/Menci/Floway/commit/d4213c62acebdc783852b89d41d097f01964391a). These notes separate observable differences in the Go port from known behaviors in that reference.
 
 ## Local compatibility patches
 
@@ -70,9 +70,6 @@ The following cases are part of the reference behavior. Review the corresponding
 | Responses custom tools | A `null` custom input becomes the text `null`. |
 | Chat Completions assistant messages | An empty content array drops the refusal. |
 | Kimi Code `/usage` | A control-plane 502 error can echo the API key in its message. The separate `accountError` field matches the stored key exactly and can miss an echo if trailing whitespace was trimmed. |
-| REALITY authentication (D1) | TLS 1.2 negotiation or a missing server certificate can still count as success, exposing the VLESS UUID to the peer. |
-| REALITY signatures (D2) | Ed25519 CertificateVerify is rejected. |
-| REALITY authentication failure (D3) | A server flight in one chunk can raise a raw `TypeError`, interrupt fallback and leave backoff unrecorded. |
 | SOCKS5 (D4) | A CONNECT reply carrying subsequent data can hang indefinitely. |
 | Proxy timeout (D5) | The dial deadline does not cover the wait for the proxy reply. |
 | Plain HTTP over SOCKS5 or HTTP CONNECT (D6) | The proxy socket stays open after each successful request. |

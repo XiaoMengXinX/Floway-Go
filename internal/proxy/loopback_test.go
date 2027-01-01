@@ -6,8 +6,6 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
-	"crypto/rsa"
-	"crypto/tls"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/hex"
@@ -432,7 +430,6 @@ func requestThroughREALITY(t *testing.T, accept func(net.Conn) (io.ReadWriter, e
 func TestREALITYServers(t *testing.T) {
 	const (
 		rejected   = "REALITY: server HMAC-SHA512 over leaf pubkey did not match cert signatureValue"
-		untyped    = "Cannot read properties of undefined (reading 'clientEncKey')"
 		outerError = "REALITY outer tls handshake failed"
 	)
 	for _, test := range []struct {
@@ -445,11 +442,11 @@ func TestREALITYServers(t *testing.T) {
 		{"ChaCha20", func(s *realityTestServer) { s.suite = 0x1303 }, ""},
 		{"client certificate requested", func(s *realityTestServer) { s.requestClientCertificate = true }, ""},
 		{"messages over several records", func(s *realityTestServer) { s.fragment = 7 }, ""},
-		{"no certificate", func(s *realityTestServer) { s.omitCertificate = true }, ""},
+		{"no certificate", func(s *realityTestServer) { s.omitCertificate = true }, "REALITY: server authentication missing"},
 		{"wrong proof", func(s *realityTestServer) { s.wrongHMAC, s.separateFinished = true, true }, rejected},
-		{"wrong proof at once", func(s *realityTestServer) { s.wrongHMAC = true }, untyped},
-		{"Ed25519 signature", func(s *realityTestServer) { s.scheme, s.separateFinished = 0x0807, true }, outerError},
-		{"Ed25519 signature at once", func(s *realityTestServer) { s.scheme = 0x0807 }, untyped},
+		{"wrong proof at once", func(s *realityTestServer) { s.wrongHMAC = true }, rejected},
+		{"Ed25519 signature", func(s *realityTestServer) { s.scheme, s.separateFinished = signatureEd25519, true }, ""},
+		{"invalid CertificateVerify signature", func(s *realityTestServer) { s.certificateVerifyBody = append([]byte{8, 7, 0, 64}, make([]byte, 64)...) }, outerError},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
@@ -463,84 +460,18 @@ func TestREALITYServers(t *testing.T) {
 	}
 }
 
-// A server that negotiates TLS 1.2 still has to prove possession of the key in
-// its certificate.
-func TestREALITYOverTLS12(t *testing.T) {
-	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ecdsaKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	certificates := map[string]tls.Certificate{
-		"RSA": issueCertificate(rsaKey.Public(), rsaKey), "ECDSA": issueCertificate(ecdsaKey.Public(), ecdsaKey),
-	}
-	reality := newREALITYTestServer(make([]byte, 8))
-	for _, suite := range append(tls.CipherSuites(), tls.InsecureCipherSuites()...) {
-		if _, offered := tls12Suites[suite.ID]; !offered {
-			continue
-		}
-		kind := "RSA"
-		if strings.Contains(suite.Name, "ECDSA") {
-			kind = "ECDSA"
-		}
-		t.Run(suite.Name, func(t *testing.T) {
-			t.Parallel()
-			config := &tls.Config{
-				Certificates: []tls.Certificate{certificates[kind]}, MaxVersion: tls.VersionTLS12,
-				CipherSuites: []uint16{suite.ID},
-			}
-			err := requestThroughREALITY(t, func(conn net.Conn) (io.ReadWriter, error) {
-				return vlessServer(tls.Server(conn, config), testUUID)
-			}, reality)
-			if err != nil {
-				t.Error(err)
-			}
-		})
-	}
-	t.Run("TLS 1.3 with another certificate", func(t *testing.T) {
-		config := &tls.Config{Certificates: []tls.Certificate{certificates["ECDSA"]}}
-		err := requestThroughREALITY(t, func(conn net.Conn) (io.ReadWriter, error) {
-			return vlessServer(tls.Server(conn, config), testUUID)
-		}, reality)
-		if err == nil {
-			t.Error("the server is accepted")
-		}
-	})
-}
-func tlsHandshakeMessage(messageType byte, body []byte) []byte {
-	return append([]byte{messageType, byte(len(body) >> 16), byte(len(body) >> 8), byte(len(body))}, body...)
-}
-
-func tlsHandshakeRecord(message []byte) []byte {
-	return append(appendRecordHeader(nil, recordHandshake, len(message)), message...)
-}
-
-func tls12ServerHello() []byte {
+func TestREALITYRejectsTLS12(t *testing.T) {
 	body := append([]byte{0x03, 0x03}, bytes.Repeat([]byte{0xaa}, 32)...)
 	body = append(body, 0, 0xc0, 0x2f, 0)
-	return tlsHandshakeRecord(tlsHandshakeMessage(messageServerHello, body))
-}
-
-func tls12Certificate(der []byte) []byte {
-	length := len(der)
-	body := []byte{
-		byte((3 + length) >> 16), byte((3 + length) >> 8), byte(3 + length),
-		byte(length >> 16), byte(length >> 8), byte(length),
+	msg := append([]byte{messageServerHello, 0, 0, byte(len(body))}, body...)
+	flight := plainRecords{}.seal(recordHandshake, msg)
+	r := newREALITYTestServer(make([]byte, 8))
+	err := requestThroughREALITY(t, scriptedFlight(flight), r)
+	var failure *DialError
+	if !errors.As(err, &failure) || failure.Stage != StageOuterTLS ||
+		failure.Cause == nil || failure.Cause.Error() != "Server selected an unsupported TLS version" {
+		t.Fatalf("unexpected TLS 1.2 result: %v", err)
 	}
-	return tlsHandshakeRecord(tlsHandshakeMessage(messageCertificate, append(body, der...)))
-}
-
-func tls12ServerKeyExchange(scheme uint16, signature []byte) []byte {
-	body := append([]byte{0x03, 0x00, 0x1d, 32}, make([]byte, 32)...)
-	body = append(body, byte(scheme>>8), byte(scheme), byte(len(signature)>>8), byte(len(signature)))
-	return tlsHandshakeRecord(tlsHandshakeMessage(messageServerKeyExchange, append(body, signature...)))
-}
-
-func tls12ServerHelloDone() []byte {
-	return tlsHandshakeRecord(tlsHandshakeMessage(messageServerHelloDone, nil))
 }
 
 func scriptedFlight(flight []byte) func(net.Conn) (io.ReadWriter, error) {
@@ -560,131 +491,6 @@ func scriptedFlight(flight []byte) func(net.Conn) (io.ReadWriter, error) {
 	}
 }
 
-func TestREALITYOverTLS12RejectsInvalidServer(t *testing.T) {
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	der := issueCertificate(key.Public(), key).Certificate[0]
-	serverHello := tls12ServerHello()
-	certificate := tls12Certificate(der)
-	serverHelloDone := tls12ServerHelloDone()
-	join := func(parts ...[]byte) []byte { return bytes.Join(parts, nil) }
-	for _, test := range []struct {
-		name      string
-		flight    []byte
-		wantCause string
-	}{
-		{
-			"unknown signature type",
-			join(serverHello, certificate, tls12ServerKeyExchange(0x9999, make([]byte, 64)), serverHelloDone),
-			"unsupported signature type: 153,153",
-		},
-		{
-			"bad signature",
-			join(serverHello, certificate, tls12ServerKeyExchange(0x0403, make([]byte, 64)), serverHelloDone),
-			"ECDSA_SECP256R1_SHA256 signature verification failed",
-		},
-		{
-			"missing certificate before key exchange",
-			join(serverHello, tls12ServerKeyExchange(0x0403, make([]byte, 64)), serverHelloDone),
-			"No certificates received",
-		},
-		{
-			"missing certificate without key exchange",
-			join(serverHello, serverHelloDone),
-			"Key exchange without key-type not supported",
-		},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			reality := newREALITYTestServer(make([]byte, 8))
-			err := requestThroughREALITY(t, scriptedFlight(test.flight), reality)
-			failure, ok := err.(*DialError)
-			if !ok || failure.Stage != StageOuterTLS || failure.Message != "REALITY outer tls handshake failed" {
-				t.Fatalf("got %v", err)
-			}
-			if failure.Cause == nil || failure.Cause.Error() != test.wantCause {
-				t.Errorf("cause %v, want %q", failure.Cause, test.wantCause)
-			}
-			if _, isDial := failure.Cause.(*DialError); isDial {
-				t.Errorf("cause is a ProxyDialError: %v", failure.Cause)
-			}
-		})
-	}
-}
-
-func tls12RawServerKeyExchange(body []byte) []byte {
-	return tlsHandshakeRecord(tlsHandshakeMessage(messageServerKeyExchange, body))
-}
-
-func TestREALITYOverTLS12ServerKeyExchangeParsing(t *testing.T) {
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	der := issueCertificate(key.Public(), key).Certificate[0]
-	prefix := append(tls12ServerHello(), tls12Certificate(der)...)
-	suffix := tls12ServerHelloDone()
-	params := append([]byte{0x03, 0x00, 0x1d, 32}, bytes.Repeat([]byte{0xaa}, 32)...)
-	appendParams := func(extra ...byte) []byte {
-		return append(append([]byte(nil), params...), extra...)
-	}
-	for _, test := range []struct {
-		name string
-		body []byte
-		want string
-	}{
-		{"empty body", nil, `expected "named_group" key share`},
-		{"curve type only", []byte{0x03}, "unsupported curve type: "},
-		{"curve type and one group byte", []byte{0x03, 0x00}, "unsupported curve type: 0"},
-		{"missing key length", []byte{0x03, 0x00, 0x1d}, "Offset is outside the bounds of the DataView"},
-		{"truncated key", []byte{0x03, 0x00, 0x1d, 0x20}, "Expected packet to have at least 2 bytes, got 1"},
-		{"empty signature scheme", params, "unsupported signature type: "},
-		{"partial signature scheme 04", appendParams(0x04), "unsupported signature type: 4"},
-		{"partial signature scheme 99", appendParams(0x99), "unsupported signature type: 153"},
-		{"known scheme without length", appendParams(0x04, 0x03), "Offset is outside the bounds of the DataView"},
-		{"unknown scheme without length", appendParams(0x99, 0x99), "unsupported signature type: 153,153"},
-		{"known scheme and partial length", appendParams(0x04, 0x03, 0x00), "Offset is outside the bounds of the DataView"},
-		{"unknown scheme and partial length", appendParams(0x99, 0x99, 0x00), "unsupported signature type: 153,153"},
-		{"known scheme missing signature", appendParams(0x04, 0x03, 0x00, 0x01), "Expected packet to have at least 4 bytes, got 2"},
-		{"unknown scheme missing signature", appendParams(0x99, 0x99, 0x00, 0x01), "unsupported signature type: 153,153"},
-		{"known scheme partial signature", appendParams(0x04, 0x03, 0x00, 0x02, 0x00), "Expected packet to have at least 5 bytes, got 3"},
-		{"unknown scheme partial signature", appendParams(0x99, 0x99, 0x00, 0x02, 0x00), "unsupported signature type: 153,153"},
-		{"empty ECDSA signature", appendParams(0x04, 0x03, 0x00, 0x00), "Input buffer has zero length"},
-		{"zero ECDSA signature", appendParams(0x04, 0x03, 0x00, 0x01, 0x00), "Zero buffer length"},
-		{"known scheme truncated five byte signature", appendParams(0x04, 0x03, 0x00, 0x05, 0x00, 0x00), "Expected packet to have at least 6 bytes, got 4"},
-		{"wrong key exchange type", append([]byte{0x02, 0x00, 0x1d, 0x20}, bytes.Repeat([]byte{0xaa}, 32)...), `expected "named_group" key share`},
-		{"unknown group", append([]byte{0x03, 0x00, 0x99, 0x20}, bytes.Repeat([]byte{0xaa}, 32)...), "unsupported curve type: 0,153"},
-		{"invalid P-256 point", append([]byte{0x03, 0x00, 0x17, 0x20}, bytes.Repeat([]byte{0xaa}, 32)...), "Invalid keyData"},
-		{"truncated declared key", append([]byte{0x03, 0x00, 0x1d, 0x20}, bytes.Repeat([]byte{0xef}, 10)...), "Expected packet to have at least 12 bytes, got 11"},
-		{"short X25519 key", append([]byte{0x03, 0x00, 0x1d, 0x10}, bytes.Repeat([]byte{0xef}, 16)...), "Invalid keyData"},
-		{"empty X25519 key", []byte{0x03, 0x00, 0x1d, 0x00}, "Invalid keyData"},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			flight := bytes.Join([][]byte{prefix, tls12RawServerKeyExchange(test.body), suffix}, nil)
-			reality := newREALITYTestServer(make([]byte, 8))
-			err := requestThroughREALITY(t, scriptedFlight(flight), reality)
-			failure, ok := err.(*DialError)
-			if !ok || failure.Stage != StageOuterTLS || failure.Message != "REALITY outer tls handshake failed" {
-				t.Fatalf("got %v", err)
-			}
-			if failure.Cause == nil || failure.Cause.Error() != test.want {
-				t.Errorf("cause %v, want %q", failure.Cause, test.want)
-			}
-			if test.want == "Invalid keyData" {
-				keyData, ok := failure.Cause.(*dataError)
-				if !ok || keyData.ErrorName() != "DataError" {
-					t.Fatalf("cause class %T, want DataError", failure.Cause)
-				}
-				inner, ok := keyData.Unwrap().(*httpx.SystemError)
-				if !ok || inner.Name != "TypeError" || inner.Code != "ERR_INVALID_ARG_VALUE" || inner.Error() != "Invalid key data" {
-					t.Errorf("inner cause %#v", keyData.Unwrap())
-				}
-			}
-		})
-	}
-}
-
 func TestREALITYTLS13CertificateVerifyParsing(t *testing.T) {
 	for _, test := range []struct {
 		name string
@@ -694,11 +500,11 @@ func TestREALITYTLS13CertificateVerifyParsing(t *testing.T) {
 		{"empty body", []byte{}, "Unsupported signature algorithm ''"},
 		{"one byte 04", []byte{0x04}, "Unsupported signature algorithm '4'"},
 		{"one byte 00", []byte{0x00}, "Unsupported signature algorithm '0'"},
-		{"known scheme without length", []byte{0x04, 0x03}, "Offset is outside the bounds of the DataView"},
-		{"known scheme partial length", []byte{0x04, 0x03, 0x00}, "Offset is outside the bounds of the DataView"},
-		{"known scheme missing one byte", []byte{0x04, 0x03, 0x00, 0x01}, "Expected packet to have at least 4 bytes, got 2"},
-		{"known scheme missing two bytes", []byte{0x04, 0x03, 0x00, 0x02, 0x00}, "Expected packet to have at least 5 bytes, got 3"},
-		{"known scheme three byte signature", []byte{0x04, 0x03, 0x00, 0x03, 0x00, 0x00}, "Expected packet to have at least 6 bytes, got 4"},
+		{"known scheme without length", []byte{0x08, 0x07}, "Offset is outside the bounds of the DataView"},
+		{"known scheme partial length", []byte{0x08, 0x07, 0x00}, "Offset is outside the bounds of the DataView"},
+		{"known scheme missing one byte", []byte{0x08, 0x07, 0x00, 0x01}, "malformed TLS handshake message of type 15"},
+		{"known scheme missing two bytes", []byte{0x08, 0x07, 0x00, 0x02, 0x00}, "malformed TLS handshake message of type 15"},
+		{"known scheme three byte signature", []byte{0x08, 0x07, 0x00, 0x03, 0x00, 0x00}, "malformed TLS handshake message of type 15"},
 		{"unknown scheme", []byte{0x99, 0x99}, "Unsupported signature algorithm '153,153'"},
 		{"unknown scheme with signature", []byte{0x99, 0x99, 0x00, 0x01, 0x00}, "Unsupported signature algorithm '153,153'"},
 	} {
@@ -725,16 +531,18 @@ func TestREALITYTLS13CertificateVerifyParsing(t *testing.T) {
 		{0x04, 0x03, 0x00, 0x00, 0x00}, {0x04, 0x03, 0x00, 0x01, 0x02},
 		{0x04, 0x03, 0x00, 0x02, 0x00, 0x00},
 	} {
-		reality := newREALITYTestServer(make([]byte, 8))
-		reality.certificateVerifyBody, reality.certificateDER, reality.separateFinished = body, ecdsaDER, true
-		err := requestThroughREALITY(t, acceptREALITY(reality, testUUID), reality)
-		var failure *DialError
-		if !errors.As(err, &failure) || failure.Stage != StageProxyHandshake || failure.Message != "REALITY: leaf cert is not Ed25519 (REALITY servers always present an Ed25519 leaf)" {
-			t.Errorf("body %x: got %v", body, err)
-			continue
-		}
-		if failure.Cause == nil || failure.Cause.Error() != "Ed25519 SPKI must be 44 bytes, got 91" {
-			t.Errorf("body %x: cause %v", body, failure.Cause)
+		for _, split := range []bool{true, false} {
+			reality := newREALITYTestServer(make([]byte, 8))
+			reality.certificateVerifyBody, reality.certificateDER, reality.separateFinished = body, ecdsaDER, split
+			err := requestThroughREALITY(t, acceptREALITY(reality, testUUID), reality)
+			var failure *DialError
+			if !errors.As(err, &failure) || failure.Stage != StageProxyHandshake || failure.Message != "REALITY: leaf cert is not Ed25519 (REALITY servers always present an Ed25519 leaf)" {
+				t.Errorf("body %x: got %v", body, err)
+				continue
+			}
+			if failure.Cause == nil || failure.Cause.Error() != "Ed25519 SPKI must be 44 bytes, got 91" {
+				t.Errorf("body %x: cause %v", body, failure.Cause)
+			}
 		}
 	}
 }
@@ -757,7 +565,7 @@ func TestREALITYTLS13HandshakeRejections(t *testing.T) {
 		},
 		{
 			"CertificateVerify without signature length",
-			func(s *realityTestServer) { s.certificateVerifyBody = []byte{0x04, 0x03} },
+			func(s *realityTestServer) { s.certificateVerifyBody = []byte{0x08, 0x07} },
 			"Offset is outside the bounds of the DataView",
 		},
 	} {
