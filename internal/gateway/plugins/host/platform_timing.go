@@ -13,7 +13,7 @@ function timestamp(value){
 }
 function validateMarkName(name){
  if(["nodeStart","v8Start","environment","loopStart","loopExit","bootstrapComplete"].includes(name))
-  throw timingError("ERR_INVALID_ARG_VALUE","Invalid performance mark name");
+  throw timingError("ERR_INVALID_ARG_VALUE","The argument 'name' is invalid. Received '"+name+"'");
 }
 function markTime(value){
  if(typeof value==="number")return timestamp(value);
@@ -39,7 +39,7 @@ class PerformanceMark extends PerformanceEntry{
   timingArgument(arguments);
   name=""+name;
   validateMarkName(name);
-  if(options!=null&&(typeof options!=="object"||Array.isArray(options)))throw nodeArgument("options","an object",options);
+  if(options!=null&&(typeof options!=="object"||Array.isArray(options)))throw nodeArgument("options","of type object",options);
   const start=timestamp(options?.startTime??go.now());
   super(hostToken,name,"mark",start,0);
   markTimes.set(name,start);
@@ -57,17 +57,23 @@ class PerformanceMeasure extends PerformanceEntry{
  get detail(){return this.#detail}
  toJSON(){return {...super.toJSON(),detail:this.#detail}}
 }
+function checkPerformance(receiver){
+ if(receiver!==performance)throw timingError("ERR_INVALID_THIS",'Value of "this" must be of type Performance')
+}
 class Performance extends EventTarget{
  #origin;#entries=[];
  constructor(token=undefined){super();checkConstructor(token);this.#origin=Date.now()-go.now()}
- get timeOrigin(){return this.#origin}
- now(){return go.now()}
+ get timeOrigin(){checkPerformance(this);return this.#origin}
+ toJSON(){checkPerformance(this);return {timeOrigin:this.#origin}}
+ now(){checkPerformance(this);return go.now()}
  mark(name,options=undefined){
+  checkPerformance(this);
   timingArgument(arguments);
   const m=new PerformanceMark(name,options);
   this.#entries.push(m);return m
  }
  measure(name,options=undefined,endMark=undefined){
+  checkPerformance(this);
   timingArgument(arguments);
   if(typeof name!=="string")throw nodeArgument("name","of type string",name);
   const named=typeof options==="string";
@@ -81,19 +87,22 @@ class Performance extends EventTarget{
   const m=new PerformanceMeasure(hostToken,name,begin,finish-begin,detail);
   this.#entries.push(m);return m
  }
- getEntries(){return this.#entries.slice().sort((a,b)=>a.startTime-b.startTime||(a.entryType==="measure")-(b.entryType==="measure"))}
- getEntriesByType(type){timingArgument(arguments,"type");type=""+type;return this.getEntries().filter(e=>e.entryType===type)}
+ getEntries(){checkPerformance(this);return this.#entries.slice().sort((a,b)=>a.startTime-b.startTime||(a.entryType==="measure")-(b.entryType==="measure"))}
+ getEntriesByType(type){checkPerformance(this);timingArgument(arguments,"type");type=""+type;return this.getEntries().filter(e=>e.entryType===type)}
  getEntriesByName(name,type=undefined){
+  checkPerformance(this);
   timingArgument(arguments);name=""+name;
   return (type===undefined?this.getEntries():this.getEntriesByType(type)).filter(e=>e.name===name)
  }
  #clear(type,name){this.#entries=this.#entries.filter(e=>e.entryType!==type||name!==undefined&&e.name!==name)}
  clearMarks(name=undefined){
+  checkPerformance(this);
   if(name===undefined)markTimes.clear();
   else{name=""+name;validateMarkName(name);markTimes.delete(name)}
   this.#clear("mark",name)
  }
- clearMeasures(name=undefined){this.#clear("measure",name===undefined?name:""+name)}
+ clearMeasures(name=undefined){checkPerformance(this);this.#clear("measure",name===undefined?name:""+name)}
+ clearResourceTimings(name=undefined){checkPerformance(this);this.#clear("resource",name===undefined?name:""+name)}
 }
 const performance=new Performance(hostToken);
 const timingClasses={Performance,PerformanceEntry,PerformanceMark,PerformanceMeasure};

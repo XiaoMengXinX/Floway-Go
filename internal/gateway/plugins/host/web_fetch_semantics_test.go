@@ -72,6 +72,15 @@ func TestWebFetchSemantics(t *testing.T) {
  const copy=fresh.clone();
  copy.headers.delete("x");
  check(fresh.headers.get("x")==="mutable","mutable clone")`},
+		{"urlEncodedBOM", `
+ const headers={"Content-Type":"application/x-www-form-urlencoded"};
+ for(const body of ["\uFEFFa=1&a=2&b=x+y","%EF%BB%BFa=1&a=2&b=x+y"]){
+  for(const r of [new Request(url,{method:"POST",headers,body}),new Response(body,{headers})]){
+   const data=await r.formData();
+   check(data.get("\uFEFFa")==="1"&&data.get("a")==="2"&&data.get("b")==="x y","preserve leading BOM")
+  }
+ }
+ check(await new Response("\uFEFFa=1").text()==="a=1","text decoder still consumes BOM")`},
 		{"formData", `
  for(const r of [new Request(url,{method:"POST",body:"a=b"}),new Response("a=b"),new Response()]){
   const error=await r.formData().catch(e=>e);

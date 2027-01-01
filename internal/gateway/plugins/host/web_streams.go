@@ -142,7 +142,7 @@ function readableController(name){
   _releaseStrategy(){this.#strategy.size=undefined}
   enqueue(v){
    const s=this.#stream;
-   if(s.closed)throw new TypeError("Invalid state: Controller is already closed");
+   if(s.closed)throw streamStateError("Controller is already closed");
    if(s.byteStream){
     if(!ArrayBuffer.isView(v)||!v.byteLength)throw streamStateError("chunk ArrayBuffer is zero-length or detached");
     const {byteOffset,byteLength}=v;
@@ -164,7 +164,7 @@ function readableController(name){
   }
   close(){
    const s=this.#stream;
-   if(s.closed)throw new TypeError("Invalid state: Controller is already closed");
+   if(s.closed)throw streamStateError("Controller is already closed");
    const into=s.pullInto;
    if(into&&into.filled%into.width){
     const error=streamStateError("Partial read");this.error(error);throw error
@@ -210,7 +210,7 @@ function readableReader(name,byob){
   constructor(stream){
    const s=readableStates.get(stream);
    if(!s)throw new TypeError("Expected a ReadableStream");
-   if(s.completion)throw new TypeError("Invalid state: ReadableStream is locked");
+   if(s.completion)throw streamStateError("ReadableStream is locked");
    if(byob&&!(s.ctrl instanceof ReadableByteStreamController))throw new TypeError("Expected a byte stream");
    this.#stream=s;s.completion=this.#completion;
    if("failure" in s)s.completion.reject(s.failure);
@@ -435,8 +435,8 @@ class ReadableStream{
  }
  cancel(reason){
   const s=readableStates.get(this);
-  if(!s)return Promise.reject(new TypeError("Expected a ReadableStream"));
-  if(s.completion)return Promise.reject(new TypeError("Invalid state: ReadableStream is locked"));
+  if(!s)return Promise.reject(Object.assign(new TypeError('Value of "this" must be of type ReadableStream'),{code:"ERR_INVALID_THIS"}));
+  if(s.completion)return Promise.reject(streamStateError("ReadableStream is locked"));
   return s.cancel(reason)
  }
  values(options){const preventCancel=options?.preventCancel;return new StreamIterator(this.getReader(),preventCancel)}
@@ -451,7 +451,8 @@ class ReadableStream{
   if(options!=null&&Object(options)!==options)throw new TypeError("Expected pipe options");
   const {preventClose,preventAbort,preventCancel,signal}=options??{};
   if(signal!==undefined&&!(signal instanceof AbortSignal))throw new TypeError("Expected an AbortSignal");
-  if(this.locked||dest.writer)throw new TypeError("Stream is locked");
+  if(this.locked)throw streamStateError("The ReadableStream is locked");
+  if(dest.writer)throw streamStateError("The WritableStream is locked");
   const reader=new ReadableStreamDefaultReader(this),writer=new WritableStreamDefaultWriter(w);
   const source=readableStates.get(this),result=Promise.withResolvers();
   source.disturbed=true;
@@ -510,10 +511,12 @@ class ReadableStream{
     const {value,size}=source.queue.shift();source.size-=size;
     source.pull();
     if(source.closed&&!source.queue.length)source.finish();
+    // A previously fulfilled ready promise can deliver one read while the sink errors.
+    const erroring="failure" in dest;
     write(value);
-    if(dest.closed||dest.closing)return;
+    if(erroring||dest.closed||dest.closing)return;
     // A throwing size algorithm bypasses backpressure. Let writer.closed stop the pipe.
-    if("failure" in dest){Promise.resolve().then(pump);return}
+    if("failure" in dest&&!dest.backpressure){Promise.resolve().then(pump);return}
    }
   }
   if(signal?.aborted)onAbort();
@@ -568,7 +571,7 @@ class WritableStreamDefaultWriter{
  constructor(stream){
   const s=writableStates.get(stream);
   if(!s)throw new TypeError("Expected a WritableStream");
-  if(s.writer)throw new TypeError("Invalid state: WritableStream is locked");
+  if(s.writer)throw streamStateError("WritableStream is locked");
   this.#stream=s;s.writer=this.#promises;
   if("failure" in s){
    s.writer.rejectReady(s.failure);
@@ -585,7 +588,7 @@ class WritableStreamDefaultWriter{
   return "failure" in s?null:s.closed?0:s.hwm-s.size
  }
  #attached(){
-  if(!this.#stream)throw new TypeError("Writer has been released");
+  if(!this.#stream)throw streamStateError("Writer is not bound to a WritableStream");
   return this.#stream
  }
  #request(method,value){
@@ -708,23 +711,26 @@ class WritableStream{
  constructor(sink={},strategy={}){writableStates.set(this,new WritableState(sink,strategy))}
  get locked(){return !!writableStates.get(this).writer}
  async close(){
-  if(this.locked)throw new TypeError("Invalid state: WritableStream is locked");
+  if(this.locked)throw streamStateError("WritableStream is locked");
   return writableStates.get(this).close()
  }
  abort(reason){
-  if(this.locked)return Promise.reject(new TypeError("Invalid state: WritableStream is locked"));
+  if(this.locked)return Promise.reject(streamStateError("WritableStream is locked"));
   return writableStates.get(this).abort(reason)
  }
  getWriter(){return new WritableStreamDefaultWriter(this)}
 }
 class TransformStreamDefaultController{
- #ctrl;#failWritable;
- constructor(key,ctrl,failWritable){checkConstructor(key);this.#ctrl=ctrl;this.#failWritable=failWritable}
- get desiredSize(){return this.#ctrl.desiredSize}
- enqueue(v){this.#ctrl.enqueue(v)}
- error(e){this.#ctrl.error(e);this.#failWritable(e)}
+ #readable;#failWritable;
+ constructor(key,readable,failWritable){checkConstructor(key);this.#readable=readable;this.#failWritable=failWritable}
+ get desiredSize(){return this.#readable.ctrl.desiredSize}
+ enqueue(v){
+  if(this.#readable.closed)throw streamStateError("Unable to enqueue");
+  this.#readable.ctrl.enqueue(v)
+ }
+ error(e){this.#readable.ctrl.error(e);this.#failWritable(e)}
  terminate(){
-  this.#ctrl.close();
+  if(!this.#readable.closed)this.#readable.ctrl.close();
   this.#failWritable(streamStateError("TransformStream has been terminated"))
  }
 }
@@ -751,17 +757,22 @@ class TransformStream{
   this.#readable=new ReadableStream({
    pull(){blocked?.resolve()},
    cancel:e=>finish(async()=>{
-    try{await t.cancel?.(e)}catch(error){failWritable(error);throw error}
+    // Adopt the cancel result before observing writes unblocked by the controller.
+    try{await new Promise(resolve=>resolve(t.cancel?.(e)))}catch(error){failWritable(error);throw error}
     const state=writableStates.get(this.#writable);
     if(state.errored)throw state.failure;
     failWritable(e)
    })
   },{highWaterMark:readableStrategy?.highWaterMark??0,size:readableStrategy?.size});
   const readable=readableStates.get(this.#readable);
-  const c=new TransformStreamDefaultController(hostToken,readable.ctrl,failWritable);
+  const c=new TransformStreamDefaultController(hostToken,readable,failWritable);
   function fail(e){c.error(e);throw e}
   this.#writable=new WritableStream({
-   start(ctrl){writable=ctrl;return Promise.resolve(t.start?.(c)).catch(fail)},
+   start(ctrl){
+    writable=ctrl;
+    // Let WritableState settle start after any synchronous cancellation.
+    return Promise.resolve(t.start?.(c)).catch(e=>{readable.ctrl.error(e);throw e})
+   },
    write:async v=>{
     if(!readable.hasDemand()){
      blocked=Promise.withResolvers();
@@ -780,6 +791,7 @@ class TransformStream{
    }),
    abort:e=>finish(async()=>{
     try{await t.cancel?.(e)}catch(error){fail(error)}
+    if("failure" in readable)throw readable.failure;
     readable.ctrl.error(e)
    })
   },writableStrategy??{})
@@ -813,7 +825,9 @@ class TextEncoderStream{
  }
 }
 function compressionStream(format,ctor){
- if(!["gzip","deflate","deflate-raw"].includes(format))throw new TypeError("Failed to construct '"+ctor.name+"': 1st argument '"+format+"' is not a valid enum value of type CompressionFormat.");
+ if(typeof format==="symbol")throw Object.assign(new TypeError("Failed to construct '"+ctor.name+"': 1st argument is a Symbol and cannot be converted to a string."),{code:"ERR_INVALID_ARG_TYPE"});
+ format=String(format);
+ if(!["gzip","deflate","deflate-raw","brotli"].includes(format))throw Object.assign(new TypeError("Failed to construct '"+ctor.name+"': 1st argument '"+format+"' is not a valid enum value of type CompressionFormat."),{code:"ERR_INVALID_ARG_VALUE"});
  const highWaterMark=65536;
  let codec,output,input,blocked,draining,stopped;
  function release(e){
@@ -837,12 +851,27 @@ function compressionStream(format,ctor){
     const part=data?.subarray(offset,offset+highWaterMark)??null;
     offset+=part?.length??0;
     for(let out=codec(part);out;out=codec(undefined)){
+     if(out instanceof Promise){
+      // Only the pending step owns the iterator. Defer stop until it yields.
+      const resume=codec;codec=undefined;
+      out=await out;
+      if(!out?.code&&(data||out))codec=resume;
+      if(stopped)throw stopped.reason;
+      if(!out)break
+     }
      if(out.code){
       codec=undefined;
       // Let pending reads consume complete chunks before error() clears the queue.
       if(output.desiredSize<highWaterMark)await new Promise(resolve=>ticks.push(resolve));
       const e=Object.assign(new TypeError(out.message),{code:out.code});
       if(out.cause)e.cause=Object.assign(out.cause,{code:out.code});
+      if(format==="brotli"&&e.cause){
+       // BROTLI_DECODER_ERROR_FORMAT_* values run from -1 through -17.
+       const names=["EXUBERANT_NIBBLE","RESERVED","EXUBERANT_META_NIBBLE","SIMPLE_HUFFMAN_ALPHABET",
+        "SIMPLE_HUFFMAN_SAME","CL_SPACE","HUFFMAN_SPACE","CONTEXT_MAP_REPEAT","BLOCK_LENGTH_1",
+        "BLOCK_LENGTH_2","TRANSFORM","DICTIONARY","WINDOW_BITS","PADDING_1","PADDING_2","DISTANCE","BLOCK_SWITCH"];
+       e.cause.errno=e.code==="Z_BUF_ERROR"?-5:-1-names.indexOf(e.code.slice("ERR__ERROR_FORMAT_".length))
+      }
       throw e
      }
      if(output.desiredSize<=0){

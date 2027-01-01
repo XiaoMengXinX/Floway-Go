@@ -13,6 +13,9 @@ import (
 	"io"
 	"iter"
 	"runtime"
+	"strings"
+
+	"github.com/andybalholm/brotli"
 
 	"github.com/XiaoMengXinX/Floway-Go/internal/httpx"
 )
@@ -20,7 +23,14 @@ import (
 func compression(_ context.Context, a []any) (any, error) {
 	format := str(a[0])
 	if len(a) == 2 {
-		return newCompressionStream(format, a[1] == true), nil
+		decode := a[1] == true
+		step := newCompressionStream(format, decode)
+		if format == "brotli" && !decode {
+			// A single encoder flush can take several seconds. Keep it off
+			// the shared realm's execution thread.
+			return asyncCallback(step), nil
+		}
+		return step, nil
 	}
 	// The portable HTTP bindings pass a complete payload.
 	var out bytes.Buffer
@@ -36,6 +46,8 @@ func runCompression(format string, decode bool, out io.Writer, in io.Reader) err
 	}
 	var w io.WriteCloser
 	switch format {
+	case "brotli":
+		w = brotli.NewWriterLevel(brotliOutput{out}, brotli.BestCompression)
 	case "gzip":
 		w = gzip.NewWriter(out)
 	case "deflate":
@@ -57,9 +69,43 @@ func runCompression(format string, decode bool, out io.Writer, in io.Reader) err
 // and publish the last chunk before its checksum has been verified.
 const zlibChunkSize = 16 * 1024
 
+// Brotli can emit a whole metablock in one write. Bound each JS enqueue
+// so a single block cannot bypass readable backpressure.
+type brotliOutput struct{ io.Writer }
+
+func (w brotliOutput) Write(p []byte) (int, error) {
+	total := 0
+	for len(p) > 0 {
+		n, err := w.Writer.Write(p[:min(len(p), zlibChunkSize)])
+		total += n
+		if err != nil {
+			return total, err
+		}
+		p = p[n:]
+	}
+	return total, nil
+}
+
 func decompressTo(format string, out io.Writer, in io.Reader) error {
 	if format == "gzip" {
 		return httpx.CopyGzip(out, in, make([]byte, zlibChunkSize))
+	}
+	if format == "brotli" {
+		_, err := io.CopyBuffer(out, brotli.NewReader(in), make([]byte, zlibChunkSize))
+		if err == nil || err == io.ErrClosedPipe {
+			return err
+		}
+		if err == io.ErrUnexpectedEOF {
+			return &httpx.FetchError{Code: "Z_BUF_ERROR", Cause: errors.New("unexpected end of file")}
+		}
+		// The Brotli reader exposes its decoder status only through Error().
+		if err.Error() == "brotli: excessive input" {
+			return trailingJunk()
+		}
+		if name, ok := strings.CutPrefix(err.Error(), "brotli: "); ok {
+			return &httpx.FetchError{Code: "ERR__ERROR_FORMAT_" + name, Cause: errors.New("Decompression failed")}
+		}
+		return err
 	}
 	src := bufio.NewReader(in)
 	var err error
@@ -78,6 +124,10 @@ func decompressTo(format string, out io.Writer, in io.Reader) error {
 	if err != nil {
 		return err
 	}
+	return trailingJunk()
+}
+
+func trailingJunk() error {
 	return &httpx.FetchError{Code: "ERR_TRAILING_JUNK_AFTER_STREAM_END", Message: "Trailing junk found after the end of the compressed stream"}
 }
 

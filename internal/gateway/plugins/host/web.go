@@ -383,7 +383,9 @@ class TextDecoder{
    throw e
   }
   if(!stream)this.#state=undefined;
-  this.#tail=result.tail;const skip=this.#ignoreBOM||this.#bomSeen;
+  this.#tail=result.tail;
+  if(this.#encoding!=="utf-8"&&this.#encoding!=="utf-16le"&&this.#encoding!=="utf-16be")return result.text;
+  const skip=this.#ignoreBOM||this.#bomSeen;
   this.#bomSeen=stream&&(this.#bomSeen||result.text.length>0);
   return skip?result.text:result.text.replace(/^\uFEFF/,"")
  }
@@ -748,7 +750,8 @@ const bodyMethods={
    const type=essence+";boundary="+mimeValue(params.get("boundary")??"");
    for(const [k,v,t,b] of web.decodeForm(type,bytes))data.append(k,b?new File([b],v,{type:t}):v)
   }else if(essence==="application/x-www-form-urlencoded"){
-   for(const [k,v] of new URLSearchParams(new TextDecoder().decode(bytes)))data.append(k,v)
+   const text=new TextDecoder("utf-8",{ignoreBOM:true}).decode(bytes);
+   for(const [k,v] of new URLSearchParams(text))data.append(k,v)
   }else{
    throw new TypeError('Content-Type was not one of "multipart/form-data" or "application/x-www-form-urlencoded".')
   }

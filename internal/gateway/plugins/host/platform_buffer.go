@@ -34,6 +34,7 @@ class Buffer extends Uint8Array{
   bufferNumber("size",size,undefined,false);
   return new Buffer(size)
  }
+ static allocUnsafeSlow(size){return Buffer.allocUnsafe(size)}
  static alloc(size,fill=0,encoding){
   const b=Buffer.allocUnsafe(size);
   return !b.length||fill===0?b:b.fill(fill,0,b.length,encoding)
@@ -150,30 +151,8 @@ class Buffer extends Uint8Array{
   }
   const enc=bufferEncoding(encoding||"utf8");
   if(!enc)throw unknownEncoding(encoding);
-  if(typeof string!=="string")throw Object.assign(new TypeError("argument must be a string"),{code:"ERR_INVALID_ARG_TYPE"});
-  if(!length)return 0;
-  // Keep a possible surrogate pair intact until the UTF-8 byte boundary is known.
-  if(enc==="utf8")string=string.slice(0,length+1);
-  else if(enc==="utf16le")string=string.slice(0,Math.floor(length/2));
-  else if(enc==="ascii"||enc==="latin1")string=string.slice(0,length);
-  else if(enc==="hex")string=string.slice(0,length*2);
-  else if(enc==="base64"||enc==="base64url"){
-   const limit=Math.ceil(length*4/3);
-   if(string.length>limit){
-    // Count only alphabet characters. Node also accepts unpadded input and ignores whitespace.
-    let i=0,n=0;
-    while(i<string.length&&n<limit){
-     const c=string[i++];if(c==="=")break;
-     if(/[A-Za-z0-9+/_-]/.test(c))n++
-    }
-    string=string.slice(0,i)
-   }
-  }
-  const data=Buffer.from(string,enc);
-  let n=Math.min(length,data.length);
-  if(enc==="utf8")while(n<data.length&&(data[n]&192)===128)n--;
-  this.set(data.subarray(0,n),offset);
-  return n
+  checkBufferString(string);
+  return writeBufferString(this,string,offset,length,enc)
  }
  copy(target,targetStart,sourceStart,sourceEnd){
   if(!ArrayBuffer.isView(target))throw nodeArgument("target","an instance of Buffer or Uint8Array",target);
@@ -190,39 +169,8 @@ class Buffer extends Uint8Array{
  swap32(){return swapBytes(this,4)}
  swap64(){return swapBytes(this,8)}
  includes(value,offset,encoding){return this.indexOf(value,offset,encoding)!==-1}
- indexOf(value,offset=0,encoding){
-  if(typeof offset==="string"){encoding=offset;offset=0}
-  if(typeof value==="number")return super.indexOf(value&255,offset);
-  const isString=typeof value==="string";
-  if(isString){
-   if(encoding==="")throw unknownEncoding(encoding);
-   value=Buffer.from(value,encoding)
-  }
-  if(!(value instanceof Uint8Array))throw nodeArgument("value","one of type number or string or an instance of Buffer or Uint8Array",value);
-  const wide=bufferEncoding(encoding)==="utf16le";
-  if(wide&&value.length===1)return -1;
-  const length=wide?this.length-this.length%2:this.length;
-  offset=Math.trunc(+offset)||0;
-  if(offset<0)offset=Math.max((isString?length:this.length)+offset,0);
-  if(!value.length)return Math.min(length,offset);
-  // Node checks the byte range before truncating byte-array searches to whole units.
-  let size=value.length;
-  if(wide&&!isString){
-   if(offset+size>length)return -1;
-   offset-=offset%2;
-   size-=size%2
-  }
-  const end=length-size;
-  for(let i=offset;i<=end;i++){
-   i=super.indexOf(value[0],i);
-   if(i<0||i>end)break;
-   if(wide&&i%2)continue;
-   let j=1;
-   while(j<size&&this[i+j]===value[j])j++;
-   if(j===size)return i
-  }
-  return -1
- }
+ indexOf(value,offset=0,encoding){return searchBuffer(this,value,offset,encoding,false)}
+ lastIndexOf(value,offset=undefined,encoding){return searchBuffer(this,value,offset,encoding,true)}
  toString(encoding="utf8",start=0,end=this.length){
   const b=this.subarray(start,end);
   switch(bufferEncoding(encoding)){
@@ -241,6 +189,116 @@ class Buffer extends Uint8Array{
   }
  }
  toJSON(){return {type:"Buffer",data:Array.from(this)}}
+}
+Object.defineProperties(Buffer.prototype,{
+ parent:{enumerable:true,get(){if(Buffer.isBuffer(this))return this.buffer}},
+ offset:{enumerable:true,get(){if(Buffer.isBuffer(this))return this.byteOffset}}
+});
+Buffer.prototype.toLocaleString=Buffer.prototype.toString;
+Buffer.prototype.inspect=function inspect(depth,options){
+ const shown=this.subarray(0,50),extra=this.length-shown.length;
+ const bytes=shown.toHex().replace(/(..)(?=.)/g,"$1 ");
+ return "<Buffer "+bytes+(extra?" ... "+extra+" more byte"+(extra===1?"":"s"):"")+">"
+};
+Buffer.prototype[Symbol.for("nodejs.util.inspect.custom")]=Buffer.prototype.inspect;
+function searchBuffer(buffer,value,offset,encoding,reverse){
+ if(typeof offset==="string"){encoding=offset;offset=undefined}
+ offset=Math.trunc(+offset);
+ if(Number.isNaN(offset))offset=reverse?buffer.length:0;
+ const find=reverse?Uint8Array.prototype.lastIndexOf:Uint8Array.prototype.indexOf;
+ if(typeof value==="number")return find.call(buffer,value&255,offset);
+ const isString=typeof value==="string";
+ if(isString){
+  if(encoding==="")throw unknownEncoding(encoding);
+  value=Buffer.from(value,encoding)
+ }
+ if(!(value instanceof Uint8Array))throw nodeArgument("value","one of type number or string or an instance of Buffer or Uint8Array",value);
+ const wide=bufferEncoding(encoding)==="utf16le";
+ if(wide&&value.length===1)return -1;
+ const length=wide?buffer.length-buffer.length%2:buffer.length;
+ if(offset<0){
+  offset+=(isString?length:buffer.length);
+  if(reverse&&offset<0&&value.length)return -1;
+  offset=Math.max(0,offset)
+ }
+ if(!value.length)return Math.min(length,offset);
+ // Node checks the byte range before truncating byte-array searches to whole units.
+ let size=value.length;
+ if(wide&&!isString){
+  if(size>length||!reverse&&offset+size>length)return -1;
+  if(!reverse)offset-=offset%2;
+  size-=size%2
+ }
+ const end=length-size;
+ for(let i=reverse?Math.min(offset,end):offset;i>=0&&i<=end;i+=reverse?-1:1){
+  i=find.call(buffer,value[0],i);
+  if(i<0||i>end)break;
+  if(wide&&i%2)continue;
+  let j=1;
+  while(j<size&&buffer[i+j]===value[j])j++;
+  if(j===size)return i
+ }
+ return -1
+}
+function writeBufferString(target,string,offset,length,enc){
+ if(!length)return 0;
+ // Keep a possible surrogate pair intact until the UTF-8 byte boundary is known.
+ if(enc==="utf8")string=string.slice(0,length+1);
+ else if(enc==="utf16le")string=string.slice(0,Math.floor(length/2));
+ else if(enc==="ascii"||enc==="latin1")string=string.slice(0,length);
+ else if(enc==="hex")string=string.slice(0,length*2);
+ else if(enc==="base64"||enc==="base64url"){
+  const limit=Math.ceil(length*4/3);
+  if(string.length>limit){
+   // Count only alphabet characters. Node also accepts unpadded input and ignores whitespace.
+   let i=0,n=0;
+   while(i<string.length&&n<limit){
+    const c=string[i++];if(c==="=")break;
+    if(/[A-Za-z0-9+/_-]/.test(c))n++
+   }
+   string=string.slice(0,i)
+  }
+ }
+ const data=Buffer.from(string,enc);
+ let n=Math.min(length,data.length);
+ if(enc==="utf8")while(n<data.length&&(data[n]&192)===128)n--;
+ target.set(data.subarray(0,n),offset);
+ return n
+}
+function checkBufferString(string){
+ if(typeof string!=="string")throw Object.assign(new TypeError("argument must be a string"),{code:"ERR_INVALID_ARG_TYPE"})
+}
+function bufferIndexError(){
+ return Object.assign(new RangeError("Index out of range"),{code:"ERR_OUT_OF_RANGE"})
+}
+function bufferBoundsError(key){
+ return Object.assign(new RangeError('"'+key+'" is outside of buffer bounds'),{code:"ERR_BUFFER_OUT_OF_BOUNDS"})
+}
+for(const enc of ["ascii","base64","base64url","latin1","hex","ucs2","utf8"]){
+ const strict=enc==="ascii"||enc==="latin1"||enc==="utf8";
+ Buffer.prototype[enc+"Slice"]=function(start,end){
+  if(!this.length)return "";
+  start=Math.trunc(+start)||0;
+  end=end===undefined?this.length:Math.trunc(+end)||0;
+  if(start<0||end<0||end>start&&end>this.length)throw bufferIndexError();
+  return Buffer.prototype.toString.call(this,enc,start,end)
+ };
+ Buffer.prototype[enc+"Write"]=function(string,offset,length){
+  if(offset===undefined)offset=0;
+  // Only these three encodings validate the untruncated range.
+  if(strict){
+   if(offset<0||offset>this.length)throw bufferBoundsError("offset");
+   if(length===undefined)length=this.length-offset;
+   if(length<0||length>this.length-offset)throw bufferBoundsError("length")
+  }
+  checkBufferString(string);
+  offset=Math.trunc(+offset)||0;
+  length=length===undefined?this.length-offset:Math.trunc(+length)||0;
+  if(offset<0)throw bufferIndexError();
+  if(offset>this.length)throw bufferBoundsError("offset");
+  if(length<0)throw bufferIndexError();
+  return writeBufferString(this,string,offset,Math.min(length,this.length-offset),bufferEncoding(enc))
+ }
 }
 function copyIndex(name,value,max){
  const index=Math.floor(+value);
